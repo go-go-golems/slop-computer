@@ -4,8 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/go-go-golems/slop-computer/pkg/appverbs"
 	"strings"
+
+	"github.com/go-go-golems/slop-computer/pkg/appverbs"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
@@ -101,7 +102,7 @@ type (
 
 // open checks that p holds need on a store and opens it. A denial carries
 // the access trace; a store p may not see at all reads as not_found.
-func (e kernelEnv) open(ctx context.Context, p *access.Principal, id string, need rt.Level, what string) (*store.Store, access.Decision, error) {
+func (e kernelEnv) open(ctx context.Context, p access.Principal, id string, need rt.Level, what string) (*store.Store, access.Decision, error) {
 	if id == "" {
 		return nil, access.Decision{}, verbs.Errf("invalid_argument", "which store?")
 	}
@@ -119,7 +120,7 @@ func (e kernelEnv) open(ctx context.Context, p *access.Principal, id string, nee
 }
 
 // who is the store.Who for a principal acting with a decided level.
-func who(p *access.Principal, d access.Decision) store.Who {
+func who(p access.Principal, d access.Decision) store.Who {
 	return store.Who{ID: p.ID(), Via: p.ViaLabel(), Level: d.LevelName(), Code: authz.CodeRightOf(p)}
 }
 

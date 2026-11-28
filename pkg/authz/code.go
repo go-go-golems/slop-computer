@@ -14,7 +14,7 @@ func (c CodeRight) OK() bool { return c.ok }
 
 // CodeRightOf is p's right: admins (and the kernel itself) push app code,
 // nobody else, actors included.
-func CodeRightOf(p *access.Principal) CodeRight { return CodeRight{ok: p.IsAdmin()} }
+func CodeRightOf(p access.Principal) CodeRight { return CodeRight{ok: p.IsAdmin()} }
 
 // KernelCodeRight is for writes the kernel makes on its own account
 // (tests that build app stores directly).

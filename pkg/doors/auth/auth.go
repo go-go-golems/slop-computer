@@ -133,9 +133,9 @@ func (s *Door) logout(w http.ResponseWriter, r *http.Request) {
 // sessionInfo tells the back office who is signed in and its CSRF token.
 func (s *Door) sessionInfo(w http.ResponseWriter, r *http.Request) {
 	p, sess, _ := s.Web.Principal(r)
-	if p == nil || sess == nil {
+	if p.ID() == "" || sess == nil {
 		httpx.JSON(w, 200, map[string]any{"signedIn": false, "login": "/auth/login"})
 		return
 	}
-	httpx.JSON(w, 200, map[string]any{"signedIn": true, "person": p.Person, "csrf": sess.CSRF})
+	httpx.JSON(w, 200, map[string]any{"signedIn": true, "person": p.Subject.Person, "csrf": sess.CSRF})
 }

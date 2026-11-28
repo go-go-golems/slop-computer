@@ -33,7 +33,7 @@ type apiCall struct {
 	r     *http.Request
 	mount string // host+path of the mount: rate limits are per mount
 	api   *registry.MountAPI
-	p     *access.Principal // the site's principal, or the token's after apiToken
+	p     access.Principal // the site's principal, or the token's after apiToken
 }
 
 // runAPIChain runs the chain; false means a step answered the request.
@@ -51,7 +51,7 @@ func (s *Door) runAPIChain(c *apiCall) bool {
 	for _, rl := range limits {
 		if rl.Per == "visitor" {
 			key := "ip:" + s.Web.ClientIP(c.r) // nobody is keyed by address
-			if c.p != nil {
+			if c.p.ID() != "" {
 				key = "who:" + c.p.ID()
 			}
 			if !s.limitStep(c, rl, key, now) {

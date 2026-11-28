@@ -33,7 +33,7 @@ func (s *Door) rpcSlopStores(ctx context.Context, v *rt.View, raw json.RawMessag
 	}
 	out := []map[string]any{}
 	p := s.viewPrincipal(ctx, v)
-	if p == nil {
+	if p.ID() == "" {
 		return map[string]any{"stores": out}, nil
 	}
 	rows, err := s.K.VisibleStores(ctx, p)
@@ -65,7 +65,7 @@ func (s *Door) rpcSlopStores(ctx context.Context, v *rt.View, raw json.RawMessag
 
 // storeTitle reads path's "title" from a store as the person, or "".
 func (s *Door) storeTitle(ctx context.Context, uid, id, path string) string {
-	p := s.Web.PersonAs(ctx, uid, "page")
+	p, _ := s.Web.PersonAs(ctx, uid, "page")
 	st, d, err := s.K.Open(ctx, p, id, rt.LevelView, "reading", true)
 	if err != nil || !d.OK {
 		return ""

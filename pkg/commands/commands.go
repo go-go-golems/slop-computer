@@ -6,16 +6,12 @@
 package commands
 
 import (
-	"context"
-
-	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
 	"github.com/go-go-golems/slop-computer/pkg/appverbs"
 	"github.com/go-go-golems/slop-computer/pkg/billing/stripe"
 	capsample "github.com/go-go-golems/slop-computer/pkg/caps/sample"
 	"github.com/go-go-golems/slop-computer/pkg/config"
 	"github.com/go-go-golems/slop-computer/pkg/llm"
-	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
 
@@ -45,7 +41,7 @@ func Verbs(e *Env) []*verbs.Verb {
 		return e.Billing
 	}
 	groups := [][]*verbs.Verb{
-		accessVerbs(actorEnv{k, a}), actorVerbs(actorEnv{k, a}), billingVerbs(billingEnv{k, cfg, service}),
+		accessVerbs(actorEnv{k, a}, table), actorVerbs(actorEnv{k, a}), billingVerbs(billingEnv{k, cfg, service}),
 		confirmVerbs(confirmEnv{confirm}), dataVerbs(k), docsVerbs(k), evalVerbs(evalEnv{table, cfg}),
 		filesVerbs(filesEnv{k, a}), mountVerbs(mountEnv{k, cfg, a}), peopleVerbs(people),
 		policyVerbs(policyEnv{k, cfg, a}), previewVerbs(previewEnv{k, cfg}), storeVerbs(k), appVerbs(appVerbsEnv{k, table, appverbs.NewCache(64), a}),
@@ -66,16 +62,11 @@ func Install(t *verbs.Table, e *Env) {
 			e.Confirm = verbs.NewConfirmations()
 		}
 		e.Verbs = t
-		t.Stores = e
+		if e.K != nil {
+			t.Access = e.K.Access
+		}
 	}
 	t.Register(Verbs(e)...)
-}
-
-// Check implements verbs.Stores: p must hold need on the store (it opens
-// it, as Run will).
-func (e *Env) Check(ctx context.Context, p *access.Principal, id string, need rt.Level, what string) error {
-	_, _, err := kernelEnv{K: e.K}.open(ctx, p, id, need, what)
-	return err
 }
 
 // sampleDeps is what sample.run needs from e (read per call: the model

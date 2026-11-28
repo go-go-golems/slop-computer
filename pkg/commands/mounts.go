@@ -20,12 +20,12 @@ import (
 
 func mountVerbs(e mountEnv) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[ServerHostsIn, ServerHostsOut]{Name: "server.hosts", Doc: "This server's hosts: main, live, static and sandbox.", Scope: verbs.Read, Action: authz.Platform,
+		verbs.Def[ServerHostsIn, ServerHostsOut]{Name: "server.hosts", Doc: "This server's hosts: main, live, static and sandbox.", Action: authz.Platform,
 			Run: func(req verbs.Req, in ServerHostsIn) (ServerHostsOut, error) {
 				h := e.Cfg.Hosts
 				return ServerHostsOut{Main: h.Main, Live: h.Live, Static: h.Static, Sandbox: h.Sandbox}, nil
 			}}.Verb(),
-		verbs.Def[MountLsIn, []map[string]any]{Name: "mount.ls", Doc: "List mounts (of one host).", Scope: verbs.Read, Action: authz.Platform,
+		verbs.Def[MountLsIn, []map[string]any]{Name: "mount.ls", Doc: "List mounts (of one host).", Action: authz.Platform,
 			Run: func(req verbs.Req, in MountLsIn) ([]map[string]any, error) {
 				ctx := req.Context
 				ms, err := e.K.Registry.Mounts(ctx, in.Host)
@@ -53,7 +53,7 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				return out, nil
 			}}.Verb(),
 		verbs.Def[MountSetIn, MountSetOut]{Name: "mount.set", Doc: "Mount a store (or a :param naming stores) at host+path. A host is live or static, set in configuration.",
-			Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+			Effect: access.EffectWrite, Action: authz.PlatformAdmin,
 			Run: func(r verbs.Req, in MountSetIn) (MountSetOut, error) {
 				e, p := e, r.Principal
 				m := registry.Mount{Host: in.Host, Path: in.Path, Store: in.Store, StoreParam: in.StoreParam,
@@ -74,7 +74,7 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				e.restartServed(r, before, &m)
 				out := MountSetOut{Mount: m, URL: e.Cfg.Origin(m.Host) + m.Path}
 				if m.Store != "" {
-					if d, _, _ := e.K.Access.Can(r, nil, m.Store, rt.LevelView, "", true); !d.OK {
+					if d, _, _ := e.K.Access.Can(r, access.Principal{}, m.Store, rt.LevelView, "", true); !d.OK {
 						out.Note = "guests cannot read " + m.Store + ": signed-in visitors with a grant can; grant @guest view to make it public"
 						if e.Cfg.HostKind(m.Host) == "static" {
 							out.Note = "a static host serves guests only, and guests cannot read " + m.Store + ": grant @guest view to publish it"
@@ -83,7 +83,7 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[MountRmIn, MountRmOut]{Name: "mount.rm", Doc: "Remove a mount (mount undo brings it back).", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[MountRmIn, MountRmOut]{Name: "mount.rm", Doc: "Remove a mount (mount undo brings it back).", Effect: access.EffectWrite, Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in MountRmIn) (MountRmOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -97,7 +97,7 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				}
 				return MountRmOut{Removed: in.Host + in.Path}, err
 			}}.Verb(),
-		verbs.Def[MountUndoIn, MountUndoOut]{Name: "mount.undo", Doc: "Restore a mount to its value before its last change.", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[MountUndoIn, MountUndoOut]{Name: "mount.undo", Doc: "Restore a mount to its value before its last change.", Effect: access.EffectWrite, Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in MountUndoIn) (MountUndoOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -113,11 +113,11 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				return MountUndoOut{Restored: m}, nil
 			}}.Verb(),
 		verbs.Def[MountRoutesIn, []MountRoute]{Name: "mount.routes", Doc: "The actor routes a mount serves: each route key of the store, whether the mount's API policy allows it, and the level and audiences it needs there.",
-			Scope: verbs.Read, AdminOnly: true, Action: authz.PlatformAdmin,
+			Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in MountRoutesIn) ([]MountRoute, error) {
 				return e.mountRoutes(req.Context, in)
 			}}.Verb(),
-		verbs.Def[AppStatusIn, AppStatusOut]{Name: "app.status", Doc: "The app a store runs: app store, snapshot, manifest, and why it is broken if it is.", Scope: verbs.Read, Action: authz.StoreRead,
+		verbs.Def[AppStatusIn, AppStatusOut]{Name: "app.status", Doc: "The app a store runs: app store, snapshot, manifest, and why it is broken if it is.", Action: authz.StoreRead,
 			Run: func(req verbs.Req, in AppStatusIn) (AppStatusOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -152,11 +152,11 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[StoreShowIn, map[string]any]{Name: "store.show", Doc: "Everything about one store in one answer: the app it runs and where its code is, where it is mounted, its data (collections, SQL tables), grants, aliases, actions and alarms, and what to run next.", Scope: verbs.Read, Action: authz.StoreRead, StoreArg: "store",
+		verbs.Def[StoreShowIn, map[string]any]{Name: "store.show", Doc: "Everything about one store in one answer: the app it runs and where its code is, where it is mounted, its data (collections, SQL tables), grants, aliases, actions and alarms, and what to run next.", Action: authz.StoreRead, StoreArg: "store",
 			Run: func(req verbs.Req, in StoreShowIn) (map[string]any, error) {
 				return e.show(req.Context, req.Principal, in.Store)
 			}}.Verb(),
-		verbs.Def[AppLsIn, []map[string]any]{Name: "app.ls", Doc: "List the stores that are apps (their tree's main snapshot holds app.json).", Scope: verbs.Read, Action: authz.Platform,
+		verbs.Def[AppLsIn, []map[string]any]{Name: "app.ls", Doc: "List the stores that are apps (their tree's main snapshot holds app.json).", Action: authz.Platform,
 			Run: func(req verbs.Req, in AppLsIn) ([]map[string]any, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -277,7 +277,7 @@ func splitSlash(p string) []string {
 // aliasTemplate reads mount.set's aliases: the bindings each store the mount
 // creates gets (SLOP3-008 phase 4), checked as bind.set checks them, against
 // the admin setting the mount (who must hold what they template).
-func aliasTemplate(ctx context.Context, e mountEnv, p *access.Principal, in []AliasIn, m registry.Mount) ([]registry.Binding, error) {
+func aliasTemplate(ctx context.Context, e mountEnv, p access.Principal, in []AliasIn, m registry.Mount) ([]registry.Binding, error) {
 	if len(in) > 0 && m.CreateApp == "" {
 		return nil, verbs.Errf("invalid_argument", "aliases go with createApp: they bind the stores a mount creates")
 	}
@@ -568,7 +568,7 @@ type StoreShowIn struct {
 // show is store.show: the questions a person new to a store asks (round
 // js-3, the inheritor: store ls, mount ls, app status and explain can took
 // four commands to say what /tasks is).
-func (e mountEnv) show(ctx context.Context, p *access.Principal, id string) (map[string]any, error) {
+func (e mountEnv) show(ctx context.Context, p access.Principal, id string) (map[string]any, error) {
 	st, d, err := e.open(ctx, p, id, rt.LevelView, "reading")
 	if err != nil {
 		return nil, err

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
@@ -88,25 +89,27 @@ func TestToolForms(t *testing.T) {
 	}
 }
 
-// Effects: read or write from the scope, govern on the verbs an app's call
-// must have its person confirm (SLOP3-002's list), stream on sample.run.
+// Effects: read or write, govern on the verbs an app's call must have its
+// person confirm (SLOP3-002's list), program on the verbs whose work is
+// other verbs; only sample.run streams.
 func TestEffects(t *testing.T) {
-	gov := map[string]bool{}
+	gov, prog := map[string]bool{}, map[string]bool{}
 	for _, v := range listed().All() {
 		switch v.Effect {
-		case verbs.EffectRead, verbs.EffectWrite:
-		case verbs.EffectGovern:
+		case access.EffectRead, access.EffectWrite:
+		case access.EffectGovern:
 			gov[v.Name] = true
-		case verbs.EffectStream:
-			if v.Name != "sample.run" {
-				t.Fatalf("%s streams", v.Name)
-			}
+		case access.EffectProgram:
+			prog[v.Name] = true
 		default:
 			t.Fatalf("%s: effect %q", v.Name, v.Effect)
 		}
-		if v.Effect == verbs.EffectRead && v.Scope == verbs.Write {
-			t.Fatalf("%s writes but says read", v.Name)
+		if v.Stream && v.Name != "sample.run" {
+			t.Fatalf("%s streams", v.Name)
 		}
+	}
+	if !reflect.DeepEqual(prog, map[string]bool{"eval": true, "app.verb": true}) {
+		t.Fatalf("program verbs = %v", prog)
 	}
 	want := map[string]bool{"people.role": true, "policy.set": true, "llm.set": true, "llm.rm": true, "llm.reset": true,
 		"sub.grant": true, "sub.revoke": true, "secret.set": true, "secret.rm": true}

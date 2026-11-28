@@ -73,7 +73,7 @@ func onOff(s string) (bool, error) {
 
 func policyVerbs(e policyEnv) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[PolicyLsIn, PolicyLsOut]{Name: "policy.ls", Doc: "Show an app's policy matrix: which policy capabilities each audience may use.", Scope: verbs.Read, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[PolicyLsIn, PolicyLsOut]{Name: "policy.ls", Doc: "Show an app's policy matrix: which policy capabilities each audience may use.", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in PolicyLsIn) (PolicyLsOut, error) {
 				ctx := req.Context
 				if err := e.policyApp(ctx, in.App); err != nil {
@@ -86,7 +86,7 @@ func policyVerbs(e policyEnv) []*verbs.Verb {
 				cells, err := e.K.Gov.PolicyMatrix(ctx, in.App, caps)
 				return PolicyLsOut{App: in.App, Declared: caps, Cells: cells}, err
 			}}.Verb(),
-		verbs.Def[PolicySetIn, PolicySetOut]{Name: "policy.set", Effect: verbs.EffectGovern, Doc: "Turn a policy cell on or off: app, capability (assets, sample, user.email, fetch, secrets, platform, stores), @audience, on|off.", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[PolicySetIn, PolicySetOut]{Name: "policy.set", Effect: access.EffectGovern, Doc: "Turn a policy cell on or off: app, capability (assets, sample, user.email, fetch, secrets, platform, stores), @audience, on|off.", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in PolicySetIn) (PolicySetOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -118,12 +118,12 @@ func policyVerbs(e policyEnv) []*verbs.Verb {
 				}
 				return PolicySetOut{App: in.App, Capability: c, Audience: aud, Allowed: on}, nil
 			}}.Verb(),
-		verbs.Def[LlmLsIn, []llm.LLMRow]{Name: "llm.ls", Doc: "List LLM access rows (people and audience defaults) with their monthly budgets.", Scope: verbs.Read, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[LlmLsIn, []llm.LLMRow]{Name: "llm.ls", Doc: "List LLM access rows (people and audience defaults) with their monthly budgets.", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in LlmLsIn) ([]llm.LLMRow, error) {
 				ctx := req.Context
 				return e.K.Ledger.LLMRows(ctx)
 			}}.Verb(),
-		verbs.Def[LlmSetIn, LlmSetOut]{Name: "llm.set", Effect: verbs.EffectGovern, Doc: "Give a person (usr_…, vis_…, an email), an audience (@guest, @member, @subscriber, @admin), @store (stores acting on their own) or one store (store:<id>) LLM access on or off, with a monthly token budget.", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[LlmSetIn, LlmSetOut]{Name: "llm.set", Effect: access.EffectGovern, Doc: "Give a person (usr_…, vis_…, an email), an audience (@guest, @member, @subscriber, @admin), @store (stores acting on their own) or one store (store:<id>) LLM access on or off, with a monthly token budget.", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in LlmSetIn) (LlmSetOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -164,13 +164,13 @@ func policyVerbs(e policyEnv) []*verbs.Verb {
 				}
 				return LlmSetOut{Subject: sub, Allowed: on, Budget: budget}, nil
 			}}.Verb(),
-		verbs.Def[LlmRmIn, LlmRmOut]{Name: "llm.rm", Effect: verbs.EffectGovern, Doc: "Remove a person's own LLM row (they fall back to their audience's).", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[LlmRmIn, LlmRmOut]{Name: "llm.rm", Effect: access.EffectGovern, Doc: "Remove a person's own LLM row (they fall back to their audience's).", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in LlmRmIn) (LlmRmOut, error) {
 				ctx := req.Context
 				p := req.Principal
 				return LlmRmOut{Removed: in.Subject}, e.K.Ledger.RemoveLLM(ctx, p.ID(), p.ViaLabel(), in.Subject)
 			}}.Verb(),
-		verbs.Def[LlmUsageIn, LlmUsageOut]{Name: "llm.usage", Doc: "A person's LLM access and usage this month (yours by default).", Scope: verbs.Read, Action: authz.Account,
+		verbs.Def[LlmUsageIn, LlmUsageOut]{Name: "llm.usage", Doc: "A person's LLM access and usage this month (yours by default).", Action: authz.Account,
 			Run: func(req verbs.Req, in LlmUsageIn) (LlmUsageOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -180,7 +180,7 @@ func policyVerbs(e policyEnv) []*verbs.Verb {
 					if !p.IsAdmin() {
 						return LlmUsageOut{}, verbs.Errf("permission_denied", "only admins look at a store's usage")
 					}
-					q = &access.Principal{Kind: access.KindStore, Store: id}
+					q = access.StorePrincipal(id, "")
 				} else if s := in.Person; s != "" {
 					pp, err := e.personArg(ctx, s)
 					if err != nil {
@@ -194,7 +194,7 @@ func policyVerbs(e policyEnv) []*verbs.Verb {
 				aud := e.K.Access.AudienceOf(ctx, q)
 				return LlmUsageOut{Person: q.ID(), Audience: aud, Llm: e.K.Ledger.LLMFor(ctx, q.ID(), string(aud))}, nil
 			}}.Verb(),
-		verbs.Def[LlmResetIn, LlmResetOut]{Name: "llm.reset", Effect: verbs.EffectGovern, Doc: "Set a person's usage this month to zero.", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[LlmResetIn, LlmResetOut]{Name: "llm.reset", Effect: access.EffectGovern, Doc: "Set a person's usage this month to zero.", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in LlmResetIn) (LlmResetOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -204,12 +204,12 @@ func policyVerbs(e policyEnv) []*verbs.Verb {
 				}
 				return LlmResetOut{Reset: pp.ID}, e.K.Ledger.ResetLLMUsage(ctx, p.ID(), p.ViaLabel(), pp.ID)
 			}}.Verb(),
-		verbs.Def[SecretLsIn, []map[string]any]{Name: "secret.ls", Doc: "List an app's secret names (never values).", Scope: verbs.Read, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[SecretLsIn, []map[string]any]{Name: "secret.ls", Doc: "List an app's secret names (never values).", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in SecretLsIn) ([]map[string]any, error) {
 				ctx := req.Context
 				return e.K.Gov.SecretNames(ctx, in.App)
 			}}.Verb(),
-		verbs.Def[SecretSetIn, SecretSetOut]{Name: "secret.set", Effect: verbs.EffectGovern, Doc: "Set an app's secret (encrypted at rest); the actor reads it if app.json slop.secrets lists it and the policy allows.", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[SecretSetIn, SecretSetOut]{Name: "secret.set", Effect: access.EffectGovern, Doc: "Set an app's secret (encrypted at rest); the actor reads it if app.json slop.secrets lists it and the policy allows.", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in SecretSetIn) (SecretSetOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -222,7 +222,7 @@ func policyVerbs(e policyEnv) []*verbs.Verb {
 				}
 				return SecretSetOut{App: in.App, Name: in.Name, Length: strconv.Itoa(len(in.Value))}, nil
 			}}.Verb(),
-		verbs.Def[SecretRmIn, SecretRmOut]{Name: "secret.rm", Effect: verbs.EffectGovern, Doc: "Remove an app's secret.", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[SecretRmIn, SecretRmOut]{Name: "secret.rm", Effect: access.EffectGovern, Doc: "Remove an app's secret.", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in SecretRmIn) (SecretRmOut, error) {
 				ctx := req.Context
 				p := req.Principal

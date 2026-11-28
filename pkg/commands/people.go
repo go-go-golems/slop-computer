@@ -12,20 +12,24 @@ import (
 
 func peopleVerbs(e peopleEnv) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[WhoamiIn, WhoamiOut]{Name: "whoami", Doc: "Who this call acts as: person, role, token and scopes (slop explain can shows your audience and level on a store).", Scope: verbs.Read, Action: authz.Account,
+		verbs.Def[WhoamiIn, WhoamiOut]{Name: "whoami", Doc: "Who this call acts as: person, role, token and scopes (slop explain can shows your audience and level on a store).", Action: authz.Account,
 			Run: func(req verbs.Req, in WhoamiIn) (WhoamiOut, error) {
 				p := req.Principal
-				out := WhoamiOut{Kind: p.Kind, ID: p.ID(), Via: p.ViaLabel()}
-				if p.Person != nil {
-					out.Person = p.Person
+				out := WhoamiOut{Kind: kindOf(p), ID: p.ID(), Via: p.ViaLabel()}
+				if p.Subject.Person != nil {
+					out.Person = p.Subject.Person
 				}
-				if p.TokenID != "" {
-					out.Token = ptr[string](p.TokenID)
-					out.Scopes = ptr[[]string](p.Scopes)
+				if id, _ := p.Token(); id != "" {
+					t, err := e.People.Token(req.Context, id)
+					if err != nil {
+						return out, err
+					}
+					out.Token = ptr[string](id)
+					out.Scopes = ptr[[]string](t.Scopes)
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[TokenLsIn, []identity.Token]{Name: "token.ls", Doc: "List your API tokens (admins: --all for everyone's).", Scope: verbs.Read, Action: authz.Account,
+		verbs.Def[TokenLsIn, []identity.Token]{Name: "token.ls", Doc: "List your API tokens (admins: --all for everyone's).", Action: authz.Account,
 			Run: func(req verbs.Req, in TokenLsIn) ([]identity.Token, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -38,25 +42,23 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 				}
 				return e.People.Tokens(ctx, who)
 			}}.Verb(),
-		verbs.Def[TokenNewIn, TokenNewOut]{Name: "token.new", Doc: "Make an API token; its secret is shown once.", Scope: verbs.Write, Action: authz.Account,
+		verbs.Def[TokenNewIn, TokenNewOut]{Name: "token.new", Doc: "Make an API token; its secret is shown once.", Effect: access.EffectWrite, Action: authz.Account,
 			Run: func(req verbs.Req, in TokenNewIn) (TokenNewOut, error) {
 				ctx := req.Context
 				p := req.Principal
-				if p.Person == nil || p.Person.Kind != "user" {
+				if p.Subject.Person == nil || p.Subject.Person.Kind != "user" {
 					return TokenNewOut{}, verbs.Errf("permission_denied", "only signed-in people make tokens")
 				}
 				scopes := []string(in.Scopes)
 				if len(scopes) == 0 {
 					scopes = []string{sysdb.ScopeRead, sysdb.ScopeWrite}
 				}
-				if p.Kind == access.KindToken {
-					for _, sc := range scopes {
-						if !p.HasScope(sc) {
-							return TokenNewOut{}, verbs.Errf("permission_denied", "a token cannot make a token with more scopes than its own")
-						}
-					}
+				// A token's new token stays within its effects and admin power.
+				lim, want := p.Limits(), access.ScopeLimits(scopes, 0)
+				if !want.Effects.Within(lim.Effects) || want.Admin && !lim.Admin {
+					return TokenNewOut{}, verbs.Errf("permission_denied", "a token cannot make a token with more scopes than its own")
 				}
-				scopes, err := identity.CheckTokenGrant(p.Role(), scopes, int(or(in.Days, 30)))
+				scopes, err := identity.CheckTokenGrant(p.Subject.Person.Role, scopes, int(or(in.Days, 30)))
 				if err != nil {
 					var ge *identity.GrantError
 					if errors.As(err, &ge) {
@@ -70,7 +72,7 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 				}
 				return TokenNewOut{Token: secret, Info: t}, nil
 			}}.Verb(),
-		verbs.Def[TokenRmIn, TokenRmOut]{Name: "token.rm", Doc: "Revoke a token.", Scope: verbs.Write, Action: authz.Account,
+		verbs.Def[TokenRmIn, TokenRmOut]{Name: "token.rm", Doc: "Revoke a token.", Effect: access.EffectWrite, Action: authz.Account,
 			Run: func(req verbs.Req, in TokenRmIn) (TokenRmOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -89,7 +91,7 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 				}
 				return TokenRmOut{Revoked: t.ID}, nil
 			}}.Verb(),
-		verbs.Def[PeopleLsIn, []sysdb.Person]{Name: "people.ls", Doc: "List people: users, or guests with --kind guest.", Scope: verbs.Read, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[PeopleLsIn, []sysdb.Person]{Name: "people.ls", Doc: "List people: users, or guests with --kind guest.", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in PeopleLsIn) ([]sysdb.Person, error) {
 				ctx := req.Context
 				kind := in.Kind
@@ -98,7 +100,7 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 				}
 				return e.People.People(ctx, kind)
 			}}.Verb(),
-		verbs.Def[PeopleRoleIn, sysdb.Person]{Name: "people.role", Effect: verbs.EffectGovern, Doc: "Set a user's role: pending, member, admin or disabled.", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[PeopleRoleIn, sysdb.Person]{Name: "people.role", Effect: access.EffectGovern, Doc: "Set a user's role: pending, member, admin or disabled.", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in PeopleRoleIn) (sysdb.Person, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -114,7 +116,7 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 				}
 				return pp, nil
 			}}.Verb(),
-		verbs.Def[LogSystemIn, []sysdb.LogEntry]{Name: "log.system", Doc: "The platform log: sign-ups, roles, tokens, grants, mounts, policy.", Scope: verbs.Read, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[LogSystemIn, []sysdb.LogEntry]{Name: "log.system", Doc: "The platform log: sign-ups, roles, tokens, grants, mounts, policy.", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in LogSystemIn) ([]sysdb.LogEntry, error) {
 				ctx := req.Context
 				return e.Sys.Logs(ctx, int(or(in.Limit, 100)))
@@ -178,4 +180,19 @@ type TokenNewOut struct {
 // TokenRmOut is token.rm's result.
 type TokenRmOut struct {
 	Revoked string `json:"revoked"`
+}
+
+// kindOf is whoami's kind: user, guest, token, store or system.
+func kindOf(p access.Principal) string {
+	switch {
+	case p.Cred.Kind == access.CredDelegate:
+		return "token"
+	case p.Subject.Kind == access.SubjectStore:
+		return "store"
+	case p.Subject.Kind == access.SubjectSystem:
+		return "system"
+	case p.Subject.IsUser():
+		return "user"
+	}
+	return "guest"
 }

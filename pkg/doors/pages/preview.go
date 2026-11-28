@@ -26,8 +26,8 @@ func (s *Door) servePreview(w http.ResponseWriter, r *http.Request, label string
 		notFound(w)
 		return
 	}
-	who := s.Web.PersonAs(ctx, pv.Person, "preview")
-	if who == nil {
+	who, ok := s.Web.PersonAs(ctx, pv.Person, "preview")
+	if !ok {
 		notFound(w)
 		return
 	}

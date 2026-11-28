@@ -70,7 +70,7 @@ func (s *Door) siteRevokeLink(w http.ResponseWriter, r *http.Request, linkID str
 
 // redeemLink gives p the level of a share link on a store. A link never
 // lowers a level; an expired or revoked one is link_invalid.
-func (s *Door) redeemLink(ctx context.Context, storeID, token string, p *access.Principal) error {
+func (s *Door) redeemLink(ctx context.Context, storeID, token string, p access.Principal) error {
 	row, err := s.Registry.StoreByID(ctx, storeID)
 	if err != nil {
 		return err
@@ -82,8 +82,8 @@ func (s *Door) redeemLink(ctx context.Context, storeID, token string, p *access.
 
 // claimable is what the guest a person signed in over left behind. With
 // nothing left, the offer is settled at once.
-func (s *Door) claimable(r *http.Request, p *access.Principal, sess *identity.Session) map[string]int {
-	if p == nil || p.Kind != access.KindUser || sess == nil || sess.FromGuest == "" {
+func (s *Door) claimable(r *http.Request, p access.Principal, sess *identity.Session) map[string]int {
+	if !p.Subject.IsUser() || sess == nil || sess.FromGuest == "" {
 		return nil
 	}
 	ctx := r.Context()
@@ -122,7 +122,7 @@ func (s *Door) siteClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	p, sess := s.sitePrincipal(r)
-	if p == nil || p.Kind != access.KindUser || sess == nil || sess.FromGuest == "" {
+	if !p.Subject.IsUser() || sess == nil || sess.FromGuest == "" {
 		httpx.Fail(w, 404, "not_found", "there is nothing to keep")
 		return
 	}

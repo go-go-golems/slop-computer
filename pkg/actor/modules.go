@@ -600,7 +600,7 @@ func (a *Actor) storesModule() goja.Value {
 			a.throw(fail("not_found", "no binding for %q on %s", alias, a.st.ID))
 		}
 		target := b.Target
-		me := &access.Principal{Kind: access.KindStore, Store: a.st.ID}
+		me := access.StorePrincipal(a.st.ID, "")
 		// fresh decides again on every call through the handle, in the
 		// calling turn (SLOP3-007): a handle kept across turns stops working
 		// once the grant to store:<id> is gone. It returns the turn's

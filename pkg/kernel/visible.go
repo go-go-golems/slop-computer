@@ -8,7 +8,7 @@ import (
 )
 
 // VisibleStores lists what p owns or holds a grant on.
-func (k *Kernel) VisibleStores(ctx context.Context, p *access.Principal) ([]sysdb.StoreRow, error) {
+func (k *Kernel) VisibleStores(ctx context.Context, p access.Principal) ([]sysdb.StoreRow, error) {
 	aud := k.Access.AudienceOf(ctx, p)
 	subjects := []string{}
 	if id := p.ID(); id != "" {

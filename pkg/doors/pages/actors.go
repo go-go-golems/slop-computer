@@ -19,15 +19,16 @@ import (
 
 // viewPrincipal rebuilds the principal of a view's person (for an actor's
 // view, its event's visitor).
-func (s *Door) viewPrincipal(ctx context.Context, v *rt.View) *access.Principal {
+func (s *Door) viewPrincipal(ctx context.Context, v *rt.View) access.Principal {
 	if v.User == "" {
-		return nil
+		return access.Principal{}
 	}
 	via := "page"
 	if v.Kind == rt.KindActor {
 		via = "actor"
 	}
-	return s.Web.PersonAs(ctx, v.User, via)
+	p, _ := s.Web.PersonAs(ctx, v.User, via)
+	return p
 }
 
 func actorFail(err error) error {
@@ -142,7 +143,7 @@ var apiResponseHeaders = map[string]bool{"Cache-Control": true, "Content-Type": 
 // with an API policy (SLOP3-012) answers only below its prefix, only with
 // the routes its allowlist covers, at the level its floors require, and
 // filters what the actor sends back.
-func (s *Door) serveActorRoute(w http.ResponseWriter, r *http.Request, res *resolved, p *access.Principal) bool {
+func (s *Door) serveActorRoute(w http.ResponseWriter, r *http.Request, res *resolved, p access.Principal) bool {
 	if s.A == nil || res.run.Manifest == nil || res.run.Manifest.Actor == "" {
 		return false
 	}
@@ -319,7 +320,7 @@ func (s *Door) serveBoundAsset(w http.ResponseWriter, r *http.Request, storeID s
 		notFound(w)
 		return
 	}
-	me := &access.Principal{Kind: access.KindStore, Store: storeID}
+	me := access.StorePrincipal(storeID, "")
 	st, d, err := s.K.Open(ctx, me, b.Target, rt.LevelView, "reading", true)
 	if err != nil || !d.OK {
 		notFound(w)

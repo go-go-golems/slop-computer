@@ -29,7 +29,7 @@ import (
 type Host interface {
 	// Viewer is the person behind a view, as they are known elsewhere (nil:
 	// nobody, who holds what @guest is given).
-	Viewer(ctx context.Context, v *rt.View) *access.Principal
+	Viewer(ctx context.Context, v *rt.View) access.Principal
 }
 
 // Registry serves the registry's documents (pkg/registry).

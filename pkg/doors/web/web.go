@@ -41,47 +41,62 @@ func (w *Sessions) SetCookie(rw http.ResponseWriter, name, value string, maxAge 
 }
 
 // Principal resolves the caller on the main host: a bearer token, or a
-// session cookie. It returns nil for nobody, and the session for CSRF checks.
-func (w *Sessions) Principal(r *http.Request) (*access.Principal, *identity.Session, error) {
+// session cookie. It returns the zero principal for nobody, and the
+// session for CSRF checks.
+func (w *Sessions) Principal(r *http.Request) (access.Principal, *identity.Session, error) {
 	ctx := r.Context()
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		t, err := w.People.TokenBySecret(ctx, strings.TrimPrefix(h, "Bearer "))
 		if err != nil {
-			return nil, nil, err
+			return access.Principal{}, nil, err
 		}
-		p := w.PersonAs(ctx, t.Person, "http")
-		if p == nil {
-			return nil, nil, sysdb.ErrNotFound
+		p, ok := w.TokenAs(ctx, t, "http")
+		if !ok {
+			return access.Principal{}, nil, sysdb.ErrNotFound
 		}
-		p.Kind, p.TokenID, p.TokenName, p.Scopes = access.KindToken, t.ID, t.Name, t.Scopes
 		return p, nil, nil
 	}
 	c, err := r.Cookie(w.CookieName())
 	if err != nil || c.Value == "" {
-		return nil, nil, nil
+		return access.Principal{}, nil, nil
 	}
 	sess, err := w.People.SessionBySecret(ctx, c.Value, r.Host)
 	if err != nil {
-		return nil, nil, nil
+		return access.Principal{}, nil, nil
 	}
-	p := w.PersonAs(ctx, sess.Person, "http")
-	if p == nil {
-		return nil, nil, nil
+	p, ok := w.PersonAs(ctx, sess.Person, "http")
+	if !ok {
+		return access.Principal{}, nil, nil
 	}
 	return p, &sess, nil
 }
 
-// PersonAs is the principal person id acts as through via, or nil when the
-// person is gone or their account is disabled. Sessions, tokens, views,
+// PersonAs is the principal person id acts as through door, or false when
+// the person is gone or their account is disabled. Sessions, tokens, views,
 // previews and apps acting for their payer all turn a stored person id into
 // someone who acts here, so a disabled account is refused the same way on
 // every door.
-func (w *Sessions) PersonAs(ctx context.Context, id, via string) *access.Principal {
+func (w *Sessions) PersonAs(ctx context.Context, id, door string) (access.Principal, bool) {
 	p, err := w.People.Person(ctx, id)
 	if err != nil || p.Role == sysdb.RoleDisabled {
-		return nil
+		return access.Principal{}, false
 	}
-	return access.PersonPrincipal(p, via)
+	return access.PersonPrincipal(p, door), true
+}
+
+// TokenAs is the principal a live token acts as through door: its person,
+// narrowed by a chain of one delegate made from the token's scopes and
+// lifetime. False when the person is gone or disabled.
+func (w *Sessions) TokenAs(ctx context.Context, t identity.Token, door string) (access.Principal, bool) {
+	p, err := w.People.Person(ctx, t.Person)
+	if err != nil || p.Role == sysdb.RoleDisabled {
+		return access.Principal{}, false
+	}
+	var exp int64
+	if t.ExpiresAt != nil {
+		exp = *t.ExpiresAt
+	}
+	return access.TokenPrincipal(p, t.ID, t.Name, t.Scopes, t.CreatedAt, exp, door), true
 }
 
 // ClientIP is the caller's address (X-Forwarded-For only behind a trusted
@@ -97,13 +112,6 @@ func (w *Sessions) ClientIP(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return h
-}
-
-type ctxKey struct{}
-
-// WithPrincipal stores the principal in a context.
-func WithPrincipal(ctx context.Context, p *access.Principal) context.Context {
-	return context.WithValue(ctx, ctxKey{}, p)
 }
 
 // WriteSSE writes one server-sent event.

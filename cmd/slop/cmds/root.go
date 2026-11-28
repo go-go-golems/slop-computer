@@ -330,7 +330,7 @@ func verbCommand(v *verbs.Verb) *cobra.Command {
 				return err
 			}
 			var res any
-			if v.Effect == verbs.EffectStream {
+			if v.Stream {
 				// parts with a delta show on stderr as they arrive; the
 				// result is printed as usual
 				streamed := false

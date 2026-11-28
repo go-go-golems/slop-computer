@@ -18,14 +18,14 @@ const PreviewTTL = time.Hour
 
 func previewVerbs(e previewEnv) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[PreviewURLIn, PreviewURLOut]{Name: "preview.url", Doc: "A private preview of a store's snapshot on its own sandbox origin, with the pick-and-pin bridge, framed only by parent (an origin of this server); it serves for an hour.", Scope: verbs.Read, Action: authz.StoreRead,
+		verbs.Def[PreviewURLIn, PreviewURLOut]{Name: "preview.url", Doc: "A private preview of a store's snapshot on its own sandbox origin, with the pick-and-pin bridge, framed only by parent (an origin of this server); it serves for an hour.", Action: authz.StoreRead,
 			Run: func(req verbs.Req, in PreviewURLIn) (PreviewURLOut, error) {
 				ctx := req.Context
 				p := req.Principal
 				if e.Cfg.Hosts.Sandbox == "" {
 					return PreviewURLOut{}, verbs.Errf("unavailable", "this server has no sandbox host")
 				}
-				if p.Person == nil {
+				if p.Subject.Person == nil {
 					return PreviewURLOut{}, verbs.Errf("unauthenticated", "previews are for people")
 				}
 				s, _, err := e.open(ctx, p, in.Store, rt.LevelView, "previewing")
@@ -50,7 +50,7 @@ func previewVerbs(e previewEnv) []*verbs.Verb {
 				if _, err := rand.Read(b); err != nil {
 					return PreviewURLOut{}, err
 				}
-				pv := registry.Preview{Label: "p" + hex.EncodeToString(b), Store: s.ID, N: n, Person: p.Person.ID, Parent: parent,
+				pv := registry.Preview{Label: "p" + hex.EncodeToString(b), Store: s.ID, N: n, Person: p.Subject.Person.ID, Parent: parent,
 					ExpiresAt: e.K.Sys.NowMs() + PreviewTTL.Milliseconds()}
 				if err := e.K.Registry.CreatePreview(ctx, pv); err != nil {
 					return PreviewURLOut{}, err

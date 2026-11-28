@@ -16,7 +16,7 @@ import (
 // Code and Trace say why), and the caller words it for its door. Store,
 // unchecked, is for the kernel's own work and for code that already holds
 // a decided level (a view, an actor's own store).
-func (k *Kernel) Open(ctx context.Context, p *access.Principal, id string, need rt.Level, what string, hidden bool) (*store.Store, access.Decision, error) {
+func (k *Kernel) Open(ctx context.Context, p access.Principal, id string, need rt.Level, what string, hidden bool) (*store.Store, access.Decision, error) {
 	d, _, err := k.Access.Can(ctx, p, id, need, what, hidden)
 	if err != nil || !d.OK {
 		return nil, d, err

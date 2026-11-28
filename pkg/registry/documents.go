@@ -32,11 +32,11 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
 
-// regPrincipal is the viewer as the registry's caller; nil for a visitor
-// without an id, who reads nothing there.
-func (d *Docs) regPrincipal(ctx context.Context, v *rt.View) *access.Principal {
+// regPrincipal is the viewer as the registry's caller; nobody for a
+// visitor without an id, who reads nothing there.
+func (d *Docs) regPrincipal(ctx context.Context, v *rt.View) access.Principal {
 	if v.User == "" {
-		return nil
+		return access.Principal{}
 	}
 	return d.Host.ActingApp(ctx, v)
 }
@@ -45,10 +45,10 @@ func (d *Docs) regPrincipal(ctx context.Context, v *rt.View) *access.Principal {
 // objects; nil when the verb refuses (the viewer may not see them).
 func (d *Docs) regRows(ctx context.Context, v *rt.View, verb string, args verbs.Args) []map[string]any {
 	p := d.regPrincipal(ctx, v)
-	if p == nil {
+	if p.ID() == "" {
 		return nil
 	}
-	out, err := d.Verbs.Call(d.Host.WithPrincipal(ctx, p), p, verb, args)
+	out, err := d.Verbs.Call(ctx, p, verb, args)
 	if err != nil {
 		return nil
 	}
@@ -249,7 +249,7 @@ func (d *Docs) Write(ctx context.Context, v *rt.View, tgt rt.Target, in WriteIn)
 		return 0, err
 	}
 	p := d.regPrincipal(ctx, v)
-	if p == nil || p.Person == nil {
+	if p.Subject.Person == nil {
 		return 0, errf("permission_denied", "only a signed-in person changes the registry")
 	}
 	if in.IfVersion != nil {
@@ -259,14 +259,14 @@ func (d *Docs) Write(ctx context.Context, v *rt.View, tgt rt.Target, in WriteIn)
 	}
 	// Refuse what the verb would refuse before asking anyone to allow it,
 	// then ask the person in the shell (once per view and call).
-	if err := d.Verbs.Check(p, w.verb, w.args); err != nil {
+	if err := d.Verbs.Check(ctx, p, w.verb, w.args); err != nil {
 		ve := verbs.AsError(err)
 		return 0, errf(ve.Code, "%s", ve.Message)
 	}
-	if c, ok := d.Confirm.Check(p.Person.ID, v.ID, v.App, v.App, w.verb, w.args); !ok {
+	if c, ok := d.Confirm.Check(p.Subject.Person.ID, v.ID, v.App, v.App, w.verb, w.args); !ok {
 		return 0, &Error{Code: "confirmation_required", Message: v.App + " asks to " + c.Summary, Confirm: c.ID}
 	}
-	if _, err := d.Verbs.Call(d.Host.WithPrincipal(ctx, p), p, w.verb, w.args); err != nil {
+	if _, err := d.Verbs.Call(ctx, p, w.verb, w.args); err != nil {
 		ve := verbs.AsError(err)
 		return 0, errf(ve.Code, "%s", ve.Message)
 	}

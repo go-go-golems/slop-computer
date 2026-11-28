@@ -14,7 +14,6 @@ import (
 	"sync"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
-	"github.com/go-go-golems/slop-computer/pkg/doors/web"
 	"github.com/go-go-golems/slop-computer/pkg/registry"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
@@ -23,23 +22,20 @@ import (
 // regHost is the server as the registry documents' Host.
 type regHost struct{ s *Door }
 
-func (h regHost) Viewer(ctx context.Context, v *rt.View) *access.Principal {
+func (h regHost) Viewer(ctx context.Context, v *rt.View) access.Principal {
 	return h.s.viewPrincipal(ctx, v)
 }
 
-func (h regHost) ActingApp(ctx context.Context, v *rt.View) *access.Principal {
+func (h regHost) ActingApp(ctx context.Context, v *rt.View) access.Principal {
 	if v.User == "" {
-		return nil
+		return access.Principal{}
 	}
-	return h.s.Web.PersonAs(ctx, v.User, "app:"+v.App)
+	p, _ := h.s.Web.PersonAs(ctx, v.User, "app:"+v.App)
+	return p
 }
 
 func (h regHost) Reachable(ctx context.Context, v *rt.View, ceil rt.Level) ([]sysdb.StoreRow, error) {
 	return h.s.reachableStores(ctx, v, ceil)
-}
-
-func (regHost) WithPrincipal(ctx context.Context, p *access.Principal) context.Context {
-	return web.WithPrincipal(ctx, p)
 }
 
 // regErr is a registry refusal as the runtime's error.

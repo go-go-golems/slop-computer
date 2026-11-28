@@ -23,10 +23,10 @@ var EvalTimeout = 60 * time.Second
 const maxEvalLogs = 1000
 
 func evalVerbs(e evalEnv) []*verbs.Verb {
-	// Scope read, so a read token can run a program of reads; Effect write,
-	// because the program may write (each call is checked as it runs), so
-	// MCP clients do not take it for a read-only tool.
-	return []*verbs.Verb{verbs.Def[EvalIn, any]{Name: "eval", Doc: "Run a JavaScript program on the server with every verb in scope as slop.<group>.<verb>(args).", Scope: verbs.Read, Effect: verbs.EffectWrite, Action: authz.Program,
+	// Effect program: a read token may start it, because each verb the
+	// program calls is checked as it runs, and MCP clients do not take it
+	// for a read-only tool, because it may write.
+	return []*verbs.Verb{verbs.Def[EvalIn, any]{Name: "eval", Doc: "Run a JavaScript program on the server with every verb in scope as slop.<group>.<verb>(args).", Effect: access.EffectProgram, Action: authz.Program,
 		Run: func(req verbs.Req, in EvalIn) (any, error) {
 			ctx := req.Context
 			p := req.Principal
@@ -40,11 +40,10 @@ func evalVerbs(e evalEnv) []*verbs.Verb {
 // runEval runs a program in a fresh runtime. Each verb it calls is a
 // separate, synchronous call with the caller's identity (via eval), so
 // every check applies exactly as from the CLI.
-func runEval(ctx context.Context, e evalEnv, p *access.Principal, source string, args any, readOnly, ts bool) (any, error) {
+func runEval(ctx context.Context, e evalEnv, p access.Principal, source string, args any, readOnly, ts bool) (any, error) {
 	vm := goja.New()
 	jsrt.ForAppCode(vm)
-	inner := *p
-	inner.Via = "eval"
+	inner := p.Through("eval")
 	logs := []string{}
 
 	console := vm.NewObject()
@@ -84,10 +83,10 @@ func runEval(ctx context.Context, e evalEnv, p *access.Principal, source string,
 				args = m
 			}
 			// By effect, not scope: app.verb has the read scope but may write.
-			if readOnly && v.Effect != verbs.EffectRead {
+			if readOnly && v.Effect != access.EffectRead {
 				throw(vm, verbs.Errf("permission_denied", "%s may write, and this program is read-only", v.Name))
 			}
-			res, err := e.Verbs.Call(ctx, &inner, v.Name, args)
+			res, err := e.Verbs.Call(ctx, inner, v.Name, args)
 			if err != nil {
 				throw(vm, verbs.AsError(err))
 			}

@@ -79,45 +79,45 @@ func (s *Door) parseState(v string) (string, string, bool) {
 // requests from this host's own pages: an unsafe request from another
 // origin acts as nobody (an app's sandbox origin is same-site, so SameSite
 // cookies alone would let its pages post as the person).
-func (s *Door) sitePrincipal(r *http.Request) (*access.Principal, *identity.Session) {
+func (s *Door) sitePrincipal(r *http.Request) (access.Principal, *identity.Session) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && s.crossOrigin(r) {
-		return nil, nil
+		return access.Principal{}, nil
 	}
 	c, err := r.Cookie(s.siteCookie())
 	if err != nil || c.Value == "" {
-		return nil, nil
+		return access.Principal{}, nil
 	}
 	sess, err := s.People.SessionBySecret(r.Context(), c.Value, r.Host)
 	if err != nil {
-		return nil, nil
+		return access.Principal{}, nil
 	}
-	p := s.Web.PersonAs(r.Context(), sess.Person, "page")
-	if p == nil {
-		return nil, nil
+	p, ok := s.Web.PersonAs(r.Context(), sess.Person, "page")
+	if !ok {
+		return access.Principal{}, nil
 	}
-	if p.Kind == access.KindGuest {
+	if p.Subject.IsGuest() {
 		s.People.SeeGuest(r.Context(), c.Value, sess)
 	}
 	return p, &sess
 }
 
 // newGuest gives this browser a guest id on this host.
-func (s *Door) newGuest(w http.ResponseWriter, r *http.Request) (*access.Principal, error) {
+func (s *Door) newGuest(w http.ResponseWriter, r *http.Request) (access.Principal, error) {
 	ip := s.Web.ClientIP(r)
 	limit := s.Cfg.GuestsPerHour
 	if limit <= 0 {
 		limit = identity.GuestsPerHour
 	}
 	if s.People.GuestsFrom(r.Context(), ip, time.Now().Add(-time.Hour).UnixMilli()) >= limit {
-		return nil, identity.ErrTooManyGuests
+		return access.Principal{}, identity.ErrTooManyGuests
 	}
 	g, err := s.People.CreateGuest(r.Context(), ip)
 	if err != nil {
-		return nil, err
+		return access.Principal{}, err
 	}
 	secret, _, err := s.People.CreateSessionFor(r.Context(), g.ID, r.Host, "", identity.GuestDays)
 	if err != nil {
-		return nil, err
+		return access.Principal{}, err
 	}
 	// The cookie outlives any guest; the session (renewed while the guest
 	// visits) decides how long the identity lasts.
@@ -222,15 +222,15 @@ func (s *Door) siteCall(w http.ResponseWriter, r *http.Request) {
 
 func (s *Door) siteMe(w http.ResponseWriter, r *http.Request) {
 	p, sess := s.sitePrincipal(r)
-	if p == nil {
+	if p.ID() == "" {
 		httpx.JSON(w, 200, map[string]any{"kind": "none", "audience": access.AudGuest})
 		return
 	}
 	kind := "user"
-	if p.Kind == access.KindGuest {
+	if p.Subject.IsGuest() {
 		kind = "guest"
 	}
-	out := map[string]any{"kind": kind, "id": p.ID(), "name": displayName(p.Person), "role": p.Role(),
+	out := map[string]any{"kind": kind, "id": p.ID(), "name": displayName(p.Subject.Person), "role": p.Subject.Person.Role,
 		"audience": s.K.Access.AudienceOf(r.Context(), p)}
 	if c := s.claimable(r, p, sess); c != nil {
 		out["claim"] = c
@@ -268,7 +268,7 @@ func (s *Door) siteOpenView(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, errNoStore) {
 		m := res.m.Mount
 		out := map[string]any{"error": map[string]string{"code": "no_instance", "message": "nothing is here yet"}, "create": m.CreateApp != ""}
-		if m.CreateApp != "" && p != nil && s.K.Access.In(ctx, p, access.Group(m.CreateAudience)) {
+		if m.CreateApp != "" && p.ID() != "" && s.K.Access.In(ctx, p, access.Group(m.CreateAudience)) {
 			out["mayCreate"] = true
 		}
 		httpx.JSON(w, 404, out)
@@ -278,11 +278,11 @@ func (s *Door) siteOpenView(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, 404, "not_found", "nothing is mounted here")
 		return
 	}
-	if p == nil {
+	if p.ID() == "" {
 		// Guests get an id when the store gives guests a level, or when
 		// they bring a share link, so that what they write records who
 		// wrote it.
-		if d, _, _ := s.K.Access.Can(ctx, nil, res.store, rt.LevelView, "", true); !d.OK && in.Link == "" {
+		if d, _, _ := s.K.Access.Can(ctx, access.Principal{}, res.store, rt.LevelView, "", true); !d.OK && in.Link == "" {
 			httpx.Fail(w, 401, "unauthenticated", "sign in to open this")
 			return
 		}
@@ -304,7 +304,7 @@ func (s *Door) siteOpenView(w http.ResponseWriter, r *http.Request) {
 	v, err := s.openView(ctx, p, res.store, s.Cfg.Origin(r.Host))
 	if err != nil {
 		var f *rtFail
-		if errors.As(err, &f) && f.Code == "not_granted" && p.Kind == access.KindGuest {
+		if errors.As(err, &f) && f.Code == "not_granted" && p.Subject.IsGuest() {
 			httpx.Fail(w, 401, "unauthenticated", "sign in to open this")
 			return
 		}
@@ -319,7 +319,7 @@ func (s *Door) siteViewCall(w http.ResponseWriter, r *http.Request, rest string)
 	id, op, _ := strings.Cut(rest, "/")
 	v := s.rt.views.Get(id)
 	p, _ := s.sitePrincipal(r)
-	if v == nil || p == nil || v.User != p.ID() {
+	if v == nil || p.ID() == "" || v.User != p.ID() {
 		httpx.Fail(w, 404, "not_found", "no such view")
 		return
 	}
@@ -355,7 +355,7 @@ func siteReturn(p string) string {
 func (s *Door) siteLogin(w http.ResponseWriter, r *http.Request) {
 	state := ids.Secret("st_")
 	guest := ""
-	if p, _ := s.sitePrincipal(r); p != nil && p.Kind == access.KindGuest {
+	if p, _ := s.sitePrincipal(r); p.Subject.IsGuest() {
 		guest = p.ID()
 	}
 	s.setSiteCookie(w, s.siteStateCookie(), s.stateValue(state, guest), 600)
@@ -373,7 +373,7 @@ func (s *Door) handoff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, _, _ := s.Web.Principal(r)
-	if p == nil || p.Kind != access.KindUser {
+	if !p.Subject.IsUser() {
 		http.Redirect(w, r, "/auth/login?return="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 		return
 	}
@@ -430,7 +430,7 @@ func (s *Door) siteCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	p, _ := s.sitePrincipal(r)
-	if p == nil || p.Kind != access.KindUser {
+	if !p.Subject.IsUser() {
 		httpx.Fail(w, 401, "unauthenticated", "sign in to create one")
 		return
 	}
@@ -484,18 +484,18 @@ func mountPath(pattern string, params map[string]string, storeParam, id string) 
 }
 
 // managed resolves a path to a store the caller owns (or administers).
-func (s *Door) managed(w http.ResponseWriter, r *http.Request, path string) (string, *access.Principal, bool) {
+func (s *Door) managed(w http.ResponseWriter, r *http.Request, path string) (string, access.Principal, bool) {
 	ctx := r.Context()
 	p, _ := s.sitePrincipal(r)
 	res, err := s.resolve(ctx, r.Host, path)
-	if err != nil || p == nil {
+	if err != nil || p.ID() == "" {
 		httpx.Fail(w, 404, "not_found", "nothing to share here")
-		return "", nil, false
+		return "", access.Principal{}, false
 	}
 	d, _, _ := s.K.Access.Can(ctx, p, res.store, rt.LevelOwner, "sharing", true)
 	if !d.OK && !p.IsAdmin() {
 		httpx.Fail(w, 403, "permission_denied", "only the owner shares this")
-		return "", nil, false
+		return "", access.Principal{}, false
 	}
 	return res.store, p, true
 }
@@ -708,7 +708,7 @@ func (s *Door) serveShell(w http.ResponseWriter, r *http.Request) {
 // answer this dialog.
 func (s *Door) siteConfirm(w http.ResponseWriter, r *http.Request, id string) {
 	p, _ := s.sitePrincipal(r)
-	if p == nil || p.Person == nil {
+	if p.Subject.Person == nil {
 		httpx.Fail(w, 404, "not_found", "no such confirmation")
 		return
 	}

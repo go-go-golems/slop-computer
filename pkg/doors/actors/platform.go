@@ -9,7 +9,6 @@ import (
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
-	"github.com/go-go-golems/slop-computer/pkg/doors/web"
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
 
@@ -32,31 +31,30 @@ func (s *Door) platformModule(a *actor.Actor) goja.Value {
 			}
 			v := a.Visitor()
 			ctx := context.Background()
-			var p *access.Principal
+			var p access.Principal
 			if id, ok := strings.CutPrefix(v.ID, "store:"); ok {
 				// Nobody behind the call (an alarm, a reactor, another
 				// store): the store acts as itself, holding only what was
 				// granted to store:<id> (SLOP3-007), never its owner.
-				p = &access.Principal{Kind: access.KindStore, Store: id, Via: "app:" + a.App()}
+				p = access.StorePrincipal(id, "app:"+a.App())
 			} else {
 				if v.Payer == "" {
 					a.Throw("permission_denied", "a visitor without an id cannot use the platform")
 				}
-				if p = s.Web.PersonAs(ctx, v.Payer, "app:"+a.App()); p == nil {
+				var ok bool
+				if p, ok = s.Web.PersonAs(ctx, v.Payer, "app:"+a.App()); !ok {
 					a.Throw("permission_denied", "no person to act as")
 				}
 				// A token's limits come with it, as in actAs: without them an
 				// admin's token without the admin scope would act as a full
 				// admin here, and a read token could write (SLOP3-028 phase 0).
-				if v.Scopes != nil {
-					p.Kind, p.Scopes = access.KindToken, v.Scopes
-				}
+				p = withChain(a, p, v.Chain)
 			}
 			args, _ := a.FromJS(arg).(map[string]any)
 			if args == nil {
 				args = map[string]any{}
 			}
-			out, err := s.Verbs.Call(web.WithPrincipal(ctx, p), p, platformOps[name], args)
+			out, err := s.Verbs.Call(ctx, p, platformOps[name], args)
 			if err != nil {
 				code, msg := "actor_error", err.Error()
 				if ve, ok := err.(*verbs.Error); ok {

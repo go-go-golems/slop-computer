@@ -35,7 +35,7 @@ func (e filesEnv) noSnapshot(ctx context.Context, id, at string) error {
 
 func filesVerbs(e filesEnv) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[FilesLsIn, []store.File]{Name: "files.ls", Doc: "List files: the working tree, a snapshot (--at 3, --at main) or the assets zone.", Scope: verbs.Read, Action: authz.StoreRead,
+		verbs.Def[FilesLsIn, []store.File]{Name: "files.ls", Doc: "List files: the working tree, a snapshot (--at 3, --at main) or the assets zone.", Action: authz.StoreRead,
 			Run: func(req verbs.Req, in FilesLsIn) ([]store.File, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -62,7 +62,7 @@ func filesVerbs(e filesEnv) []*verbs.Verb {
 				}
 				return s.Files(ctx, zoneOf(in.Zone), in.Prefix)
 			}}.Verb(),
-		verbs.Def[FilesCatIn, any]{Name: "files.cat", Doc: "Read a file as text, base64, json, csv (rows) or lines.", Scope: verbs.Read, Action: authz.StoreRead,
+		verbs.Def[FilesCatIn, any]{Name: "files.cat", Doc: "Read a file as text, base64, json, csv (rows) or lines.", Action: authz.StoreRead,
 			Run: func(req verbs.Req, in FilesCatIn) (any, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -92,7 +92,7 @@ func filesVerbs(e filesEnv) []*verbs.Verb {
 				}
 				return decodeAs(f, data, in.As)
 			}}.Verb(),
-		verbs.Def[FilesPutIn, store.File]{Name: "files.put", Doc: "Write one file: text, or data as base64. Tree files show after the next snapshot.", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[FilesPutIn, store.File]{Name: "files.put", Doc: "Write one file: text, or data as base64. Tree files show after the next snapshot.", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in FilesPutIn) (store.File, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -117,7 +117,7 @@ func filesVerbs(e filesEnv) []*verbs.Verb {
 				}
 				return f, nil
 			}}.Verb(),
-		verbs.Def[FilesRmIn, FilesRmOut]{Name: "files.rm", Doc: "Delete files under a path (or one file).", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[FilesRmIn, FilesRmOut]{Name: "files.rm", Doc: "Delete files under a path (or one file).", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in FilesRmIn) (FilesRmOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -150,15 +150,15 @@ func filesVerbs(e filesEnv) []*verbs.Verb {
 				})
 				return FilesRmOut{Removed: n}, fileErr(err)
 			}}.Verb(),
-		verbs.Def[FilesPushIn, FilesPushOut]{Name: "files.push", Doc: "Replace the tree of a ref (default main) with a manifest [{path, sha256, size, type?} or {path, text|data}] and snapshot it; files not listed are deleted. ifAt is required: the snapshot the ref points at now (0: it does not exist yet); when it moved, the answer is conflict (extra.at) and nothing is written. Send blobs {sha256: base64} the server lacks; it answers missing_blobs (extra.missing) otherwise. activate: instances to bring up on the new snapshot.", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[FilesPushIn, FilesPushOut]{Name: "files.push", Doc: "Replace the tree of a ref (default main) with a manifest [{path, sha256, size, type?} or {path, text|data}] and snapshot it; files not listed are deleted. ifAt is required: the snapshot the ref points at now (0: it does not exist yet); when it moved, the answer is conflict (extra.at) and nothing is written. Send blobs {sha256: base64} the server lacks; it answers missing_blobs (extra.missing) otherwise. activate: instances to bring up on the new snapshot.", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in FilesPushIn) (FilesPushOut, error) {
 				return e.push(req.Context, req.Principal, in)
 			}}.Verb(),
-		verbs.Def[FilesCommitIn, FilesCommitOut]{Name: "files.commit", Doc: "Commit changes [{path, text} | {path, data} (base64) | {path, sha256, size, type?} | {path, delete: true}] to a ref (default main) as a new snapshot; files not listed stay as they are. base is required: the snapshot the changes start from (0: the ref does not exist yet). When the ref moved since base, the changes apply over where it is now, unless a changed path was also changed there to a different result: then the answer is conflict (extra.at, extra.conflicts [{path}]) and nothing is written; so is a ref removed since base. An unchanged tree keeps the ref's snapshot. Blobs the server lacks: missing_blobs (extra.missing); send them as blobs {sha256: base64}. activate: instances to bring up on the new snapshot.", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[FilesCommitIn, FilesCommitOut]{Name: "files.commit", Doc: "Commit changes [{path, text} | {path, data} (base64) | {path, sha256, size, type?} | {path, delete: true}] to a ref (default main) as a new snapshot; files not listed stay as they are. base is required: the snapshot the changes start from (0: the ref does not exist yet). When the ref moved since base, the changes apply over where it is now, unless a changed path was also changed there to a different result: then the answer is conflict (extra.at, extra.conflicts [{path}]) and nothing is written; so is a ref removed since base. An unchanged tree keeps the ref's snapshot. Blobs the server lacks: missing_blobs (extra.missing); send them as blobs {sha256: base64}. activate: instances to bring up on the new snapshot.", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in FilesCommitIn) (FilesCommitOut, error) {
 				return e.commit(req.Context, req.Principal, in)
 			}}.Verb(),
-		verbs.Def[FilesBlobsIn, FilesBlobsOut]{Name: "files.blobs", Doc: "Upload blobs {sha256: base64} ahead of a push or commit too large for one request.", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[FilesBlobsIn, FilesBlobsOut]{Name: "files.blobs", Doc: "Upload blobs {sha256: base64} ahead of a push or commit too large for one request.", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in FilesBlobsIn) (FilesBlobsOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -171,11 +171,11 @@ func filesVerbs(e filesEnv) []*verbs.Verb {
 				m, _ := objOf(in.Blobs)
 				return FilesBlobsOut{Stored: len(m)}, nil
 			}}.Verb(),
-		verbs.Def[ImportFilesIn, ImportFilesOut]{Name: "import.files", Doc: "Add files to a zone (tree or assets) from a manifest like files.push's, without deleting others or taking a snapshot.", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[ImportFilesIn, ImportFilesOut]{Name: "import.files", Doc: "Add files to a zone (tree or assets) from a manifest like files.push's, without deleting others or taking a snapshot.", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in ImportFilesIn) (ImportFilesOut, error) {
 				return e.importFiles(req.Context, req.Principal, in)
 			}}.Verb(),
-		verbs.Def[SnapLsIn, []store.Snapshot]{Name: "snap.ls", Doc: "List a store's snapshots, newest first.", Scope: verbs.Read, Action: authz.StoreRead,
+		verbs.Def[SnapLsIn, []store.Snapshot]{Name: "snap.ls", Doc: "List a store's snapshots, newest first.", Action: authz.StoreRead,
 			Run: func(req verbs.Req, in SnapLsIn) ([]store.Snapshot, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -185,7 +185,7 @@ func filesVerbs(e filesEnv) []*verbs.Verb {
 				}
 				return s.Snapshots(ctx)
 			}}.Verb(),
-		verbs.Def[RefLsIn, map[string]int64]{Name: "ref.ls", Doc: "List a store's refs.", Scope: verbs.Read, Action: authz.StoreRead,
+		verbs.Def[RefLsIn, map[string]int64]{Name: "ref.ls", Doc: "List a store's refs.", Action: authz.StoreRead,
 			Run: func(req verbs.Req, in RefLsIn) (map[string]int64, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -195,7 +195,7 @@ func filesVerbs(e filesEnv) []*verbs.Verb {
 				}
 				return s.Refs(ctx)
 			}}.Verb(),
-		verbs.Def[RefMoveIn, RefMoveOut]{Name: "ref.move", Doc: "Point a ref at snapshot n (moving main back is a rollback), creating it if needed. ifAt is required: the snapshot the ref points at now (0: it does not exist yet); when it moved, the answer is conflict (extra.at) and nothing moves, so two publishers cannot overwrite each other. Ref names are lowercase and start with a letter (main, draft, proposal/x1).", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[RefMoveIn, RefMoveOut]{Name: "ref.move", Doc: "Point a ref at snapshot n (moving main back is a rollback), creating it if needed. ifAt is required: the snapshot the ref points at now (0: it does not exist yet); when it moved, the answer is conflict (extra.at) and nothing moves, so two publishers cannot overwrite each other. Ref names are lowercase and start with a letter (main, draft, proposal/x1).", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in RefMoveIn) (RefMoveOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -225,7 +225,7 @@ func filesVerbs(e filesEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[RefRmIn, RefRmOut]{Name: "ref.rm", Doc: "Remove a ref (its snapshots stay). ifAt is required: the snapshot the ref points at now; when it moved, the answer is conflict (extra.at) and nothing is removed. main is not removed (remove the store), nor a ref that a store follows (app.follow): conflict, naming them in extra.stores.", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[RefRmIn, RefRmOut]{Name: "ref.rm", Doc: "Remove a ref (its snapshots stay). ifAt is required: the snapshot the ref points at now; when it moved, the answer is conflict (extra.at) and nothing is removed. main is not removed (remove the store), nor a ref that a store follows (app.follow): conflict, naming them in extra.stores.", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in RefRmIn) (RefRmOut, error) {
 				return e.removeRef(req.Context, req.Principal, in)
 			}}.Verb(),
@@ -405,7 +405,7 @@ func refIsAt(t *store.Turn, ref string, ifAt int64) error {
 
 // push is files.push: the tree becomes the manifest, snapshotted onto the
 // ref, if the ref is still at ifAt.
-func (e filesEnv) push(ctx context.Context, p *access.Principal, in FilesPushIn) (FilesPushOut, error) {
+func (e filesEnv) push(ctx context.Context, p access.Principal, in FilesPushIn) (FilesPushOut, error) {
 	if in.IfAt == nil {
 		return FilesPushOut{}, verbs.Errf("invalid_argument", "files.push needs ifAt: the snapshot the ref points at now (0: it does not exist yet)")
 	}
@@ -460,7 +460,7 @@ func (e filesEnv) push(ctx context.Context, p *access.Principal, in FilesPushIn)
 
 // importFiles is import.files: the manifest's files are added to a zone;
 // nothing is deleted and no snapshot is taken.
-func (e filesEnv) importFiles(ctx context.Context, p *access.Principal, in ImportFilesIn) (ImportFilesOut, error) {
+func (e filesEnv) importFiles(ctx context.Context, p access.Principal, in ImportFilesIn) (ImportFilesOut, error) {
 	s, d, err := e.open(ctx, p, in.Store, rt.LevelAdmin, "importing files")
 	if err != nil {
 		return ImportFilesOut{}, err
@@ -561,7 +561,7 @@ func readChanges(s *store.Store, in []FileChange) ([]fileChange, error) {
 // moved since base, a per-path check that nothing changed there conflicts
 // with this commit; then the tree becomes snapshot at, the changes are
 // applied, and the tree is snapshotted onto the ref.
-func (e filesEnv) commit(ctx context.Context, p *access.Principal, in FilesCommitIn) (FilesCommitOut, error) {
+func (e filesEnv) commit(ctx context.Context, p access.Principal, in FilesCommitIn) (FilesCommitOut, error) {
 	if in.Base == nil || *in.Base < 0 {
 		return FilesCommitOut{}, verbs.Errf("invalid_argument", "files.commit needs base: the snapshot the changes start from (0: the ref does not exist yet)")
 	}
@@ -682,7 +682,7 @@ func commitConflicts(t *store.Turn, base, at int64, changes []fileChange) ([]Com
 // at now, and reports it (SLOP3-022 C.2): the dev loop learns at once that
 // a migration failed, while the instance keeps serving its last good
 // version. A store that cannot be read or activated reports why in error.
-func (e filesEnv) activate(ctx context.Context, p *access.Principal, ids []string) []Activated {
+func (e filesEnv) activate(ctx context.Context, p access.Principal, ids []string) []Activated {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -704,7 +704,7 @@ func (e filesEnv) activate(ctx context.Context, p *access.Principal, ids []strin
 }
 
 // removeRef is ref.rm.
-func (e filesEnv) removeRef(ctx context.Context, p *access.Principal, in RefRmIn) (RefRmOut, error) {
+func (e filesEnv) removeRef(ctx context.Context, p access.Principal, in RefRmIn) (RefRmOut, error) {
 	if in.IfAt == nil {
 		return RefRmOut{}, verbs.Errf("invalid_argument", "ref.rm needs ifAt: the snapshot %s points at now", in.Ref)
 	}

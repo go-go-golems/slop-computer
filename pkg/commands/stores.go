@@ -20,7 +20,7 @@ func bytesReader(b []byte) *bytes.Reader { return bytes.NewReader(b) }
 
 func storeVerbs(e kernelEnv) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[StoreLsIn, []map[string]any]{Name: "store.ls", Doc: "List the stores you own or hold a grant on (admins: --all).", Scope: verbs.Read, Action: authz.Account,
+		verbs.Def[StoreLsIn, []map[string]any]{Name: "store.ls", Doc: "List the stores you own or hold a grant on (admins: --all).", Action: authz.Account,
 			Run: func(req verbs.Req, in StoreLsIn) ([]map[string]any, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -62,7 +62,7 @@ func storeVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[StoreNewIn, sysdb.StoreRow]{Name: "store.new", Doc: "Make a store; you become its owner.", Scope: verbs.Write, Action: authz.StoreCreate,
+		verbs.Def[StoreNewIn, sysdb.StoreRow]{Name: "store.new", Doc: "Make a store; you become its owner.", Effect: access.EffectWrite, Action: authz.StoreCreate,
 			Run: func(req verbs.Req, in StoreNewIn) (sysdb.StoreRow, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -87,7 +87,7 @@ func storeVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return row, nil
 			}}.Verb(),
-		verbs.Def[StoreRmIn, StoreRmOut]{Name: "store.rm", Doc: "Delete a store, its documents, files and grants. Owners and admins only.", Scope: verbs.Write, Action: authz.StoreAdmin, StoreArg: "id",
+		verbs.Def[StoreRmIn, StoreRmOut]{Name: "store.rm", Doc: "Delete a store, its documents, files and grants. Owners and admins only.", Effect: access.EffectWrite, Action: authz.StoreAdmin, StoreArg: "id",
 			Run: func(req verbs.Req, in StoreRmIn) (StoreRmOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -103,7 +103,7 @@ func storeVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return StoreRmOut{Deleted: in.ID}, nil
 			}}.Verb(),
-		verbs.Def[StoreTypeIn, sysdb.StoreRow]{Name: "store.type", Doc: "Set a store's type, which decides the typed mounts that serve it (/b/:id --type blocks); empty clears it. Admins only.", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[StoreTypeIn, sysdb.StoreRow]{Name: "store.type", Doc: "Set a store's type, which decides the typed mounts that serve it (/b/:id --type blocks); empty clears it. Admins only.", Effect: access.EffectWrite, Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in StoreTypeIn) (sysdb.StoreRow, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -113,7 +113,7 @@ func storeVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return row, err
 			}}.Verb(),
-		verbs.Def[StoreMetaIn, StoreMetaOut]{Name: "store.meta", Doc: "A store's settings, head rev, sizes and your level on it.", Scope: verbs.Read, Action: authz.StoreRead, StoreArg: "id",
+		verbs.Def[StoreMetaIn, StoreMetaOut]{Name: "store.meta", Doc: "A store's settings, head rev, sizes and your level on it.", Action: authz.StoreRead, StoreArg: "id",
 			Run: func(req verbs.Req, in StoreMetaIn) (StoreMetaOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -127,7 +127,7 @@ func storeVerbs(e kernelEnv) []*verbs.Verb {
 				tables, _ := s.AppTables(ctx)
 				return StoreMetaOut{Store: row, Meta: s.AllMeta(), Head: s.Head(), Docs: s.CountDocs(ctx), Collections: colls, Tables: tables, Refs: refs, Level: d.LevelName(), Audience: d.Audience}, nil
 			}}.Verb(),
-		verbs.Def[GrantLsIn, []sysdb.Grant]{Name: "grant.ls", Doc: "List a store's grants.", Scope: verbs.Read, Action: authz.StoreAdmin,
+		verbs.Def[GrantLsIn, []sysdb.Grant]{Name: "grant.ls", Doc: "List a store's grants.", Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in GrantLsIn) ([]sysdb.Grant, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -148,7 +148,7 @@ func storeVerbs(e kernelEnv) []*verbs.Verb {
 				return gs, nil
 			}}.Verb(),
 		verbs.Def[GrantSetIn, sysdb.Grant]{Name: "grant.set", Doc: "Give a subject (usr_…, vis_…, store:<id>, @guest, @member, @subscriber) a level on a store.",
-			Scope: verbs.Write, Action: authz.StoreAdmin,
+			Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(r verbs.Req, in GrantSetIn) (sysdb.Grant, error) {
 				e, p := e, r.Principal
 				_, d, err := e.open(r, p, in.Store, rt.LevelAdmin, "granting")
@@ -168,7 +168,7 @@ func storeVerbs(e kernelEnv) []*verbs.Verb {
 				g, err := e.K.Registry.SetGrant(r, p.ID(), p.ViaLabel(), sysdb.Grant{Store: in.Store, Subject: in.Subject, Level: in.Level})
 				return g, err
 			}}.Verb(),
-		verbs.Def[GrantRmIn, GrantRmOut]{Name: "grant.rm", Doc: "Remove a subject's grants on a store.", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[GrantRmIn, GrantRmOut]{Name: "grant.rm", Doc: "Remove a subject's grants on a store.", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in GrantRmIn) (GrantRmOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -178,7 +178,7 @@ func storeVerbs(e kernelEnv) []*verbs.Verb {
 				n, err := e.K.Registry.RemoveGrant(ctx, p.ID(), p.ViaLabel(), in.Store, in.Subject, in.Via)
 				return GrantRmOut{Removed: n}, err
 			}}.Verb(),
-		verbs.Def[LogShowIn, []store.Commit]{Name: "log.show", Doc: "A store's commits after a rev (oldest first), or the newest ones.", Scope: verbs.Read, Action: authz.StoreRead,
+		verbs.Def[LogShowIn, []store.Commit]{Name: "log.show", Doc: "A store's commits after a rev (oldest first), or the newest ones.", Action: authz.StoreRead,
 			Run: func(req verbs.Req, in LogShowIn) ([]store.Commit, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -192,7 +192,7 @@ func storeVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return s.RecentLog(ctx, limit)
 			}}.Verb(),
-		verbs.Def[LogWaitIn, []store.Commit]{Name: "log.wait", Doc: "Wait for a store's commits after a rev: they return as soon as there is one, or an empty list after the timeout.", Scope: verbs.Read, Action: authz.StoreRead,
+		verbs.Def[LogWaitIn, []store.Commit]{Name: "log.wait", Doc: "Wait for a store's commits after a rev: they return as soon as there is one, or an empty list after the timeout.", Action: authz.StoreRead,
 			Run: func(req verbs.Req, in LogWaitIn) ([]store.Commit, error) {
 				ctx := req.Context
 				p := req.Principal

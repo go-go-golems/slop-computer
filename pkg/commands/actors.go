@@ -41,7 +41,7 @@ func actorErr(err error) error {
 
 func actorVerbs(e actorEnv) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[ActorCallIn, any]{Name: "actor.call", Doc: "Call an action of a store's actor (the action checks your level itself).", Scope: verbs.Write, Action: authz.ActorCall,
+		verbs.Def[ActorCallIn, any]{Name: "actor.call", Doc: "Call an action of a store's actor (the action checks your level itself).", Effect: access.EffectWrite, Action: authz.ActorCall,
 			Run: func(req verbs.Req, in ActorCallIn) (any, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -79,7 +79,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				v, err := e.A.Call(ctx, in.Store, in.Action, args, vis, via)
 				return v, actorErr(err)
 			}}.Verb(),
-		verbs.Def[AppLogsIn, AppLogsOut]{Name: "app.logs", Doc: "The recent log of a store's actor (console.log, ctx.log).", Scope: verbs.Read, Action: authz.StoreAdmin,
+		verbs.Def[AppLogsIn, AppLogsOut]{Name: "app.logs", Doc: "The recent log of a store's actor (console.log, ctx.log).", Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in AppLogsIn) (AppLogsOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -92,7 +92,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[AppRestartIn, AppRestartOut]{Name: "app.restart", Doc: "Restart a store's actor: clears a broken state and retries activation.", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[AppRestartIn, AppRestartOut]{Name: "app.restart", Doc: "Restart a store's actor: clears a broken state and retries activation.", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in AppRestartIn) (AppRestartOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -106,7 +106,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return AppRestartOut{Store: r.Store, App: r.App, N: r.N, Broken: r.Broken()}, nil
 			}}.Verb(),
-		verbs.Def[AppTrustIn, AppTrustOut]{Name: "app.trust", Doc: "Grant an app a Go module from the catalog (app.modules), with an optional configuration checked against the module's; restarts its actors. Trusted modules (system, workshop) must be declared in app.json slop.modules; modules on by default (database, express, fs, path) are only configured by a grant.", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[AppTrustIn, AppTrustOut]{Name: "app.trust", Doc: "Grant an app a Go module from the catalog (app.modules), with an optional configuration checked against the module's; restarts its actors. Trusted modules (system, workshop) must be declared in app.json slop.modules; modules on by default (database, express, fs, path) are only configured by a grant.", Effect: access.EffectWrite, Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in AppTrustIn) (AppTrustOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -143,7 +143,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				e.A.RestartApp(app) // use() is evaluated at start
 				return AppTrustOut{App: app, Module: mod.Name, Trusted: true, Config: json.RawMessage(config)}, nil
 			}}.Verb(),
-		verbs.Def[AppUntrustIn, AppUntrustOut]{Name: "app.untrust", Doc: "Withdraw an app's grant of a Go module (a module on by default returns to its default configuration); restarts its actors.", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[AppUntrustIn, AppUntrustOut]{Name: "app.untrust", Doc: "Withdraw an app's grant of a Go module (a module on by default returns to its default configuration); restarts its actors.", Effect: access.EffectWrite, Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in AppUntrustIn) (AppUntrustOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -158,7 +158,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				e.A.RestartApp(app)
 				return AppUntrustOut{App: app, Module: mod, Trusted: false}, nil
 			}}.Verb(),
-		verbs.Def[AppFollowIn, AppFollowOut]{Name: "app.follow", Doc: "Make a store run the snapshot of its app that a ref points at (main by default; draft runs unpublished code).", Scope: verbs.Write, AdminOnly: true, Action: authz.StoreAdmin,
+		verbs.Def[AppFollowIn, AppFollowOut]{Name: "app.follow", Doc: "Make a store run the snapshot of its app that a ref points at (main by default; draft runs unpublished code).", Effect: access.EffectWrite, Action: authz.StoreRoot,
 			Run: func(req verbs.Req, in AppFollowIn) (AppFollowOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -190,7 +190,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return AppFollowOut{Store: s.ID, App: r.App, Ref: ref, N: r.N, Broken: r.Broken()}, nil
 			}}.Verb(),
-		verbs.Def[AppModulesIn, AppModulesOut]{Name: "app.modules", Doc: "The Go modules apps can use, and which apps are trusted with them (one app: what it declares and is trusted with).", Scope: verbs.Read, Action: authz.StoreRead, StoreArg: "app",
+		verbs.Def[AppModulesIn, AppModulesOut]{Name: "app.modules", Doc: "The Go modules apps can use, and which apps are trusted with them (one app: what it declares and is trusted with).", Action: authz.StoreRead, StoreArg: "app",
 			Run: func(req verbs.Req, in AppModulesIn) (AppModulesOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -223,7 +223,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[AppTypesIn, AppTypesOut]{Name: "app.types", Doc: "An app's TypeScript declarations (SLOP3-024): page.d.ts (window.claude), actor.d.ts (the actor runtime), modules.d.ts (the Go modules it may use now) and actions.d.ts (its actions, from their schemas), as {path, text}; slop types writes them into .slop/types/.", Scope: verbs.Read, Action: authz.StoreRead, StoreArg: "app",
+		verbs.Def[AppTypesIn, AppTypesOut]{Name: "app.types", Doc: "An app's TypeScript declarations (SLOP3-024): page.d.ts (window.claude), actor.d.ts (the actor runtime), modules.d.ts (the Go modules it may use now) and actions.d.ts (its actions, from their schemas), as {path, text}; slop types writes them into .slop/types/.", Action: authz.StoreRead, StoreArg: "app",
 			Run: func(req verbs.Req, in AppTypesIn) (AppTypesOut, error) {
 				ctx := req.Context
 				s, _, err := e.open(ctx, req.Principal, in.App, rt.LevelView, "reading")
@@ -276,7 +276,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 					{Path: "actions.d.ts", Text: head + actor.ActionsTypeScript(inst, decls, broken)},
 				}}, nil
 			}}.Verb(),
-		verbs.Def[AlarmLsIn, []map[string]any]{Name: "alarm.ls", Doc: "List a store's alarms.", Scope: verbs.Read, Action: authz.StoreAdmin,
+		verbs.Def[AlarmLsIn, []map[string]any]{Name: "alarm.ls", Doc: "List a store's alarms.", Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in AlarmLsIn) ([]map[string]any, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -292,7 +292,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return alarmRows(rows, time.Now()), nil
 			}}.Verb(),
-		verbs.Def[AlarmFireIn, AlarmFireOut]{Name: "alarm.fire", Doc: "Fire a store's alarm now.", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[AlarmFireIn, AlarmFireOut]{Name: "alarm.fire", Doc: "Fire a store's alarm now.", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in AlarmFireIn) (AlarmFireOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -337,7 +337,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[BindLsIn, []registry.Binding]{Name: "bind.ls", Doc: "List a store's read aliases.", Scope: verbs.Read, Action: authz.StoreRead,
+		verbs.Def[BindLsIn, []registry.Binding]{Name: "bind.ls", Doc: "List a store's read aliases.", Action: authz.StoreRead,
 			Run: func(req verbs.Req, in BindLsIn) ([]registry.Binding, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -346,7 +346,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return e.K.Registry.Bindings(ctx, in.Store)
 			}}.Verb(),
-		verbs.Def[BindSetIn, registry.Binding]{Name: "bind.set", Doc: "Point a store's read alias at another store (grant store:<store> view there for actors); with --prefix, also map it into the store's pages' db: <alias>/… reads the target's <prefix>/… as the viewer, at most at --level. --prefix needs the viewer to hold a grant on the target, which lets them read those records anywhere: for totals of records viewers must not see, read them in the actor (slop help capability-db).", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[BindSetIn, registry.Binding]{Name: "bind.set", Doc: "Point a store's read alias at another store (grant store:<store> view there for actors); with --prefix, also map it into the store's pages' db: <alias>/… reads the target's <prefix>/… as the viewer, at most at --level. --prefix needs the viewer to hold a grant on the target, which lets them read those records anywhere: for totals of records viewers must not see, read them in the actor (slop help capability-db).", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in BindSetIn) (registry.Binding, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -362,7 +362,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return b, nil
 			}}.Verb(),
-		verbs.Def[BindRmIn, BindRmOut]{Name: "bind.rm", Doc: "Remove a store's read alias.", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[BindRmIn, BindRmOut]{Name: "bind.rm", Doc: "Remove a store's read alias.", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in BindRmIn) (BindRmOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -383,7 +383,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 // a prefix (view when none is given), and p holding that level on the target,
 // admin with assets. You cannot alias more than you hold: pages read the
 // target through the alias up to its level, as their own viewers.
-func checkAlias(ctx context.Context, e kernelEnv, p *access.Principal, b *registry.Binding) error {
+func checkAlias(ctx context.Context, e kernelEnv, p access.Principal, b *registry.Binding) error {
 	level := rt.LevelView
 	switch {
 	case b.Prefix == "" && b.Level != "":

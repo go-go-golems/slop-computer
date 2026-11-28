@@ -17,8 +17,8 @@ import (
 // TestLevelNeverAboveCap checks Level against an independent model of the
 // rule (SLOP3-007 phase 2): the max over sources (owner column → owner,
 // @admin → admin, matching grants → at most admin), then the min with the
-// kind's ceiling (disabled or a token without scopes → none, pending →
-// interact). The cases are generated: every role, owner or not, a grant to
+// ceilings (disabled or a token without scopes → none, pending →
+// interact; an admin's token without the admin scope is a member). The cases are generated: every role, owner or not, a grant to
 // the person or to @member at every level, and several token shapes.
 func TestLevelNeverAboveCap(t *testing.T) {
 	ctx := context.Background()
@@ -69,7 +69,7 @@ func TestLevelNeverAboveCap(t *testing.T) {
 		pr := access.PersonPrincipal(p, "")
 		tok := tokens[r.Intn(len(tokens))]
 		if tok != nil {
-			pr.Kind, pr.Scopes = access.KindToken, tok
+			pr = access.TokenPrincipal(p, "tok_t", "t", tok, 0, 0, "")
 		}
 
 		// The model.

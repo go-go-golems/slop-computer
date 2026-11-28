@@ -70,26 +70,25 @@ func (s *Door) Routes(m *http.ServeMux) {
 
 // mcpPrincipal authenticates an MCP request: a bearer token, from no
 // other site's page.
-func (s *Door) mcpPrincipal(w http.ResponseWriter, r *http.Request) *access.Principal {
+func (s *Door) mcpPrincipal(w http.ResponseWriter, r *http.Request) (access.Principal, bool) {
 	if o := r.Header.Get("Origin"); o != "" {
 		if u, err := url.Parse(o); err != nil || u.Host != s.Cfg.Hosts.Main {
 			httpx.Fail(w, 403, "permission_denied", "MCP requests from other sites' pages are refused")
-			return nil
+			return access.Principal{}, false
 		}
 	}
 	p, _, err := s.Web.Principal(r)
-	if err != nil || p == nil || p.Kind != access.KindToken {
+	if err != nil || p.Cred.Kind != access.CredDelegate {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="slop"`)
 		httpx.Fail(w, 401, "unauthenticated", "send Authorization: Bearer <token> (slop token.new)")
-		return nil
+		return access.Principal{}, false
 	}
-	p.Via = "mcp"
-	return p
+	return p.Via("mcp"), true
 }
 
 func (s *Door) mcpPost(w http.ResponseWriter, r *http.Request) {
-	p := s.mcpPrincipal(w, r)
-	if p == nil {
+	p, ok := s.mcpPrincipal(w, r)
+	if !ok {
 		return
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, maxBody))
@@ -136,11 +135,11 @@ func (s *Door) mcpPost(w http.ResponseWriter, r *http.Request) {
 	case "tools/list":
 		tools := []any{}
 		for _, v := range s.Verbs.All() {
-			if s.Verbs.Callable(p, v) {
+			if s.Verbs.Callable(r.Context(), p, v) {
 				tools = append(tools, v.Tool())
 			}
 		}
-		for _, t := range s.appTools(web.WithPrincipal(r.Context(), p), p) {
+		for _, t := range s.appTools(r.Context(), p) {
 			tools = append(tools, t.listed())
 		}
 		mcpReply(w, req.ID, map[string]any{"tools": tools}, nil)
@@ -164,7 +163,7 @@ func (s *Door) mcpVerb(tool string) (*verbs.Verb, bool) {
 // mcpCall runs tools/call: the verb as p, its result as content (and as
 // structured content when it is an object), a verb's refusal as a tool
 // error the model can read.
-func (s *Door) mcpCall(w http.ResponseWriter, r *http.Request, p *access.Principal, req mcpRequest) {
+func (s *Door) mcpCall(w http.ResponseWriter, r *http.Request, p access.Principal, req mcpRequest) {
 	var in struct {
 		Name      string         `json:"name"`
 		Arguments map[string]any `json:"arguments"`
@@ -180,7 +179,7 @@ func (s *Door) mcpCall(w http.ResponseWriter, r *http.Request, p *access.Princip
 	if !ok {
 		// An app's verb (pb_clip_add), if p's apps list it: app.verb on
 		// the store the call names.
-		ctx := web.WithPrincipal(r.Context(), p)
+		ctx := r.Context()
 		for _, t := range s.appTools(ctx, p) {
 			if t.Name != in.Name {
 				continue
@@ -198,8 +197,8 @@ func (s *Door) mcpCall(w http.ResponseWriter, r *http.Request, p *access.Princip
 		mcpReply(w, req.ID, nil, &mcpError{rpcInvalidParams, "no tool " + in.Name})
 		return
 	}
-	ctx := web.WithPrincipal(r.Context(), p)
-	stream := v.Effect == verbs.EffectStream && len(in.Meta.ProgressToken) > 0 &&
+	ctx := r.Context()
+	stream := v.Stream && len(in.Meta.ProgressToken) > 0 &&
 		strings.Contains(r.Header.Get("Accept"), "text/event-stream")
 	var mu sync.Mutex
 	started := false
@@ -257,7 +256,7 @@ func (t appTool) listed() map[string]any {
 
 // appTools are the verbs of the apps p's stores run (app.tools), except
 // any whose name a verb's tool has; none when p may not list them.
-func (s *Door) appTools(ctx context.Context, p *access.Principal) []appTool {
+func (s *Door) appTools(ctx context.Context, p access.Principal) []appTool {
 	res, err := s.Verbs.Call(ctx, p, "app.tools", nil)
 	if err != nil {
 		return nil
@@ -281,7 +280,7 @@ func (s *Door) appTools(ctx context.Context, p *access.Principal) []appTool {
 	return tools
 }
 
-func (s *Door) callTool(ctx context.Context, p *access.Principal, verb string, args map[string]any) (any, error) {
+func (s *Door) callTool(ctx context.Context, p access.Principal, verb string, args map[string]any) (any, error) {
 	return s.Verbs.Call(ctx, p, verb, verbs.Args(args))
 }
 

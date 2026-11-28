@@ -9,7 +9,6 @@ import (
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
-	"github.com/go-go-golems/slop-computer/pkg/doors/web"
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
 
@@ -154,27 +153,27 @@ func (s *Door) callVerb(a *actor.Actor, module string, f modFunc, args map[strin
 	if module != "" && !s.Gov.Trusted(context.Background(), a.App(), module) {
 		a.Throw("permission_denied", a.App()+" is no longer trusted with "+module)
 	}
-	p := s.actAs(a, module, v.Scope != verbs.Read)
-	confirm := f.Confirm || v.Effect == verbs.EffectGovern // the verb says, or the module function
-	if confirm && p.Person == nil {
+	p := s.actAs(a, module, v.Effect != access.EffectRead)
+	confirm := f.Confirm || v.Effect == access.EffectGovern // the verb says, or the module function
+	if confirm && p.Subject.Person == nil {
 		a.Throw("permission_denied", name+" asks a person to confirm, and nobody is behind this call")
 	}
 	if confirm {
 		// Refuse what the verb would refuse before asking anyone to allow it.
-		if err := s.Verbs.Check(p, name, args); err != nil {
+		if err := s.Verbs.Check(context.Background(), p, name, args); err != nil {
 			a.ThrowError(verbFail(err))
 		}
 		title := a.App()
 		if m := a.Manifest(); m != nil && m.Title != "" {
 			title = m.Title
 		}
-		c, ok := s.Confirm.Check(p.Person.ID, a.Visitor().View, a.App(), title, name, args)
+		c, ok := s.Confirm.Check(p.Subject.Person.ID, a.Visitor().View, a.App(), title, name, args)
 		if !ok {
 			a.ThrowError(&actor.Error{Code: "confirmation_required", Message: title + " asks to " + c.Summary, Confirm: c.ID})
 		}
 	}
 	return a.IO(func() (any, error) {
-		out, err := s.Verbs.Call(web.WithPrincipal(context.Background(), p), p, name, args)
+		out, err := s.Verbs.Call(context.Background(), p, name, args)
 		if err != nil {
 			return nil, verbFail(err)
 		}
@@ -183,32 +182,41 @@ func (s *Door) callVerb(a *actor.Actor, module string, f modFunc, args map[strin
 }
 
 // actAs is the principal a module call runs as: the person behind the
-// event, with their token's scopes if they came with one, labelled
+// event, narrowed by their token's chain if they came with one, labelled
 // app:<app>. Reactors, alarms and other stores have nobody behind them:
 // they act as the store itself (SLOP3-007), never as its owner, and may
 // only read. The trust row that lets the app use the module admits the
 // store (Principal.Trusted); it counts only while the admin who made it
 // is still an admin.
-func (s *Door) actAs(a *actor.Actor, module string, write bool) *access.Principal {
+func (s *Door) actAs(a *actor.Actor, module string, write bool) access.Principal {
 	v := a.Visitor()
 	person := v.ID
 	if id, ok := strings.CutPrefix(person, "store:"); ok {
 		if write {
 			a.Throw("permission_denied", "a module write needs a person; reactors, alarms and other stores may only read")
 		}
-		p := &access.Principal{Kind: access.KindStore, Store: id, Via: "app:" + a.App()}
+		p := access.StorePrincipal(id, "app:"+a.App())
 		p.Trusted = module != "" && s.Gov.Trusted(context.Background(), a.App(), module)
 		return p
 	}
 	if person == "" {
 		a.Throw("permission_denied", "no person to act as")
 	}
-	p := s.Web.PersonAs(context.Background(), person, "app:"+a.App())
-	if p == nil {
+	p, ok := s.Web.PersonAs(context.Background(), person, "app:"+a.App())
+	if !ok {
 		a.Throw("permission_denied", "no person to act as")
 	}
-	if v.Scopes != nil {
-		p.Kind, p.Scopes = access.KindToken, v.Scopes
+	return withChain(a, p, v.Chain)
+}
+
+// withChain is p, rebuilt from the visitor's id, narrowed again by the
+// chain the visitor came with: a token's limits survive the bridge.
+func withChain(a *actor.Actor, p access.Principal, chain []access.Delegate) access.Principal {
+	for _, d := range chain {
+		var err error
+		if p, err = p.Narrow(d); err != nil {
+			a.Throw("permission_denied", err.Error())
+		}
 	}
 	return p
 }

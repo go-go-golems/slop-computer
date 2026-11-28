@@ -19,12 +19,12 @@ import (
 
 // subjectPrincipal is the principal explain.can asks about: a person by id
 // or email, store:<id>, or "anonymous" (a visitor without an id).
-func (e kernelEnv) subjectPrincipal(ctx context.Context, subject string) (*access.Principal, error) {
+func (e kernelEnv) subjectPrincipal(ctx context.Context, subject string) (access.Principal, error) {
 	switch {
 	case subject == "anonymous":
-		return nil, nil
+		return access.Principal{}, nil
 	case strings.HasPrefix(subject, "store:"):
-		return &access.Principal{Kind: access.KindStore, Store: strings.TrimPrefix(subject, "store:")}, nil
+		return access.StorePrincipal(strings.TrimPrefix(subject, "store:"), ""), nil
 	}
 	var p sysdb.Person
 	var err error
@@ -35,7 +35,7 @@ func (e kernelEnv) subjectPrincipal(ctx context.Context, subject string) (*acces
 	}
 	if err != nil {
 		// Agents typed --subject @member and --subject visitor (round 3).
-		return nil, verbs.Errf("not_found", "no person %s (--subject takes a person's usr_… id or email, store:<id>, or anonymous; explain can also takes @member or @admin)", subject)
+		return access.Principal{}, verbs.Errf("not_found", "no person %s (--subject takes a person's usr_… id or email, store:<id>, or anonymous; explain can also takes @member or @admin)", subject)
 	}
 	return access.PersonPrincipal(p, ""), nil
 }
@@ -43,22 +43,27 @@ func (e kernelEnv) subjectPrincipal(ctx context.Context, subject string) (*acces
 // groupPrincipal is --subject @member or @admin for explain.can: a person of
 // that role with an id no grant names, so only the group's grants count,
 // "a member with no grants of their own". Four persona agents typed
-// --subject @member (SLOP3-026, rounds 3-5). @guest is anonymous (nil, nil);
-// @subscriber needs a real subscription, so it asks for a person.
-func groupPrincipal(s string) (*access.Principal, error) {
+// --subject @member (SLOP3-026, rounds 3-5). @guest is anonymous (the zero
+// principal); @subscriber needs a real subscription, so it asks for a
+// person. ok is false when s is not a group.
+func groupPrincipal(s string) (p access.Principal, ok bool, err error) {
 	switch s {
 	case "@member", "@admin":
 		role := strings.TrimPrefix(s, "@")
-		return access.PersonPrincipal(sysdb.Person{ID: "usr_any-" + role, Kind: "user", Name: "any " + role, Role: role}, ""), nil
+		return access.PersonPrincipal(sysdb.Person{ID: "usr_any-" + role, Kind: "user", Name: "any " + role, Role: role}, ""), true, nil
 	case "@subscriber":
-		return nil, verbs.Errf("invalid_argument", "@subscriber depends on a subscription: name a subscriber (--subject usr_…)")
+		return p, true, verbs.Errf("invalid_argument", "@subscriber depends on a subscription: name a subscriber (--subject usr_…)")
+	case "@guest":
+		return p, true, nil
 	}
-	return nil, nil
+	return p, false, nil
 }
 
-func accessVerbs(e actorEnv) []*verbs.Verb {
+// accessVerbs are explain.can, share links and the guest sweep; table is
+// the verb table explain.can --verb asks about.
+func accessVerbs(e actorEnv, table *verbs.Table) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[ExplainCanIn, ExplainCanOut]{Name: "explain.can", Doc: "Explain whether someone (you, a person, store:<id> or anonymous) holds a level on a store, or may read/write a document path, with the trace.", Scope: verbs.Read, Action: authz.Account,
+		verbs.Def[ExplainCanIn, ExplainCanOut]{Name: "explain.can", Doc: "Explain whether someone (you, a person, store:<id> or anonymous) holds a level on a store, or may read/write a document path, with the trace.", Action: authz.Account,
 			Run: func(req verbs.Req, in ExplainCanIn) (ExplainCanOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -67,8 +72,8 @@ func accessVerbs(e actorEnv) []*verbs.Verb {
 					if !p.IsAdmin() && s != p.ID() {
 						return ExplainCanOut{}, verbs.Errf("permission_denied", "only admins explain other people's access")
 					}
-					q, err := groupPrincipal(s)
-					if q == nil && err == nil && s != "@guest" {
+					q, ok, err := groupPrincipal(s)
+					if !ok {
 						q, err = e.subjectPrincipal(ctx, s)
 					}
 					if err != nil {
@@ -92,22 +97,32 @@ func accessVerbs(e actorEnv) []*verbs.Verb {
 				if err != nil {
 					return ExplainCanOut{}, err
 				}
+				if in.Verb != "" {
+					// Exactly the dispatcher's gate (access.Allowed), so the
+					// answer agrees with calling the verb.
+					var v *verbs.Verb
+					if table != nil {
+						v, _ = table.Get(in.Verb)
+					}
+					if v == nil {
+						return ExplainCanOut{}, verbs.Errf("invalid_argument", "no verb %q (slop help lists them)", in.Verb)
+					}
+					return explained(e.K.Access.Allowed(ctx, who, v.Spec(), &st), nil), nil
+				}
 				d := e.K.Access.Level(ctx, who, st)
 				if act := authz.Action(in.Action); act != "" && !authz.Known(act) {
 					return e.explainActorAction(ctx, id, in.Action, d)
 				}
 				if act := authz.Action(in.Action); act != "" {
-					ok, why := authz.Floor(act, d.Level, who.IsAdmin())
-					if ok {
+					// The action's floor through the same gate, asked as a
+					// read: an action names no effect (--verb checks one).
+					spec, _ := authz.Of(act)
+					d := e.K.Access.Allowed(ctx, who, access.VerbSpec{Name: string(act), Effect: access.EffectRead,
+						Store: spec.Store, Level: spec.Level, Admin: spec.Admin}, &st)
+					if d.OK {
 						d.Trace = append(d.Trace, fmt.Sprintf("%s: the floor holds", act))
-					} else {
-						d.Trace = append(d.Trace, why)
 					}
-					out := ExplainCanOut{Ok: ok, Level: d.LevelName(), Action: ptr[authz.Action](act), Audience: d.Audience, Groups: d.Audience.Groups(), Trace: d.Trace}
-					if !ok {
-						out.Code = ptr[string]("permission_denied")
-					}
-					return out, nil
+					return explained(d, &act), nil
 				}
 				if path := in.Path; path != "" {
 					op := in.Op
@@ -136,7 +151,7 @@ func accessVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[LinkNewIn, LinkNewOut]{Name: "link.new", Doc: "Make a share link to a store: whoever opens it gets view or interact. The token is shown once.", Scope: verbs.Write, Action: authz.StoreOwner,
+		verbs.Def[LinkNewIn, LinkNewOut]{Name: "link.new", Doc: "Make a share link to a store: whoever opens it gets view or interact. The token is shown once.", Effect: access.EffectWrite, Action: authz.StoreOwner,
 			Run: func(req verbs.Req, in LinkNewIn) (LinkNewOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -165,7 +180,7 @@ func accessVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[LinkLsIn, []sysdb.Link]{Name: "link.ls", Doc: "List a store's share links (uses: grants they gave that still stand).", Scope: verbs.Read, Action: authz.StoreOwner,
+		verbs.Def[LinkLsIn, []sysdb.Link]{Name: "link.ls", Doc: "List a store's share links (uses: grants they gave that still stand).", Action: authz.StoreOwner,
 			Run: func(req verbs.Req, in LinkLsIn) ([]sysdb.Link, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -174,7 +189,7 @@ func accessVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return e.K.Registry.Links(ctx, in.Store)
 			}}.Verb(),
-		verbs.Def[LinkRmIn, LinkRmOut]{Name: "link.rm", Doc: "Revoke a share link; the access it gave ends at once.", Scope: verbs.Write, Action: authz.StoreOwner, StoreArg: "-",
+		verbs.Def[LinkRmIn, LinkRmOut]{Name: "link.rm", Doc: "Revoke a share link; the access it gave ends at once.", Effect: access.EffectWrite, Action: authz.StoreOwner, StoreArg: "-",
 			Run: func(req verbs.Req, in LinkRmIn) (LinkRmOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -190,7 +205,7 @@ func accessVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return LinkRmOut{Revoked: l.ID, Store: l.Store}, nil
 			}}.Verb(),
-		verbs.Def[GuestSweepIn, GuestSweepOut]{Name: "guest.sweep", Doc: "Delete guests unseen for 90 days (or --days), with their grants and private documents.", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[GuestSweepIn, GuestSweepOut]{Name: "guest.sweep", Doc: "Delete guests unseen for 90 days (or --days), with their grants and private documents.", Effect: access.EffectWrite, Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in GuestSweepIn) (GuestSweepOut, error) {
 				ctx := req.Context
 				days := or(in.Days, identity.GuestDays)
@@ -208,6 +223,16 @@ type ExplainCanIn struct {
 	Path    string `json:"path,omitempty" jsonschema_description:"a document path: apply the app's rules"`
 	Op      string `json:"op,omitempty" jsonschema_description:"read or write, with path (default read)"`
 	Action  string `json:"action,omitempty" jsonschema_description:"a platform action (doc.write, store.admin, code.push, …) or an action of the store's actor (sign, addClip, …): may the subject run it"`
+	Verb    string `json:"verb,omitempty" jsonschema_description:"a verb (docs.set, grant.set, …): would calling it on the store pass the dispatcher's gate, with your credential's limits"`
+}
+
+// explained is explain.can's answer for a gate decision.
+func explained(d access.Decision, act *authz.Action) ExplainCanOut {
+	out := ExplainCanOut{Ok: d.OK, Level: d.LevelName(), Action: act, Audience: d.Audience, Groups: d.Audience.Groups(), Trace: d.Trace}
+	if !d.OK {
+		out.Code = ptr[string](d.Code)
+	}
+	return out
 }
 
 // explainActorAction answers explain.can --action for an action of the

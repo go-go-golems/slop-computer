@@ -151,7 +151,7 @@ type viewOut struct {
 
 // openView opens a view of a store for p. parent is the origin that will
 // frame it.
-func (s *Door) openView(ctx context.Context, p *access.Principal, storeID, parent string) (*viewOut, error) {
+func (s *Door) openView(ctx context.Context, p access.Principal, storeID, parent string) (*viewOut, error) {
 	epoch := s.Sys.Epoch() // read first: a write during the decision makes the next call decide again
 	d, _, err := s.K.Access.Can(ctx, p, storeID, rt.LevelView, "opening", true)
 	if err != nil {
@@ -177,8 +177,8 @@ func (s *Door) openView(ctx context.Context, p *access.Principal, storeID, paren
 		caps, _ = rt.ParseManifest(nil, nil)
 	}
 	name := ""
-	if p != nil && p.Person != nil {
-		name = p.Person.Name
+	if p.Subject.Person != nil {
+		name = p.Subject.Person.Name
 	}
 	pol := map[string]bool{}
 	for _, c := range policy.PolicyCaps {

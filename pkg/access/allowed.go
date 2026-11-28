@@ -1,0 +1,68 @@
+package access
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/go-go-golems/slop-computer/pkg/rt"
+	"github.com/go-go-golems/slop-computer/pkg/sysdb"
+)
+
+// VerbSpec is what Allowed needs from a verb: its name, its effect and its
+// action's floor (authz.Of resolves the action; access does not import
+// authz, which imports access).
+type VerbSpec struct {
+	Name   string
+	Effect Effect
+	Store  bool     // the action is on one store
+	Level  rt.Level // the least level there
+	Admin  bool     // the caller must be an admin
+}
+
+// Allowed is the one verb gate (SLOP3-028 §9.2): the verb's effect against
+// the chain's limits (a program is let start: each of its steps is
+// checked), admin by audience, no writes outside a store for guests, and
+// the floor on the store. st is nil when the verb is not on a store, or
+// when its Run finds the store and checks it. A refusal's last trace line
+// says why.
+func (c *Checker) Allowed(ctx context.Context, p Principal, v VerbSpec, st *sysdb.StoreRow) Decision {
+	lim, aud := p.Limits(), c.AudienceOf(ctx, p)
+	d := Decision{Audience: aud}
+	deny := func(format string, args ...any) Decision {
+		d.Code = "permission_denied"
+		d.Trace = append(d.Trace, fmt.Sprintf(format, args...))
+		return d
+	}
+	switch {
+	case !v.Effect.Within(lim.Effects):
+		switch {
+		case lim.Effects.rank() == 0:
+			return deny("this token has no scope")
+		case v.Effect == EffectGovern:
+			return deny("%s needs a token with the write and admin scopes", v.Name)
+		}
+		return deny("this token lacks the %s scope", v.Effect)
+	case v.Admin && aud != AudAdmin:
+		if p.Subject.Person != nil && p.Subject.Person.Role == sysdb.RoleAdmin {
+			return deny("%s needs a token with the admin scope", v.Name)
+		}
+		return deny("%s is for admins", v.Name)
+	case v.Effect != EffectRead && v.Effect != EffectProgram && aud == AudGuest && !v.Store:
+		return deny("sign in to %s", v.Name)
+	case !v.Store || st == nil:
+		d.OK = true
+		return d
+	}
+	d = c.Level(ctx, p, *st)
+	d.Trace = append(d.Trace, fmt.Sprintf("%s needs %s", v.Name, v.Level))
+	if d.Level >= v.Level {
+		d.OK = true
+		return d
+	}
+	d.Trace = append(d.Trace, fmt.Sprintf("%s < %s", d.Level, v.Level))
+	d.Code = "permission_denied"
+	if d.Level == rt.LevelNone {
+		d.Code = "not_found"
+	}
+	return d
+}

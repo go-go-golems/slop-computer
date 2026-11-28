@@ -61,7 +61,7 @@ button.quiet{background:#fff;color:#1a1a1a}.err{color:#e2001a}</style>
 // Checkout (?checkout=) asks for a refresh, which beats the webhook.
 func (s *Door) subscribePage(w http.ResponseWriter, r *http.Request) {
 	p, sess, _ := s.Web.Principal(r)
-	if p == nil || sess == nil || p.Kind != access.KindUser {
+	if p.ID() == "" || sess == nil || !p.Subject.IsUser() {
 		http.Redirect(w, r, "/auth/login?return=/subscribe", http.StatusSeeOther)
 		return
 	}
@@ -87,20 +87,20 @@ func (s *Door) subscribePage(w http.ResponseWriter, r *http.Request) {
 	_ = subscribeTmpl.Execute(w, data)
 }
 
-func (s *Door) billingPerson(p *access.Principal) stripe.Person {
-	return stripe.Person{ID: p.ID(), Email: p.Person.Email, Name: p.Person.Name}
+func (s *Door) billingPerson(p access.Principal) stripe.Person {
+	return stripe.Person{ID: p.ID(), Email: p.Subject.Person.Email, Name: p.Subject.Person.Name}
 }
 
 // billingForm checks a signed-in user's form post with its CSRF token.
-func (s *Door) billingForm(w http.ResponseWriter, r *http.Request) (*access.Principal, bool) {
+func (s *Door) billingForm(w http.ResponseWriter, r *http.Request) (access.Principal, bool) {
 	p, sess, _ := s.Web.Principal(r)
-	if s.Service == nil || p == nil || sess == nil || p.Kind != access.KindUser {
+	if s.Service == nil || p.ID() == "" || sess == nil || !p.Subject.IsUser() {
 		http.Redirect(w, r, "/subscribe", http.StatusSeeOther)
-		return nil, false
+		return access.Principal{}, false
 	}
 	if err := r.ParseForm(); err != nil || r.PostForm.Get("csrf") != sess.CSRF {
 		http.Error(w, "this form expired; go back and try again", http.StatusForbidden)
-		return nil, false
+		return access.Principal{}, false
 	}
 	return p, true
 }

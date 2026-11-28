@@ -20,14 +20,12 @@ import (
 // Host is what the documents need from the door that serves them.
 type Host interface {
 	// Viewer is the person (or guest) behind a view.
-	Viewer(ctx context.Context, v *rt.View) *access.Principal
+	Viewer(ctx context.Context, v *rt.View) access.Principal
 	// ActingApp is that person acting through the view's app (labelled
-	// app:<app>); nil for a visitor without an id.
-	ActingApp(ctx context.Context, v *rt.View) *access.Principal
+	// app:<app>); nobody for a visitor without an id.
+	ActingApp(ctx context.Context, v *rt.View) access.Principal
 	// Reachable lists the stores the viewer may open, at most at ceil.
 	Reachable(ctx context.Context, v *rt.View, ceil rt.Level) ([]sysdb.StoreRow, error)
-	// WithPrincipal is ctx carrying p, as verb calls expect.
-	WithPrincipal(ctx context.Context, p *access.Principal) context.Context
 }
 
 // Docs serves the registry's documents.

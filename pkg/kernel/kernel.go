@@ -132,7 +132,7 @@ type NewStore struct {
 
 // SetStoreType changes a store's type in the registry (what mounts match)
 // and in the store's own meta (what it reports), as CreateStore sets both.
-func (k *Kernel) SetStoreType(ctx context.Context, p *access.Principal, id, typ string) (sysdb.StoreRow, error) {
+func (k *Kernel) SetStoreType(ctx context.Context, p access.Principal, id, typ string) (sysdb.StoreRow, error) {
 	row, err := k.Registry.SetStoreType(ctx, p.ID(), p.ViaLabel(), id, typ)
 	if err != nil {
 		return row, err
@@ -152,7 +152,7 @@ func (k *Kernel) SetStoreType(ctx context.Context, p *access.Principal, id, typ 
 }
 
 // CreateStore registers and creates a store.
-func (k *Kernel) CreateStore(ctx context.Context, p *access.Principal, n NewStore) (sysdb.StoreRow, *store.Store, error) {
+func (k *Kernel) CreateStore(ctx context.Context, p access.Principal, n NewStore) (sysdb.StoreRow, *store.Store, error) {
 	if n.ID == "" {
 		n.ID = ids.Slug("s-", 8)
 	}
@@ -194,7 +194,7 @@ func (k *Kernel) CreateStore(ctx context.Context, p *access.Principal, n NewStor
 }
 
 // DeleteStore closes a store, deletes its file and its registry row.
-func (k *Kernel) DeleteStore(ctx context.Context, p *access.Principal, id string) error {
+func (k *Kernel) DeleteStore(ctx context.Context, p access.Principal, id string) error {
 	if err := k.Registry.RemoveStore(ctx, p.ID(), p.ViaLabel(), id); err != nil {
 		return err
 	}

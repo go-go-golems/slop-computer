@@ -24,7 +24,7 @@ func checkOutputs(t *testing.T, tb *verbs.Table) {
 			continue
 		}
 		run, schema, name := v.Run, v.Output, v.Name
-		v.Run = func(ctx context.Context, p *access.Principal, a verbs.Args) (any, error) {
+		v.Run = func(ctx context.Context, p access.Principal, a verbs.Args) (any, error) {
 			out, err := run(ctx, p, a)
 			if err == nil {
 				b, merr := json.Marshal(out)

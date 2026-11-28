@@ -21,6 +21,7 @@ import (
 
 	"github.com/dop251/goja"
 
+	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/kernel"
 	"github.com/go-go-golems/slop-computer/pkg/llm"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
@@ -48,9 +49,9 @@ type Visitor struct {
 	// Payer is who an LLM call is charged to: the visitor when they are a
 	// person, the store's owner for alarms and reactors (guide §9.2).
 	Payer string `json:"-"`
-	// Scopes are the token's scopes when the visitor came with a token
-	// (nil for sessions): trusted modules act with them, no more.
-	Scopes []string `json:"-"`
+	// Chain is the visitor's chain of delegates (a token's one link; nil
+	// for sessions): trusted modules act within its limits, no more.
+	Chain []access.Delegate `json:"-"`
 	// View is the page's view when the event came from one: approvals of
 	// governance calls are per view.
 	View string `json:"-"`

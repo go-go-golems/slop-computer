@@ -24,13 +24,13 @@ import (
 
 func dataVerbs(e kernelEnv) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[SqlQueryIn, any]{Name: "sql.query", Doc: "Run a read-only SQL statement on a store (admins).", Scope: verbs.Read, AdminOnly: true, Action: authz.StoreAdmin,
+		verbs.Def[SqlQueryIn, any]{Name: "sql.query", Doc: "Run a read-only SQL statement on a store (admins).", Action: authz.StoreRoot,
 			Run: func(req verbs.Req, in SqlQueryIn) (any, error) {
 				ctx := req.Context
 				p := req.Principal
 				return runSQL(ctx, e, p, in.Store, in.Sql, in.Args, store.CallerAdminRead)
 			}}.Verb(),
-		verbs.Def[SqlExecIn, any]{Name: "sql.exec", Doc: "Run SQL on a store's app tables (admins); --write allows writes.", Scope: verbs.Write, AdminOnly: true, Action: authz.StoreAdmin,
+		verbs.Def[SqlExecIn, any]{Name: "sql.exec", Doc: "Run SQL on a store's app tables (admins); --write allows writes.", Effect: access.EffectWrite, Action: authz.StoreRoot,
 			Run: func(req verbs.Req, in SqlExecIn) (any, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -40,7 +40,7 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return runSQL(ctx, e, p, in.Store, in.Sql, in.Args, caller)
 			}}.Verb(),
-		verbs.Def[SqlSchemaIn, []store.SchemaObject]{Name: "sql.schema", Doc: "A store's app tables, indexes, views and triggers.", Scope: verbs.Read, Action: authz.StoreAdmin,
+		verbs.Def[SqlSchemaIn, []store.SchemaObject]{Name: "sql.schema", Doc: "A store's app tables, indexes, views and triggers.", Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in SqlSchemaIn) ([]store.SchemaObject, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -50,7 +50,7 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return s.AppSchema(ctx)
 			}}.Verb(),
-		verbs.Def[StoreExportIn, StoreExportOut]{Name: "store.export", Doc: "A store's current documents, files (with their bytes), schema and table rows.", Scope: verbs.Read, Action: authz.StoreAdmin, StoreArg: "id",
+		verbs.Def[StoreExportIn, StoreExportOut]{Name: "store.export", Doc: "A store's current documents, files (with their bytes), schema and table rows.", Action: authz.StoreAdmin, StoreArg: "id",
 			Run: func(req verbs.Req, in StoreExportIn) (StoreExportOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -75,7 +75,7 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return StoreExportOut{ID: s.ID, Bundle: b, Blobs: bl}, nil
 			}}.Verb(),
-		verbs.Def[ImportFolderIn, ImportFolderOut]{Name: "import.folder", Doc: "Make a new store from an export bundle {bundle, blobs} (slop import folder reads the folder format).", Scope: verbs.Write, Action: authz.Program,
+		verbs.Def[ImportFolderIn, ImportFolderOut]{Name: "import.folder", Doc: "Make a new store from an export bundle {bundle, blobs} (slop import folder reads the folder format).", Effect: access.EffectWrite, Action: authz.Program,
 			Run: func(req verbs.Req, in ImportFolderIn) (ImportFolderOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -130,7 +130,7 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[ImportDocsIn, ImportDocsOut]{Name: "import.docs", Doc: "Import records as documents in coll, one commit per 500; --id names the field used as document id. CSV numbers and booleans are typed unless --raw.", Scope: verbs.Write, Action: authz.DocWrite,
+		verbs.Def[ImportDocsIn, ImportDocsOut]{Name: "import.docs", Doc: "Import records as documents in coll, one commit per 500; --id names the field used as document id. CSV numbers and booleans are typed unless --raw.", Effect: access.EffectWrite, Action: authz.DocWrite,
 			Run: func(req verbs.Req, in ImportDocsIn) (ImportDocsOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -173,7 +173,7 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return ImportDocsOut{Imported: len(items), Revs: revs}, nil
 			}}.Verb(),
-		verbs.Def[ImportTableIn, ImportTableOut]{Name: "import.table", Doc: "Insert records into an app table (it must exist, from a migration), in one commit.", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[ImportTableIn, ImportTableOut]{Name: "import.table", Doc: "Insert records into an app table (it must exist, from a migration), in one commit.", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in ImportTableIn) (ImportTableOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -200,7 +200,7 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 	}
 }
 
-func runSQL(ctx context.Context, e kernelEnv, p *access.Principal, storeID, sql string, args any, caller string) (any, error) {
+func runSQL(ctx context.Context, e kernelEnv, p access.Principal, storeID, sql string, args any, caller string) (any, error) {
 	s, d, err := e.open(ctx, p, storeID, rt.LevelAdmin, "running SQL")
 	if err != nil {
 		return nil, err

@@ -109,15 +109,15 @@ type AppToolsOut struct {
 
 func appVerbs(e appVerbsEnv) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[AppVerbsIn, AppVerbsOut]{Name: "app.verbs", Doc: "The command-line verbs of the app a store runs: their sources at the snapshot it runs (slop on <store> runs them).", Scope: verbs.Read, Action: authz.StoreRead, StoreArg: "store",
+		verbs.Def[AppVerbsIn, AppVerbsOut]{Name: "app.verbs", Doc: "The command-line verbs of the app a store runs: their sources at the snapshot it runs (slop on <store> runs them).", Action: authz.StoreRead, StoreArg: "store",
 			Run: func(req verbs.Req, in AppVerbsIn) (AppVerbsOut, error) {
 				return e.verbSources(req.Context, req.Principal, in.Store, in.Have)
 			}}.Verb(),
-		verbs.Def[AppVerbIn, AppVerbOut]{Name: "app.verb", Doc: "Run one of the command-line verbs of the app a store runs, here, as you, with its values as JSON (what MCP tools named <alias>_<group>_<verb> do).", Scope: verbs.Read, Effect: verbs.EffectWrite, Action: authz.StoreRead, StoreArg: "store",
+		verbs.Def[AppVerbIn, AppVerbOut]{Name: "app.verb", Doc: "Run one of the command-line verbs of the app a store runs, here, as you, with its values as JSON (what MCP tools named <alias>_<group>_<verb> do).", Effect: access.EffectProgram, Action: authz.StoreRead, StoreArg: "store",
 			Run: func(req verbs.Req, in AppVerbIn) (AppVerbOut, error) {
 				return e.runVerb(req.Context, req.Principal, in)
 			}}.Verb(),
-		verbs.Def[AppToolsIn, AppToolsOut]{Name: "app.tools", Doc: "The command-line verbs of the apps your stores run, as MCP tools: one per verb and app, each taking the store.", Scope: verbs.Read, Action: authz.Account,
+		verbs.Def[AppToolsIn, AppToolsOut]{Name: "app.tools", Doc: "The command-line verbs of the apps your stores run, as MCP tools: one per verb and app, each taking the store.", Action: authz.Account,
 			Run: func(req verbs.Req, _ AppToolsIn) (AppToolsOut, error) {
 				return e.tools(req.Context, req.Principal)
 			}}.Verb(),
@@ -125,7 +125,7 @@ func appVerbs(e appVerbsEnv) []*verbs.Verb {
 }
 
 // verbSources is app.verbs: the verb files of the snapshot store runs.
-func (e appVerbsEnv) verbSources(ctx context.Context, p *access.Principal, store, have string) (AppVerbsOut, error) {
+func (e appVerbsEnv) verbSources(ctx context.Context, p access.Principal, store, have string) (AppVerbsOut, error) {
 	st, _, err := e.open(ctx, p, store, rt.LevelView, "reading the app's verbs")
 	if err != nil {
 		return AppVerbsOut{}, err
@@ -203,7 +203,7 @@ func source(o AppVerbsOut) *appverbs.Source {
 }
 
 // runVerb is app.verb.
-func (e appVerbsEnv) runVerb(ctx context.Context, p *access.Principal, in AppVerbIn) (AppVerbOut, error) {
+func (e appVerbsEnv) runVerb(ctx context.Context, p access.Principal, in AppVerbIn) (AppVerbOut, error) {
 	o, err := e.verbSources(ctx, p, in.Store, "")
 	if err != nil {
 		return AppVerbOut{}, err
@@ -222,16 +222,16 @@ func (e appVerbsEnv) runVerb(ctx context.Context, p *access.Principal, in AppVer
 	if !ok {
 		return AppVerbOut{}, verbs.Errf("not_found", "%s has no verb %q", o.App, in.Verb)
 	}
-	inner := *p
-	if inner.Via == "" {
-		inner.Via = "verb"
+	inner := p // the door the verb was reached by; verb when it had none
+	if inner.Door == "" {
+		inner = inner.Via("verb")
 	}
-	b := appverbs.Board{ID: in.Store, Type: o.Type, App: o.App, Via: inner.Via}
+	b := appverbs.Board{ID: in.Store, Type: o.Type, App: o.App, Via: inner.Door}
 	if o.Title != "" {
-		b.Title = e.title(ctx, &inner, in.Store, o.Title)
+		b.Title = e.title(ctx, inner, in.Store, o.Title)
 	}
 	logs := &lineBuffer{max: maxVerbLogs}
-	res, err := appverbs.Run(ctx, reg, verb.FullPath(), in.Values, tableCaller{ctx: ctx, p: &inner, t: e.Table}, b, logs, AppVerbTimeout)
+	res, err := appverbs.Run(ctx, reg, verb.FullPath(), in.Values, tableCaller{ctx: ctx, p: inner, t: e.Table}, b, logs, AppVerbTimeout)
 	if err != nil {
 		ve := verbs.AsError(err)
 		if ve.Code == "internal" {
@@ -246,7 +246,7 @@ func (e appVerbsEnv) runVerb(ctx context.Context, p *access.Principal, in AppVer
 }
 
 // title reads the "title" field of a store's document as the caller.
-func (e appVerbsEnv) title(ctx context.Context, p *access.Principal, store, path string) string {
+func (e appVerbsEnv) title(ctx context.Context, p access.Principal, store, path string) string {
 	res, err := e.Table.Call(ctx, p, "docs.get", verbs.Args{"store": store, "path": path})
 	if err != nil {
 		return ""
@@ -264,7 +264,7 @@ func (e appVerbsEnv) title(ctx context.Context, p *access.Principal, store, path
 
 // tools is app.tools: one tool per verb of each app with an alias among
 // the stores the caller can see (the newest snapshot any of them runs).
-func (e appVerbsEnv) tools(ctx context.Context, p *access.Principal) (AppToolsOut, error) {
+func (e appVerbsEnv) tools(ctx context.Context, p access.Principal) (AppToolsOut, error) {
 	out := AppToolsOut{Tools: []AppTool{}}
 	rows, err := e.K.VisibleStores(ctx, p)
 	if err != nil {
@@ -348,7 +348,7 @@ func orNone(s string) string {
 // verb call as the caller, its result as the CLI would decode it.
 type tableCaller struct {
 	ctx context.Context
-	p   *access.Principal
+	p   access.Principal
 	t   *verbs.Table
 }
 

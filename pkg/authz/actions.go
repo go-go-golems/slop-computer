@@ -27,6 +27,7 @@ const (
 	AssetWrite Action = "asset.write" // uploads; the assets cell, and a person to own them
 	StoreAdmin Action = "store.admin" // files, snapshots, refs, grants, bindings, alarms, SQL
 	CodePush   Action = "code.push"   // replacing an app's code (the artifact capability; D9)
+	StoreRoot  Action = "store.root"  // following an app's source, raw SQL: admin on the store and a platform admin
 	StoreOwner Action = "store.owner" // share links
 )
 
@@ -58,6 +59,7 @@ var Specs = map[Action]Spec{
 	AssetWrite: {Store: true, Level: rt.LevelInteract},
 	StoreAdmin: {Store: true, Level: rt.LevelAdmin},
 	CodePush:   {Store: true, Level: rt.LevelAdmin, Admin: true},
+	StoreRoot:  {Store: true, Level: rt.LevelAdmin, Admin: true},
 	StoreOwner: {Store: true, Level: rt.LevelOwner},
 
 	StoreCreate:   {},

@@ -31,24 +31,11 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/authz"
 )
 
-// Effect says what a verb does, beyond its token scope: whether it changes
-// governance (who may do what), which a person must confirm when an app
-// calls it for them, or streams its result.
-type Effect string
-
-// Effects.
-const (
-	EffectRead   Effect = "read"
-	EffectWrite  Effect = "write"
-	EffectGovern Effect = "govern" // grants, roles, policy: an app's call needs the person's confirmation
-	EffectStream Effect = "stream" // the result arrives in parts (Req.Emit), then whole
-)
-
 // Req is what a typed verb's Run receives, whichever door it came through.
 // Dependencies are not here: the Def's Run closes over them.
 type Req struct {
 	context.Context
-	Principal *access.Principal
+	Principal access.Principal
 }
 
 type emitKey struct{}
@@ -59,7 +46,7 @@ func WithEmit(ctx context.Context, fn func(part any) error) context.Context {
 	return context.WithValue(ctx, emitKey{}, fn)
 }
 
-// Emit sends a partial result of a stream verb (Effect stream) to its
+// Emit sends a partial result of a stream verb (Stream) to its
 // caller; with a caller that does not stream, it does nothing, and the
 // caller receives only the result.
 func Emit(ctx context.Context, part any) error {
@@ -74,31 +61,27 @@ func (r Req) Emit(part any) error { return Emit(r.Context, part) }
 
 // Def is a typed verb.
 type Def[In, Out any] struct {
-	Name      string
-	Doc       string
-	Scope     Scope
-	Effect    Effect // default: read or write, from Scope
-	AdminOnly bool
-	Action    authz.Action
-	StoreArg  string
-	Run       func(r Req, in In) (Out, error)
+	Name     string
+	Doc      string
+	Effect   access.Effect // default: read
+	Stream   bool
+	Action   authz.Action
+	StoreArg string
+	Run      func(r Req, in In) (Out, error)
 }
 
 // Verb is the table entry for d: arguments and schemas derived from In and
 // Out, and a Run that decodes its arguments into In.
 func (d Def[In, Out]) Verb() *Verb {
 	in := schemaOf(reflect.TypeFor[In]())
-	v := &Verb{Name: d.Name, Doc: d.Doc, Scope: d.Scope, Effect: d.Effect, AdminOnly: d.AdminOnly,
+	v := &Verb{Name: d.Name, Doc: d.Doc, Effect: d.Effect, Stream: d.Stream,
 		Action: d.Action, StoreArg: d.StoreArg, Input: in, Output: outputSchema(reflect.TypeFor[Out]()),
 		Args: argsOf(reflect.TypeFor[In](), in)}
 	if v.Effect == "" {
-		v.Effect = EffectRead
-		if d.Scope == Write {
-			v.Effect = EffectWrite
-		}
+		v.Effect = access.EffectRead
 	}
 	run := d.Run
-	v.Run = func(ctx context.Context, p *access.Principal, a Args) (any, error) {
+	v.Run = func(ctx context.Context, p access.Principal, a Args) (any, error) {
 		x, err := decodeArgs[In](d.Name, a)
 		if err != nil {
 			return nil, err
@@ -384,7 +367,7 @@ type Tool struct {
 // [A-Za-z0-9_-]), its schemas, and whether it only reads.
 func (v *Verb) Tool() Tool {
 	t := Tool{Name: strings.ReplaceAll(v.Name, ".", "_"), Description: v.Doc, InputSchema: v.InputSchema(), OutputSchema: v.Output}
-	t.Annotations = map[string]bool{"readOnlyHint": v.Effect == EffectRead}
+	t.Annotations = map[string]bool{"readOnlyHint": v.Effect == access.EffectRead}
 	if v.Output != nil && v.Output.Type != "object" {
 		// MCP structured results are objects: a list or scalar result has no output schema there.
 		t.OutputSchema = nil

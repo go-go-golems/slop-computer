@@ -50,12 +50,12 @@ func (a Audience) Groups() []Group {
 func (a Audience) In(g Group) bool { return sysdb.InGroup(string(a), string(g)) }
 
 // Groups computes a principal's groups.
-func (c *Checker) Groups(ctx context.Context, p *Principal) []Group {
+func (c *Checker) Groups(ctx context.Context, p Principal) []Group {
 	return c.AudienceOf(ctx, p).Groups()
 }
 
 // In reports whether p is in group g.
-func (c *Checker) In(ctx context.Context, p *Principal, g Group) bool {
+func (c *Checker) In(ctx context.Context, p Principal, g Group) bool {
 	return c.AudienceOf(ctx, p).In(g)
 }
 
@@ -88,23 +88,34 @@ type Checker struct {
 	Subscribed func(ctx context.Context, person string) bool
 }
 
-// AudienceOf computes a principal's audience.
-func (c *Checker) AudienceOf(ctx context.Context, p *Principal) Audience {
-	switch {
-	case p == nil:
+// AudienceOf computes a principal's audience: the subject's, lowered from
+// admin to member when its chain does not allow admin power (an admin's
+// token without the admin scope), so that neither the admin-only verbs nor
+// the @admin source apply to it.
+func (c *Checker) AudienceOf(ctx context.Context, p Principal) Audience {
+	switch p.Subject.Kind {
+	case SubjectNone:
 		return AudGuest
-	case p.Kind == KindSystem:
+	case SubjectSystem:
 		return AudAdmin
-	case p.Kind == KindStore && p.Trusted:
-		// A store admitted by a live trust row (an admin trusted its app
-		// with a module): it acts with admin's reads through that module.
-		return AudAdmin
-	case p.Kind == KindStore:
+	case SubjectStore:
+		if p.Trusted {
+			// A store admitted by a live trust row (an admin trusted its
+			// app with a module): it acts with admin's reads through that
+			// module.
+			return AudAdmin
+		}
 		return AudStore
-	case p.Person == nil, p.Kind == KindGuest, p.Person.Kind == "guest":
+	}
+	person := p.Subject.Person
+	if person == nil || person.Kind == "guest" {
 		return AudGuest
 	}
-	switch p.Role() {
+	role := person.Role
+	if role == sysdb.RoleAdmin && !p.Limits().Admin {
+		role = sysdb.RoleMember
+	}
+	switch role {
 	case sysdb.RoleDisabled:
 		return AudNone
 	case sysdb.RolePending:
@@ -112,7 +123,7 @@ func (c *Checker) AudienceOf(ctx context.Context, p *Principal) Audience {
 	case sysdb.RoleAdmin:
 		return AudAdmin
 	case sysdb.RoleMember:
-		if c.Subscribed != nil && c.Subscribed(ctx, p.Person.ID) {
+		if c != nil && c.Subscribed != nil && c.Subscribed(ctx, person.ID) {
 			return AudSubscriber
 		}
 		return AudMember
@@ -121,8 +132,8 @@ func (c *Checker) AudienceOf(ctx context.Context, p *Principal) Audience {
 }
 
 // Matches reports whether a grant subject names this principal.
-func Matches(subject string, p *Principal, aud Audience) bool {
-	if p != nil && p.Kind == KindStore {
+func Matches(subject string, p Principal, aud Audience) bool {
+	if p.Subject.Kind == SubjectStore {
 		// A store's actor holds only the grants made to store:<id>:
 		// cross-store access is always explicit.
 		return subject == p.ID()
@@ -155,16 +166,18 @@ func (d Decision) LevelName() string { return d.Level.String() }
 //	sources   the kernel (owner); a store on itself (owner); the store's
 //	          owner column (owner); @admin (admin on every store); each
 //	          live grant matching p (at most admin)
-//	ceilings  kindCap: none for a disabled account or a token without
-//	          scopes, interact for guests and pending people, else owner
-func (c *Checker) Level(ctx context.Context, p *Principal, st sysdb.StoreRow) Decision {
+//	ceilings  the audience: none for a disabled account, interact for
+//	          guests and pending people; each delegate in the chain: none
+//	          when it has ended or is not for this store, else its MaxLevel
+//	          (a token without scopes has MaxLevel none)
+func (c *Checker) Level(ctx context.Context, p Principal, st sysdb.StoreRow) Decision {
 	return c.level(ctx, p, st, true)
 }
 
 // level is Level; withLinks false leaves out grants that came from links,
 // which is how a link's creator is judged (so links can't hold each other
 // up).
-func (c *Checker) level(ctx context.Context, p *Principal, st sysdb.StoreRow, withLinks bool) Decision {
+func (c *Checker) level(ctx context.Context, p Principal, st sysdb.StoreRow, withLinks bool) Decision {
 	d := Decision{Audience: c.AudienceOf(ctx, p)}
 	who := p.ID()
 	if who == "" {
@@ -177,15 +190,15 @@ func (c *Checker) level(ctx context.Context, p *Principal, st sysdb.StoreRow, wi
 		src = max(src, l)
 	}
 	switch {
-	case p != nil && p.Kind == KindSystem:
+	case p.Subject.Kind == SubjectSystem:
 		from(rt.LevelOwner, "the kernel itself")
-	case p != nil && p.Kind == KindStore && p.Store == st.ID:
+	case p.Subject.Kind == SubjectStore && p.Subject.Store() == st.ID:
 		from(rt.LevelOwner, "a store on itself")
 	}
 	if st.Owner != "" && st.Owner == p.ID() {
 		from(rt.LevelOwner, "owner of "+st.ID)
 	}
-	if d.Audience.In(GroupAdmin) && p.Kind != KindSystem {
+	if d.Audience.In(GroupAdmin) && p.Subject.Kind != SubjectSystem {
 		from(rt.LevelAdmin, "admins are admin on every store")
 	}
 	grants, err := c.Dir.Grants(ctx, st.ID)
@@ -214,21 +227,43 @@ func (c *Checker) level(ctx context.Context, p *Principal, st sysdb.StoreRow, wi
 	if !matched && src == rt.LevelNone {
 		d.Trace = append(d.Trace, "no grant on "+st.ID+" matches")
 	}
-	ceil, why := kindCap(p, d.Audience)
+	ceil, why := audienceCap(p, d.Audience)
 	if ceil < src {
 		d.Trace = append(d.Trace, fmt.Sprintf("ceiling: %s (%s)", why, ceil))
+	}
+	now := int64(0)
+	if len(p.Chain) > 0 {
+		now = c.Dir.NowMs()
+	}
+	for _, dl := range p.Chain {
+		name := dl.Name
+		if name == "" {
+			name = dl.ID
+		}
+		switch {
+		case !dl.Live(now):
+			ceil = rt.LevelNone
+			d.Trace = append(d.Trace, fmt.Sprintf("ceiling: delegate %s has ended (none)", name))
+		case !dl.Limits.Allows(st.ID):
+			ceil = rt.LevelNone
+			d.Trace = append(d.Trace, fmt.Sprintf("ceiling: delegate %s is not for %s (none)", name, st.ID))
+		case dl.Limits.MaxLevel == rt.LevelNone:
+			ceil = rt.LevelNone
+			d.Trace = append(d.Trace, fmt.Sprintf("ceiling: delegate %s holds nothing, a token without scopes (none)", name))
+		default:
+			ceil = min(ceil, dl.Limits.MaxLevel)
+			d.Trace = append(d.Trace, fmt.Sprintf("ceiling: delegate %s holds at most %s", name, dl.Limits.MaxLevel))
+		}
 	}
 	d.Level = min(src, ceil)
 	return d
 }
 
-// kindCap is the ceiling a principal's kind puts on every source.
-func kindCap(p *Principal, aud Audience) (rt.Level, string) {
+// audienceCap is the ceiling a principal's audience puts on every source.
+func audienceCap(p Principal, aud Audience) (rt.Level, string) {
 	switch {
-	case p != nil && (p.Kind == KindSystem || p.Kind == KindStore):
+	case p.Subject.Kind == SubjectSystem || p.Subject.Kind == SubjectStore:
 		return rt.LevelOwner, "no ceiling"
-	case p != nil && p.Kind == KindToken && len(p.Scopes) == 0:
-		return rt.LevelNone, "a token without scopes holds nothing"
 	case aud == AudNone:
 		return rt.LevelNone, "a disabled account holds no level"
 	case aud == AudGuest:
@@ -270,7 +305,7 @@ func (c *Checker) deadLink(ctx context.Context, g sysdb.Grant, st sysdb.StoreRow
 
 // Can checks that p holds at least need on store. hidden makes a failure
 // read as not_found (reads of things the caller may not know exist).
-func (c *Checker) Can(ctx context.Context, p *Principal, store string, need rt.Level, what string, hidden bool) (Decision, sysdb.StoreRow, error) {
+func (c *Checker) Can(ctx context.Context, p Principal, store string, need rt.Level, what string, hidden bool) (Decision, sysdb.StoreRow, error) {
 	st, err := c.Dir.StoreByID(ctx, store)
 	if errors.Is(err, sysdb.ErrNotFound) {
 		return Decision{Code: "not_found", Trace: []string{"no store " + store}}, st, nil

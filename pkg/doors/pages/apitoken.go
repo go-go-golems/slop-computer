@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
-	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
 
 func (s *Door) apiTokenStep(c *apiCall) bool {
@@ -33,19 +32,19 @@ func (s *Door) apiTokenStep(c *apiCall) bool {
 		unauthorized(c.w, "the token is not valid")
 		return false
 	}
-	p := s.Web.PersonAs(ctx, t.Person, "http")
-	if p == nil {
+	p, ok := s.Web.TokenAs(ctx, t, "http")
+	if !ok {
 		unauthorized(c.w, "the token's person cannot sign in")
 		return false
 	}
-	p.Kind, p.TokenID, p.TokenName, p.Scopes = access.KindToken, t.ID, t.Name, t.Scopes
-	// A token's scopes do not cap its person's level on a store; they cap
-	// what it may do: a read token makes safe requests only.
-	if !safeMethod(c.r.Method) && !p.HasScope(sysdb.ScopeWrite) {
+	// A token's limits cap what it may do: a read token makes safe
+	// requests only.
+	lim := p.Limits()
+	if !safeMethod(c.r.Method) && !access.EffectWrite.Within(lim.Effects) {
 		writeJSONError(c.w, 403, "insufficient_scope", c.r.Method+" needs a token with the write scope")
 		return false
 	}
-	if !p.HasScope(sysdb.ScopeRead) {
+	if !access.EffectRead.Within(lim.Effects) {
 		writeJSONError(c.w, 403, "insufficient_scope", "the token has no scope")
 		return false
 	}

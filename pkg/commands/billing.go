@@ -52,7 +52,7 @@ func (e kernelEnv) personArg(ctx context.Context, s string) (sysdb.Person, error
 
 func billingVerbs(e billingEnv) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[SubGrantIn, billing.CompRow]{Name: "sub.grant", Effect: verbs.EffectGovern, Doc: "Give a person complimentary subscriber access until a date (2027-06-30) or for days (30d).", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[SubGrantIn, billing.CompRow]{Name: "sub.grant", Effect: access.EffectGovern, Doc: "Give a person complimentary subscriber access until a date (2027-06-30) or for days (30d).", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in SubGrantIn) (billing.CompRow, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -73,7 +73,7 @@ func billingVerbs(e billingEnv) []*verbs.Verb {
 				}
 				return c, nil
 			}}.Verb(),
-		verbs.Def[SubRevokeIn, SubRevokeOut]{Name: "sub.revoke", Effect: verbs.EffectGovern, Doc: "End a comp now.", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[SubRevokeIn, SubRevokeOut]{Name: "sub.revoke", Effect: access.EffectGovern, Doc: "End a comp now.", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in SubRevokeIn) (SubRevokeOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -86,7 +86,7 @@ func billingVerbs(e billingEnv) []*verbs.Verb {
 				}
 				return SubRevokeOut{Revoked: in.ID, Person: person}, nil
 			}}.Verb(),
-		verbs.Def[SubLsIn, []billing.CompRow]{Name: "sub.ls", Doc: "List comps (of one person, or everyone's).", Scope: verbs.Read, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[SubLsIn, []billing.CompRow]{Name: "sub.ls", Doc: "List comps (of one person, or everyone's).", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in SubLsIn) ([]billing.CompRow, error) {
 				ctx := req.Context
 				id := ""
@@ -99,7 +99,7 @@ func billingVerbs(e billingEnv) []*verbs.Verb {
 				}
 				return e.K.Book.CompRows(ctx, id)
 			}}.Verb(),
-		verbs.Def[SubShowIn, SubShowOut]{Name: "sub.show", Doc: "Show a person's standing access (yours by default): the decision, comps and subscriptions.", Scope: verbs.Read, Action: authz.Account,
+		verbs.Def[SubShowIn, SubShowOut]{Name: "sub.show", Doc: "Show a person's standing access (yours by default): the decision, comps and subscriptions.", Action: authz.Account,
 			Run: func(req verbs.Req, in SubShowIn) (SubShowOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -126,14 +126,14 @@ func billingVerbs(e billingEnv) []*verbs.Verb {
 				q := access.PersonPrincipal(pp, "")
 				return SubShowOut{Person: id, Audience: e.K.Access.AudienceOf(ctx, q), Decision: e.K.Standing(ctx, id), Comps: comps, Subscriptions: subs}, nil
 			}}.Verb(),
-		verbs.Def[BillingCheckoutIn, BillingCheckoutOut]{Name: "billing.checkout", Doc: "Start a Stripe Checkout for a subscription price; returns its URL.", Scope: verbs.Write, Action: authz.Account,
+		verbs.Def[BillingCheckoutIn, BillingCheckoutOut]{Name: "billing.checkout", Doc: "Start a Stripe Checkout for a subscription price; returns its URL.", Effect: access.EffectWrite, Action: authz.Account,
 			Run: func(req verbs.Req, in BillingCheckoutIn) (BillingCheckoutOut, error) {
 				ctx := req.Context
 				p := req.Principal
 				if e.Billing() == nil {
 					return BillingCheckoutOut{}, verbs.Errf("unavailable", "this server has no Stripe; ask an admin for a comp")
 				}
-				if p.Kind != access.KindUser && p.Kind != access.KindToken || p.Person == nil || p.Person.Kind != "user" {
+				if !p.Subject.IsUser() {
 					return BillingCheckoutOut{}, verbs.Errf("permission_denied", "sign in to subscribe")
 				}
 				price := in.Price
@@ -143,7 +143,7 @@ func billingVerbs(e billingEnv) []*verbs.Verb {
 				if !e.K.Policy().AcceptedPrices[price] {
 					return BillingCheckoutOut{}, verbs.Errf("invalid_argument", "unknown price %q", price)
 				}
-				u, err := e.Billing().Checkout(ctx, stripe.Person{ID: p.ID(), Email: p.Person.Email, Name: p.Person.Name}, price,
+				u, err := e.Billing().Checkout(ctx, stripe.Person{ID: p.ID(), Email: p.Subject.Person.Email, Name: p.Subject.Person.Name}, price,
 					e.K.Policy().AcceptedPrices, e.Cfg.MainURL()+"/subscribe")
 				if errors.Is(err, stripe.ErrSubscriptionOpen) {
 					return BillingCheckoutOut{}, verbs.Errf("conflict", "you already have a subscription: use billing.portal")
@@ -153,17 +153,17 @@ func billingVerbs(e billingEnv) []*verbs.Verb {
 				}
 				return BillingCheckoutOut{URL: u}, nil
 			}}.Verb(),
-		verbs.Def[BillingPortalIn, BillingPortalOut]{Name: "billing.portal", Doc: "Open the Stripe Customer Portal for your subscription; returns its URL.", Scope: verbs.Write, Action: authz.Account,
+		verbs.Def[BillingPortalIn, BillingPortalOut]{Name: "billing.portal", Doc: "Open the Stripe Customer Portal for your subscription; returns its URL.", Effect: access.EffectWrite, Action: authz.Account,
 			Run: func(req verbs.Req, in BillingPortalIn) (BillingPortalOut, error) {
 				ctx := req.Context
 				p := req.Principal
 				if e.Billing() == nil {
 					return BillingPortalOut{}, verbs.Errf("unavailable", "this server has no Stripe")
 				}
-				if p.Person == nil {
+				if p.Subject.Person == nil {
 					return BillingPortalOut{}, verbs.Errf("permission_denied", "sign in first")
 				}
-				u, err := e.Billing().Portal(ctx, stripe.Person{ID: p.ID(), Email: p.Person.Email, Name: p.Person.Name}, e.Cfg.MainURL()+"/subscribe")
+				u, err := e.Billing().Portal(ctx, stripe.Person{ID: p.ID(), Email: p.Subject.Person.Email, Name: p.Subject.Person.Name}, e.Cfg.MainURL()+"/subscribe")
 				if errors.Is(err, stripe.ErrNoCustomer) {
 					return BillingPortalOut{}, verbs.Errf("not_found", "no billing account yet")
 				}
@@ -172,7 +172,7 @@ func billingVerbs(e billingEnv) []*verbs.Verb {
 				}
 				return BillingPortalOut{URL: u}, nil
 			}}.Verb(),
-		verbs.Def[BillingRefreshIn, billing.Decision]{Name: "billing.refresh", Doc: "Ask Stripe for a person's current subscriptions now (yours, or anyone's for admins).", Scope: verbs.Write, Action: authz.Account,
+		verbs.Def[BillingRefreshIn, billing.Decision]{Name: "billing.refresh", Doc: "Ask Stripe for a person's current subscriptions now (yours, or anyone's for admins).", Effect: access.EffectWrite, Action: authz.Account,
 			Run: func(req verbs.Req, in BillingRefreshIn) (billing.Decision, error) {
 				ctx := req.Context
 				p := req.Principal

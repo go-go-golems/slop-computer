@@ -373,18 +373,18 @@ func (m *Manager) withLLM(ctx context.Context, v *Visitor) {
 }
 
 // VisitorOf describes a principal to a store's actor.
-func (m *Manager) VisitorOf(ctx context.Context, p *access.Principal, storeID string) Visitor {
+func (m *Manager) VisitorOf(ctx context.Context, p access.Principal, storeID string) Visitor {
 	v := Visitor{ID: p.ID(), Audience: string(access.AudGuest), Guest: true}
 	v.CameWith(p)
-	if p != nil && p.Kind == access.KindStore {
-		v.Name, v.Guest = p.Store, false
+	if p.Subject.Kind == access.SubjectStore {
+		v.Name, v.Guest = p.Subject.Store(), false
 	}
-	if p != nil && p.Person != nil {
-		v.Name = p.Person.Name
+	if p.Subject.Person != nil {
+		v.Name = p.Subject.Person.Name
 		if v.Name == "" {
-			v.Name, _, _ = strings.Cut(p.Person.Email, "@")
+			v.Name, _, _ = strings.Cut(p.Subject.Person.Email, "@")
 		}
-		v.Guest = p.Person.Kind == "guest"
+		v.Guest = p.Subject.Person.Kind == "guest"
 	}
 	if row, err := m.K.Registry.StoreByID(ctx, storeID); err == nil {
 		d := m.K.Access.Level(ctx, p, row)
@@ -394,12 +394,10 @@ func (m *Manager) VisitorOf(ctx context.Context, p *access.Principal, storeID st
 	if v.Level == "none" {
 		v.Level = ""
 	}
-	if p != nil && p.Person != nil {
-		v.Payer = p.Person.ID // a visitor without an id is never charged
+	if p.Subject.Person != nil {
+		v.Payer = p.Subject.Person.ID // a visitor without an id is never charged
 	}
-	if p != nil && p.Kind == access.KindToken {
-		v.Scopes = append([]string{}, p.Scopes...) // modules act with the token's scopes, no more
-	}
+	v.Chain = slices.Clone(p.Chain) // modules act within the chain's limits, no more
 	m.withLLM(ctx, &v)
 	return v
 }
@@ -408,25 +406,23 @@ func (m *Manager) VisitorOf(ctx context.Context, p *access.Principal, storeID st
 // and token) from p. A call made as someone else (actor.call --as) keeps the
 // credential of whoever made it, so an admin's token never passes for a
 // person's session.
-func (v *Visitor) CameWith(p *access.Principal) {
-	v.Cred, v.TokenID, v.TokenName = credOf(p), "", ""
-	if p != nil && p.Kind == access.KindToken {
-		v.TokenID, v.TokenName = p.TokenID, p.TokenName
-	}
+func (v *Visitor) CameWith(p access.Principal) {
+	v.Cred = credOf(p)
+	v.TokenID, v.TokenName = p.Token()
 }
 
 // credOf is how p proved who they are, for ctx.visitor.via.kind.
-func credOf(p *access.Principal) string {
+func credOf(p access.Principal) string {
 	switch {
-	case p == nil:
+	case p.ID() == "":
 		return "anonymous"
-	case p.Kind == access.KindToken:
+	case p.Cred.Kind == access.CredDelegate:
 		return "token"
-	case p.Kind == access.KindStore:
+	case p.Subject.Kind == access.SubjectStore:
 		return "store"
-	case p.Kind == access.KindSystem:
+	case p.Subject.Kind == access.SubjectSystem:
 		return "system"
-	case p.Person == nil:
+	case p.Subject.Person == nil:
 		return "anonymous"
 	}
 	return "session"

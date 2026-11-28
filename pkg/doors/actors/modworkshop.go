@@ -9,7 +9,6 @@ import (
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
-	"github.com/go-go-golems/slop-computer/pkg/doors/web"
 )
 
 // workshopFuncs is the workshop module: what a review or publishing tool
@@ -74,7 +73,7 @@ func (s *Door) workshopModule(a *actor.Actor) goja.Value {
 		}
 		p := s.actAs(a, "workshop", true)
 		return a.IO(func() (any, error) {
-			ctx := web.WithPrincipal(context.Background(), p)
+			ctx := context.Background()
 			if err := s.unpublished(ctx, p, "drop removes", id); err != nil {
 				return nil, err
 			}
@@ -99,7 +98,7 @@ func (s *Door) workshopModule(a *actor.Actor) goja.Value {
 		}
 		p := s.actAs(a, "workshop", true)
 		return a.IO(func() (any, error) {
-			ctx := web.WithPrincipal(context.Background(), p)
+			ctx := context.Background()
 			if err := s.unpublished(ctx, p, "exec writes to", id); err != nil {
 				return nil, err
 			}
@@ -121,7 +120,7 @@ func (s *Door) workshopModule(a *actor.Actor) goja.Value {
 		}
 		p := s.actAs(a, "workshop", true)
 		return a.IO(func() (any, error) {
-			ctx := web.WithPrincipal(context.Background(), p)
+			ctx := context.Background()
 			var st struct {
 				Store, App string
 				Refs       map[string]int64
@@ -252,7 +251,7 @@ func (s *Door) workshopModule(a *actor.Actor) goja.Value {
 // a store that runs another store's app, at a ref other than main (a dev,
 // proposal or test-run instance). Never an app store or a production
 // instance, even for an admin, who holds admin on every store.
-func (s *Door) unpublished(ctx context.Context, p *access.Principal, what, id string) error {
+func (s *Door) unpublished(ctx context.Context, p access.Principal, what, id string) error {
 	out, err := s.Verbs.Call(ctx, p, "app.status", map[string]any{"store": id})
 	if err != nil {
 		return verbFail(err)

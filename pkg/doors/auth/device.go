@@ -105,7 +105,7 @@ button.go{background:#1a1a1a;color:#fff}.err{color:#e2001a}.code{font:600 20px m
 
 func (s *Door) devicePage(w http.ResponseWriter, r *http.Request) {
 	p, sess, _ := s.Web.Principal(r)
-	if p == nil || sess == nil {
+	if p.ID() == "" || sess == nil {
 		http.Redirect(w, r, "/auth/login?return="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 		return
 	}
@@ -115,7 +115,7 @@ func (s *Door) devicePage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			data["Problem"] = "That code is unknown or expired."
 		} else {
-			allowed := identity.ScopesForRole(p.Person.Role)
+			allowed := identity.ScopesForRole(p.Subject.Person.Role)
 			checked := map[string]bool{}
 			for _, sc := range dc.Scopes {
 				checked[sc] = true
@@ -129,7 +129,7 @@ func (s *Door) devicePage(w http.ResponseWriter, r *http.Request) {
 			if checked[sysdb.ScopeAdmin] && (days < 1 || days > identity.MaxAdminTokenDays) {
 				days = identity.MaxAdminTokenDays
 			}
-			data["Code"], data["Name"], data["Who"] = dc.UserCode, dc.Name, p.Person.Name+" ("+p.Person.Role+")"
+			data["Code"], data["Name"], data["Who"] = dc.UserCode, dc.Name, p.Subject.Person.Name+" ("+p.Subject.Person.Role+")"
 			data["Allowed"], data["Checked"], data["Days"] = allowed, checked, days
 		}
 	}
@@ -139,7 +139,7 @@ func (s *Door) devicePage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Door) deviceDecide(w http.ResponseWriter, r *http.Request) {
 	p, sess, _ := s.Web.Principal(r)
-	if p == nil || sess == nil {
+	if p.ID() == "" || sess == nil {
 		http.Redirect(w, r, "/auth/login?return=/device", http.StatusSeeOther)
 		return
 	}
@@ -159,7 +159,7 @@ func (s *Door) deviceDecide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	days, _ := strconv.Atoi(r.PostForm.Get("days"))
-	scopes, err := identity.CheckTokenGrant(p.Person.Role, r.PostForm["scope"], days)
+	scopes, err := identity.CheckTokenGrant(p.Subject.Person.Role, r.PostForm["scope"], days)
 	if err != nil {
 		http.Redirect(w, r, back+"&problem="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
