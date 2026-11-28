@@ -1,0 +1,1264 @@
+<title>The One-Principal Design</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<style>
+/* Layout: one reading column (about 70ch) beside a sticky contents rail on wide screens.
+   Only definitions, self-checks, key points, the calculator and figures are set off from the text. */
+:root {
+  --paper: #f4f6f9;
+  --surface: #ffffff;
+  --ink: #18202b;
+  --muted: #566170;
+  --rule: #d6dce5;
+  --accent: #2c46c9;
+  --accent-soft: #e8ecfb;
+  --widen: #b42318;
+  --widen-soft: #fbeae8;
+  --narrow: #17764c;
+  --narrow-soft: #e2f2e9;
+  --code-bg: #eceff4;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-head: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f131a; --surface: #161b24; --ink: #e3e7ee; --muted: #9ba5b3; --rule: #2a323e;
+    --accent: #95a7ff; --accent-soft: #1d2542; --widen: #ff8f84; --widen-soft: #3a1e1c;
+    --narrow: #72d3a6; --narrow-soft: #15302a; --code-bg: #1a202b; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f131a; --surface: #161b24; --ink: #e3e7ee; --muted: #9ba5b3; --rule: #2a323e;
+  --accent: #95a7ff; --accent-soft: #1d2542; --widen: #ff8f84; --widen-soft: #3a1e1c;
+  --narrow: #72d3a6; --narrow-soft: #15302a; --code-bg: #1a202b; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1.125rem/1.65 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.layout {
+  max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem; padding-block: 2.5rem 5rem;
+}
+@media (min-width: 1100px) {
+  .layout { grid-template-columns: 240px minmax(0, 1fr); }
+  nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1.5rem); align-self: start;
+            max-height: calc(100vh - 3rem); overflow: auto; }
+}
+main { min-width: 0; max-width: 72ch; }
+
+h1, h2, h3, h4, .cap, nav.toc, .mark, figcaption, .calc, table, .term-name, summary {
+  font-family: var(--font-head);
+}
+h1 { font-size: clamp(2rem, 4.5vw, 2.6rem); line-height: 1.15; font-weight: 600; margin: 0 0 1rem; text-wrap: balance; letter-spacing: -0.01em; }
+h2 { font-size: 1.6rem; line-height: 1.25; font-weight: 600; margin: 3.5rem 0 0.6rem; text-wrap: balance; }
+h3 { font-size: 1.18rem; line-height: 1.3; font-weight: 600; margin: 2.2rem 0 0.4rem; text-wrap: balance; }
+h2 .num, h3 .num { color: var(--muted); font-weight: 500; margin-right: 0.35em; font-variant-numeric: tabular-nums; }
+p { margin: 0 0 1rem; }
+.lede { font-size: 1.22rem; line-height: 1.6; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+strong { font-weight: 600; }
+.cap { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+
+nav.toc { font-size: 0.9rem; line-height: 1.4; }
+nav.toc ol { list-style: none; margin: 0.6rem 0 0; padding: 0; display: grid; gap: 0.45rem; }
+nav.toc a { color: var(--ink); text-decoration: none; display: grid; grid-template-columns: 1.6em 1fr; }
+nav.toc a:hover { color: var(--accent); }
+nav.toc .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+nav.toc .when { display: block; color: var(--muted); font-size: 0.78rem; margin: 1rem 0 0; }
+
+.mark { display: inline-block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+        padding: 0.15rem 0.5rem; border-radius: 4px; vertical-align: 0.3em; margin-left: 0.5rem; }
+.mark.today { background: var(--code-bg); color: var(--muted); }
+.mark.proposed { background: var(--accent-soft); color: var(--accent); }
+
+code { font-family: var(--font-mono); font-size: 0.86em; background: var(--code-bg); padding: 0.08em 0.3em; border-radius: 3px; }
+pre { font-family: var(--font-mono); font-size: 0.86rem; line-height: 1.55; background: var(--code-bg);
+      padding: 0.9rem 1rem; border-radius: 6px; overflow-x: auto; margin: 0 0 1.2rem; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre .c { color: var(--muted); }
+pre .w { color: var(--widen); font-weight: 500; }
+pre .k { color: var(--narrow); font-weight: 500; }
+pre .ln { color: var(--muted); user-select: none; }
+.src { display: block; font-family: var(--font-head); font-size: 0.78rem; color: var(--muted); margin: -0.9rem 0 1.2rem; }
+
+ul, ol { margin: 0 0 1rem; padding-left: 1.4rem; }
+li { margin: 0.25rem 0; }
+
+.term { border-left: 3px solid var(--accent); background: var(--surface); padding: 0.8rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.term p { margin: 0 0 0.5rem; }
+.term p:last-child { margin: 0; }
+.term ul { margin: 0.3rem 0 0; }
+.term-name { display: block; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 600; margin-bottom: 0.2rem; }
+
+.table-wrap { overflow-x: auto; margin: 0 0 1.4rem; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; line-height: 1.45; }
+th, td { text-align: left; vertical-align: top; padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--rule); }
+th { font-weight: 600; color: var(--muted); font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; }
+td code { font-size: 0.82em; }
+.num-col { font-variant-numeric: tabular-nums; text-align: right; }
+.ok { color: var(--narrow); font-weight: 600; }
+.bad { color: var(--widen); font-weight: 600; }
+
+figure { margin: 1.6rem 0 1.8rem; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 0.8rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; color: var(--ink); font-family: var(--font-head); }
+figcaption { font-size: 0.85rem; line-height: 1.45; color: var(--muted); margin-top: 0.6rem; }
+figcaption b { color: var(--ink); font-weight: 600; }
+.fig .box { fill: var(--surface); stroke: var(--ink); stroke-width: 1.25; }
+.fig .box.a { fill: var(--accent-soft); stroke: var(--accent); }
+.fig .box.w { fill: var(--widen-soft); stroke: var(--widen); }
+.fig .box.n { fill: var(--narrow-soft); stroke: var(--narrow); }
+.fig .box.dash { stroke-dasharray: 5 4; }
+.fig .edge { stroke: var(--ink); stroke-width: 1.25; fill: none; }
+.fig .edge.a { stroke: var(--accent); }
+.fig .head { fill: var(--ink); }
+.fig .head.a { fill: var(--accent); }
+.fig .lbl { fill: var(--ink); font-size: 13px; }
+.fig .lbl.b { font-weight: 600; }
+.fig .mono { font-family: var(--font-mono); font-size: 12.5px; }
+.fig .sub { fill: var(--muted); font-size: 11.5px; }
+.fig .sub.w { fill: var(--widen); }
+.fig .sub.n { fill: var(--narrow); }
+.fig .sub.a { fill: var(--accent); }
+.fig .capt { fill: var(--muted); font-size: 11px; letter-spacing: 0.08em; font-weight: 600; }
+.fig .rail { stroke: var(--rule); stroke-width: 6; }
+
+details.check { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 0.7rem 1rem; margin: 0.8rem 0; }
+details.check summary { cursor: pointer; font-weight: 600; font-size: 0.95rem; line-height: 1.45; }
+details.check summary::marker { color: var(--accent); }
+details.check[open] summary { margin-bottom: 0.5rem; }
+details.check p:last-child { margin-bottom: 0; }
+.checks-title { margin-top: 2.2rem; display: block; }
+
+.keys { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 1rem 1.2rem 0.4rem; margin: 1.6rem 0; }
+.keys ul { padding-left: 1.2rem; }
+
+.calc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; background: var(--surface); border: 1px solid var(--rule);
+        border-radius: 8px; padding: 1rem; margin: 1.4rem 0; font-size: 0.92rem; line-height: 1.45; }
+@media (min-width: 720px) { .calc { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.calc fieldset { border: 0; padding: 0; margin: 0 0 0.9rem; min-width: 0; }
+.calc legend { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-bottom: 0.3rem; }
+.calc label { display: grid; grid-template-columns: 1.4rem 1fr; align-items: start; gap: 0.2rem; padding: 0.15rem 0; cursor: pointer; }
+.calc input { margin: 0.2rem 0 0; accent-color: var(--accent); }
+.calc-out { background: var(--code-bg); border-radius: 6px; padding: 0.8rem 0.9rem; min-width: 0; }
+.calc-out ol { font-family: var(--font-mono); font-size: 0.8rem; line-height: 1.5; margin: 0.3rem 0 0.8rem; padding-left: 1.5rem; }
+.calc-out li.cut { color: var(--widen); }
+.calc-out li.give { color: var(--narrow); }
+.calc-result { font-size: 1rem; margin: 0; }
+.calc-result strong { font-family: var(--font-mono); color: var(--accent); }
+.calc-note { font-size: 0.82rem; color: var(--muted); margin: 0.2rem 0 0; }
+
+footer { border-top: 1px solid var(--rule); margin-top: 4rem; padding-top: 1rem; font-size: 0.85rem; color: var(--muted); font-family: var(--font-head); }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto !important; } }
+html { scroll-behavior: smooth; }
+h2, h3 { scroll-margin-top: 1.5rem; }
+</style>
+
+<div class="layout">
+<nav class="toc" aria-label="Contents">
+  <span class="cap">Contents</span>
+  <ol>
+    <li><a href="#ch1"><span class="n">1</span><span>Who is acting, and what may they do</span></a></li>
+    <li><a href="#ch2"><span class="n">2</span><span>How slop answers today</span></a></li>
+    <li><a href="#ch3"><span class="n">3</span><span>A bug, traced</span></a></li>
+    <li><a href="#ch4"><span class="n">4</span><span>Three conditions behind the bug</span></a></li>
+    <li><a href="#ch5"><span class="n">5</span><span>Grants and delegates</span></a></li>
+    <li><a href="#ch6"><span class="n">6</span><span>The level function with chains</span></a></li>
+    <li><a href="#ch7"><span class="n">7</span><span>Making widening impossible to write</span></a></li>
+    <li><a href="#ch8"><span class="n">8</span><span>Roots and root switches</span></a></li>
+    <li><a href="#ch9"><span class="n">9</span><span>What the design does not do</span></a></li>
+    <li><a href="#summary"><span class="n"></span><span>Summary</span></a></li>
+    <li><a href="#glossary"><span class="n"></span><span>Glossary</span></a></li>
+  </ol>
+  <span class="when">Chapters 1–4 describe slop today, at commit <code>5f1253a</code>. Chapters 5–9 describe a proposal that is not implemented.</span>
+</nav>
+
+<main>
+<header>
+  <span class="cap">SLOP3-028 · a textbook for a new intern</span>
+  <h1>The One-Principal Design</h1>
+  <p class="lede">This textbook explains one part of slop: how it decides who is acting and what they may do. It starts from nothing and ends with a proposed design in which a whole class of permission bugs cannot be written in Go. Most of them become compile errors, and one remaining case is caught by a test.</p>
+  <p>Two needs drive the work. slop is about to let apps manage coding agents for people, and to let people invite friends who never sign up. Both need a precise answer to "who is acting, with how much of whose authority". While preparing that answer, we found a real bug that gives a request more authority than it should have. The bug is the thread through the middle chapters.</p>
+  <p>By the end you should be able to do three things. You should be able to read a permission decision in slop and say where its answer came from. You should be able to look at a permission bug and name which of three conditions made it possible. And you should be able to explain how the proposed design removes those conditions, and which few places still need careful review.</p>
+  <p>You need to be able to read Go and a little JavaScript, and to know what an HTTP request and a database row are. Nothing about security is assumed. New words are defined the first time they matter, most of them in a box like the ones below, and all of them are in the <a href="#glossary">glossary</a> with the section that defines them.</p>
+  <p>This textbook belongs to a <em>ticket</em>, a folder of documents for one piece of work, in the slop repository at <code>ttmp/2026/11/28/SLOP3-028--one-principal-grants-and-delegates-identity-refactor/</code>. Paths such as <code>scripts/…</code> or <code>design-doc/01</code> below are relative to that folder. <code>design-doc/01</code> is the full design guide, with every file and line reference; this textbook carries only the ones you need to follow the argument.</p>
+</header>
+
+<!-- ============================================================ 1 -->
+<h2 id="ch1"><span class="num">1</span>Who is acting, and what may they do<span class="mark today">Today</span></h2>
+
+<p>Every request that reaches slop must answer two questions before it may change anything. The first is <em>who is making it</em>. The second is <em>whether that party may do what it asks</em>. The first question is called <strong>authentication</strong> and the second <strong>authorization</strong>. They are kept apart on purpose. One answer to the first question is reused for many answers to the second: a person signs in once and then reads one document, writes another, and is refused a third, all with the same identity.</p>
+
+<div class="term"><span class="term-name">Definition · principal</span><p>The value that answers "who is acting?" for one request or one event (defined below). Every permission decision in slop takes a principal as its input. Today it is the Go struct <code>access.Principal</code> in <code>pkg/access/principal.go</code>.</p></div>
+
+<p>To follow the rest you need a few words from slop itself. They are listed in the order the later chapters use them.</p>
+
+<div class="term"><span class="term-name">Definitions · the parts of slop</span>
+<ul>
+  <li><strong>Store.</strong> A unit of data with an owner, kept in its own SQLite file: documents grouped into <em>collections</em> by path (<code>records/</code>, <code>notes/</code>), files, SQL tables and a history of changes. An app's own code is also kept in a store. Stores have short ids such as <code>lab-cw</code> or <code>kitchen</code>. Almost every permission question in slop is a question about one store.</li>
+  <li><strong>App.</strong> Code that runs on stores. An app can have a <em>page</em>, HTML and JavaScript that runs in the browser, and an <em>actor</em>, JavaScript that runs on the server. The actor has named <em>actions</em> that pages, the command line and other stores can call. An app describes itself in a <em>manifest</em>, a file called <code>app.json</code>. The running example later is Grove: each Grove "lab" is a store where coding agents file attempts, results and reviews on research questions, and people decide which questions are settled.</li>
+  <li><strong>Event.</strong> One run of an actor's code. An event starts when someone calls an action, when a commit changes documents the app watches (that code is a <em>reactor</em>), when a timer fires (an <em>alarm</em>), or when the app starts (its <em>setup</em>). A reactor, an alarm or a setup has nobody behind it: no person asked for it.</li>
+  <li><strong>Verb.</strong> One named platform operation, such as <code>docs.set</code> (write a document) or <code>grant.set</code> (give someone access to a store). slop keeps one Go lookup table of 93 verbs, from name to handler, and every way into slop calls the same table.</li>
+  <li><strong>Door.</strong> slop's word for a way in. The browser reaches slop through web pages, scripts through the HTTP API at <code>/api/v1</code>, and AI agents through MCP at <code>/mcp</code> (the protocol agents use to call tools). The command-line tool <code>slop</code> uses the HTTP API and adds a header that says "I am the CLI". In code, doors appear as the labels <code>page</code>, <code>http</code>, <code>cli</code> and <code>mcp</code>.</li>
+  <li><strong>Credential.</strong> What a request presents to prove who it is. A browser presents a session cookie. A script, the command line or an agent presents a secret string in an <code>Authorization: Bearer …</code> header.</li>
+  <li><strong>Kernel.</strong> The part of the slop server that manages stores and apps on its own account: it opens stores, starts apps and deletes old guest accounts. It lives in <code>pkg/kernel</code>, and when it writes, it writes as <code>system</code>.</li>
+</ul>
+</div>
+
+<figure>
+  <div class="fig">
+  <svg viewBox="0 0 720 180" role="img" aria-label="Three kinds of client present a credential; slop turns it into a principal; checks ask whether the principal may act; only then does the request touch a store.">
+    <defs><marker id="f1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="head"/></marker></defs>
+    <rect class="box" x="8" y="18" width="160" height="36" rx="6"/><text class="lbl" x="88" y="41" text-anchor="middle">browser · cookie</text>
+    <rect class="box" x="8" y="72" width="160" height="36" rx="6"/><text class="lbl" x="88" y="95" text-anchor="middle">CLI or agent · secret</text>
+    <rect class="box" x="8" y="126" width="160" height="36" rx="6"/><text class="lbl" x="88" y="149" text-anchor="middle">MCP client · secret</text>
+    <path class="edge" d="M168,36 L250,78" marker-end="url(#f1a)"/>
+    <path class="edge" d="M168,90 L250,90" marker-end="url(#f1a)"/>
+    <path class="edge" d="M168,144 L250,102" marker-end="url(#f1a)"/>
+    <text class="sub" x="211" y="78" text-anchor="middle">authenticate</text>
+    <rect class="box a" x="252" y="62" width="140" height="56" rx="6"/>
+    <text class="lbl b" x="322" y="86" text-anchor="middle">Principal</text><text class="sub" x="322" y="104" text-anchor="middle">who is acting</text>
+    <path class="edge" d="M392,90 L452,90" marker-end="url(#f1a)"/><text class="sub" x="422" y="82" text-anchor="middle">asks</text>
+    <rect class="box" x="454" y="62" width="130" height="56" rx="6"/>
+    <text class="lbl b" x="519" y="86" text-anchor="middle">Checks</text><text class="sub" x="519" y="104" text-anchor="middle">may they?</text>
+    <path class="edge" d="M584,90 L626,90" marker-end="url(#f1a)"/><text class="sub" x="605" y="82" text-anchor="middle">acts</text>
+    <rect class="box" x="628" y="62" width="84" height="56" rx="6"/>
+    <text class="lbl b" x="670" y="86" text-anchor="middle">Store</text><text class="sub" x="670" y="104" text-anchor="middle">the data</text>
+  </svg>
+  </div>
+  <figcaption><b>Figure 1.</b> Every request turns a credential into a principal once. Every action on a store then asks whether that principal may do it.</figcaption>
+</figure>
+
+<p>The rest of this textbook is about the box in the middle of Figure 1. What does a principal contain? Where is it made? And, the question that turns out to matter most, can code anywhere else make one?</p>
+
+<div class="keys">
+  <span class="cap">Key points</span>
+  <ul>
+    <li>Authentication decides who is acting; authorization decides what they may do. slop does the first once per request and the second many times.</li>
+    <li>The principal carries the answer to the first question into every decision about the second.</li>
+    <li>An event is one run of an actor's code; some events, such as alarms and reactors, have nobody behind them.</li>
+  </ul>
+</div>
+
+<!-- ============================================================ 2 -->
+<h2 id="ch2"><span class="num">2</span>How slop answers today<span class="mark today">Today</span></h2>
+
+<p>This chapter describes the current system in five steps: the people slop knows and their roles, the two kinds of credential, the levels a principal can hold on a store, the one function that computes a level, and the way a person can hand part of their authority to something else. Each step is needed for the bug in Chapter 3.</p>
+
+<h3 id="ch2-1"><span class="num">2.1</span>People, roles and audiences</h3>
+
+<p>slop knows two kinds of people. A <strong>user</strong> has signed in, with an id that starts <code>usr_</code>. A <strong>guest</strong> is a browser that opened an app page without signing in; slop gives it an account too, with an id that starts <code>vis_</code>. Each person has a <strong>role</strong>, which says how much the platform trusts them:</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Role</th><th>Who</th><th>Audience</th></tr></thead>
+  <tbody>
+    <tr><td><code>guest</code></td><td>a browser that never signed in</td><td><code>guest</code></td></tr>
+    <tr><td><code>pending</code></td><td>signed up, waiting for approval</td><td><code>guest</code></td></tr>
+    <tr><td><code>member</code></td><td>an ordinary user</td><td><code>member</code>, or <code>subscriber</code> if they pay</td></tr>
+    <tr><td><code>admin</code></td><td>a platform administrator, who runs this slop server</td><td><code>admin</code></td></tr>
+    <tr><td><code>disabled</code></td><td>a user who has been switched off</td><td><code>none</code></td></tr>
+  </tbody>
+</table></div>
+
+<div class="term"><span class="term-name">Definition · audience</span><p>A group computed from a principal each time it is needed, never stored: <code>none</code>, <code>guest</code>, <code>member</code>, <code>subscriber</code>, <code>admin</code>, plus <code>store</code> for a store acting on its own behalf. Grants can name groups (<code>@member</code>), and administrators can switch app features on per audience.</p></div>
+
+<p>The word "admin" has several meanings in slop, and Chapter 3 depends on telling them apart. This textbook keeps them separate as follows.</p>
+
+<div class="term"><span class="term-name">Five things called admin</span>
+<ul>
+  <li><strong>The role <code>admin</code></strong>: a <em>platform administrator</em>, a person who runs the server. This textbook always says "platform administrator" for it.</li>
+  <li><strong>The audience <code>admin</code></strong>: what a platform administrator's principal is grouped as.</li>
+  <li><strong>The level <code>admin</code></strong>: managing one store (Section 2.3). A person can be <code>admin</code> on one store and an ordinary member of the platform.</li>
+  <li><strong>The scope <code>admin</code></strong>: a word on a token that lets it use the platform administrator's power (Section 2.2).</li>
+  <li><strong>Admin power on a delegate</strong>: the proposed replacement for that scope (Chapter 5).</li>
+</ul>
+</div>
+
+<h3 id="ch2-2"><span class="num">2.2</span>Sessions and tokens</h3>
+
+<p>slop knows two kinds of credential. A browser that signs in gets a <strong>session</strong>, a cookie that lasts 30 days. Everything else uses a <strong>token</strong>, a secret that begins with <code>slp_</code> and belongs to a person. A person makes a token with <code>slop token new laptop</code> and gives it to a script or an agent, which sends it as <code>Authorization: Bearer slp_…</code>.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th></th><th>Session</th><th>Token</th></tr></thead>
+  <tbody>
+    <tr><td>Presented as</td><td>cookie</td><td><code>Authorization: Bearer slp_…</code></td></tr>
+    <tr><td>Belongs to</td><td>a person</td><td>a person</td></tr>
+    <tr><td>Can be limited by</td><td>nothing: it is the person</td><td>scopes and an expiry</td></tr>
+    <tr><td>Used by</td><td>browsers</td><td>the CLI, scripts, agents, MCP clients</td></tr>
+  </tbody>
+</table></div>
+
+<div class="term"><span class="term-name">Definition · scope</span><p>A word on a token that limits what it may do: <code>read</code>, <code>write</code> or <code>admin</code>. A token with only <code>read</code> may not call a verb that writes. A platform administrator can make a token <em>without</em> the <code>admin</code> scope, and that token then acts as an ordinary member.</p></div>
+
+<p>That last rule is how a platform administrator gives an agent less than their own power, and it matters in Chapter 3. Its code is short. A principal has a method <code>Role()</code> that returns the person's role, except that for a platform administrator's token without the <code>admin</code> scope it returns <code>member</code> (<code>principal.go:86-88</code>). Every check that asks "is this a platform administrator?" goes through <code>Role()</code>.</p>
+
+<p>Here is today's principal, field by field, so the names are familiar when they appear later:</p>
+
+<pre><code>type Principal struct {
+	Kind      string        <span class="c">// user, guest, token, store or system</span>
+	Person    *sysdb.Person <span class="c">// the person (for a token: the token's owner)</span>
+	TokenID   string        <span class="c">// for a token: its id, tok_…</span>
+	TokenName string        <span class="c">// for a token: the name its person gave it</span>
+	Scopes    []string      <span class="c">// for a token: read, write, admin</span>
+	Store     string        <span class="c">// for a store acting on its own behalf: the store id</span>
+	Trusted   bool          <span class="c">// set by trusted modules (Chapter 3); makes a store count as an administrator</span>
+	Via       string        <span class="c">// the door and route the request came by: "http", "cli", "app:grove", ...</span>
+}</code></pre>
+<span class="src">pkg/access/principal.go:21-35 (comments rewritten)</span>
+
+<h3 id="ch2-3"><span class="num">2.3</span>Levels, grants and rules</h3>
+
+<div class="term"><span class="term-name">Definition · level</span><p>What a principal holds on one store. There are five, in order: <code>none &lt; view &lt; interact &lt; admin &lt; owner</code>. <code>view</code> may read; <code>interact</code> may also use the app and write ordinary documents; <code>admin</code> manages the store; <code>owner</code> is the person who made it. Each action of an app says which level it needs to be called.</p></div>
+
+<div class="term"><span class="term-name">Definition · grant</span><p>A row that gives a subject a level on a store: <code>grants(store, subject, level, via, created_by)</code>. The subject is a person (<code>usr_…</code>, <code>vis_…</code>), a store (<code>store:kitchen</code>) or a group (<code>@member</code>). <code>via</code> says where the grant came from: <code>direct</code> for one made with <code>slop grant set</code>, or the id of a share link (Section 2.5). <code>created_by</code> records who made it; today the level function ignores it except for share links.</p></div>
+
+<p>A principal can get a level from several places at once. Suppose Mia holds a grant for <code>interact</code> on the store <code>shared</code>, and the group <code>@member</code> holds <code>view</code> on it. Mia matches both. The owner of a store is recorded in the store's own row, not as a grant, and a grant can give at most <code>admin</code>, so ownership cannot be handed out by grant. Platform administrators are <code>admin</code> on every store.</p>
+
+<p>A level is not the end of the check. Each verb has a minimum level, called its <em>floor</em>: <code>docs.get</code> needs <code>view</code>. An app can also declare <strong>rules</strong> in its manifest, one per document path, that ask for more. A rule might say that writing anything under <code>notes/</code> needs <code>interact</code>, or that a collection may be written only by the app's own actor. A write passes only if the principal's level meets both the verb's floor and the path's rule.</p>
+
+<h3 id="ch2-4"><span class="num">2.4</span>The level function</h3>
+
+<p>One function turns all of this into a single answer: <code>Checker.Level</code> in <code>pkg/access/check.go</code>. Its rule is two steps long, and you will meet it again in Chapter 6, so it is worth reading slowly.</p>
+
+<pre><code>level(principal, store) = min( max(sources), every ceiling )
+
+<span class="c">sources: each gives a level</span>
+  the principal is the store itself               -&gt; owner
+  the store's owner column names the principal   -&gt; owner
+  the principal's audience is admin               -&gt; admin
+  each grant whose subject matches the principal  -&gt; its level (at most admin)
+
+<span class="c">ceilings: each caps the level</span>
+  a token with no scopes at all                   -&gt; none
+  audience guest (a guest, or a pending person)   -&gt; interact</code></pre>
+
+<div class="term"><span class="term-name">Definition · source and ceiling</span><p>A <strong>source</strong> is anything that gives a principal a level on a store. A <strong>ceiling</strong> is anything that caps it, whatever the sources say. The level is the best source, cut down by the lowest ceiling.</p></div>
+
+<p>Why take the maximum first and the minimum second? A principal should get the most generous level that any one of its sources justifies: Mia's <code>interact</code> grant should not be hidden by the weaker <code>@member view</code> grant. But a ceiling must hold no matter which source won, or it would be pointless. Computing all sources first and applying every ceiling afterwards gives both properties. The comment on the function says so directly: "There is no other branch, so no source can skip a ceiling."</p>
+
+<p>Every step adds a line to a <em>trace</em>, which error messages show. Suppose now that Mia held only a <code>view</code> grant on <code>shared</code> and tried to write <code>notes/a</code>. This is the real answer slop gave:</p>
+
+<pre><code>{"code": "permission_denied", "message": "writing notes/a needs interact",
+ "trace": ["audience member (usr_…)",
+           "grant usr_… view on shared (direct)",
+           "writing needs view",
+           "rule notes/a: write needs interact"]}</code></pre>
+
+<p>Read it from the top. Mia's audience is member. One source matched: her grant, made directly, giving <code>view</code>. No ceiling applied. The verb's floor was <code>view</code>, which passed. The path's rule asked for <code>interact</code>, which failed. <code>permission_denied</code> becomes the HTTP status 403.</p>
+
+<h3 id="ch2-5"><span class="num">2.5</span>Delegation and attenuation</h3>
+
+<p>A token is a small instance of a general idea. When Ada makes a token and gives it to an agent, the agent acts on Ada's behalf. When she makes it read-only, the agent acts with less than Ada could.</p>
+
+<div class="term"><span class="term-name">Definition · delegation, attenuation</span><p><strong>Delegation</strong> is letting one party act with another party's authority. <strong>Attenuation</strong> is doing so with less of it. A read-only token is an attenuated delegation: the agent acts as Ada, minus everything that writes.</p></div>
+
+<p>Today's tokens attenuate only part of Ada's authority. Scopes limit which <em>verbs</em> a token may call, but not the <em>level</em> it holds. A read-only token of Ada's holds Ada's full level on every store she can reach; a test, <code>TestReadTokensReadAtTheirLevel</code>, asserts exactly this. There is also no way to make a token for one store only.</p>
+
+<p>One mechanism in slop attenuates fully, and it is the model for the rest of this textbook. A <strong>share link</strong> is a URL with a secret that gives whoever opens it <code>view</code> or <code>interact</code> on one store. Opening it writes a grant for the person who opened it, with the link's id as its <code>via</code>. That grant counts only while the link is alive and while the person who made the link still holds the link's level themselves. A share link is therefore limited in three ways: to one store, to one level, and to what its maker still holds. Tokens have none of the three. If Ada shares an <code>interact</code> link and later loses her own <code>interact</code> access, every grant made through her link stops counting on the next request, without anyone touching those grants. The check is a function called <code>deadLink</code> in <code>check.go</code>.</p>
+
+<div class="keys">
+  <span class="cap">Key points</span>
+  <ul>
+    <li>A person has a role; the role gives an audience; a platform administrator's token without the <code>admin</code> scope is treated as a member through <code>Role()</code>.</li>
+    <li>A store level is the best of the principal's sources, cut down by every ceiling, and then a verb's floor and the app's rules decide.</li>
+    <li>Tokens attenuate verbs but not levels or stores. Share links attenuate all three, and they stop counting when their maker loses the level.</li>
+  </ul>
+</div>
+
+<span class="cap checks-title">Check yourself</span>
+<details class="check"><summary>Mia holds an <code>interact</code> grant on <code>shared</code> and makes a read-only token. What level does the token hold on <code>shared</code>?</summary><p><code>interact</code>. Scopes cap which verbs the token may call, not its level; the only token ceiling is "a token with no scopes at all holds nothing". The read-only token cannot call <code>docs.set</code>, but <code>docs.get</code> runs with the token's level, <code>interact</code>.</p></details>
+<details class="check"><summary>A pending user holds two grants on a store, <code>admin</code> and <code>view</code>. What is their level?</summary><p>The sources give <code>admin</code> and <code>view</code>, so the maximum is <code>admin</code>. A pending user's audience is <code>guest</code>, which is a ceiling at <code>interact</code>. The level is <code>min(admin, interact) = interact</code>.</p></details>
+
+<!-- ============================================================ 3 -->
+<h2 id="ch3"><span class="num">3</span>A bug, traced<span class="mark today">Today</span></h2>
+
+<p>This chapter follows one request through slop and shows where it gets more authority than its credential allows. The bug was found while preparing this textbook and confirmed with a test against a real server (<code>scripts/02-authz-probes/zz_platform_scope_test.go</code>).</p>
+
+<p>Actors can call some platform verbs themselves. There are two mechanisms for it, and both appear in this chapter.</p>
+
+<div class="term"><span class="term-name">Definitions · <code>use('platform')</code> and trusted modules</span>
+<p><code>use('platform')</code> is a call in actor code that returns a small module of platform operations, such as <code>platform.grants.set(…)</code>, which runs the verb <code>grant.set</code>. (The manifest and the module spell it <code>grants.set</code>; the verb table spells it <code>grant.set</code>. They are the same operation.) The app lists the operations it wants in its manifest, and a platform administrator switches the feature on per audience.</p>
+<p>A <strong>trusted module</strong>, <code>use('system')</code> or <code>use('workshop')</code>, can call many more verbs. A platform administrator grants it to one app with a command such as <code>slop app trust backoffice system</code> ("trust the app <code>backoffice</code> with the module <code>system</code>"). The grant counts only while that administrator is still an administrator.</p></div>
+
+<p>The setup has four parts:</p>
+<ul>
+  <li>A platform administrator makes a token with the scopes <code>read</code> and <code>write</code> but not <code>admin</code>. By Section 2.2 the token acts as a member.</li>
+  <li>Mia, an ordinary member, owns a store called <code>mias</code>.</li>
+  <li>A small test app, <code>pf</code>, is installed on a store also called <code>pf</code>. Its actor has one action, <code>share</code>, which calls <code>platform.grants.set({store: 'mias', subject: '@guest', level: 'view'})</code>.</li>
+  <li>The app's manifest asks for the operation, and a platform administrator has switched the feature on for members. Both are normal configuration:</li>
+</ul>
+<pre><code><span class="c">// app.json of pf</span>
+{"title": "PF", "actor": "actor.js", "slop": {"platform": ["grants.set"]}}
+
+<span class="c"># the administrator's switch: app pf, feature "platform", audience @member, on</span>
+slop policy set pf platform @member on</code></pre>
+
+<p>Now the token makes the same change twice, once directly and once through the app:</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Call, with the administrator's <code>read,write</code> token</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td><code>grant.set {store: mias, subject: @guest, level: view}</code></td><td class="ok">404 not_found "no store mias"</td></tr>
+    <tr><td><code>actor.call pf share</code>, whose action runs <code>platform.grants.set</code> with the same arguments</td><td class="bad">200 {"ok": true}</td></tr>
+    <tr><td><code>grant.ls mias</code> afterwards</td><td class="bad"><code>@guest view</code>: Mia's store is now public</td></tr>
+  </tbody>
+</table></div>
+
+<p>The first result is correct. As a member, the token holds nothing on Mia's store. When a principal holds nothing, slop answers 404 <code>not_found</code> instead of 403 <code>permission_denied</code>, so that nobody can learn which stores exist by probing for them. The second result is the bug: the same token, through the app, did something it may not do.</p>
+
+<figure>
+  <div class="fig">
+  <svg viewBox="0 0 720 250" role="img" aria-label="The same token takes two paths. Directly, grant.set on Mia's store is refused. Through the app, PersonAs rebuilds the caller without the token's scopes and the grant is written.">
+    <defs>
+      <marker id="f2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="head"/></marker>
+    </defs>
+    <rect class="box" x="8" y="95" width="150" height="64" rx="6"/>
+    <text class="lbl b" x="83" y="119" text-anchor="middle">admin's token</text>
+    <text class="sub" x="83" y="136" text-anchor="middle">scopes read, write</text>
+    <text class="sub" x="83" y="151" text-anchor="middle">acts as a member</text>
+    <path class="edge" d="M158,127 L196,127 L196,52 L234,52" marker-end="url(#f2a)"/>
+    <path class="edge" d="M196,127 L196,192 L234,192" marker-end="url(#f2a)"/>
+    <text class="capt" x="236" y="22">PATH A · DIRECT</text>
+    <rect class="box" x="236" y="32" width="170" height="40" rx="6"/><text class="lbl mono" x="321" y="57" text-anchor="middle">grant.set mias</text>
+    <path class="edge" d="M406,52 L498,52" marker-end="url(#f2a)"/><text class="sub" x="452" y="45" text-anchor="middle">level: none</text>
+    <rect class="box n" x="500" y="32" width="212" height="40" rx="6"/><text class="lbl" x="606" y="57" text-anchor="middle">404: no store mias</text>
+    <text class="capt" x="236" y="162">PATH B · THROUGH AN APP</text>
+    <rect class="box" x="236" y="172" width="130" height="40" rx="6"/><text class="lbl mono" x="301" y="197" text-anchor="middle">actor.call pf</text>
+    <text class="sub" x="301" y="230" text-anchor="middle">use('platform')</text>
+    <path class="edge" d="M366,192 L394,192" marker-end="url(#f2a)"/>
+    <rect class="box w" x="396" y="172" width="150" height="40" rx="6"/><text class="lbl mono" x="471" y="197" text-anchor="middle">PersonAs(v.Payer)</text>
+    <text class="sub w" x="471" y="230" text-anchor="middle">scopes dropped</text>
+    <path class="edge" d="M546,192 L574,192" marker-end="url(#f2a)"/>
+    <rect class="box w" x="576" y="172" width="136" height="40" rx="6"/><text class="lbl" x="644" y="197" text-anchor="middle">200: written</text>
+    <text class="sub w" x="644" y="230" text-anchor="middle">mias is now public</text>
+  </svg>
+  </div>
+  <figcaption><b>Figure 2.</b> The same credential, two paths. Green marks a correct refusal and red marks more authority than the credential allows. On path B the module rebuilds the caller from a person id, and the scopes that made the token a member are not part of the rebuilt principal.</figcaption>
+</figure>
+
+<p>Here is the code on path B, in <code>pkg/doors/actors/platform.go</code>:</p>
+
+<pre><code>v := a.Visitor()
+var p *access.Principal
+if id, ok := strings.CutPrefix(v.ID, "store:"); ok {
+	p = &amp;access.Principal{Kind: access.KindStore, Store: id, Via: "app:" + a.App()}
+} else {
+	if v.Payer == "" {
+		a.Throw("permission_denied", "a visitor without an id cannot use the platform")
+	}
+	<span class="w">if p = s.Web.PersonAs(ctx, v.Payer, "app:"+a.App()); p == nil {</span>
+		a.Throw("permission_denied", "no person to act as")
+	}
+}</code></pre>
+<span class="src">pkg/doors/actors/platform.go:33-47 at 5f1253a</span>
+
+<p>A key to the names:</p>
+<ul>
+  <li><code>a</code> is the running actor for the current event. <code>a.Throw</code> raises an error in the actor's JavaScript, and <code>a.App()</code> is the app's name.</li>
+  <li><code>v</code> is the actor's description of its caller, called the <em>visitor</em>. <code>v.ID</code> is the caller's id: a person's <code>usr_…</code>, or <code>store:&lt;id&gt;</code> when a store calls. <code>v.Payer</code> is the person who pays for any AI model the event uses; for a person it is the same id as <code>v.ID</code>. Both are plain strings.</li>
+  <li><code>s</code> is the module's handle on the server. <code>s.Web.PersonAs(ctx, id, via)</code> is a function of the web door that loads the person with that id and builds a new principal for them.</li>
+</ul>
+
+<p>Follow what happens to the token. The HTTP door built a principal of kind <code>token</code> with the scopes <code>read, write</code>, so <code>Role()</code> said <code>member</code>. The actor keeps only the visitor, with the person's id and a copy of the scopes in <code>v.Scopes</code>. <code>PersonAs</code> builds a fresh principal from the id alone. A person's principal has no scopes, because only tokens have them, so the downgrade in <code>Role()</code> no longer applies and <code>Role()</code> returns <code>admin</code>. The audience is therefore <code>admin</code>. The source "admins are admin on every store" gives <code>admin</code> on <code>mias</code>. <code>grant.set</code> needs <code>admin</code> on the store, so it passes.</p>
+
+<p>The neighboring function, <code>actAs</code>, serves the trusted modules. It does the same rebuild and then patches the scopes back on:</p>
+
+<pre><code>p := s.Web.PersonAs(context.Background(), person, "app:"+a.App())
+if p == nil {
+	a.Throw("permission_denied", "no person to act as")
+}
+<span class="k">if v.Scopes != nil {
+	p.Kind, p.Scopes = access.KindToken, v.Scopes
+}</span>
+return p</code></pre>
+<span class="src">pkg/doors/actors/modules.go:206-213, the function actAs</span>
+
+<p>So two functions in the same package, written for the same purpose, behave differently: <code>actAs</code> restores the scopes and <code>platform.go</code> does not. <code>actAs</code> also forgets the token's id (the <code>TokenID</code> field from Section 2.2), which means writes made through it cannot be traced to the token in the log. Fixing <code>platform.go</code> takes three lines. The question this chapter leaves open is why such a line was so easy to write, and how many others like it exist.</p>
+
+<div class="keys">
+  <span class="cap">Key points</span>
+  <ul>
+    <li>A platform administrator's token without the <code>admin</code> scope regains administrator power through an app that uses <code>use('platform')</code>.</li>
+    <li>The cause is a rebuild: the module makes a new principal from a person id, and the token's scopes are not part of what it rebuilds.</li>
+    <li>A neighboring function patches the scopes back by hand, so the correct behavior depends on someone remembering to do so.</li>
+  </ul>
+</div>
+
+<span class="cap checks-title">Check yourself</span>
+<details class="check"><summary>Why did path A answer 404 and not 403?</summary><p>The token's level on <code>mias</code> is <code>none</code>. When a principal holds nothing on a store, slop answers 404 <code>not_found</code>, so that nobody can learn which stores exist by probing for them.</p></details>
+<details class="check"><summary>Which value on path B still knew the token's scopes, and why was it not used?</summary><p><code>v.Scopes</code>, the copy on the visitor. <code>PersonAs</code> takes only a person id, so the scopes had to be patched back by hand afterwards, and <code>platform.go</code> does not do that.</p></details>
+
+<!-- ============================================================ 4 -->
+<h2 id="ch4"><span class="num">4</span>Three conditions behind the bug<span class="mark today">Today</span></h2>
+
+<p>A bug that is easy to write once is usually easy to write many times. This chapter names three properties of slop's current API that together made the line in Chapter 3 natural to write and wrong by default. For each, it counts how often the pattern appears in non-test code under <code>pkg/</code> at commit <code>5f1253a</code>. The counting script is <code>scripts/04-authority-sites/count.sh</code>.</p>
+
+<h3 id="ch4-1"><span class="num">4.1</span>Authority can be rebuilt from an identifier</h3>
+
+<div class="term"><span class="term-name">Definition · ambient authority</span><p>Authority that code can obtain by naming something, such as an id or a path, instead of by being handed it by whoever already had it. If a function turns a person's id into that person's authority, then any code that knows an id has that authority available.</p></div>
+
+<p><code>PersonAs(ctx, id, via)</code> is exactly such a function. Given a person id, it returns a principal with that person's full authority. A token's scopes, the request's door, anything the original credential was limited to: none of it can survive, because none of it is in the arguments. slop calls <code>PersonAs</code> or its lower-level twin <code>PersonPrincipal</code> 17 times outside their definitions, and builds an <code>access.Principal{…}</code> literal by hand 6 more times. The <code>store:</code> branch in the Chapter 3 code is one of those literals. Each of these 23 places is a chance to produce more authority than the request had.</p>
+
+<h3 id="ch4-2"><span class="num">4.2</span>Limits are patched on after construction</h3>
+
+<div class="term"><span class="term-name">Definition · fail-open, fail-closed</span><p>A design <strong>fails open</strong> when forgetting a step grants more than intended, and <strong>fails closed</strong> when forgetting a step grants less. A missing step in a fail-closed design produces a refusal that someone notices; a missing step in a fail-open design produces a success that nobody notices.</p></div>
+
+<p>A token principal in slop is built in two steps. The HTTP door first builds a person's principal, then overwrites four fields on it:</p>
+
+<pre><code>p := w.PersonAs(ctx, t.Person, "http")
+<span class="c">// ...</span>
+p.Kind, p.TokenID, p.TokenName, p.Scopes = access.KindToken, t.ID, t.Name, t.Scopes</code></pre>
+<span class="src">pkg/doors/web/web.go:52-56</span>
+
+<p>Between those two lines the value is a person's principal with no limits. If the second line is missing, the code still compiles and still works, with more authority. That is fail-open. There are 10 places that assign <code>Kind</code>, <code>Scopes</code>, <code>TokenID</code>, <code>Via</code> or <code>Trusted</code> on a principal that already exists. Every rebuild like the one in Chapter 3 depends on someone remembering to repeat the right ones.</p>
+
+<h3 id="ch4-3"><span class="num">4.3</span>Nothing proves that a check ran</h3>
+
+<p>When code writes to a store, it passes the store a record of who is writing:</p>
+
+<pre><code>type Who struct {
+	ID    string          <span class="c">// the writer: usr_…, vis_…, store:&lt;id&gt; or system</span>
+	Via   string          <span class="c">// how the write came: page, http, cli, a reactor, eval, ...</span>
+	Level string          <span class="c">// the writer's level on this store, which store rules can read</span>
+	App   string          <span class="c">// the app and version running, for the log</span>
+	Code  authz.CodeRight <span class="c">// the right to change the app's own code</span>
+}</code></pre>
+<span class="src">pkg/store/turn.go:15-23 (comments rewritten). <code>eval</code> is a verb that runs a short JavaScript program on the server; the program can call other verbs.</span>
+
+<p>The store believes this record. Its <code>Level</code> is what an app's rules can read about the writer (SQL rules ask for it through a function called <code>slop_level()</code>), and its <code>Code</code> decides whether the write may change the app's own code, which lives in a store too (Chapter 1). Yet <code>Who</code> is an ordinary struct that any package can fill in, and 10 places do. Nothing ties it to a permission check that actually happened.</p>
+
+<p>One part of slop already does this correctly, and the proposal generalizes it. It is in the package <code>authz</code>, which names the kinds of operations and holds this one right; the package <code>access</code> computes levels.</p>
+
+<pre><code>// CodeRight is the authority to change app code. ... only this package makes one.
+type CodeRight struct{ ok bool }
+
+func CodeRightOf(p *access.Principal) CodeRight { return CodeRight{ok: p.IsAdmin()} }
+func KernelCodeRight() CodeRight               { return CodeRight{ok: true} }</code></pre>
+<span class="src">pkg/authz/code.go:5-21 (comments shortened)</span>
+
+<p>The field <code>ok</code> starts with a lowercase letter, so in Go it is <em>unexported</em>: code outside the package <code>authz</code> cannot write <code>CodeRight{ok: true}</code>. The only ways to get a <code>CodeRight</code> are the two functions, and a search for their names lists every place that holds the right. The weakness is that <code>KernelCodeRight</code> is exported, so any package can still call it. Chapter 7 shows how to close that.</p>
+
+<h3 id="ch4-4"><span class="num">4.4</span>The common root</h3>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Condition</th><th>Example</th><th class="num-col">Sites</th><th>Effect of a mistake</th></tr></thead>
+  <tbody>
+    <tr><td>Authority from an identifier</td><td><code>PersonAs(ctx, v.Payer, …)</code></td><td class="num-col">23</td><td>full authority of the person</td></tr>
+    <tr><td>Limits patched on afterwards</td><td><code>p.Kind, p.Scopes = …</code></td><td class="num-col">10</td><td>a forgotten patch widens</td></tr>
+    <tr><td>No proof a check ran</td><td><code>store.Who{ID, Level, Code}</code></td><td class="num-col">10</td><td>the store trusts any record</td></tr>
+  </tbody>
+</table></div>
+
+<p>All three come down to one sentence: <strong>authority is data that any package can write</strong>. A principal is a struct with exported fields, a store record is a struct with exported fields, and a person id is a string. The access package decides who may do what, but nothing stops the rest of the code from deciding it again, differently, by building the data itself. There are 43 such sites, and the line from Chapter 3 is one of them. It is the one where the mistake was found.</p>
+
+<div class="keys">
+  <span class="cap">Key points</span>
+  <ul>
+    <li>Rebuilding a principal from an id gives the person's full authority; whatever limited the credential is lost.</li>
+    <li>Limits added after construction fail open: forgetting one widens, silently.</li>
+    <li>The store trusts a record of the writer that any code can fill in. <code>CodeRight</code> shows the alternative: a value only one package can make.</li>
+  </ul>
+</div>
+
+<span class="cap checks-title">Check yourself</span>
+<details class="check"><summary>Name the condition each line shows: <code>PersonAs(ctx, v.Payer, …)</code>; <code>p.Kind, p.Scopes = access.KindToken, v.Scopes</code>; <code>store.Who{ID: p.ID(), Via: p.ViaLabel()}</code>.</summary><p>Authority from an identifier; limits patched on afterwards; a record of a check that nothing proves happened.</p></details>
+<details class="check"><summary>Is the token construction in Section 4.2 fail-open or fail-closed?</summary><p>Fail-open: if the patch is forgotten, the result is a person's principal with no limits, and every request with it succeeds where it should be limited. Chapter 7 shows a fail-closed alternative.</p></details>
+
+<!-- ============================================================ 5 -->
+<h2 id="ch5"><span class="num">5</span>Grants and delegates<span class="mark proposed">Proposed</span></h2>
+
+<p>From here on the textbook describes a design that is not implemented. This chapter gives the new shape of the principal and the two building blocks it is made from. Chapter 6 then recomputes levels with them, and Chapter 7 shows how Go's type system can enforce the design.</p>
+
+<h3 id="ch5-1"><span class="num">5.1</span>Four parts, plus a log of steps</h3>
+
+<p>A principal in the new design has four parts, each answering one question, and a fifth field that is only for logs.</p>
+
+<pre><code>Principal
+ |- Subject   on whose authority?     a person (user or guest), a store, the kernel, or nobody
+ |- Cred      what was presented?     a session, a delegate, the store itself, or nothing
+ |- Chain     how was it narrowed?    a list of delegates, oldest first; empty for a session
+ |- Door      how did it come in?     page, http, cli, mcp     (for logs only)
+ '- Steps     what did it pass?       "eval", "app:grove", ...  (for logs only)</code></pre>
+
+<p>The <strong>subject</strong> is what <code>Principal.ID()</code> returns today: for a token, it is the token's person. Guests are persons. "Nobody" is an anonymous visitor, a request with no cookie and no secret, which holds nothing. The <strong>credential</strong> is new as a named part: a browser presents a <em>session</em>, and everything else presents a <em>delegate</em>, which replaces today's token (Section 5.3). The <strong>chain</strong> is the list of delegates the authority passed through on its way here. A browser session has an empty chain because it is the person themselves. A personal delegate is a chain of one. An agent whose delegate was made from another agent's delegate has a chain of two. The <strong>door</strong> stays for logs and for apps that want to display it, but no decision depends on it. The <code>cli</code> label comes from a header, and any client can set any header, so it proves nothing. <strong>Steps</strong> record what the request passed through after the door, such as an <code>eval</code> program or an app's module, again only for the log.</p>
+
+<p>Two building blocks give a principal its authority: grants, which already exist, and delegates, which replace tokens.</p>
+
+<h3 id="ch5-2"><span class="num">5.2</span>Grants are sources, and every grant has an issuer</h3>
+
+<p>A grant keeps its meaning from Section 2.3, and the share-link rule from Section 2.5 is applied to every grant. The <strong>issuer</strong> of a grant is the person who made it, which today's <code>created_by</code> column already records. What changes is the rule: a grant counts only while its issuer still holds at least the level it granted. The column exists today; the level function would start using it.</p>
+
+<p>This is a real change in behavior. Today, if Ada holds <code>admin</code> on <code>notes</code> through a grant, gives Bob <code>view</code>, and later loses her grant, Bob keeps <code>view</code>. Under the proposal, Bob's grant stops counting at the same moment as Ada's. Grants made by a store's owner or by a platform administrator are unaffected while those people stay owner or administrator. The design guide's plan starts by listing every grant this would affect, so that the maintainers can decide before anything changes. This textbook does not have that count.</p>
+
+<p>An issuer's own level is computed with the same level function. If Olga gave Ada her grant, and Olga's own access came from a grant whose issuer has since left, then Olga's level drops, and Ada's grant stops counting too. How deep that check may go, and how it avoids circles (Ada granting Olga while Olga grants Ada), is a detail the design guide leaves open. Today's share links avoid the question by ignoring link grants when they judge a link's maker.</p>
+
+<h3 id="ch5-3"><span class="num">5.3</span>Delegates are ceilings</h3>
+
+<div class="term"><span class="term-name">Definition · delegate</span><p>A record that says: <em>this holder may act as this subject, within these limits</em>. It replaces today's token, and it can do what a token cannot: be limited to some stores, be limited to a level, be made from another delegate, and carry data for an app. A delegate is the record, not the agent: "d1" below is the delegate that a coordinating agent holds.</p></div>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Field</th><th>Meaning</th><th>Example</th></tr></thead>
+  <tbody>
+    <tr><td><code>subject</code></td><td>whose authority</td><td><code>usr_ada</code></td></tr>
+    <tr><td><code>parent</code></td><td>the delegate it was made from, if any</td><td><code>dlg_3c09</code></td></tr>
+    <tr><td><code>holder</code></td><td>who may use it</td><td>whoever has its secret</td></tr>
+    <tr><td><code>limits</code></td><td>the ceiling it imposes, listed below</td><td>stores <code>[lab-cw]</code>, at most <code>interact</code></td></tr>
+    <tr><td><code>claims</code></td><td>data for one app, which slop stores and never reads</td><td><code>{"grove": {"role": "implementation"}}</code></td></tr>
+    <tr><td><code>revoked</code></td><td>when its subject withdrew it</td><td>not yet</td></tr>
+  </tbody>
+</table></div>
+
+<p>Claims let an app attach its own meaning to a delegate. Grove, for example, reads <code>role</code> to decide that an "implementation" agent may file results on its own questions but may not review them. slop itself never looks at claims, so they cannot widen anything.</p>
+
+<p>The <strong>limits</strong> are what make a delegate a ceiling:</p>
+
+<ul>
+  <li><strong>stores</strong>: the stores it may touch, or any store;</li>
+  <li><strong>maximum level</strong>: the highest level it may hold on any of them;</li>
+  <li><strong>effects</strong>: the most serious kind of change it may make, where <code>read</code> changes nothing (<code>docs.get</code>), <code>write</code> changes data (<code>docs.set</code>), and <code>govern</code> changes who may do what (<code>people.role</code>, <code>policy.set</code>);</li>
+  <li><strong>admin power</strong>: yes or no, whether it may use a platform administrator's power at all (the design guide calls this field <code>Admin</code>; it replaces the <code>admin</code> scope);</li>
+  <li><strong>expiry</strong>: when it stops working;</li>
+  <li><strong>model budget</strong>: how much AI model use it may spend;</li>
+  <li><strong>may delegate</strong>: whether new delegates may be made from it.</li>
+</ul>
+
+<p>Two sets of limits combine by taking the narrower value of each field. That operation is called <strong>meet</strong>, written <code>⊓</code>. Stores <code>[lab-cw, kitchen]</code> meet stores <code>[lab-cw]</code> is <code>[lab-cw]</code>. At most <code>admin</code> meet at most <code>interact</code> is at most <code>interact</code>. Admin power <em>yes</em> meet <em>no</em> is <em>no</em>. The earlier of two expiries wins. A principal's limits are the meet over its whole chain, so a delegate made from another can never hold more than its parent.</p>
+
+<p>The <strong>holder</strong> says who may use a delegate. There are four kinds:</p>
+<ul>
+  <li><strong>bearer</strong>: whoever presents its secret. This is what a token is today.</li>
+  <li><strong>pairing</strong>: a short code that can be exchanged once for a bearer secret, so that a person can hand an agent a code to type in instead of a secret.</li>
+  <li><strong>store</strong>: only one store's actor, from inside slop. It has no secret, so it cannot leak.</li>
+  <li><strong>app</strong>: the actors of every store that runs one app. Chapter 8 uses it.</li>
+</ul>
+
+<h3 id="ch5-4"><span class="num">5.4</span>From today's names to the new ones</h3>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Today</th><th>Proposed</th></tr></thead>
+  <tbody>
+    <tr><td>a token</td><td>a delegate with a bearer holder and no parent</td></tr>
+    <tr><td>the scope <code>read</code> or <code>write</code></td><td>the limit <strong>effects</strong> <code>read</code> or <code>write</code></td></tr>
+    <tr><td>the scope <code>admin</code></td><td>the limit <strong>admin power</strong>: yes</td></tr>
+    <tr><td><code>Role()</code> treating a platform administrator's token as a member</td><td>the audience is lowered to member when the chain lacks admin power (Chapter 6)</td></tr>
+    <tr><td>the audience</td><td>still computed from the subject's role</td></tr>
+    <tr><td><code>Kind</code>, <code>TokenID</code></td><td>the subject's kind and the credential: session, or delegate with its id</td></tr>
+    <tr><td><code>Via</code></td><td><code>Door</code> and <code>Steps</code></td></tr>
+    <tr><td><code>Trusted</code></td><td>removed (Chapter 8)</td></tr>
+  </tbody>
+</table></div>
+
+<div class="keys">
+  <span class="cap">Key points</span>
+  <ul>
+    <li>A principal names a subject, the credential presented, the chain of delegates it passed through, and the door.</li>
+    <li>Grants are sources; every grant counts only while its issuer still holds its level.</li>
+    <li>Delegates are ceilings; their limits combine by meet, so a delegate made from another can never hold more.</li>
+  </ul>
+</div>
+
+<span class="cap checks-title">Check yourself</span>
+<details class="check"><summary>A delegate has stores <code>[lab-cw, kitchen]</code> and at most <code>admin</code>. A delegate is made from it with stores <code>[kitchen, notes]</code> and at most <code>owner</code>. What are the child's effective limits?</summary><p>The meet: stores <code>[kitchen]</code> (only stores in both lists) and at most <code>admin</code> (the narrower maximum). Asking for <code>notes</code> or <code>owner</code> gains nothing.</p></details>
+<details class="check"><summary>Why can't claims widen what an agent may do?</summary><p>Because slop never reads them. Only the app named in the claim reads it, and the app can only use it to refuse more, inside what slop already allowed.</p></details>
+
+<!-- ============================================================ 6 -->
+<h2 id="ch6"><span class="num">6</span>The level function with chains<span class="mark proposed">Proposed</span></h2>
+
+<p>This chapter recomputes levels with grants and delegates, and then lets you try the rule yourself.</p>
+
+<h3 id="ch6-1"><span class="num">6.1</span>The rule</h3>
+
+<p>The function from Section 2.4 keeps its shape. The issuer rule changes one source, and delegates add ceilings:</p>
+
+<pre><code>audience = the subject's audience, lowered from admin to member
+           if the chain is not empty and some delegate in it lacks admin power
+
+level = min( max(sources),
+             ceilings )
+
+<span class="c">sources</span>
+  the principal is the store itself                         -&gt; owner
+  the store's owner column names the subject               -&gt; owner
+  the audience is admin                                     -&gt; admin
+  each matching grant whose issuer still holds its level   -&gt; its level (at most admin)
+
+<span class="c">ceilings</span>
+  audience guest                                            -&gt; interact
+  for each delegate in the chain:
+    it has ended (expired, revoked, or its parent ended)    -&gt; none
+    the store is not in its stores                          -&gt; none
+    otherwise                                               -&gt; its maximum level</code></pre>
+
+<p>The first line needs care, because getting it wrong would reintroduce the bug from Chapter 3. A platform administrator gets administrator power from two places: the verbs reserved for platform administrators, and the source "admins are admin on every store". A delegate without admin power must cut <em>both</em>. Lowering the audience does that, because both depend on the audience. If only the verbs were cut, a platform administrator's narrow agent would still be <code>admin</code> on every store its store list allows. A browser session has an empty chain, so a platform administrator's own session keeps the admin audience.</p>
+
+<h3 id="ch6-2"><span class="num">6.2</span>A worked chain</h3>
+
+<p>Ada owns the Grove lab <code>lab-cw</code>. She also holds an <code>interact</code> grant on the store <code>kitchen</code>, issued by Olga, who manages <code>kitchen</code>. Ada makes a delegate for a coding agent that coordinates other agents; that agent makes a narrower delegate for one worker agent:</p>
+
+<pre><code>d1  the coordinator's delegate      subject usr_ada   holder: bearer   parent: none
+    stores [lab-cw, kitchen]   at most admin      effects write
+    admin power: try both in the calculator       may delegate: yes
+
+d2  the worker's delegate (CELL-B)  subject usr_ada   holder: bearer   parent: d1
+    stores [lab-cw]            at most interact   effects write
+    admin power: no                               24 hours</code></pre>
+
+<p>When the worker presents d2's secret and asks to write a document in <code>lab-cw</code>, slop computes the following. Ada's only source on <code>lab-cw</code> is the owner column, which gives <code>owner</code>. Her audience is member, so there is no audience ceiling. d1 allows <code>lab-cw</code> up to <code>admin</code>, and d2 allows it up to <code>interact</code>. The result is <code>min(owner, admin, interact) = interact</code>. On <code>kitchen</code>, d2's store list does not include it, so the result is <code>none</code>. If Ada revokes d1, d2 ends with it, because its parent has ended.</p>
+
+<figure>
+  <div class="fig">
+  <svg viewBox="0 0 680 262" role="img" aria-label="Level ladder from none to owner. The one source, Ada's ownership of lab-cw, gives owner. Ceilings: the audience gives no cap, d1 caps at admin, d2 caps at interact. The result is interact.">
+    <defs>
+      <marker id="f3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="head"/></marker>
+      <marker id="f3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="head a"/></marker>
+    </defs>
+    <text class="capt" x="160" y="20" text-anchor="middle">SOURCES · TAKE THE MAX</text>
+    <text class="capt" x="520" y="20" text-anchor="middle">CEILINGS · TAKE THE MIN</text>
+    <line class="rail" x1="340" y1="50" x2="340" y2="210"/>
+    <rect class="box" x="300" y="37" width="80" height="26" rx="13"/><text class="lbl" x="340" y="55" text-anchor="middle">owner</text>
+    <rect class="box" x="300" y="77" width="80" height="26" rx="13"/><text class="lbl" x="340" y="95" text-anchor="middle">admin</text>
+    <rect class="box a" x="300" y="117" width="80" height="26" rx="13"/><text class="lbl b" x="340" y="135" text-anchor="middle">interact</text>
+    <rect class="box" x="300" y="157" width="80" height="26" rx="13"/><text class="lbl" x="340" y="175" text-anchor="middle">view</text>
+    <rect class="box" x="300" y="197" width="80" height="26" rx="13"/><text class="lbl" x="340" y="215" text-anchor="middle">none</text>
+    <text class="lbl" x="252" y="54" text-anchor="end">owner column: Ada owns lab-cw</text>
+    <path class="edge" d="M258,50 L298,50" marker-end="url(#f3a)"/>
+    <text class="sub" x="252" y="134" text-anchor="end">no grant on lab-cw</text>
+    <text class="sub" x="252" y="94" text-anchor="end">audience member: no admin source</text>
+    <path class="edge" d="M422,50 L382,50" marker-end="url(#f3a)"/>
+    <text class="lbl" x="428" y="54">audience member: no cap</text>
+    <path class="edge" d="M422,90 L382,90" marker-end="url(#f3a)"/>
+    <text class="lbl" x="428" y="94">d1: at most admin</text>
+    <path class="edge a" d="M422,130 L382,130" marker-end="url(#f3b)"/>
+    <text class="lbl" x="428" y="134">d2: at most interact</text>
+    <text class="sub" x="340" y="252" text-anchor="middle">max(owner) = owner, then min(owner, no cap, admin, interact) = interact</text>
+  </svg>
+  </div>
+  <figcaption><b>Figure 3.</b> The level function for the worker's delegate d2 on <code>lab-cw</code>, drawn as a ladder. Sources on the left push the level up and the best one wins. Ceilings on the right push it down and the lowest one wins.</figcaption>
+</figure>
+
+<h3 id="ch6-3"><span class="num">6.3</span>Try it</h3>
+
+<p>The calculator runs the rule from Section 6.1 on Ada's two stores. Its trace is written in the style of slop's traces from Section 2.4, with a last line added to show the computation; the lines about issuers and delegates are proposed, so slop does not print them yet. Note that d2 never has admin power, so with d2 selected a platform administrator's audience is always lowered.</p>
+
+<div class="calc" id="calc">
+  <div class="calc-in">
+    <fieldset>
+      <legend>Credential</legend>
+      <label><input type="radio" name="cred" id="cred-session" value="session"><span>Ada's browser session (no chain)</span></label>
+      <label><input type="radio" name="cred" id="cred-d1" value="d1"><span>the coordinator's delegate d1</span></label>
+      <label><input type="radio" name="cred" id="cred-d2" value="d2" checked><span>the worker's delegate d2 (made from d1)</span></label>
+    </fieldset>
+    <fieldset>
+      <legend>Store</legend>
+      <label><input type="radio" name="store" id="store-lab" value="lab-cw" checked><span><code>lab-cw</code> (Ada owns it)</span></label>
+      <label><input type="radio" name="store" id="store-kitchen" value="kitchen"><span><code>kitchen</code> (Ada has an <code>interact</code> grant issued by Olga)</span></label>
+    </fieldset>
+    <fieldset>
+      <legend>Facts</legend>
+      <label><input type="checkbox" id="f-admin"><span>Ada is a platform administrator</span></label>
+      <label><input type="checkbox" id="f-d1admin"><span>d1 has admin power</span></label>
+      <label><input type="checkbox" id="f-d1rev"><span>Ada has revoked d1</span></label>
+      <label><input type="checkbox" id="f-olga" checked><span>Olga still holds at least <code>interact</code> on <code>kitchen</code></span></label>
+    </fieldset>
+  </div>
+  <div class="calc-out" aria-live="polite">
+    <span class="cap">Trace</span>
+    <ol id="trace"></ol>
+    <p class="calc-result">Level on <code id="r-store">lab-cw</code>: <strong id="r-level">interact</strong></p>
+    <p class="calc-note">"no cap" means no ceiling applied.</p>
+  </div>
+</div>
+
+<p>Three experiments are worth trying:</p>
+<ul>
+  <li><strong>Admin power.</strong> Tick "Ada is a platform administrator", choose d1 and <code>kitchen</code>, and switch d1's admin power on and off. Without it the audience is lowered, the source "admins are admin on every store" disappears, and the level falls from <code>admin</code> to <code>interact</code>.</li>
+  <li><strong>Issuer.</strong> Choose Ada's session and <code>kitchen</code>, then untick Olga. Ada's grant stops counting because its issuer no longer holds the level, and the level falls from <code>interact</code> to <code>none</code>.</li>
+  <li><strong>Revocation.</strong> Choose d2 and <code>lab-cw</code>, then revoke d1. d2 ends with its parent, and the level falls to <code>none</code>.</li>
+</ul>
+
+<div class="keys">
+  <span class="cap">Key points</span>
+  <ul>
+    <li>The level function keeps its shape: the best source, cut by every ceiling. Each delegate in the chain is one more ceiling.</li>
+    <li>A chain without admin power lowers the audience, which removes both kinds of administrator power at once.</li>
+    <li>Ending a delegate ends every delegate made from it.</li>
+  </ul>
+</div>
+
+<span class="cap checks-title">Check yourself</span>
+<details class="check"><summary>Ada is a platform administrator and d1 lacks admin power. What does d1 hold on a store in its list that Ada neither owns nor has a grant on?</summary><p><code>none</code>. Without admin power in the chain, Ada's audience is lowered to member, so the source "admins are admin on every store" does not apply, and no other source gives anything.</p></details>
+<details class="check"><summary>Ada is a platform administrator and uses her browser session. Is her audience lowered?</summary><p>No. A session has an empty chain, and the audience is lowered only when the chain is not empty and some delegate in it lacks admin power.</p></details>
+
+<!-- ============================================================ 7 -->
+<h2 id="ch7"><span class="num">7</span>Making widening impossible to write<span class="mark proposed">Proposed</span></h2>
+
+<p>Chapters 5 and 6 describe what a principal should be. Nothing in them stops someone from writing <code>PersonAs</code> again next month. This chapter uses one feature of Go to turn the conditions from Chapter 4 into compile errors, so that the mistake cannot reach a code review at all, and says precisely which guarantee is left to a test.</p>
+
+<h3 id="ch7-1"><span class="num">7.1</span>What unexported names guarantee</h3>
+
+<p>In Go, a name that starts with a lowercase letter is <em>unexported</em>: it can be used only inside the package that declares it. This applies to struct fields and to functions. The ticket contains a small demonstration (<code>scripts/06-opaque-demo</code>) with three packages. Package <code>access</code> has a <code>Principal</code> whose fields are all lowercase. Package <code>identity</code> has a lowercase function <code>personAs</code>. Package <code>doors</code> tries to use both. This is the whole file in <code>doors</code>, with line numbers:</p>
+
+<pre><code><span class="ln"> 1</span> package doors
+<span class="ln"> 2</span>
+<span class="ln"> 3</span> import (
+<span class="ln"> 4</span> 	"demo/access"
+<span class="ln"> 5</span> 	"demo/identity"
+<span class="ln"> 6</span> )
+<span class="ln"> 7</span>
+<span class="ln"> 8</span> func bridge(payer string) {
+<span class="ln"> 9</span> 	_ = access.Principal{subject: payer}   <span class="c">// build one by hand</span>
+<span class="ln">10</span> 	_ = identity.personAs(payer)           <span class="c">// rebuild one from an id</span>
+<span class="ln">11</span> 	var p access.Principal                 <span class="c">// allowed: the zero value</span>
+<span class="ln">12</span> 	p.limits = 99                          <span class="c">// patch a limit afterwards</span>
+<span class="ln">13</span> }</code></pre>
+
+<p>This is what Go 1.25 says when building it:</p>
+
+<pre><code>doors/platform.go:9:23: cannot refer to unexported field subject in struct literal of type access.Principal
+doors/platform.go:10:15: undefined: identity.personAs
+doors/platform.go:12:4: p.limits undefined (cannot refer to unexported field limits)</code></pre>
+
+<p>Lines 9 and 10 are the first condition from Chapter 4 (authority from an identifier), and line 12 is the second (limits patched on afterwards). The third condition, the unproven <code>Who</code> record, is handled by permits in Section 7.4.</p>
+
+<p>Line 11 compiles. Any package may declare a <code>Principal</code> and get its <em>zero value</em>, the value Go gives a variable that was never set, with every field empty. The design makes that value mean "nobody", which holds nothing. That is deliberate: it is fail-closed, so a principal that was never properly made can do nothing.</p>
+
+<div class="term"><span class="term-name">Definition · opaque type</span><p>A type whose fields are all unexported, and whose package exports no function that builds one from arbitrary data. Code elsewhere can hold one, pass it on and call its methods, but cannot fill one in or change one.</p></div>
+
+<p>The proposal makes <code>Principal</code> opaque. Today <code>PersonAs</code> belongs to the web door (<code>s.Web.PersonAs</code>); the proposal moves it into the existing package <code>identity</code>, which already stores people and sessions, as the unexported <code>personAs</code>.</p>
+
+<h3 id="ch7-2"><span class="num">7.2</span>A grammar of derivations</h3>
+
+<p>If code outside <code>access</code> cannot make or change a principal, it can only get new principals by calling methods on one it already has. The design gives <code>Principal</code> exactly three such methods, and each returns a principal with the same or less authority:</p>
+
+<pre><code>func (p Principal) Narrow(d Delegate) (Principal, error) <span class="c">// adds d to the chain: limits = p's ⊓ d's</span>
+func (p Principal) Through(step string) Principal       <span class="c">// adds a step such as "eval" to Steps</span>
+func (p Principal) Via(door string) Principal           <span class="c">// sets Door</span></code></pre>
+
+<p>A principal can therefore be described by how it was made: start from a root, then apply some of these methods. The notation below writes that down. Read <code>::=</code> as "is one of" and <code>|</code> as "or". Each line is one way to build a principal, and a <em>term</em> is one principal described this way, such as <code>Root(session).Via("page").Through("eval")</code>.</p>
+
+<pre><code>P ::= Root(credential)        <span class="c">made only where a minter is held (Section 7.3)</span>
+    | P.Narrow(delegate)      <span class="c">never more than P</span>
+    | P.Through(step)         <span class="c">the same authority as P</span>
+    | P.Via(door)             <span class="c">the same authority as P</span></code></pre>
+
+<div class="term"><span class="term-name">Definition · monotone</span><p>An operation is <strong>monotone decreasing</strong> in authority if its result never has more authority than its input. If every operation in a grammar is, then no term of the grammar has more authority than the root it started from, however the operations are combined.</p></div>
+
+<p>That property, "nothing derived has more authority than its root", is the point of the design. It rests on a few small functions in <code>access</code> being correct: <code>Limits.Meet</code>, the three methods above, and the permission check. A <em>property test</em> checks them: instead of a few hand-written examples, it generates thousands of random principals and delegates and asserts that the property holds for every one.</p>
+
+<figure>
+  <div class="fig">
+  <svg viewBox="0 0 700 300" role="img" aria-label="A root principal for Ada's session with three derived children: Via and Through keep the same authority, Narrow with d1 lowers it, and Narrow with d2 lowers it further. A dashed box for identity.personAs is outside the grammar and does not compile.">
+    <defs><marker id="f4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="head"/></marker></defs>
+    <rect class="box a" x="220" y="12" width="260" height="50" rx="6"/>
+    <text class="lbl b mono" x="350" y="34" text-anchor="middle">Root(Ada's session)</text>
+    <text class="sub" x="350" y="52" text-anchor="middle">owner on lab-cw</text>
+    <path class="edge" d="M330,62 L112,126" marker-end="url(#f4a)"/>
+    <path class="edge" d="M350,62 L350,126" marker-end="url(#f4a)"/>
+    <path class="edge" d="M370,62 L588,126" marker-end="url(#f4a)"/>
+    <text class="sub" x="206" y="88" text-anchor="middle">same</text>
+    <text class="sub" x="358" y="100">same</text>
+    <text class="sub a" x="500" y="88" text-anchor="middle">≤</text>
+    <rect class="box" x="10" y="128" width="200" height="56" rx="6"/>
+    <text class="lbl mono" x="110" y="152" text-anchor="middle">.Via("page")</text>
+    <text class="sub" x="110" y="171" text-anchor="middle">same authority</text>
+    <rect class="box" x="250" y="128" width="200" height="56" rx="6"/>
+    <text class="lbl mono" x="350" y="152" text-anchor="middle">.Through("eval")</text>
+    <text class="sub" x="350" y="171" text-anchor="middle">same authority</text>
+    <rect class="box" x="490" y="128" width="200" height="56" rx="6"/>
+    <text class="lbl mono" x="590" y="152" text-anchor="middle">.Narrow(d1)</text>
+    <text class="sub" x="590" y="171" text-anchor="middle">2 stores, at most admin</text>
+    <path class="edge" d="M590,184 L590,224" marker-end="url(#f4a)"/>
+    <text class="sub a" x="598" y="208">≤</text>
+    <rect class="box" x="490" y="226" width="200" height="56" rx="6"/>
+    <text class="lbl mono" x="590" y="250" text-anchor="middle">.Narrow(d2)</text>
+    <text class="sub" x="590" y="269" text-anchor="middle">lab-cw only, at most interact</text>
+    <rect class="box w dash" x="10" y="226" width="330" height="56" rx="6"/>
+    <text class="lbl mono" x="175" y="250" text-anchor="middle">identity.personAs("usr_ada")</text>
+    <text class="sub w" x="175" y="269" text-anchor="middle">unexported: does not compile outside identity</text>
+  </svg>
+  </div>
+  <figcaption><b>Figure 4.</b> Principals form a tree rooted at a credential, here using the delegates from Section 6.2. Every edge keeps or lowers authority. Rebuilding from an id is not an edge in this tree, because the function that would do it cannot be named outside <code>identity</code>.</figcaption>
+</figure>
+
+<h3 id="ch7-3"><span class="num">7.3</span>Who may make a root</h3>
+
+<p>A root is where a term starts, so the code that makes roots needs the most care. The design puts root-making behind a value called a <strong>minter</strong>. Its type has unexported fields, so only <code>access</code> can make one, and <code>access</code> exports exactly one function that does:</p>
+
+<pre><code>package access
+
+type Minter struct{ kind rootKind } <span class="c">// credential roots, app roots or kernel roots</span>
+
+<span class="c">// NewMinters returns one minter of each kind. Only the server's startup code calls it.</span>
+func NewMinters() (credentials, apps, kernel Minter)
+
+func (m Minter) Root(s Subject, c Cred, chain []Delegate) Principal <span class="c">// refuses a root of another kind</span></code></pre>
+
+<pre><code><span class="c">// pkg/host, when the server starts</span>
+cred, apps, kern := access.NewMinters()
+accounts := identity.New(db, cred)   <span class="c">// turns sessions and delegates into principals</span>
+actors   := actor.NewManager(…, apps) <span class="c">// makes a.Self() (Chapter 8)</span>
+k        := kernel.New(…, kern)       <span class="c">// the kernel's own housekeeping</span></code></pre>
+
+<p>Here the compiler's help ends. <code>NewMinters</code> is exported, and Go cannot stop another package from calling an exported function. So the design adds a test that reads the source code of every package and fails if any package other than <code>pkg/host</code> calls <code>NewMinters</code>, or if the type <code>Minter</code> appears anywhere outside <code>identity</code>, the actor runtime and <code>kernel</code>. It is the same kind of check as searching for every call to a function, run on every build.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Guaranteed by the compiler</th><th>Guaranteed by a test</th></tr></thead>
+  <tbody>
+    <tr><td>No package outside <code>access</code> fills in or changes a <code>Principal</code>, a <code>Permit</code> or a <code>Minter</code>.</td><td>Only <code>pkg/host</code> calls <code>NewMinters</code>.</td></tr>
+    <tr><td>No package outside <code>identity</code> calls <code>personAs</code>.</td><td>Only <code>identity</code>, the actor runtime and the kernel hold a minter.</td></tr>
+    <tr><td>No store write happens without a <code>Permit</code> (Section 7.4).</td><td><code>Meet</code> and the narrowing methods never widen (the property test).</td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="ch7-4"><span class="num">7.4</span>Permits: proof that a check ran</h3>
+
+<p>The third condition was that a store believes any <code>Who</code> record. The fix uses the technique of <code>CodeRight</code>, applied to the whole decision.</p>
+
+<div class="term"><span class="term-name">Definition · permit</span><p>A value that only the permission check can produce, so that holding one proves the check ran and passed. The store reads who is writing, at what level and with which rights from the permit, instead of from a record its caller filled in.</p></div>
+
+<pre><code>op := access.Op{Store: "lab-cw", Action: "docs.set"} <span class="c">// what the caller wants to do</span>
+pm, d := checker.Decide(ctx, p, op)                   <span class="c">// the one permission check</span>
+if !d.OK {
+	return d.Err()                                    <span class="c">// refused; pm is the zero Permit, which permits nothing</span>
+}
+rev, err := st.Do(ctx, pm, func(t *store.Turn) error { <span class="c">// the store accepts only a permit for itself</span>
+	return t.Put("notes/a", doc)
+})</code></pre>
+
+<p>Four names in that code are new:</p>
+<ul>
+  <li><code>Op</code> describes the operation: which store and which action.</li>
+  <li><code>Decision</code> (<code>d</code>) is the answer with its trace, as today, for error messages.</li>
+  <li><code>Turn</code> is one transaction on a store, and <code>Rev</code> (<code>rev</code>) is the store's revision number after it.</li>
+  <li><code>Permit</code> (<code>pm</code>) is the proof, passed to the store.</li>
+</ul>
+
+<p>A permit is meant to be used at once, inside the same request, and is never stored. The 10 hand-written <code>Who</code> records stop compiling, and each is rewritten to ask <code>Decide</code> first. The right to change app code becomes one more thing a permit carries, which closes the gap that <code>KernelCodeRight</code> left open in Section 4.3. The kernel gets that right only through a permit for a kernel principal, and only the kernel's minter can make a kernel principal.</p>
+
+<h3 id="ch7-5"><span class="num">7.5</span>Three places that are tempting to build a principal</h3>
+
+<p>Each of these situations once led code to build a principal by hand. In the design, each gets its own type, so it cannot be misused.</p>
+
+<ul>
+  <li><strong>Remembering one.</strong> When a browser opens an app page, slop creates a <em>view</em>: a record on the server with its own secret, which the page's runtime uses for every call it makes for the next hour. An alarm may fire tomorrow. Neither can keep a live principal, because the server may restart in between. They keep a <strong>ref</strong>: a value with unexported fields, held on the server and never sent to the browser, that names the credential and its chain. <code>identity.Resume(ref)</code> reloads exactly those rows. If the session has ended or a delegate was revoked, it fails, and it cannot widen, because the limits come from the stored rows, not from whoever calls it.</li>
+  <li><strong>Imagining one.</strong> <code>slop explain can</code> answers questions such as "what would a member get here?". It uses a <strong>what-if</strong>, a separate type that the explain function accepts and <code>Decide</code> does not, so a hypothetical principal can never act.</li>
+  <li><strong>Showing one.</strong> An actor's JavaScript sees its caller as <code>ctx.visitor</code>, the visitor from Chapter 3, a plain description for display. No function turns that description back into a principal. The platform module gets the event's real principal from the actor runtime instead.</li>
+</ul>
+
+<h3 id="ch7-6"><span class="num">7.6</span>The bug, under the new API</h3>
+
+<p>Return to the line from Chapter 3. Under the new API, <code>personAs</code> is unexported inside <code>identity</code>, so the platform module cannot call it. The only principal it can get is the one the actor runtime holds for the current event, which is the principal the HTTP door authenticated, chain and all:</p>
+
+<pre><code>p := a.Principal().Through("app:" + a.App())   <span class="c">// the request's own principal, with a step for the log</span>
+return s.Verbs.Call(ctx, p, verb, args)        <span class="c">// the verb's checks see the same limits the door saw</span></code></pre>
+
+<p>The platform administrator's token is now a delegate without admin power, so its chain lowers the audience to member, and <code>grant.set</code> on Mia's store fails exactly as it did on path A. Nobody had to remember to add a line. There is no longer a line that could be forgotten.</p>
+
+<div class="keys">
+  <span class="cap">Key points</span>
+  <ul>
+    <li>An opaque <code>Principal</code> cannot be built or patched outside <code>access</code>; its zero value means nobody.</li>
+    <li>Every principal is a term of a small grammar whose operations never add authority.</li>
+    <li>Roots come only from minters, handed out at startup; a source-reading test, not the compiler, keeps them where they belong.</li>
+    <li>Store writes need a permit, which only the permission check can make.</li>
+  </ul>
+</div>
+
+<span class="cap checks-title">Check yourself</span>
+<details class="check"><summary>Why can't package <code>doors</code> write <code>access.Principal{subject: payer}</code>?</summary><p>Because <code>subject</code> starts with a lowercase letter, so it is unexported and can be named only inside package <code>access</code>. Go rejects the struct literal at compile time.</p></details>
+<details class="check"><summary>Which guarantee in this chapter does the compiler not give, and what gives it instead?</summary><p>That only the server's startup code makes minters, and only three packages hold them. <code>NewMinters</code> is exported, so a test that reads every package's source enforces it.</p></details>
+<details class="check"><summary>What does a <code>Permit</code> prove that a <code>Who</code> could not?</summary><p>That <code>Decide</code> ran for this principal, this store and this operation, and allowed it. A <code>Who</code> is whatever its author typed in.</p></details>
+
+<!-- ============================================================ 8 -->
+<h2 id="ch8"><span class="num">8</span>Roots and root switches<span class="mark proposed">Proposed</span></h2>
+
+<p>Chapter 7 makes every derived principal smaller than its root. The guarantee is only as good as the list of places that start a new root, so this chapter lists them, decides which ones slop needs, and gives the needed ones a single, recognizable form.</p>
+
+<div class="term"><span class="term-name">Definition · root switch</span><p>A place where code stops narrowing the caller's principal and acts with the authority of a different root. In the grammar of Section 7.2, these are the only places where a mistake can produce more authority than the request had.</p></div>
+
+<div class="term"><span class="term-name">Definition · binding</span><p>A named connection from one store to another, made by the store's administrator: <code>slop bind set S crm C</code> lets store S's actor reach store C under the name <code>crm</code>, with <code>use('stores').open('crm')</code>. For S to act on C with its own authority, C must also grant <code>store:S</code> a level.</p></div>
+
+<h3 id="ch8-1"><span class="num">8.1</span>The switches in today's code</h3>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>#</th><th>Switch</th><th>Needed?</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>An app acts as itself on its own store. Bea holds <code>view</code>, calls an action, and the actor writes documents she could not write herself. Grove's rules let only its actor write its collections.</td><td><strong>Yes.</strong> This is what an app is for: its code enforces its own rules.</td></tr>
+    <tr><td>2</td><td>A reactor, run after Bea's commit, acts as the store.</td><td><strong>Yes.</strong> The same as #1, run later.</td></tr>
+    <tr><td>3</td><td>During Bea's event, store S's actor calls store C's actor as store S, using the grant C gave to <code>store:S</code>.</td><td><strong>Sometimes.</strong> Right when S works with C for its own purposes; wrong as the default (Section 8.3).</td></tr>
+    <tr><td>4</td><td>A trusted module (Chapter 3), during an event with nobody behind it, reads every store with the administrator audience. Today this is the <code>Trusted</code> field.</td><td><strong>No.</strong> It can become a delegate (Section 8.4).</td></tr>
+    <tr><td>5</td><td><code>actor.call --as</code>: a platform administrator calls an action as another person.</td><td><strong>No.</strong> A convenience for support; <code>explain</code> covers reads.</td></tr>
+    <tr><td>6</td><td>The kernel acts as <code>system</code> inside work that a request started.</td><td><strong>Only without a request</strong>, at startup and for housekeeping.</td></tr>
+  </tbody>
+</table></div>
+
+<p>Some things look like switches but are not. Signing in, creating a guest and presenting a delegate's secret are <em>roots</em>: they create authority from a credential instead of switching away from one. Opening a share link uses its maker's authority, given in advance and checked on every request.</p>
+
+<h3 id="ch8-2"><span class="num">8.2</span>One switch: <code>a.Self()</code></h3>
+
+<p>Switches 1 to 3 are the same act: the app using its own authority. The design gives that act one name and no other spelling. <code>a.Self()</code>, made with the actor runtime's minter, returns a principal for the app's store that holds exactly what that store holds: <code>owner</code> on itself (the source "the principal is the store itself" from Section 6.1), grants given to <code>store:&lt;id&gt;</code>, and delegates the app holds. An alarm or a reactor, with nobody behind it, runs as <code>a.Self()</code>. Because every such switch is written the same way, a reviewer or a search finds all of them.</p>
+
+<div class="term"><span class="term-name">Definition · cause</span><p>The principal that triggered an event, attached to <code>a.Self()</code> as a record of where the event came from. It gives no authority. It exists so that logs and other stores always see "store S, because of Bea" instead of only "store S". An alarm has no cause.</p></div>
+
+<p>The design cannot remove one kind of bug at this switch, and it has a name.</p>
+
+<div class="term"><span class="term-name">Definition · confused deputy</span><p>A program that holds some authority of its own and is tricked, or simply allowed, into using it on behalf of someone who lacks it. An app's actor is a deputy: it can write what its visitors cannot. If a visitor's request makes the actor use the app's authority for the visitor's purposes in a way the app did not intend, the actor is a confused deputy.</p></div>
+
+<p>Switch 1 has exactly this shape, and it is kept anyway, because an app can only enforce rules its visitors cannot bypass if it can write what they cannot. Whether Bea's click should be allowed to cause a particular write is a decision only the app's code can make. What the design does is make every such decision visible in review, attributed in the log through its cause, and possible only at <code>a.Self()</code>.</p>
+
+<h3 id="ch8-3"><span class="num">8.3</span>Default to the caller</h3>
+
+<p>Switch 3 needs one more change. Today a call from store S to store C always acts as S. The design makes the default the opposite. S passes on the principal of whoever triggered the event, narrowed by the binding: the call may reach only C, and only up to the binding's maximum level. Acting as S requires saying so. In S's actor code:</p>
+
+<pre><code>const crm = use('stores').open('crm')
+await crm.call('add', {name: 'Ada'})                 <span class="c">// as the caller (Bea), narrowed by the binding</span>
+await crm.call('add', {name: 'Ada'}, {as: 'self'})   <span class="c">// as store S, with Bea as the cause</span></code></pre>
+
+<figure>
+  <div class="fig">
+  <svg viewBox="0 0 720 248" role="img" aria-label="Bea clicks in S. By default S calls C as Bea, narrowed by the binding, and the call is refused because Bea has no access to C. With as self, S calls C with its own grant, and C sees store S with Bea as the cause.">
+    <defs>
+      <marker id="f5a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="head"/></marker>
+      <marker id="f5b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="head a"/></marker>
+    </defs>
+    <rect class="box" x="8" y="95" width="150" height="60" rx="6"/>
+    <text class="lbl b" x="83" y="119" text-anchor="middle">Bea · session</text>
+    <text class="sub" x="83" y="139" text-anchor="middle">view on S, none on C</text>
+    <path class="edge" d="M158,125 L228,125" marker-end="url(#f5a)"/><text class="sub" x="193" y="117" text-anchor="middle">clicks</text>
+    <rect class="box" x="230" y="95" width="150" height="60" rx="6"/>
+    <text class="lbl b" x="305" y="119" text-anchor="middle">S's action</text>
+    <text class="sub" x="305" y="139" text-anchor="middle">runs for Bea</text>
+    <path class="edge" d="M380,112 L420,112 L420,48 L498,48" marker-end="url(#f5a)"/>
+    <text class="sub" x="459" y="40" text-anchor="middle">default</text>
+    <path class="edge a" d="M380,140 L420,140 L420,200 L498,200" marker-end="url(#f5b)"/>
+    <text class="sub a" x="459" y="192" text-anchor="middle">{as: 'self'}</text>
+    <rect class="box n" x="500" y="16" width="212" height="64" rx="6"/>
+    <text class="lbl b" x="606" y="38" text-anchor="middle">C sees Bea</text>
+    <text class="sub" x="606" y="55" text-anchor="middle">narrowed by the binding</text>
+    <text class="sub n" x="606" y="71" text-anchor="middle">refused: Bea has none on C</text>
+    <rect class="box a" x="500" y="168" width="212" height="64" rx="6"/>
+    <text class="lbl b" x="606" y="190" text-anchor="middle">C sees store:S</text>
+    <text class="sub" x="606" y="207" text-anchor="middle">S's own grant on C</text>
+    <text class="sub" x="606" y="223" text-anchor="middle">cause: Bea</text>
+  </svg>
+  </div>
+  <figcaption><b>Figure 5.</b> The two ways store S can call store C. The default carries Bea's own authority and fails safe (green). Acting as the app is a root switch, written out, and carries Bea as its cause (blue).</figcaption>
+</figure>
+
+<p>The default matters because of what happens when someone forgets to think about it. If the default is "as the caller" and Bea has no access to C, the call fails, someone notices, and they decide whether the app should act as itself. If the default were "as the store", the call would succeed with S's authority, and nobody would notice that Bea had steered S's grant. This is the fail-open and fail-closed distinction from Section 4.2, applied to a choice of default. The general rule is called <strong>least authority</strong>: by default, act with the least authority that can do the job.</p>
+
+<h3 id="ch8-4"><span class="num">8.4</span>The removable switches</h3>
+
+<ul>
+  <li><strong>Trusted modules become a delegate.</strong> When a platform administrator runs <code>slop app trust backoffice system</code>, slop makes a delegate whose subject is that administrator, held by the app (the <em>app</em> holder from Section 5.3), with effects <code>read</code> and admin power. Today a trust grant counts only while the administrator who made it is still an administrator. The delegate keeps that rule: it is live only while its subject is a platform administrator. The app uses it through <code>a.Self()</code>, so it is not a separate kind of root, and the <code>Trusted</code> field disappears.</li>
+  <li><strong><code>--as</code> either goes or becomes a named exception.</strong> If slop keeps it, it lives only inside <code>identity</code>, only a platform administrator may use it, it is read-only unless the administrator asks to write, and the log records both people. It is the one place where a principal is made for another person, so it is listed below as an exception, not hidden.</li>
+  <li><strong>The kernel's root lives only in the kernel.</strong> Work that a request starts derives from the requester's principal.</li>
+</ul>
+
+<h3 id="ch8-5"><span class="num">8.5</span>Three roots and one exception</h3>
+
+<p>After these changes, every principal in slop starts at one of three roots:</p>
+
+<ol>
+  <li>a <strong>credential</strong>: a session, a delegate (presented as a secret, a pairing code, or held by a store or an app), or a newly created guest;</li>
+  <li><strong><code>a.Self()</code></strong>: the app acting as itself, with its cause attached (an alarm has none);</li>
+  <li>the <strong>kernel</strong>, which no request can reach.</li>
+</ol>
+
+<p>If <code>--as</code> is kept, it is the one exception, confined to <code>identity</code> and logged. Everything else is a term of the grammar from Section 7.2 and has at most its root's authority.</p>
+
+<div class="keys">
+  <span class="cap">Key points</span>
+  <ul>
+    <li>The only switch apps need is acting as themselves, and it is spelled one way: <code>a.Self()</code>, with a cause.</li>
+    <li>Store-to-store calls default to the caller, so forgetting to choose fails safe.</li>
+    <li>Trusted modules become delegates; the kernel's root stays in the kernel; <code>--as</code> goes or is a named, logged exception.</li>
+  </ul>
+</div>
+
+<span class="cap checks-title">Check yourself</span>
+<details class="check"><summary>Bea holds <code>view</code> on S and nothing on C. S's action calls C with the default. What happens? And with <code>{as: 'self'}</code>?</summary><p>With the default, the call carries Bea's principal narrowed by the binding, and C refuses it because Bea has nothing on C. With <code>{as: 'self'}</code>, the call uses S's own grant on C and succeeds if that grant is enough; C sees <code>store:S</code> with Bea as the cause.</p></details>
+<details class="check"><summary>Which root does an alarm use?</summary><p><code>a.Self()</code>, with no cause, because nobody is behind it.</p></details>
+
+<!-- ============================================================ 9 -->
+<h2 id="ch9"><span class="num">9</span>What the design does not do<span class="mark proposed">Proposed</span></h2>
+
+<p>A design is easier to trust when its limits are stated. These are the problems the one-principal design leaves in place:</p>
+
+<ul>
+  <li><strong>Bugs inside the access package.</strong> <code>Meet</code>, the narrowing methods and <code>Decide</code> must be correct. They are kept small and covered by property tests on purpose, because everything else depends on them.</li>
+  <li><strong>Confused deputies at <code>a.Self()</code>.</strong> An app can still use its own authority unwisely. The design makes each use visible and attributed, which is what review needs, but it cannot judge the app's intent.</li>
+  <li><strong>Wrong policy.</strong> Allowing an app to call <code>grants.set</code> is a decision made by a platform administrator. The design makes sure that decision cannot be exceeded; it cannot make it for them.</li>
+  <li><strong>Go's deliberate escape hatches.</strong> The <code>unsafe</code> and <code>reflect</code> packages can read and write unexported fields. The design accepts that risk: it guards against careless changes, not against an attack written inside the codebase. A lint rule can forbid importing those two packages next to code that handles principals.</li>
+  <li><strong>Distributing minters.</strong> As Section 7.3 says, this is enforced by a test, not by the compiler.</li>
+</ul>
+
+<p>The design guide breaks the work into phases. The security fix from Chapter 3 comes first, independently of everything else. Then one authentication function for all doors; then verbs that declare their effect once, with permits for every store write; then delegates in place of tokens; then the removal of every rebuild, which ends by making <code>Principal</code> opaque, adding minters, and letting the compiler list whatever is left; then grants with issuers and invitations; and finally the features that motivated the work: apps that let people pair agents, and invitations for people who do not sign up.</p>
+
+<!-- ============================================================ summary -->
+<h2 id="summary">Summary</h2>
+
+<div class="keys">
+  <ul>
+    <li>slop turns a credential into a principal once per request, and every permission decision reads that principal.</li>
+    <li>A store level is the best of the principal's sources, cut down by every ceiling. The shape guarantees that no source escapes a ceiling.</li>
+    <li>Today a request through an app's <code>use('platform')</code> module can gain authority, because the module rebuilds the caller from a person id and the token's scopes are not part of what it rebuilds.</li>
+    <li>Three conditions make such bugs easy to write: authority from an identifier, limits patched on afterwards, and no proof that a check ran. Together they appear at 43 sites.</li>
+    <li>The new principal has a subject, a credential, a chain of delegates and a door. Grants are sources with issuers; delegates are ceilings whose limits combine by meet.</li>
+    <li>An opaque <code>Principal</code> with only narrowing methods, and permits for every store write, turn two of the conditions into compile errors and the third into a missing permit. Minters, which make roots, are kept in place by a test.</li>
+    <li>Authority may change hands only at three roots: a credential, <code>a.Self()</code> with its cause, and the kernel. Store calls default to the caller, so forgetting to choose fails safe.</li>
+  </ul>
+</div>
+
+<!-- ============================================================ glossary -->
+<h2 id="glossary">Glossary</h2>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>action</td><td>A named function of an app's actor that pages, the CLI and other stores can call (1).</td></tr>
+    <tr><td>actor</td><td>An app's JavaScript that runs on the server (1).</td></tr>
+    <tr><td>admin (five meanings)</td><td>The platform administrator role, the admin audience, the <code>admin</code> level on one store, the <code>admin</code> scope, and admin power on a delegate (2.1).</td></tr>
+    <tr><td>admin power</td><td>A delegate's limit saying whether it may use a platform administrator's power; replaces the <code>admin</code> scope (5.3). <em>Proposed.</em></td></tr>
+    <tr><td>alarm</td><td>Actor code that runs when a timer fires; nobody is behind it (1).</td></tr>
+    <tr><td>ambient authority</td><td>Authority that code can obtain by naming something, such as an id, instead of being handed it (4.1).</td></tr>
+    <tr><td>app</td><td>Code that runs on stores: a page, an actor, and a manifest (1).</td></tr>
+    <tr><td>attenuation</td><td>Delegating with less authority than the delegator has (2.5).</td></tr>
+    <tr><td>audience</td><td>A group computed from a principal: none, guest, member, subscriber, admin or store (2.1).</td></tr>
+    <tr><td>authentication</td><td>Deciding who is acting (1).</td></tr>
+    <tr><td>authorization</td><td>Deciding what they may do (1).</td></tr>
+    <tr><td>bearer</td><td>A delegate holder: whoever presents its secret (5.3). <em>Proposed.</em></td></tr>
+    <tr><td>binding</td><td>A named connection from one store to another, used by <code>use('stores').open(name)</code> (8).</td></tr>
+    <tr><td>cause</td><td>The principal that triggered an event, carried by <code>a.Self()</code> for logs; gives no authority (8.2). <em>Proposed.</em></td></tr>
+    <tr><td>ceiling</td><td>Anything that caps a level regardless of its sources (2.4).</td></tr>
+    <tr><td>chain</td><td>The delegates a principal's authority passed through, oldest first (5.1). <em>Proposed.</em></td></tr>
+    <tr><td>claims</td><td>Data on a delegate for one app, which slop stores and never reads (5.3). <em>Proposed.</em></td></tr>
+    <tr><td>collection</td><td>The documents in a store under one path, such as <code>records/</code> (1).</td></tr>
+    <tr><td>confused deputy</td><td>A program that uses its own authority on behalf of someone who lacks it (8.2).</td></tr>
+    <tr><td>credential</td><td>What a request presents to prove who it is: a session cookie or a secret (1).</td></tr>
+    <tr><td>delegate</td><td>"This holder may act as this subject, within these limits"; replaces tokens (5.3). <em>Proposed.</em></td></tr>
+    <tr><td>delegation</td><td>Letting one party act with another's authority (2.5).</td></tr>
+    <tr><td>door</td><td>A way into slop; labels <code>page</code>, <code>http</code>, <code>cli</code>, <code>mcp</code> (1).</td></tr>
+    <tr><td>effects</td><td>A delegate's limit on the most serious change it may make: read, write or govern (5.3). <em>Proposed.</em></td></tr>
+    <tr><td>eval</td><td>A verb that runs a short JavaScript program on the server, which can call other verbs (4.3).</td></tr>
+    <tr><td>event</td><td>One run of an actor's code: an action call, a reactor, an alarm or a setup (1).</td></tr>
+    <tr><td>fail-open, fail-closed</td><td>Whether forgetting a step grants more (open) or less (closed) (4.2).</td></tr>
+    <tr><td>floor</td><td>The minimum level a verb needs on its store (2.3).</td></tr>
+    <tr><td>govern</td><td>The effect of changing who may do what, such as <code>people.role</code> or <code>policy.set</code> (5.3).</td></tr>
+    <tr><td>grant</td><td>A row giving a subject a level on a store; a source (2.3).</td></tr>
+    <tr><td>guest</td><td>A person account (<code>vis_…</code>) for a browser that never signed in (2.1).</td></tr>
+    <tr><td>holder</td><td>Who may use a delegate: bearer, pairing, store or app (5.3). <em>Proposed.</em></td></tr>
+    <tr><td>issuer</td><td>Who made a grant (today's <code>created_by</code>); in the proposal a grant counts only while its issuer still holds its level (5.2).</td></tr>
+    <tr><td>kernel</td><td>The part of the server that manages stores and apps on its own account, as <code>system</code> (1).</td></tr>
+    <tr><td>least authority</td><td>By default, acting with the least authority that can do the job (8.3).</td></tr>
+    <tr><td>level</td><td><code>none &lt; view &lt; interact &lt; admin &lt; owner</code>, held on one store (2.3).</td></tr>
+    <tr><td>limits</td><td>A delegate's ceiling: stores, maximum level, effects, admin power, expiry, model budget, may delegate (5.3). <em>Proposed.</em></td></tr>
+    <tr><td>manifest</td><td>An app's description of itself, <code>app.json</code> (1).</td></tr>
+    <tr><td>meet (⊓)</td><td>Combining two sets of limits by taking the narrower value of each field (5.3).</td></tr>
+    <tr><td>member</td><td>An ordinary signed-in user's role and audience (2.1).</td></tr>
+    <tr><td>minter</td><td>The only value that can make a root principal; held by identity, the actor runtime and the kernel (7.3). <em>Proposed.</em></td></tr>
+    <tr><td>monotone</td><td>An operation whose result never has more authority than its input (7.2).</td></tr>
+    <tr><td>opaque type</td><td>A type other packages can hold and pass on but not fill in or change (7.1).</td></tr>
+    <tr><td>page</td><td>An app's HTML and JavaScript running in the browser (1).</td></tr>
+    <tr><td>pairing</td><td>A delegate holder: a short code exchanged once for a bearer secret (5.3). <em>Proposed.</em></td></tr>
+    <tr><td>pending</td><td>The role of someone who signed up and awaits approval; audience guest (2.1).</td></tr>
+    <tr><td>permit</td><td>Proof that the permission check ran; store writes need one (7.4). <em>Proposed.</em></td></tr>
+    <tr><td>platform administrator</td><td>A person with the role <code>admin</code>, who runs the server (2.1).</td></tr>
+    <tr><td>principal</td><td>The value that answers "who is acting?" for one request or event (1).</td></tr>
+    <tr><td>property test</td><td>A test that checks a property on thousands of generated inputs instead of a few examples (7.2).</td></tr>
+    <tr><td>reactor</td><td>Actor code that runs after a commit changes documents the app watches (1).</td></tr>
+    <tr><td>ref</td><td>A server-side value naming a credential and its chain, which <code>Resume</code> turns back into exactly that principal (7.5). <em>Proposed.</em></td></tr>
+    <tr><td>role</td><td>How much the platform trusts a person: guest, pending, member, admin or disabled (2.1).</td></tr>
+    <tr><td>root, root switch</td><td>Where authority starts; a place where code acts with another root's authority instead of narrowing the caller's (8).</td></tr>
+    <tr><td>rule</td><td>An app's per-path requirement in its manifest, such as "writing <code>notes/</code> needs <code>interact</code>" (2.3).</td></tr>
+    <tr><td>scope</td><td>Today: <code>read</code>, <code>write</code> or <code>admin</code> on a token (2.2).</td></tr>
+    <tr><td>session</td><td>A browser's sign-in cookie (2.2).</td></tr>
+    <tr><td>share link</td><td>A URL with a secret that grants <code>view</code> or <code>interact</code> on one store while its maker still holds that level (2.5).</td></tr>
+    <tr><td>source</td><td>Anything that gives a level: the store itself, the owner column, the admin audience, grants (2.4).</td></tr>
+    <tr><td>store</td><td>A unit of data with an owner, in its own SQLite file (1).</td></tr>
+    <tr><td>subject</td><td>Whose authority a principal carries (5.1).</td></tr>
+    <tr><td>token</td><td>Today: a person's secret with scopes, sent as <code>Bearer slp_…</code> (2.2).</td></tr>
+    <tr><td>trusted module</td><td><code>use('system')</code> or <code>use('workshop')</code>: a powerful actor module a platform administrator grants to one app (3).</td></tr>
+    <tr><td>verb</td><td>One named platform operation in slop's single verb table (1).</td></tr>
+    <tr><td>view</td><td>(1) The level that may read. (2) A page's record on the server, with its own secret (7.5).</td></tr>
+    <tr><td>visitor</td><td>An actor's plain description of its caller, <code>ctx.visitor</code> in JavaScript (3).</td></tr>
+    <tr><td>what-if</td><td>A hypothetical principal for <code>explain</code>; it can be explained but never act (7.5). <em>Proposed.</em></td></tr>
+  </tbody>
+</table></div>
+
+<footer>
+  <p>Written for ticket SLOP3-028 and revised after a cross-read by a reader new to the subject (<code>reference/08</code>). Current behavior is described at commit <code>5f1253a</code> (branch <code>task/slop3-027-grove-workbench</code>). The probe behind Chapter 3 is <code>scripts/02-authz-probes/zz_platform_scope_test.go</code>; the counts in Chapter 4 come from <code>scripts/04-authority-sites/count.sh</code>; the compiler output in Chapter 7 from <code>scripts/06-opaque-demo</code>. The full design, with every file and line, is <code>design-doc/01</code> in the same ticket.</p>
+</footer>
+</main>
+</div>
+
+<script>
+(function () {
+  var L = ['none', 'view', 'interact', 'admin', 'owner'];
+  var OWNER = 4;
+  var D1 = { id: 'd1', name: 'd1', stores: ['lab-cw', 'kitchen'], max: 'admin' };
+  var D2 = { id: 'd2', name: 'd2', stores: ['lab-cw'], max: 'interact' };
+  function val(name) { var el = document.querySelector('input[name="' + name + '"]:checked'); return el ? el.value : null; }
+  function on(id) { var el = document.getElementById(id); return !!(el && el.checked); }
+  function capName(i) { return i === OWNER ? 'no cap' : L[i]; }
+  function run() {
+    var cred = val('cred') || 'd2', store = val('store') || 'lab-cw';
+    var admin = on('f-admin'), d1admin = on('f-d1admin'), d1rev = on('f-d1rev'), olga = on('f-olga');
+    var chain = cred === 'session' ? [] : cred === 'd1' ? [D1] : [D1, D2];
+    var hasPower = function (d) { return d.id === 'd1' ? d1admin : false; };
+    var lines = [];
+    var aud = admin ? 'admin' : 'member';
+    lines.push({ t: 'audience ' + aud + ' (usr_ada)' });
+    if (aud === 'admin' && chain.length && chain.some(function (d) { return !hasPower(d); })) {
+      aud = 'member';
+      var lacking = chain.filter(function (d) { return !hasPower(d); }).map(function (d) { return d.name; }).join(' and ');
+      lines.push({ t: 'audience lowered to member: ' + lacking + ' lacks admin power', k: 'cut' });
+    }
+    var src = 0;
+    if (store === 'lab-cw') { src = Math.max(src, OWNER); lines.push({ t: 'owner of lab-cw', k: 'give' }); }
+    if (aud === 'admin') { src = Math.max(src, 3); lines.push({ t: 'admins are admin on every store', k: 'give' }); }
+    if (store === 'kitchen') {
+      if (olga) { src = Math.max(src, 2); lines.push({ t: 'grant usr_ada interact on kitchen (direct), issued by usr_olga', k: 'give' }); }
+      else { lines.push({ t: 'grant usr_ada interact on kitchen ignored: its issuer usr_olga no longer holds interact', k: 'cut' }); }
+    }
+    if (src === 0) lines.push({ t: 'no source gives anything on ' + store });
+    var ceil = OWNER;
+    chain.forEach(function (d) {
+      if (d1rev) {
+        ceil = 0;
+        lines.push({ t: 'delegate ' + d.name + ' has ended' + (d.id === 'd2' ? ': its parent d1 was revoked' : ': revoked'), k: 'cut' });
+      } else if (d.stores.indexOf(store) < 0) {
+        ceil = 0;
+        lines.push({ t: 'delegate ' + d.name + ' is not for ' + store, k: 'cut' });
+      } else {
+        ceil = Math.min(ceil, L.indexOf(d.max));
+        lines.push({ t: 'delegate ' + d.name + ' allows ' + store + ' up to ' + d.max });
+      }
+    });
+    var level = Math.min(src, ceil);
+    lines.push({ t: 'level = min(' + L[src] + ', ' + capName(ceil) + ') = ' + L[level] });
+    var ol = document.getElementById('trace');
+    ol.textContent = '';
+    lines.forEach(function (x) {
+      var li = document.createElement('li');
+      li.textContent = x.t;
+      if (x.k) li.className = x.k;
+      ol.appendChild(li);
+    });
+    document.getElementById('r-store').textContent = store;
+    document.getElementById('r-level').textContent = L[level];
+  }
+  var calc = document.getElementById('calc');
+  if (calc) { calc.addEventListener('change', run); run(); }
+})();
+</script>

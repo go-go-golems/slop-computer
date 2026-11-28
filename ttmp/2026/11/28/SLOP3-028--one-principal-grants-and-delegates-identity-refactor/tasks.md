@@ -8,3 +8,5 @@
 - [x] Second pass: review notes, then revise <!-- t:b4e6 -->
 - [x] docmgr relate, changelog, doctor <!-- t:8v1p -->
 - [x] Upload the guide to reMarkable <!-- t:ysd2 -->
+- [x] Textbook artifact (design/02), intern cross-read (reference/08-09), revision v2 <!-- t:6np9 -->
+- [x] Guide: add O8 (how deep issuer liveness recurses, and cycles) <!-- t:bzf4 -->

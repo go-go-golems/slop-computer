@@ -1099,6 +1099,7 @@ Unit tests prove rules; host tests prove doors; invariants catch regressions nob
 | O5 | Should pairing require the page's consent sheet even for coordinators with `CanDelegate`? | phase 7 | no; minting by a delegate is already narrowed by its own limits |
 | O6 | With nobody behind the event, a trusted app's store reads with admin audience (today's `Trusted`). How should that be modeled? | phase 5 | answered: a trust delegate from the trusting admin, held by the app (10.5) |
 | O7 | Should actor actions declare an effect (`effect: 'read'`), so that a read-only delegate may call them? | nothing | yes, later; until then `actor.call` is `write`, as today |
+| O8 | How deep does issuer liveness recurse? A grant's issuer is judged with the same level function, and the issuer's own access may come from another grant whose issuer has left; A may also grant B while B grants A. | phase 5 | judge an issuer by its non-grant sources plus grants whose issuer is the owner or `system`, which ends every chain in one step; today's `deadLink` avoids the question by ignoring link grants when judging a link's creator (found by the intern cross-read, `reference/08` F48) |
 
 ## 15. Reference: where to read
 

@@ -344,3 +344,125 @@ The user asked whether the escalation comes from something systemic, and whether
 
 ### Technical details
 - Guide v2: 1161 lines. `docmgr doctor --ticket SLOP3-028 --stale-after 30`: all checks passed.
+
+## Step 7: Guide v2 on reMarkable, and the textbook's first draft
+
+Guide v2 went to reMarkable under a new name, leaving the first upload and its annotations alone. Then I wrote the textbook the user asked for: an HTML artifact that teaches the design from nothing, for an intern who knows neither the subject nor the codebase. It is published as version 1 and is now with a reader playing that intern.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 6, third prompt)
+
+**Assistant interpretation:** A separate, self-contained teaching text (not the design guide), in the textbook skill's style, with figures and self-checks; then an independent naive-reader review; then a revision.
+
+**Inferred user intent:** Something a newcomer can actually learn the design from, tested on someone who does not already know it.
+
+**Commit (code):** N/A
+
+### What I did
+- A small-model helper uploaded guide v2: `OK: uploaded SLOP3-028 One Principal intern guide v2.pdf -> /ai/2026/11/28/SLOP3-028` (no `--force`).
+- Loaded the textbook-authoring and artifact-diagramming skills, and ran the Artifact quickstart (plain page; no type fits a textbook).
+- Captured real Go compiler errors for the opaque-type argument with a ten-line module (`scripts/06-opaque-demo/`, output `build.out`, Go 1.25.5):
+  `cannot refer to unexported field subject in struct literal of type access.Principal`, `undefined: identity.personAs`, `p.limits undefined (cannot refer to unexported field limits)`.
+- Wrote `design/02-one-principal-textbook.html`: 8 chapters (1-4 today, 5-8 proposed), 5 inline SVG figures (request path, the two paths of the bug, the level ladder, the derivation tree, the two store-call modes), definition boxes at first use, 15 self-check questions with answers, a level calculator that prints trace lines in slop's style, a summary and a glossary.
+- Published: https://claude.ai/artifact/16AFEFed1SCWtUr8LGs2qW (version 1, label "First draft").
+- Started the cross-read: a fresh subagent with the intern persona, told to read only the HTML file, writing a review doc and its own diary in this ticket.
+
+### Why
+- The guide is a reference for implementers; the textbook is ordered by what a newcomer needs first: the two questions, today's model, one bug in detail, the conditions behind it, then the design.
+- Quoting the real code (`platform.go:33-47`, `actAs`, `web.go:52-56`, `turn.go:15-23`, `code.go`) and real outputs (the probe, a real trace, real compiler errors) keeps every claim checkable.
+
+### What worked
+- The bug makes a good spine: Chapter 3 shows it, Chapter 4 generalizes it, Chapter 6 shows the same line failing to compile.
+
+### What didn't work
+- N/A so far.
+
+### What I learned
+- `authz.CodeRight` is the best teaching example: the codebase already uses the pattern once, so the design reads as an extension rather than an import.
+
+### What was tricky to build
+- The textbook skill forbids analogies, and slop's own vocabulary includes "door". I kept it as slop's term and defined it precisely.
+
+### What warrants a second pair of eyes
+- That is the cross-read's job; results in Step 8.
+
+### What should be done in the future
+- Revise from the review and republish.
+
+### Code review instructions
+- Open the artifact link; the source is `design/02-one-principal-textbook.html`.
+
+### Technical details
+- Fonts: IBM Plex Sans and Mono, Source Serif 4 (Google Fonts). Theme tokens for light and dark.
+
+## Step 8: The intern cross-read, and the textbook's revision
+
+The intern-persona reader returned 76 findings: 2 blockers, 31 "slowed me down", 43 minor (`reference/08-intern-cross-read-of-the-one-principal-textbook.md`, with its own diary `reference/09-diary-intern-cross-read.md`). I fixed all 76, restructured the textbook from 8 to 9 chapters, checked the calculator with the reader's own harness, and published version 2.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 6, third prompt)
+
+**Assistant interpretation:** Revise the artifact from the cross-read.
+
+**Inferred user intent:** A text that a real newcomer can follow, not just one its author can.
+
+**Commit (code):** N/A
+
+### What I did
+- Read the whole review. Its two blockers:
+  - **F9/F40: "admin" meant six things**, and the delegate's `Admin` flag read as a level and worked backwards (having it gives more).
+  - **F59: the minter section contradicted itself.** It said "no way to construct it from outside" and also "startup code creates three", and it never said how a test could check who receives one.
+- Restructured:
+  - a new 2.1 on people, roles and audiences, with a box "Five things called admin";
+  - the delegate flag is called "admin power" in the textbook (the guide's field `Admin`);
+  - Chapter 5 split into "Grants and delegates" and "The level function with chains", with a today-to-proposed mapping table;
+  - the confused-deputy box moved to where it is used (8.2).
+- Defined what was missing: event, kernel, binding, trusted module, manifest, rules and floors, effects and `govern`, collections, eval, view (the server record), property test. Glossary grown from 34 to 67 entries.
+- Spelled out the bug's last step (F20): without scopes, `Role()` returns admin, the admin audience gives `admin` on `mias`, and `grant.set` passes. Added a key to the code's names (F21) and the manifest and policy lines for `pf` (F18). Said once that `grant.set` and `grants.set` are the same operation (F19).
+- Fixed the minter blocker honestly: `access.NewMinters()` is exported, so Go cannot stop other callers. A source-reading test enforces that only `pkg/host` calls it and only three packages hold a `Minter`. Added a table of what the compiler guarantees and what a test guarantees, and changed the header's promise to match.
+- Redrew Figure 3 for the worked example (one source, three ceilings, no grant on `lab-cw`) and put it after d1/d2. Figure 4 now uses d1/d2 and `identity.personAs`. Added colour legends to the captions.
+- Calculator: prints "no cap"; d1/d2 listings show admin power and effects; the three experiments name their exact inputs.
+- Showed the whole demo file with line numbers (F53), said the zero `Principal` means nobody (F52), and corrected which errors match which condition (F51).
+- My own reread caught three more errors, fixed in the publish's `edits`:
+  - "view may call read-only actions" was wrong: actions declare their own level and may write as the actor;
+  - permits are made by `Decide`, not by minters;
+  - the trust delegate's liveness rule is now stated exactly.
+- Ran the reader's harness (`scripts/07-calc-check/run-calc.js`, copied from their scratchpad) on version 2; output `calc-traces-v2.txt`.
+- Published version 2 of https://claude.ai/artifact/16AFEFed1SCWtUr8LGs2qW ("Revised after intern cross-read").
+
+### Why
+- The skill's warning held: "An author's reread does not constitute independent reader testing." My own reread of v1 had missed both blockers.
+
+### What worked
+- The persona brief: "read only this file; anything that needs outside knowledge is a finding". The reader also ran the calculator script under Node and found three experiments that showed nothing (F44-F46), which a reading alone would not have found.
+- The calculator results on v2:
+
+  | Experiment | Before | After |
+  |---|---|---|
+  | Admin power: Ada is a platform administrator, d1, `kitchen` | `admin` with admin power | `interact` without it |
+  | Issuer: Ada's session, `kitchen` | `interact` with Olga | `none` without Olga |
+  | Revocation: d2, `lab-cw` | `interact` | `none` once d1 is revoked |
+
+### What didn't work
+- Version 1's promise that "every new word is in a box and in the glossary" was false for at least 16 terms (F1).
+- Version 1's header said "the compiler rejects them", which was not true for minters.
+
+### What I learned
+- A word with several meanings in the codebase ("admin") needs an explicit disambiguation box before the chapter that depends on it, and a new field should not reuse one of those meanings.
+- Saying exactly where the compiler's guarantee ends (Section 7.3's table) makes the rest more credible, not less.
+
+### What was tricky to build
+- The issuer rule's recursion (F48): the design does not settle how deep an issuer's own level is checked, or how cycles are avoided. The textbook now says so instead of implying a complete rule. This is also an open point for the design guide.
+
+### What warrants a second pair of eyes
+- A second cross-read of version 2 by a fresh reader, to see whether the restructuring introduced new gaps.
+- The issuer-recursion question, as a design decision, not a writing one.
+
+### What should be done in the future
+- Add the issuer-recursion question to the guide's open questions (O8).
+
+### Code review instructions
+- Compare versions 1 and 2 with `git diff` on `design/02-one-principal-textbook.html`; check fixes against `reference/08` by finding number.
+
+### Technical details
+- v2: 9 chapters, 5 figures, 19 self-checks, 67 glossary entries.
