@@ -1,0 +1,9 @@
+# Changelog
+
+## 2026-11-28
+
+- Initial workspace created
+
+## 2026-11-28
+
+Imported the Grove design doc and the Grove Workbench prototype; audited the design's platform proposals against main and mapped the prototype (reference 01-02, 04-05); wrote the porting analysis and plan (design-doc 01); phase 0 done on branch task/slop3-027-grove-workbench: the prototype as apps/grove with its assistant on an agent session, checked with the fake engine and lunaroute/deepseek-4.1-flash; the sample-to-agent playbook (slop help sample-to-agent) on branch docs/sample-to-agent-playbook. Nothing pushed.

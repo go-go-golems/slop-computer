@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Counter chat</title>
+<p>Counter: <b id="count">0</b></p>
+<div id="log"></div>
+<form id="f" hidden><input id="q" size="50"> <button>Send</button> <button type="button" id="stop">Stop</button></form>
+<script>
+const $ = (id) => document.getElementById(id);
+let count = 0;
+const say = (who, text) => { const p = document.createElement('p'); p.textContent = who + ': ' + text; $('log').append(p); return p; };
+
+const RULES = 'You help the person with a counter. Use the tools to read or change it. Answer in one sentence.';
+const TIER = 'default';
+const turns = [];        // the page keeps the conversation and sends all of it on every call
+let current = null;      // the message in flight
+
+const tools = [
+  { name: 'get', description: 'Returns the counter value.', execute: () => count },
+  { name: 'add', description: 'Adds n to the counter. Returns the new value.',
+    inputSchema: { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] },
+    execute: (input) => { count += Number(input.n) || 0; $('count').textContent = count; return count; } },
+];
+
+(async () => {
+  const sample = await claude.use('sample');
+  const lim = sample && await sample.limits();
+  if (!lim || !lim.available) { say('page', 'The model is not available here.'); return; }
+  $('f').hidden = false;
+  $('stop').onclick = () => current && current.ctl.abort();
+  $('f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const text = $('q').value.trim(); if (!text || current) return;
+    $('q').value = ''; say('you', text);
+    const out = say('agent', '…');
+    current = { ctl: new AbortController() };
+    // sample has no system role: the rules ride in the first turn, the live state in the last.
+    const input = [{ role: 'user', content: RULES }, ...turns, { role: 'user', content: 'The counter is ' + count + '.\n\n' + text }];
+    try {
+      const r = await sample(input, { cache: false, modelTier: TIER, tools, signal: current.ctl.signal,
+        onText: ({ text }) => { out.textContent = 'agent: ' + text; } });
+      out.textContent = 'agent: ' + r.text;
+      turns.push({ role: 'user', content: text }, { role: 'assistant', content: r.text });
+    } catch (e) {
+      out.textContent = 'agent: ' + (e.text || '') + ' [' + e.code + ': ' + e.message + ']';
+    } finally { current = null; }
+  };
+})();
+</script>
