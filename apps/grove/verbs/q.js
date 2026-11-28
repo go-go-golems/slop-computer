@@ -15,7 +15,7 @@ __verb__('show', { parents: ['q'], short: 'A question: fields, flags, path, chil
 function add(id, parent, title, summary, next, source) { return cli.qrow(cli.run(a => a.question(id, cli.clean({ parent, title, summary, next, source })))); }
 __verb__('add', { parents: ['q'], short: 'Add a question', fields: {
   id: { argument: true, help: 'Its id: a letter or digit, then letters, digits, _ . -' },
-  parent: { required: true, help: 'The question it is under' },
+  parent: { help: 'The question it is under (leave it out for a top-level question)' },
   title: { required: true, help: 'One line' },
   summary: { help: 'What would settle it' }, next: { help: 'The next step' }, source: { help: 'Where it comes from' },
 } });
