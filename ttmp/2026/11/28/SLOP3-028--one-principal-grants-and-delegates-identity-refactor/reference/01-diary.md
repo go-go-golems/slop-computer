@@ -1,0 +1,249 @@
+---
+Title: Diary
+Ticket: SLOP3-028
+Status: active
+Topics:
+    - auth
+    - authz
+    - access
+    - security
+    - architecture
+    - agents
+DocType: reference
+Intent: long-term
+Owners: []
+RelatedFiles:
+    - Path: repo://ttmp/2026/11/28/SLOP3-028--one-principal-grants-and-delegates-identity-refactor/scripts/01-auth-trace/trace.sh
+      Note: Live trace of token login, token.new and store.ls against slop serve --local
+    - Path: repo://ttmp/2026/11/28/SLOP3-028--one-principal-grants-and-delegates-identity-refactor/scripts/02-authz-probes/zz_platform_scope_test.go
+      Note: The probe that confirmed the use('platform') escalation (output platform.out)
+ExternalSources: []
+Summary: ""
+LastUpdated: 2026-11-28T03:01:48.426832589-05:00
+WhatFor: ""
+WhenToUse: ""
+---
+
+# Diary
+
+The coordinating diary for SLOP3-028: an intern's guide to slop's identity model and a refactor into one `Principal` with grants and delegates. Helpers keep their own diaries (`03-`, `05-`, `07-`).
+
+## Step 1: The ticket, the scope, and three evidence passes
+
+The user asked for a detailed guide, written for a new intern, explaining the parts of slop needed to understand its identity model and the proposed refactor, with prose, bullets, pseudocode, diagrams, API references and file references, stored in a new ticket and uploaded to reMarkable. The proposal itself came out of the SLOP3-027 conversation (agents that apps manage, invites for guests, then "one Principal" with grants and delegates). This step creates the ticket and starts three parallel evidence passes, because the guide must rest on the code, not on my summary of it.
+
+### Prompt Context
+**User prompt (verbatim):** "create a new docmgr ticket and Create  a detailed analysis / design / implementation guide that is for a new intern, explaining all the parts of the system needed to understand what it is, with prose paragraphs and bullet point sand pseudocode and diagrams and api references and file references. It should be very clear and technical. Store in the ticket and the nupload to remarkable."
+
+**Earlier prompts that shaped the proposal (verbatim):**
+- "so the act of having apps that manage their own pool of coding agents (that belong to users, or can be created / minted by invited anonymous guests, for example) is pretty common. grove is a good example, but I might for example create a website for friends who are not going to sign up but I still want to make an easy API (maybe the standard user api even) for apps and also a standardized way of managing creating these signups. How would you build something like that, think hard, give me a concise brainstorm."
+- "can this be generalized to some kind of plugin identity thing, like, these tokens could be for actors too, so not necessarily an agents thing. what do you think?"
+- "how can we refactor the codebase to make this composable, simpe, core components, elegant. We don't need backwawrds compatibility, we aim for coherence consistency elegance simpicity"
+
+**Assistant interpretation:** A design and implementation guide (no implementation now), grounded in the code at a stated revision, teaching the current system first and then the refactor, delivered to reMarkable.
+
+**Inferred user intent:** Hand the refactor to someone new (or to a later agent) with enough understanding to do it well.
+
+### What I did
+- `docmgr ticket create-ticket --ticket SLOP3-028 --title "One Principal: grants and delegates (identity refactor)" --topics auth,authz,access,security,architecture,agents`; added the design doc and this diary.
+- Chose the revision to describe: branch `task/slop3-027-grove-workbench` at `5f1253a` (origin/main `c5c6658` plus SLOP3-027). It includes `ctx.visitor.via` and `Visitor.CameWith` (P1), which the refactor builds on; the guide says which parts are branch-only.
+- Started three helpers in parallel, each read-only on code, each writing an evidence report and its own diary in `reference/`:
+  - `02`/`03`: authentication and identity storage (principal fields, sysdb tables, sessions, tokens, device login, guests, share links, the token resolvers);
+  - `04`/`05`: authorization (verbs, Scope vs Effect, authz actions and floors, `Level`, audiences, policy cells, budgets, actor `requires`, db rules);
+  - `06`/`07`: every derivation, copy or rebuild of a principal after authentication (trusted modules, views, eval, app verbs, `--as`, store-to-store calls, the actor's Visitor).
+- Already known from SLOP3-027 (to verify, not to assume): `access.Level` is max over sources then min over ceilings (`pkg/access/check.go:160-224`); share links die when their creator loses the level (`deadLink`, `check.go:253`); tokens are resolved at `doors/web/web.go:47-57` and `doors/pages/apitoken.go:31-41`; `actAs` rebuilds the principal (`doors/actors/modules.go:187-211`).
+
+### Why
+- The guide's argument (five half-built delegation mechanisms become two primitives) is only as good as its map of those mechanisms. Three narrow passes in parallel give file:line evidence without one long serial read.
+
+### What worked
+- Ticket created: `ttmp/2026/11/28/SLOP3-028--one-principal-grants-and-delegates-identity-refactor`.
+
+### What didn't work
+- Nothing yet.
+
+### What I learned
+- Nothing yet beyond SLOP3-027.
+
+### What was tricky to build
+- Choosing the revision: the refactor replaces P1's `CameWith` special case, so the guide must describe the branch, while saying what main lacks.
+
+### What warrants a second pair of eyes
+- The helpers' reports are evidence to check, not conclusions; claims the guide rests on are spot-checked in the code.
+
+### What should be done in the future
+- Step 2: read the reports, verify the load-bearing claims, write the guide; step 3: review pass and revision; step 4: validation and upload.
+
+### Code review instructions
+- Nothing to review yet.
+
+### Technical details
+- Inspected revision: `5f1253a` in worktree `/tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/g27`.
+
+## Step 2: What the evidence passes found
+
+All three helpers finished and left reports (`02`, `04`, `06`) and their own diaries (`03`, `05`, `07`). I read the three reports in full and checked the claims the guide rests on in the code at `5f1253a`. The most important result is a confirmed privilege escalation on main: `use('platform')` rebuilds the caller from the person and drops the token's scopes, so an admin's token without the admin scope gets its admin power back through an app.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** Turn the evidence into facts the guide can cite, and separate what was executed from what was only read.
+
+**Inferred user intent:** A guide that a newcomer can trust line by line.
+
+**Commit (code):** N/A (no code changed; the worktree stayed clean)
+
+### What I did
+- Read `reference/02` (authentication and storage, 350 lines), `04` (authorization, 497 lines) and `06` (derivation, 306 lines).
+- Verified by hand at `5f1253a`: the token rebuild in `pkg/doors/web/web.go:45-71` and its copy in `pkg/doors/pages/apitoken.go:31-41`; `actAs` in `pkg/doors/actors/modules.go:192-214` (restores `Kind` token and `Scopes`, drops `TokenID`/`TokenName`); `platformModule` in `pkg/doors/actors/platform.go:33-47` (`PersonAs(v.Payer, "app:"+app)`, no scopes); `rt.View` keeps `User string` at `pkg/rt/views.go:39`; `Checker.Level` at `pkg/access/check.go:160-224`; `callable` at `pkg/verbs/verb.go:318-345`.
+- Copied the helpers' scratch scripts into the ticket, redacted:
+  - `scripts/01-auth-trace/` (`trace.sh`, `trace2.sh`, `trace3.sh` and outputs) from the authentication pass;
+  - `scripts/02-authz-probes/` (`zz_trace_test.go`, `zz_platform_scope_test.go`, the two overlay maps, `trace.out`, `platform.out`) from the authorization pass;
+  - `scripts/03-verb-dump/` (`main.go`, `go.mod`, `verbs.tsv`; the 93-verb table). `go.sum` is the worktree's and was not copied.
+- Checked for secrets: `grep -rlE 'slp_[A-Za-z0-9_-]{8,}|"token":"k_' scripts/` finds nothing.
+
+### Why
+- The guide cites `file:line` for every claim about current behavior. A report from a helper is a lead; the lines the argument depends on had to be read again.
+
+### What worked
+- The escalation probe (`scripts/02-authz-probes/zz_platform_scope_test.go`, run with `go test -overlay overlay2.json ./pkg/host -run TestZZPlatformKeepsScopes`) shows it end to end (`platform.out`):
+  - an admin's `read,write` token calling `grant.set` on Mia's store `mias` directly: `404 not_found "no store mias"` (the token acts as a member and holds nothing there);
+  - the same token calling `actor.call pf share`, whose action runs `platform.grants.set({store: 'mias', subject: '@guest', level: 'view'})`: `200 {"ok": true}`;
+  - `grant.ls mias` afterwards: `@guest view`, created by the admin. Mia's store became public.
+  - Preconditions: an app with `slop.platform: ["grants.set"]` and the `platform` policy cell on for the token's audience (`@member`). Both are admin-controlled, so the bug defeats the point of a non-admin token given to an agent, rather than letting a stranger in.
+- Other executed results worth carrying into the guide: `explain.can` says `ok: true` for a write that the same read-only token is refused (`reference/04` §6.2); a bad bearer gets 401 even with a valid session cookie (`reference/02` §6.3).
+
+### What didn't work
+- Nothing failed in this step. (Step 1's helper runs had one incident, recorded in `03`: a token secret printed by `slop token new -o json`; it was revoked at once with `slop token rm tok_ff8b5021ba3dd7378f208af6`.)
+
+### What I learned
+- Delegation already exists in five half-built forms: tokens, share links, trusted modules, `use('platform')` and store bindings (`reference/06` §1-§4). Share links are the only one with live attenuation (`deadLink`, `check.go:249-269`): the redeemer's grant dies when the creator drops below the link's level. That rule, applied to every grant and every delegate, is the core of the proposal.
+- A principal is rebuilt from a person id in at least ten places (`reference/06` §6), and each rebuild loses something.
+
+### What was tricky to build
+- Telling apart what was executed from what was read. Three findings are by reading only and are marked so in the guide: the store-call confused deputy (`modules.go:195-200`, `platform.go:36-40`), store visitors reading other stores as anonymous (`pkg/actor/modules.go:274-290`), and a read-only token writing through `use('platform')`. A read-only token cannot call `actor.call` (Scope write), so the route would be an actor HTTP route reached with a GET on an API mount. Not tested.
+
+### What warrants a second pair of eyes
+- The escalation needs a decision from the user: fix it now on main (phase 0 of the guide) or wait for the refactor.
+
+### What should be done in the future
+- Write the guide (step 3).
+
+### Code review instructions
+- Rerun the probe: from the g27 worktree, write an overlay map pointing `pkg/host/zz_platform_scope_test.go` at `scripts/02-authz-probes/zz_platform_scope_test.go`, then `GOWORK=off go test -tags sqlite_fts5 -overlay <map> ./pkg/host -run TestZZPlatformKeepsScopes -v -count=1`.
+
+### Technical details
+- The probe's app manifest: `{"title":"PF","actor":"actor.js","capabilities":{"db":{}},"slop":{"platform":["grants.set"]}}`; policy `pf platform @member on`.
+
+## Step 3: The first draft, and review notes before revising
+
+I wrote the whole guide in one pass (`design-doc/01-…md`): Part I teaches today's system (stores, apps, doors, verbs, people, credentials, the `Principal`, levels, grants, links, Scope/Effect/Action, actors, and every rebuild after authentication); Part II lists what is wrong; Part III proposes one `Principal` from grants and delegates, with APIs, storage, flows, decisions, a phased plan and tests. Then I reread it as a reviewer and wrote down what is wrong with it before changing anything. Several notes are design errors in my own proposal, not style.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** A complete draft first, then a critical second pass with written notes, then revisions.
+
+**Inferred user intent:** A design that holds up, not a first draft.
+
+**Commit (code):** N/A
+
+### What I did
+- Drafted sections 1-14 (849 lines). Checked claims the reports did not cover: CLI syntax (`AppTrustIn`, `BindSetIn`, `PolicySetIn` positionals in `pkg/commands/actors.go:433,499`, `policy.go:244`), test names in `pkg/host/*_test.go`, the pinboard action `addClip` (`apps/pinboard/actor.js:79`), the SLOP3-027 phase names P2a/P2b (its design-doc 01, line 51).
+- Wrote these review notes:
+  - **R1 (design error: escalation in my own proposal).** The draft lets a delegate's `Admin` limit gate only platform-admin verbs. But the `@admin` *source* gives admins `admin` on every store, so an admin's narrow delegate would still hold admin everywhere it is not store-limited. Today `Role()` lowers an admin's non-admin token to member (`principal.go:86-88`). Fix: a chain without `Admin` lowers the subject's audience from admin to member; `AudienceOf` takes the Principal, not the subject.
+  - **R2 (design error).** "Trust rows become bound delegates whose holder is the module", with `md.For(p.Subject)`, is undefined: a stored delegate has one subject, but a module acts for whoever is behind the event. Fix: with a person behind the event, the module call uses the event's principal, narrowed through the app (this alone fixes the escalation); with nobody behind it, the store acts as itself and the trust row keeps today's role. Leave the modeling of the no-person admin reads open (O6). Drop the `module` holder.
+  - **R3.** The `view` holder is not needed once views keep a credential reference and `Resume` it (D6). Drop it. Holders: bearer, pairing, store.
+  - **R4 (design gap).** An `onBehalf` store call cannot be a stored delegate row (the subject changes with every event). Introduce transient links: a derivation may append a link that exists only for the call. `--as` is one too.
+  - **R5.** `Narrow` requires the same subject, but `--as` changes it. Say that `--as` is the one subject-changing derivation, admin-only, in `identity`.
+  - **R6 (contradiction).** The pairing flow says the agent's parent is "Ada's view-bound delegate", but a session has no chain. Make the pairing delegate a root delegate of Ada, issued through the page.
+  - **R7 (wrong claim).** "Revoking an invite cascades to the delegates its guest minted": they are root delegates of the guest, not children of the invite. They lose access because a delegate never holds more than its subject. Fix 5.4, 9.6 and the test list.
+  - **R8 (does not compile).** `Principal` has a field `Through` and a method `Through`. Rename the field `Steps`.
+  - **R9 (design gap: Effect-only verbs).** Dropping Scope breaks verbs that run other verbs. `app.verb` and `eval` are Scope read so that a read token can run a program of reads, and Effect write so MCP does not call them read-only (SLOP3-027 P0, `0f7a5ea`). With only Effect, a read-only delegate could not run `slop grove lab-cw q ls`. Fix: an Effect `program`: the gate lets it start, each step is checked with the same principal, and MCP marks it not read-only. `actor.call` stays write (an action may write as the actor) unless actions later declare an effect (O7).
+  - **R10.** The `AdminOnly` replacement text is muddled. Propose an action `store.root` with the spec `code.push` already has (admin on the store, and a platform admin).
+  - **R11.** "A read-only token can write through such an app" was not tested, and the path is not `actor.call`. Say "by reading" and give the route.
+  - **R12 (contradicts D9).** Phase 3 says the `token.*` verbs could stay as aliases. The user asked for no compatibility layer. Remove them; existing secrets keep working because their hashes move into `delegates`.
+  - **R13.** Wrong line: `rt/views.go:38` is `:39`. Keep-green list: add `TestLinkGrantsEndWithCreator`, `TestExpiredLinkGrantsInert`, `TestTrustEndsWithItsAdmin`, `TestStoresOpenRechecks`, `TestGuestClaim`.
+  - **R14 (for the intern).** Part III needs a picture of the level computation before the details, and a glossary at the end. "How to read this" gives wrong section ranges (Part I is 1-4, Part II is 5, Part III is 6-14).
+  - **R15.** Grove reads `ctx.visitor.via.kind === 'session'`. Renaming the kinds (`token` → `delegate`, `anonymous` → `none`) changes Grove; the plan must say so.
+  - **R16.** The `Limits()` of a principal with no chain must be stated (all effects, owner, admin allowed), or the `Allowed` pseudocode refuses sessions.
+  - **R17 (PDF).** Code lines over about 95 characters are cut off in the PDF. Check and wrap.
+
+### Why
+- The skill's two-pass rule exists for exactly this: R1, R4, R7 and R9 would have reached the intern as design errors.
+
+### What worked
+- Writing the notes before editing made the dependencies visible: R2 and R3 together remove two holder kinds, and R9 removes the last reason for `Scope`.
+
+### What didn't work
+- My first draft repeated an error I would have caught in code review: an `Admin` flag on the delegate that guards only one of the two places admin power comes from (the verb gate, not the `@admin` level source).
+
+### What I learned
+- Every "admin" path in slop has two halves: the platform verb gate and the store level from `@admin`. A ceiling must cut both.
+
+### What was tricky to build
+- Effect-only gating. Scope and Effect looked redundant, but for programs they answer two different questions: what the caller needs to start, and what it might do. The `program` effect keeps one field and still answers both.
+
+### What warrants a second pair of eyes
+- R2's open question O6: how to model a trusted app's reads with nobody behind the event (a grant to `app:<app>` from the trusting admin, or a source special to trust rows).
+
+### What should be done in the future
+- Apply R1-R17, then reread the whole document for consistency (step 4).
+
+### Code review instructions
+- Compare the draft and the revision in the commit diff of the design doc.
+
+### Technical details
+- Draft size: `wc -l` 849 lines before revision.
+
+## Step 4: Revising, and a last reread of the whole guide
+
+I applied R1-R17, then reread the whole guide from the top as the intern would. The reread found five more problems, two of them design problems again. The guide is now about 1030 lines, and no code line exceeds 95 characters.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** Finish the second pass: revise, then check the whole document for consistency.
+
+**Inferred user intent:** A guide that agrees with itself and with the code.
+
+**Commit (code):** N/A
+
+### What I did
+- Applied R1-R17 (Step 3) with exact-match replacements, each asserted to match once.
+- Reread the whole guide and fixed what that turned up:
+  - **R18 (behavior change that the draft hid).** "Every grant has an issuer" changes direct grants: today a `grant set` grant survives after its granter loses access, and only link grants die (`TestLinkGrantsEndWithCreator`). The draft's migration `issuer DEFAULT 'system'` would also have made every existing grant immortal. Fix: 7.2 states the behavior change with an example; the migration sets the issuer from the link's creator or `created_by`; phase 5 starts by listing the affected grants; D3 says to review them first.
+  - **R19 (design gap).** The guest rule as drafted refused every non-read verb for audience guest. That would have left a guest's paired agents (9.6) unable to call `actor.call`. Today the rule's real job is to keep guests from creating things outside a store (`store.new`, `token.new`), because on a store the interact ceiling already decides. Fix: refuse only non-store writes, and say guests pair only through an invite's quota.
+  - **R20.** `CanDelegate` as drafted would also block slop's own transient links (a cell without it could not reach a bound store `onBehalf`). Fix: it gates `Mint` only.
+  - **R21.** The stored `store` holder had no use case. Added the user's "tokens for actors" example: a delegate held by store `lab-cw`, for `lab-gpu`, used with `use('delegates').act(id)`.
+  - **R22 (facts).** The ordinary-day example invented a Pinboard reactor; the doc said `store new` without `slop`; the test command's `-run` regex named no real tests; phase 1 counted "8 Via assignments" without evidence; phase 4 still said `actAs` "narrows". All fixed against the code (`apps/pinboard/actor.js`, `pkg/host/*_test.go`, `api.go:41,43,55`, `mcp.go:86`).
+- Added section 15, a glossary of 31 terms, marking proposed ones.
+- Checked code-block widths: `awk '/^```/{c=!c; next} c && length($0)>95' design-doc/01-*.md` prints nothing.
+
+### Why
+- The skill asks for one more whole-document read after revising. Without it, R18 and R19 would have reached the intern: a migration that silently drops a security property, and a rule that blocks the feature the design is for.
+
+### What worked
+- Writing the review notes before editing (Step 3), and asserting each replacement matched exactly once, kept the edits small and checkable.
+
+### What didn't work
+- My own first replacement diagram for section 6 was unreadable (crossed arrows in plain text); I replaced it with a two-column SOURCES/CEILINGS table.
+
+### What I learned
+- "Generalize the share-link rule to every grant" sounds like a pure simplification but is a semantic change for direct grants. A generalization has to be checked against the cases that today sit outside the special case.
+
+### What was tricky to build
+- Keeping guests safe and still useful. The old rule tested the kind and blocked every write verb. That was harmless only because guests could not hold tokens. Once guests can have agents, the rule has to say what it protects (things outside a store).
+
+### What warrants a second pair of eyes
+- D3/R18: whether issuer liveness for direct grants is wanted at all. The alternative is to keep it for invites only, which keeps a special case but changes nothing for existing grants.
+- O6: trust as a grant to `app:<app>`.
+
+### What should be done in the future
+- Validation, relations, upload (Step 5).
+
+### Code review instructions
+- Read the guide top to bottom; then check 7.2-7.5, 9.2 and 9.3 against Steps 3-4.
+
+### Technical details
+- Final size: see `wc -l` in Step 5.
