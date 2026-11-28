@@ -292,3 +292,55 @@ The ticket passes `docmgr doctor`, is committed on local main (`63371f6`, not pu
 
 ### Technical details
 - Sizes: guide 1031 lines; evidence reports 350 / 497 / 306 lines.
+
+## Step 6: Why the bug keeps appearing, and the roots (guide v2)
+
+The user asked whether the escalation comes from something systemic, and whether an API could make that kind of error impossible to write. Then they asked what the remaining "deliberate root switches" are and whether they are necessary. The answers became a new section 10 of the guide: three properties of today's API (counted), an opaque `Principal` with a small grammar of narrowing operations, permits as proof that a check ran, refs and what-ifs, and a list of every root switch with a verdict. Two earlier recommendations changed: store-to-store calls now default to the caller (D7 reversed), and trusted modules become trust delegates (O6 answered).
+
+### Prompt Context
+**User prompt (verbatim):** "is the bug coming fromo something systemic, can we design an API that would make tis kind of errors impossible to express? based on a core composable grammar component API or so?"
+
+**User prompt (verbatim):** "What's the deliberate root switches, and are they necessary"
+
+**User prompt (verbatim):** "yes. Then, write a full artifact detailing how the new design works and what these conditions are that it addresses and how they work, in a textbook authoring style, explained to a new intern new to the subject and te codebase. Have the artifact crossread by a subagent that has the persona of that new intern and student/new programmer who doesn't know anything about the context and concept reread and point out confusing points, pedagogical order, words or concepts introduced without explanation or pedagogical progression, etc... then update the artifact"
+
+**Assistant interpretation:** Fold the two answers into the guide and re-upload it under a new name; then a textbook-style artifact, a cross-read by an intern-persona subagent, and a revision.
+
+**Inferred user intent:** A design that removes the bug class, not just the bug, and an explanation a newcomer can learn from.
+
+**Commit (code):** N/A
+
+### What I did
+- Counted the hand-built authority sites at `5f1253a` with `scripts/04-authority-sites/count.sh` (output `count.out`): 17 `PersonAs`/`PersonPrincipal` calls, 6 `access.Principal{…}` literals, 10 assignments to `Kind`/`Scopes`/`TokenID`/`Via`/`Trusted` on an existing principal, 10 `store.Who{…}` literals.
+- Wrote section 10 (`scripts/05-guide-v2/new-section-10.txt`) and applied it with `scripts/05-guide-v2/edits.py`, which asserts that each replacement matches once. It renumbers sections 10-15 to 11-16, reverses D7 and O1, answers O6, adds D10 and D11, adds the `app` holder, updates phases 2, 4 and 5, the tests and the glossary.
+
+### Why
+- The bug class is "authority is data any package can write". A fix for one site leaves the other 40-odd. Go's unexported fields can turn the rule into a compile error.
+
+### What worked
+- `authz.CodeRight` (`pkg/authz/code.go:10-21`) already uses the witness pattern, so the proposal generalizes something the codebase does once rather than introducing a foreign idea.
+
+### What didn't work
+- The first count script used `tee /dev/stderr` with `> count.out 2>&1`. Opening `/dev/stderr` reopened the output file and truncated it, so the first three sections vanished, leaving only the `Who` lines with a stray `10` in the middle. Rewritten to print and count without `tee`.
+- I had told the user "12 in-place mutations" from an unfiltered grep; the filtered count is 10 (the other matches were a `row.Scan`, `WhoamiOut`, `slices.Contains` reads and a Visitor copy).
+- `docmgr doctor` failed on `scripts/05-guide-v2/new-section-10.md`: "frontmatter delimiters '---' not found". Any `.md` in the ticket counts as a document. Renamed it to `.txt`.
+
+### What I learned
+- A guarantee like "no derivation widens" is only as strong as the list of places that can start a new root. Making that list explicit (credentials, `a.Self()`, the kernel) is what makes the guarantee checkable.
+
+### What was tricky to build
+- Deciding which root switches are inherent. The app acting as itself (own-store writes with `write: self`, reactors) is the app model and cannot go. The trusted module's no-person admin reads looked like a fourth kind of root until it became a delegate held by the app, issued by the trusting admin, which keeps today's "current while that admin is an admin" rule.
+- Held delegates (`use('delegates').act(id)`) are also a switch when used inside Bea's event, so they go through `a.Self().Using(id)`. That keeps "every switch is spelled `Self`" true.
+
+### What warrants a second pair of eyes
+- D7 reversed: existing apps that rely on store-to-store calls acting as the store need `{as: 'self'}`.
+- The trust delegate's subject is the trusting admin, so log rows for a trusted reactor's reads name that admin, with the app and store as holder and cause.
+
+### What should be done in the future
+- Upload v2; write the textbook artifact; intern cross-read; revise.
+
+### Code review instructions
+- `scripts/05-guide-v2/edits.py` shows every change as an old/new pair; section 10 of the guide is new.
+
+### Technical details
+- Guide v2: 1161 lines. `docmgr doctor --ticket SLOP3-028 --stale-after 30`: all checks passed.

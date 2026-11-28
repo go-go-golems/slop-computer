@@ -29,7 +29,7 @@ RelatedFiles:
       Note: 'Table.Call and callable: Scope, AdminOnly, the guest rule; replaced by access.Allowed'
 ExternalSources: []
 Summary: How slop decides who is acting and what they may do today (people, sessions, tokens, guests, share links, levels, verbs, actors, trusted modules), what is wrong with it, and a refactor into one Principal built from grants and delegates, with APIs, pseudocode, diagrams, a phased plan and tests.
-LastUpdated: 2026-11-28T04:00:00-05:00
+LastUpdated: 2026-11-28T06:00:00-05:00
 WhatFor: Understanding slop's identity and permission model, and implementing the one-Principal refactor.
 WhenToUse: Before changing authentication, tokens, grants, share links, trusted modules, actor visitors, or anything that lets an app or agent act for a person.
 ---
@@ -42,7 +42,7 @@ This guide is for someone who knows Go and some JavaScript but has not worked on
 
 - **Part I (sections 1–4)** teaches how slop works today: what it is, how a request becomes a *principal* (the object that says who is acting), how slop decides what that principal may do, and what happens to the principal after the request has been authenticated.
 - **Part II (section 5)** lists what is wrong with today's design, including one confirmed security bug.
-- **Part III (sections 6–15)** proposes a refactor into one `Principal` built from two primitives, *grants* and *delegates*, and gives the APIs, the key flows, the decisions, a phased implementation plan, the tests, and a glossary of every term.
+- **Part III (sections 6–16)** proposes a refactor into one `Principal` built from two primitives, *grants* and *delegates*, and gives the APIs, the key flows, the API that makes this kind of bug impossible to write (section 10), the decisions, a phased implementation plan, the tests, and a glossary of every term.
 
 Every claim about current behavior cites `file:line` at commit **`5f1253a`** on branch `task/slop3-027-grove-workbench` (that is `origin/main` at `c5c6658` plus the SLOP3-027 commits). Lines marked **[branch]** exist only on that branch. The detailed evidence, with more citations than this guide carries, is in this ticket's `reference/02` (authentication and storage), `reference/04` (authorization) and `reference/06` (derivation). Part III is a proposal: nothing in it is implemented.
 
@@ -346,7 +346,7 @@ Preconditions: an app that lists `grants.set` in `slop.platform`, and the `platf
 
 By reading only, not tested: the same rebuild lets a *read-only* token write through such an app. A read-only token cannot call `actor.call` (its Scope is write), but it can reach an actor through a `GET` on an app's API mount (`pages/apitoken.go:44-47` lets safe methods through), and the route's handler can call `use('platform')`.
 
-This should be fixed now, independently of the refactor (phase 0 in section 11). Whether to fix it now is the maintainers' decision.
+This should be fixed now, independently of the refactor (phase 0 in section 12). Whether to fix it now is the maintainers' decision. Section 10.1 explains why this kind of bug keeps appearing.
 
 Two more problems were found by reading only and need tests before they are called bugs:
 
@@ -453,11 +453,12 @@ A delegate says: **this holder may act as this subject, within these limits**.
 | `issued_by` | the principal id that minted it, for audit | `usr_ada` |
 | `expires`, `revoked` | lifetime | 24 h |
 
-**Holders.** A delegate names who may use it. There are three kinds:
+**Holders.** A delegate names who may use it. There are four kinds:
 
 - **bearer**: whoever presents its secret (a CLI, an agent, a script, a webhook sender). This is today's token.
 - **pairing**: a short code that can be exchanged once for a bearer secret (section 9.5). Until then nobody can act with it.
-- **store**: only one store's actor, from inside slop. It has no secret, so it cannot leak. For example, Ada lets Grove's actor in `lab-cw` file reviews in her other lab `lab-gpu` while she is away. She mints a delegate held by store `lab-cw`, for store `lab-gpu`, at interact, for a week, and the actor acts with it (`use('delegates').act(id)`, 8.6). This is what makes "tokens for actors" work without handing an actor a secret.
+- **store**: only one store's actor, from inside slop. It has no secret, so it cannot leak.
+- **app**: the actor of every store that runs one app. Only trust delegates use it (10.5). For example, Ada lets Grove's actor in `lab-cw` file reviews in her other lab `lab-gpu` while she is away. She mints a delegate held by store `lab-cw`, for store `lab-gpu`, at interact, for a week, and the actor acts with it (`use('delegates').act(id)`, which is `a.Self().Using(id)` in Go, 10.5). This is what makes "tokens for actors" work without handing an actor a secret.
 
 **Stored and transient links.** Most delegates are rows in a table, so they can be listed and revoked. A few derivations add a link that exists only for the duration of one call and is never stored: a store calling another store on a person's behalf (section 9.4), and an admin's `actor.call --as` (D8). A transient link obeys the same rules as a stored one. It simply has no id to revoke, because it ends with the call.
 
@@ -515,7 +516,7 @@ If Ada revokes d1, d2 dies with it (its parent is gone). If the cell tries to mi
 ### 7.5 The rules
 
 1. **One level function.** `level = min(max(sources of the subject), audience cap, every chain link's MaxLevel, none if a link's Stores excludes the store or a link is dead)`. The audience is the subject's, lowered from admin to member when the chain lacks `Admin`. Issuer liveness for grants is a source rule; chain limits are ceilings.
-2. **Derive, never rebuild.** Only `identity` makes a principal from a credential (`Authenticate`, `Resume`). Everything else narrows an existing principal (`Narrow`) or records how it travelled (`Via`, `Through`). Two exceptions live in `identity` and are named for what they are. `As` is the admin-only `--as`, the one derivation that changes the subject. `Hypothetical` is the read-only "what would X get?" that `explain` uses, and it is never used to act.
+2. **Derive, never rebuild.** Only `identity` makes a principal from a credential (`Authenticate`, `Resume`); the actor runtime's `a.Self()` and the kernel are the only other roots (10.5). Everything else narrows an existing principal (`Narrow`) or records how it travelled (`Via`, `Through`). Two exceptions live in `identity` and are named for what they are. `As` is the admin-only `--as`, the one derivation that changes the subject. `Hypothetical` is the read-only "what would X get?" that `explain` uses, and it is never used to act.
 3. **One verb gate.** `access.Allowed(p, verb, store)` decides effect, admin, guest and level once, returns the decision, and `Run` receives it instead of opening the store again. `slop explain can` calls the same function.
 4. **Claims never change slop's decisions.** They are data for the app named in their key.
 5. **The subject pays, within the chain's budgets.**
@@ -541,7 +542,7 @@ type Cred struct {
     Delegate  string // the last delegate's id
 }
 
-type HolderKind string // "bearer", "pairing", "store"
+type HolderKind string // "bearer", "pairing", "store", "app"
 type Holder struct{ Kind HolderKind; Ref string }
 
 type Delegate struct {
@@ -586,6 +587,8 @@ func (c *Checker) Level(ctx context.Context, p Principal, st sysdb.StoreRow) Dec
 func (c *Checker) Allowed(ctx context.Context, p Principal, v VerbSpec,
                           st *sysdb.StoreRow) Decision
 ```
+
+The fields above are exported so the sketch is easy to read. Section 10.2 makes them unexported, which is what makes rebuilding impossible to write.
 
 `VerbSpec` is what `Allowed` needs from a verb: its `Action` and `Effect`. Passing the spec keeps `pkg/access` independent of `pkg/verbs`.
 
@@ -636,8 +639,8 @@ CREATE TABLE delegates (
   parent       TEXT REFERENCES delegates(id) ON DELETE CASCADE,
   subject      TEXT NOT NULL,                    -- usr_…, vis_…, store:<id>
   issued_by    TEXT NOT NULL,
-  holder_kind  TEXT NOT NULL CHECK (holder_kind IN ('bearer','pairing','store')),
-  holder_ref   TEXT,                             -- secret hash; pairing-code hash; store id
+  holder_kind  TEXT NOT NULL CHECK (holder_kind IN ('bearer','pairing','store','app')),
+  holder_ref   TEXT,                             -- secret or code hash; store id; app id
   name         TEXT NOT NULL,
   stores       TEXT,                             -- JSON array; NULL = any
   max_level    TEXT NOT NULL DEFAULT 'owner',
@@ -672,7 +675,7 @@ CREATE TABLE invites (
 
 Sessions stay as they are. A session is the person themselves, not a delegate.
 
-Trust rows (`app_modules`) also stay. What changes is how they are used (section 9.3). Today's rule that a trust row is "current" only while the admin who granted it is still an admin (`pkg/policy/modules.go:25`) is the same issuer-liveness rule that grants get. Whether to store trust as a grant is open (O6).
+Trust rows (`app_modules`) become **trust delegates**: subject the admin who trusted the app, holder `app:<app>`, effects read, `Admin: true` (10.5). Today's rule that a trust row is "current" only while that admin is still an admin (`pkg/policy/modules.go:25`) becomes the delegate's liveness rule.
 
 ### 8.4 Verbs
 
@@ -716,7 +719,7 @@ interface Visitor {
 |---|---|
 | CLI | `slop delegate new <name> --store lab-cw --level interact --hours 24 [--can-delegate] [--claims grove='{…}']`, `slop delegate ls [--tree]`, `slop delegate rm <id>` (cascades); `slop auth pair <code>`; `slop invite new <store> --level interact --agents 3 --days 7`, `slop invite ls/rm` |
 | Page runtime | `claude.use('agents')`: `pair({name, claims, hours})` → `{code, id}` after a consent sheet slop renders; `list()`; `revoke(id)` |
-| Actor | `ctx.visitor.delegate`; `use('stores').open(alias).call(action, args, {onBehalf: true})`; `use('delegates').list()` and `.act(id)` for the delegates this store holds |
+| Actor | `ctx.visitor.delegate`; `use('stores').open(alias).call(action, args)` as the caller, or `{as: 'self'}` as the app (9.4); `use('delegates').list()` and `.act(id)` for the delegates this store or app holds |
 | Policy | a cell `agents` per audience: may this audience pair agents through this app, how many, how long |
 | Management | one slop-rendered page per store, "People and agents": invites, guests, delegates, budgets, revoke |
 
@@ -838,16 +841,16 @@ What this fixes:
 - The token's id and the original door survive, so writes made through a module are traceable in the log (`Steps: ["app:grove"]`, `Cred.Delegate: dlg_…`).
 - `write` means the verb's effect, not its scope (`reference/06` §8.7).
 
-With nobody behind the event (an alarm, a reactor, setup), the subject is the store, as today. A trusted app's store then reads with admin audience, which is what `Trusted` does today (`principal.go:30-33`, `check.go:98-101`). Section 8.3 says how that might become a grant (O6).
+With nobody behind the event (an alarm, a reactor, setup), the subject is the store, as today, and a module write is refused. For a trusted app's reads, the app uses its trust delegate through `a.Self().Using("trust:system")` (10.5). That gives what `Trusted` gives today (`principal.go:30-33`, `check.go:98-101`), and it ends when the trusting admin stops being an admin.
 
 ### 9.4 A store-to-store call
 
-By default a store calls as itself (`Subject: store:S, Cred: store`), as today. With `{onBehalf: true}`, S passes on the event's principal, narrowed by a **transient link** (section 7.3) that the binding defines: held by store S, for store C only, at most the binding's level.
+By default S passes on the event's principal, narrowed by a **transient link** (section 7.3) that the binding defines: held by store S, for store C only, at most the binding's level. To act with its own authority instead (`Subject: store:S`, as every store call does today), S must say `{as: 'self'}` (10.5).
 
 ```text
 Bea in the page
   -> S.action                                  Principal{Subject: bea, Cred: session}
-  -> use('stores').open('crm').call('add', args, {onBehalf: true})
+  -> use('stores').open('crm').call('add', args)               (the default: as the caller)
        link = {holder: store S, stores: [C], max: binding.Level}   (transient, not stored)
   -> C.add                                     Principal{Subject: bea, Cred: session,
                                                          Chain: [link]}
@@ -857,7 +860,7 @@ C's ctx.visitor: id bea, via {door: actor, kind: delegate},
 
 Bea's level on C decides, cut by the binding. C can call a model and Bea pays. C also sees who is really behind the call, which today it cannot (`reference/06` §7, hop 8).
 
-Without `onBehalf`, C sees `store:S`, and `Binding.Level` now caps that too (today `use('stores')` ignores it).
+With `{as: 'self'}`, C sees `store:S` with Bea as its cause, and `Binding.Level` caps that too (today `use('stores')` ignores it).
 
 ### 9.5 Pairing an agent from a page
 
@@ -895,21 +898,136 @@ a friend opens https://apps.example/notes?i=i_…       (no account)
 
 Revoking the invite ends its grants: they stop counting at once, as link grants do today. The guest's agents are root delegates *of the guest*, not children of the invite. They do not need a cascade, because a delegate never holds more than its subject: with the grant gone, they hold nothing on that store either.
 
-## 10. Decisions
+## 10. Roots, and an API where widening cannot be written
+
+The escalation in 5.1 is not a one-off. The line that causes it, `PersonAs(ctx, v.Payer, "app:"+app)` (`platform.go:45`), is one instance of a pattern the code repeats dozens of times. This section names the pattern, then shows an API in which it cannot be written at all, and lists the few places where authority legitimately changes hands.
+
+### 10.1 Why the same bug keeps appearing
+
+Three properties of today's API make the faulty line easy to write and wrong by default. The counts are for non-test code under `pkg/` at `5f1253a` (`scripts/04-authority-sites/count.sh`, output `count.out`):
+
+1. **Authority can be rebuilt from an identifier.** 17 calls of `PersonAs` or `PersonPrincipal` and 6 `access.Principal{…}` literals turn a string into a principal. The result carries the person's whole authority, and whatever the original credential was limited to is gone.
+2. **Limits are fields patched on after construction.** 10 places assign `Kind`, `Scopes`, `TokenID`, `Via` or `Trusted` on a principal that already exists (`web.go:56`, `apitoken.go:41`, `actors/modules.go:200,211`, `api.go:41,43,55`, `mcp.go:86`, `eval.go:47`, `appverbs.go:227`). A rebuild that forgets a patch widens, which is exactly what `platform.go` does.
+3. **Nothing proves that a check ran.** The store accepts a `store.Who{ID, Via, Level, Code}` that its caller fills in (`pkg/store/turn.go:15-23`), and 10 sites build one by hand. `Level` feeds `slop_level()` in SQL rules, and `Code` is the right to change app code.
+
+All three come down to one thing: **authority is data that any package can write**, instead of a value that only the access layer can produce and that can only get smaller.
+
+One part of slop already does it right. `authz.CodeRight` has an unexported field, so no other package can write `CodeRight{ok: true}` (`pkg/authz/code.go:10-21`). Its exported `KernelCodeRight()`, though, can still be called from anywhere.
+
+### 10.2 The grammar
+
+Make `Principal` opaque (no exported fields, no exported constructor) and give it only operations that keep or shrink authority. Then every principal in the running system is a term of this small grammar:
+
+```text
+P ::= Root(credential)       made only by identity, the actor runtime and the kernel
+    | P.Narrow(link)         meet with the link's limits: never more than P
+    | P.Through(step)        a label: the same authority
+    | P.Via(door)            a label: the same authority
+    | As(admin P, subject)   identity only: admin-gated, logged, read-only by default
+```
+
+```go
+package access
+
+type Principal struct { // no exported fields (section 8.1 shows them exported for reading)
+    subject Subject; cred Cred; chain []Delegate
+    door string; steps []string; cause *Cause
+}
+
+func (p Principal) Narrow(d Delegate) (Principal, error) // limits = p.Limits() ⊓ d.Limits
+func (p Principal) Through(step string) Principal
+func (p Principal) Via(door string) Principal
+
+// A Minter makes roots. host.New creates the only ones and hands them to
+// identity (credentials), the actor runtime (Self) and the kernel (system).
+type Minter struct{ _ [0]func() }
+func (Minter) Root(s Subject, c Cred, chain []Delegate) Principal
+```
+
+The guarantee "no term has more authority than its root" then lives in one function, `Limits.Meet`. A property test covers it (section 13), and everything else follows from construction.
+
+### 10.3 Permits: proof that a check ran
+
+```go
+// Only Decide makes one; its fields are unexported.
+type Permit struct { p Principal; store string; level rt.Level; effect Effect }
+
+func (c *Checker) Decide(ctx context.Context, p Principal, op Op) (Permit, Decision)
+
+// pkg/store: a turn needs a permit for this store instead of a Who.
+func (s *Store) Do(ctx context.Context, pm access.Permit, fn func(*Turn) error) (Rev, error)
+```
+
+- The identity in the log, the level `slop_level()` sees, and the right to change app code all come out of the permit. The 10 hand-filled `Who` sites stop compiling and are rewritten to ask `Decide`.
+- `Table.Call` calls `Decide` and hands the permit to `Run`. Section 8.4 said `Run` gets "the decision"; a permit is that decision made unforgeable.
+- `CodeRight` folds into the permit: `code.push` is an action like any other.
+
+### 10.4 Storing principals, and imagining them
+
+- **Refs.** A view, an alarm or a queued event cannot keep a live `Principal` across a restart. It keeps an `access.Ref`, a sealed reference to the credential and its chain. `identity.Resume(ref)` reloads exactly those rows. A revoked or expired link fails, and nothing can widen, because the limits come from the rows rather than from whoever calls `Resume`.
+- **What-ifs.** `explain` asks "what would @member get?" with an `access.WhatIf`, a separate type. `Explain` accepts it and `Decide` does not, so a hypothetical principal can never act.
+- **No way back from a Visitor.** `Visitor` is a projection for JavaScript (8.5). No function takes a Visitor and returns a Principal. The module bridge gets `a.Principal()`.
+
+Under this API the escalating line has nothing to call. `PersonAs` is unexported inside `pkg/identity`, so the platform bridge can only pass on the event's principal, chain included, and the scopes survive.
+
+### 10.5 Roots and root switches
+
+A **root switch** is a place where code acts with authority that does not come from narrowing the caller's principal: it starts again from another root. In the grammar these are the only places where a mistake can widen authority, so each one has to earn its place. Today's code has six:
+
+| # | Switch today | Where | Verdict |
+|---|---|---|---|
+| 1 | The app acts as itself on its own store: Bea, holding `view`, calls an action, and the actor writes documents she could not (`write: self`) | own-store writes skip the rules: `pkg/actor/modules.go:315-381` | **inherent**: this is the app model; all of Grove's rules say `write: self` |
+| 2 | A reactor triggered by Bea's commit runs as `store:S` | `storeVisitor`, `pkg/actor/manager.go:355-363` | **inherent**: #1, after the commit |
+| 3 | Inside Bea's event, `use('stores')` acts as `store:S` with S's grant on C | `pkg/actor/modules.go:603` | **sometimes**: right for S's own integrations; as the default, a confused deputy (Bea steers a grant that C's owner gave to S) |
+| 4 | A trusted module with nobody behind the event reads every store with admin audience (`Trusted`) | `actAs`, `pkg/doors/actors/modules.go:195-202` | **removable**: becomes a trust delegate (below) |
+| 5 | `actor.call --as`: an admin acts as someone else | `pkg/commands/actors.go:56-79` | **removable**: a convenience; `explain` covers reads |
+| 6 | The kernel acts as `system` inside work that a request started | `pkg/kernel/apps.go:228`, `pkg/kernel/guests.go:77`, `KernelCodeRight()` | **only without a request**: startup and housekeeping |
+
+Some things look like switches but are not:
+
+- Sign-in, new guests and bearer secrets are **roots**: they create authority from a credential.
+- Alarms with nobody behind them are roots too: the store acting as itself on a timer.
+- Redeeming an invite uses the issuer's authority, given in advance and checked live.
+- A guest claim (`pkg/doors/pages/sitelinks.go:145`) combines two proofs, the user's session and the guest's signed state cookie. It belongs in `identity` as one operation that needs both.
+
+What happens to each switch:
+
+- **#1–#3 become one switch, `a.Self()`.** It is the only way an actor's code acts with the app's own authority: its store, grants to `store:S`, and delegates the app holds. It is spelled the same everywhere, so review and `grep` find every use. It carries a **cause**, the principal that triggered the event, as provenance without authority. Logs and callees then always show "S, because of Bea".
+- **`use('stores')` defaults to the caller**, narrowed by the binding (9.4). Acting as the app needs `{as: 'self'}`. This reverses the guide's first recommendation (D7). Defaulting to the caller fails safe: if Bea has no access to C, the call fails.
+- **#4 becomes a trust delegate.** `slop app trust grove system` mints a delegate whose subject is the trusting admin, held by the app (holder `app:grove`), with `effects: read` and `Admin: true`. It is live only while its subject is an admin, which is today's "current trust row" rule (`pkg/policy/modules.go:25`). With nobody behind an event, the app uses it through `a.Self().Using("trust:system")`. With a person behind the event, the module uses the event's principal (9.3). `Trusted` disappears from `Principal`.
+- **#5 stays only as `identity.As`.** It is read-only unless `--write` is passed, and logged with both people. Dropping it entirely is also fine.
+- **#6: the system root lives only in `pkg/kernel`.** Work that a request starts derives from the requester, and `KernelCodeRight` becomes unexported.
+
+After this there are three kinds of root, and nothing else:
+
+1. a **credential**: a session, a delegate (bearer, pairing, or held by a store or an app), or a new guest;
+2. **`a.Self()`**: the app acting as itself, with its cause attached;
+3. the **kernel**, unreachable from requests.
+
+### 10.6 What this does not prevent
+
+- Bugs inside `pkg/access` (`Meet`, `Decide`). That is one small package, kept small and property-tested on purpose.
+- Confused-deputy bugs in an app's own logic at `a.Self()`. slop cannot decide whether Grove should let Bea's click cause a write. It can make every such switch visible and attributed.
+- Wrong policy. Giving an app `grants.set` is a decision, not a bug class.
+- Go's escape hatches (`unsafe`, reflection). A test that checks which packages receive a `Minter` covers the realistic risk.
+
+## 11. Decisions
 
 | # | Context | Options | Decision | Why | Status |
 |---|---|---|---|---|---|
 | D1 | Agents need narrow permissions | separate accounts per agent; delegates | **delegates** | an agent acts for a person; separate accounts break payment, ownership and revocation | proposed |
-| D2 | A credential used inside slop leaks if it is a secret | bearer only; bearer + held inside slop | **bearer, pairing and store holders**; views and modules use the authenticated principal itself | nothing inside slop needs a secret; fewer kinds than one per holder | proposed |
+| D2 | A credential used inside slop leaks if it is a secret | bearer only; bearer + held inside slop | **bearer, pairing, store and app holders**; views and modules use the authenticated principal itself | nothing inside slop needs a secret; fewer kinds than one per holder | proposed |
 | D3 | Share links already attenuate | keep links special; generalize | **every grant has an issuer and counts only while the issuer holds its level**; links become invites | one liveness rule instead of `deadLink` as a special case; it changes direct grants (7.2), so review the affected grants first | proposed |
 | D4 | Scope vs Effect duplication caused a bug | keep both; keep one | **Effect only** (`read`, `write`, `govern`, `program`), plus `Stream` | one answer to "does this write?"; `program` keeps read-only programs possible | proposed |
 | D5 | Token formats | server records; offline caveat tokens (macaroons) | **server records** | revocation, audit and cascades need the server anyway | proposed |
 | D6 | Views lose the credential | keep `User`; keep a credential reference | **views keep `Cred`** and `Resume` it per call | tokens can open views; signing out ends views | proposed |
-| D7 | Store-to-store identity | always the store; always the person | **the store by default, the person with `onBehalf`** | keeps today's behavior and makes the person explicit | open (O1) |
-| D8 | `actor.call --as` | special flag; a delegate | **`identity.As`: the person as subject, with a transient link issued by the admin** | `kind: 'delegate'` fails "a person in the page" checks without a special case; the log names the admin | proposed |
+| D7 | Store-to-store identity | always the store; always the person; the store by default | **the caller by default, narrowed by the binding; the app with `{as: 'self'}`** | least authority: it fails safe when the caller lacks access; acting as the app becomes a visible root switch (10.5). The first draft chose the store as default | proposed (revised) |
+| D8 | `actor.call --as` | special flag; a delegate; drop it | **`identity.As`: the person as subject, with a transient link issued by the admin; read-only unless `--write`** | `kind: 'delegate'` fails "a person in the page" checks without a special case; the log names the admin; dropping it is also acceptable | proposed |
 | D9 | Backward compatibility | compatibility layer; migrate data | **migrate rows** (tokens → root delegates, links → invites), no compatibility code | the user asked for coherence over compatibility; a data migration is not a layer | proposed |
+| D10 | Rebuilds keep reappearing (10.1) | lint rules; review; types | **an opaque `Principal`, roots only from a `Minter`, and `Permit`s for every effect** | makes the escalation in 5.1 a compile error rather than a review finding | proposed |
+| D11 | Where authority may change hands | anywhere; nowhere | **only at roots: credentials, `a.Self()` with its cause, the kernel** | the app model needs `Self`; everything else derives (10.5) | proposed |
 
-## 11. Implementation plan
+## 12. Implementation plan
 
 Each phase leaves the tree green and deletes more than it adds where it can. File references are where the work starts.
 
@@ -925,6 +1043,7 @@ Each phase leaves the tree green and deletes more than it adds where it can. Fil
 
 **Phase 2: verbs declare Effect and Action only.**
 - Remove `Verb.Scope` and `AdminOnly` (`pkg/verbs/verb.go`, `def.go`); add `Stream`.
+- `Decide` returns a `Permit`; `store.Do` takes it instead of a `Who` (`pkg/store/turn.go:15`, and the 10 `Who` sites in `scripts/04-authority-sites/count.out`); `CodeRight` folds into the permit (10.3).
 - `access.Allowed` replaces `callable`; `Run` receives the decision; delete the second store opens (`docs.go:160`, `actors.go:48`, …).
 - `explain.can` calls `Allowed` (fixes the disagreement in 5.3).
 
@@ -937,13 +1056,15 @@ Each phase leaves the tree green and deletes more than it adds where it can. Fil
 **Phase 4: no more rebuilding.**
 - Views store `Cred` and call `Resume` (`pkg/rt/views.go`, `pages/actors.go:22-31`).
 - The actor runtime keeps the event's `Principal` (beside the Visitor; continuations copy it as they copy the visitor today, `actor.go:830-834`).
-- `actAs` and `platformModule` are replaced by the one bridge in 9.3; `use('stores')` gets `onBehalf` (9.4); the actor's own cross-store `db` reads use the store's principal, not `viewPrincipal` (fixes the second finding in 5.1).
-- A lint test: `PersonAs`, `PersonPrincipal` and `access.Principal{` appear only in `pkg/identity` and `pkg/access`.
+- `actAs` and `platformModule` are replaced by the one bridge in 9.3; `use('stores')` defaults to the caller and gets `{as: 'self'}` (9.4); `a.Self()` with its cause is the only way to act as the app (10.5); the actor's own cross-store `db` reads use the store's principal, not `viewPrincipal` (fixes the second finding in 5.1).
+- The phase ends by making `Principal`'s fields unexported and `PersonAs` private to `pkg/identity` (10.2). Every remaining rebuild then fails to compile, and the compiler lists what is left.
+- The system root moves into `pkg/kernel`; `KernelCodeRight` becomes unexported.
 
 **Phase 5: grants with issuers; invites.**
 - First list the direct grants whose `created_by` no longer holds the level they gave (7.2), and decide with the maintainers what happens to them.
 - `grants.issuer`; issuer liveness in `sources`; delete `deadLink`'s special case.
 - `links` → `invites`; `Redeem` (9.6).
+- Trust rows → trust delegates: each current `app_modules` row becomes a delegate with subject `granted_by` and holder `app:<app>` (10.5); `Principal.Trusted` goes.
 
 **Phase 6: the actor's view and money.**
 - `Visitor` as a projection with `delegate` (8.5); claims per app; budgets checked along the chain; fix the stale payer comments (`pkg/actor/actor.go:48-50`, `pkg/caps/sample/sample.go:8-11`).
@@ -954,7 +1075,7 @@ Each phase leaves the tree green and deletes more than it adds where it can. Fil
 - Store-held delegates and `use('delegates')` for actors (7.3).
 - Grove replaces its identity registry with claims (SLOP3-027 G1 → P2b).
 
-## 12. Testing
+## 13. Testing
 
 Unit tests prove rules; host tests prove doors; invariants catch regressions nobody thought of.
 
@@ -963,22 +1084,23 @@ Unit tests prove rules; host tests prove doors; invariants catch regressions nob
 - **Explain matches the dispatcher**: for every verb in the table and a grid of principals, `explain.can`'s answer equals whether `Table.Call` passes the gate.
 - **Revocation cascades**: revoking a root delegate refuses every descendant on the next call. Revoking an invite stops its grants, so the guest's delegates hold nothing on that store either.
 - **Limits survive every path**: a read-only delegate cannot write through `eval`, `app.verb`, `use('system')`, `use('platform')` or `use('stores')`. An admin's delegate without `Admin` holds no more than a member's anywhere. A guest's agent holds at most interact and cannot create stores or delegates.
-- **Lint**: no `PersonAs`/`PersonPrincipal`/`access.Principal{` outside `pkg/identity` and `pkg/access`.
+- **Roots are few**: an import test checks that only `pkg/identity`, the actor runtime and `pkg/kernel` receive a `Minter`, and that every root switch in actor code is a call to `Self()`.
+- **Causes survive**: a reactor or a store call made because of Bea logs and shows Bea as its cause.
 - **Existing tests to keep green** (all in `pkg/host`): `TestShareLinks`, `TestLinkGrantsEndWithCreator`, `TestExpiredLinkGrantsInert`, `TestGuestClaim`, `TestReadTokensReadAtTheirLevel`, `TestAdminPowerNeedsTheAdminScope`, `TestCallChecksTheFloor`, `TestExplainAction`, `TestAlarmPlatformActsAsStore`, `TestTrustEndsWithItsAdmin`, `TestStoresOpenRechecks`, `TestVisitorVia`, `TestGroveLayerOne`. Several assert today's names (`token`, `tok_…`); change the names, not what they assert.
 
-## 13. Open questions
+## 14. Open questions
 
 | # | Question | Blocks | Recommendation |
 |---|---|---|---|
-| O1 | Should store-to-store calls carry the person by default? | phase 4 only | no; `onBehalf` makes it explicit (D7) |
+| O1 | Should store-to-store calls carry the person by default? | phase 4 only | yes, narrowed by the binding; `{as: 'self'}` for the app's own authority (D7, revised) |
 | O2 | Is a guest's browser session a "person in the page" for app checks? | nothing | yes, as today; apps read `ctx.visitor.guest` |
 | O3 | Do delegates keep their own budget counters, or only cap the subject's? | phase 6 | their own counters, so one agent cannot spend a person's whole budget |
 | O4 | Who pays for a guest's agents? | phase 7 | the invite's issuer, capped by the invite's budget |
 | O5 | Should pairing require the page's consent sheet even for coordinators with `CanDelegate`? | phase 7 | no; minting by a delegate is already narrowed by its own limits |
-| O6 | With nobody behind the event, a trusted app's store reads with admin audience (today's `Trusted`). Should that become a grant (subject `app:<app>`, every store, level admin, issued by the trusting admin), or stay a rule of its own? | phase 5 | a grant: issuer liveness then replaces the "current trust row" check, and `explain` can show it |
+| O6 | With nobody behind the event, a trusted app's store reads with admin audience (today's `Trusted`). How should that be modeled? | phase 5 | answered: a trust delegate from the trusting admin, held by the app (10.5) |
 | O7 | Should actor actions declare an effect (`effect: 'read'`), so that a read-only delegate may call them? | nothing | yes, later; until then `actor.call` is `write`, as today |
 
-## 14. Reference: where to read
+## 15. Reference: where to read
 
 | Topic | Files |
 |---|---|
@@ -992,7 +1114,7 @@ Unit tests prove rules; host tests prove doors; invariants catch regressions nob
 | Policy and budgets | `pkg/policy/policy.go`, `pkg/llm/llmaccess.go`, `pkg/caps/sample/sample.go` |
 | Evidence for this guide | this ticket's `reference/02`, `04`, `06` (and their diaries `03`, `05`, `07`) |
 
-## 15. Glossary
+## 16. Glossary
 
 Terms marked *(proposed)* do not exist in the code yet.
 
@@ -1002,6 +1124,7 @@ Terms marked *(proposed)* do not exist in the code yet.
 | **actor** | An app's server-side JavaScript, run per store; its named actions are called by pages, verbs and other stores. |
 | **audience** | A group computed from a principal: none, guest, member, subscriber, admin, store. Used for policy cells, group grants and the guest ceiling. |
 | **binding** | An alias from one store to another (`slop bind set S crm C`), used by `use('stores')` and page db paths. |
+| **cause** *(proposed)* | The principal that triggered an event, carried by `a.Self()` for logs and callees. Provenance only: it gives no authority. |
 | **ceiling** | Something that caps a level, whatever the sources give: the audience cap today, and delegates in the proposal. |
 | **chain** *(proposed)* | The delegates a principal passed through, root first. A session has none. |
 | **claim** *(proposed)* | App-specific data on a delegate, keyed by app id. slop stores it and never decides with it. |
@@ -1011,21 +1134,28 @@ Terms marked *(proposed)* do not exist in the code yet.
 | **effect** | What a verb does to the world: read, write, govern (changes governance; apps need the person's confirmation), and *(proposed)* program. |
 | **grant** | A row giving a subject a level on a store. A source. |
 | **guest** | A person row (`vis_…`) created for an unsigned browser on a live host. |
-| **holder** *(proposed)* | Who may use a delegate: whoever has its secret (bearer), whoever has its pairing code (once), or one store's actor. |
+| **holder** *(proposed)* | Who may use a delegate: whoever has its secret (bearer), whoever has its pairing code (once), one store's actor, or every store running one app. |
 | **invite** *(proposed)* | An offer of a grant (and possibly a guest account) behind a secret URL. Replaces share links. |
 | **issuer** | Who made a grant or a delegate. In the proposal, a grant counts only while its issuer still holds its level. |
 | **level** | What a caller holds on one store: none < view < interact < admin < owner; `self` is held by nobody but the app's actor. |
 | **limits** *(proposed)* | A delegate's ceiling: stores, max level, effects, admin, expiry, budget, may delegate. |
 | **link (share link)** | Today: a secret URL that grants view or interact when opened; it dies with its creator's level. |
+| **minter** *(proposed)* | The only value that can make a root principal. Held by `identity`, the actor runtime and the kernel. |
+| **permit** *(proposed)* | Proof that a check ran: only `Decide` makes one, and store writes need one. |
 | **policy cell** | An admin's switch per app, capability and audience (`slop policy set grove sample @member on`). |
 | **principal** | Who is acting, for one request or event. Today `access.Principal`; in the proposal subject, credential, chain, door. |
+| **ref** *(proposed)* | A sealed, storable reference to a credential and its chain; `Resume` turns it back into exactly that principal. |
+| **root** | Where authority starts: a credential, `a.Self()`, or the kernel. |
+| **root switch** | A place where code stops narrowing the caller's principal and acts with another root's authority. |
 | **scope** | Today: a token's `read`, `write` or `admin`. In the proposal, the delegate's effects and admin limits. |
+| **self** *(proposed)* | `a.Self()`: the app acting with its own authority (its store, grants to it, delegates it holds). The one root switch apps need. |
 | **session** | A browser's sign-in, bound to one host. In the proposal, the person themselves, with no chain. |
 | **source** | Something that gives a level: the owner column, the admin audience, a store on itself, a grant. |
 | **subject** | Whose authority a principal carries: a person, a store, the kernel, or nobody. |
 | **token** | Today: a bearer secret for a person with scopes (`slp_…`, id `tok_…`). In the proposal, a root delegate with a bearer holder. |
 | **transient link** *(proposed)* | A chain link that exists only for one call and is never stored: a store calling on a person's behalf, `--as`. |
-| **trust row** | An admin's permission for an app to use a trusted module (`slop app trust <app> system`); current only while that admin is an admin. |
+| **trust row** | An admin's permission for an app to use a trusted module (`slop app trust <app> system`); current only while that admin is an admin. In the proposal, a trust delegate. |
 | **verb** | One platform operation in the shared table (`pkg/verbs`), reachable from every door. |
 | **view** | A page's server-side session with its own secret. Today it keeps only the viewer's person id. |
+| **what-if** *(proposed)* | A hypothetical principal for `explain`. It can be explained but never used to act. |
 | **visitor** | What an actor sees of its caller (`ctx.visitor`), built from the principal by `VisitorOf`. |
