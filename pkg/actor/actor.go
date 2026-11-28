@@ -69,10 +69,10 @@ type Visitor struct {
 // what the credential was; an app that keeps an operation to a person's own
 // hand (adopting a result, say) checks kind === 'session'.
 type Via struct {
-	// Door: cli, http, mcp, eval, verb (an app's verb on the server),
-	// office or page for calls; route for an HTTP route; actor for a call
-	// from another store's actor; alarm, reactor or setup for the store's
-	// own events.
+	// Door: cli, http, mcp, eval, office or page for calls (an app verb's
+	// calls keep the door the verb was reached by; verb when it had none);
+	// route for an HTTP route; actor for a call from another store's actor;
+	// alarm, reactor or setup for the store's own events.
 	Door string `json:"door"`
 	// Kind: session (a person in a browser, a guest's account included:
 	// ctx.visitor.guest says which), token, store, system, or anonymous (a

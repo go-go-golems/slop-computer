@@ -41,7 +41,7 @@ interface Visitor {
  * `ctx.visitor.via.kind === 'session'`.
  */
 interface VisitorVia {
-  /** cli, http, mcp, eval, verb (an app's verb on the server), office or page for calls; route for an HTTP route; actor for a call from another store's actor; alarm, reactor or setup. */
+  /** cli, http, mcp, eval, office or page for calls (an app verb's calls keep the door the verb was reached by; verb when it had none); route for an HTTP route; actor for a call from another store's actor; alarm, reactor or setup. */
   door: string;
   /** session (a person in a browser: a guest's account too, which ctx.visitor.guest says), token (also an admin's call as someone else), store (the store itself, or another store's actor), system, or anonymous (a visitor without an id). */
   kind: 'session' | 'token' | 'store' | 'system' | 'anonymous';
