@@ -466,3 +466,69 @@ The intern-persona reader returned 76 findings: 2 blockers, 31 "slowed me down",
 
 ### Technical details
 - v2: 9 chapters, 5 figures, 19 self-checks, 67 glossary entries.
+
+## Step 9: Building it: phase 0, and the build in six slices
+
+The user asked to build the whole design, then write a project report for the Obsidian vault, then persona-test Grove. I updated the SLOP3-027 plan so its P2a and P2b point at this ticket, made a durable worktree, fixed the `use('platform')` escalation (phase 0) with a regression test, and split phases 1-7 into six sequential slices run by subagents. Each subagent keeps its own diary.
+
+### Prompt Context
+**User prompt (verbatim):** "yes, update. Then build the whole thing. commit at appropriate intervals and keep a detailed diary as you work (using the diary format from the skill)
+
+After the 028 stuff is done,  write a detailed project report for the obsidian vault as a deep dive technical analysis blog post using a textbook writing style (no analogies, see skill).      
+ Commit and push the bsidian vault when done (go-go-parc vault).   
+
+Then 027, exercise using cosplay persona testing (people doing actual research using grove for their coding agents, you can use pi deepseek / glm agents) See https://parc.yolo.scapegoat.dev/note/projects/2026/11/25/project-report-slop-v3-persona-testing-of-the-javascript-apis-browsers-new-personas-and-the-fixes-they-found-a-technical-deep-dive (or ~/code/wesen/go-go-golems/go-go-parc and also the playbook https://parc.yolo.scapegoat.dev/note/research/playbooks/agents/playbook-comparing-coding-agent-configurations-on-the-same-design-and-implement-tasks whch could give some idea).
+
+But basically, make up some personas that then test the grove system and the CLI and how to use it, and iterate. We have done this befor for slop itself, you shoul dbe able to find diaries and esign docs too."
+
+**User prompt (verbatim, mid-turn):** "You can use subagents as appropriate for impementing"
+
+**Assistant interpretation:** Implement SLOP3-028 phases 0-7 on a branch (Grove adapts where the design touches it); then the vault report (commit and push the vault); then persona testing of Grove with iteration.
+
+**Inferred user intent:** Land the identity refactor end to end, document it publicly, then prove Grove works for real users.
+
+**Commit (code):** fbf7251 — "actors: use('platform') keeps the caller's token scopes (SLOP3-028 phase 0)"
+
+### What I did
+- SLOP3-027: design-doc 01 gained "After SLOP3-028" (mapping and order); P2a/P2b ticked as moved; a persona-testing task. Committed on main as `3a1434f`.
+- Worktree: `git worktree add -b task/slop3-028-one-principal /home/manuel/code/wesen/slop-worktrees/slop3-028 task/slop3-027-grove-workbench`. It is outside the scratchpad, so a cleanup cannot remove work, and stacked on SLOP3-027 because the refactor replaces that branch's P1 and Grove must follow it. `origin/main` is still `c5c6658`, so the stack needs no rebase.
+- Baseline: `GOWORK=off go test -tags sqlite_fts5 ./...` exits 0.
+- Phase 0: `platform.go` restores `Kind` and `Scopes` from the visitor as `actAs` does. `TestPlatformKeepsTokenScopes` (in `pkg/host/authority_test.go`) is the probe made permanent. With the fix reverted it fails with `the limited token set a grant on mias through use('platform'): map[ok:true]`; with the fix it passes. `./pkg/host ./pkg/doors/...` are green.
+- Sliced phases 1-7 for subagents:
+
+  | Slice | Content | Guide phases |
+  |---|---|---|
+  | A | access model in memory: new Principal shape, Limits/Meet, tokens as one-link chains, audience lowering, chain ceilings, `Allowed` replacing `callable`, Effect-only verbs, `store.root` | 1 (shape), 2, part of 3 |
+  | B | `identity.Authenticate`; `tokens` → `delegates` migration; `slop delegate`; device login | 1 (auth), 3 |
+  | C | no rebuilding: views keep a credential ref, the actor runtime keeps the event Principal, one module bridge, `a.Self()` with cause, `use('stores')` default caller, permits and `store.Do`, opaque fields, minters, kernel root | 4, 10 |
+  | D | grant issuers, invites, trust delegates | 5 |
+  | E | Visitor projection, claims, budgets, via kinds renamed, Grove follows | 6 |
+  | F | pairing, `agents` capability and policy cell, People and agents page, store/app-held delegates, Grove identities from claims | 7 |
+
+### Why
+- Each slice keeps the tree green and builds on the previous one, so they run in order, not in parallel.
+- Slice A keeps `ctx.visitor.via.kind` unchanged, so Grove keeps working until slice E renames the kinds.
+
+### What worked
+- Phase 0 is three lines; the hard part was proving the test catches the bug, done by reverting the fix and watching it fail.
+
+### What didn't work
+- N/A
+
+### What I learned
+- N/A
+
+### What was tricky to build
+- Slicing so that every slice leaves a working system. Tokens become one-link chains in memory first (A), and their storage changes second (B), so the access rules can be tested before the migration.
+
+### What warrants a second pair of eyes
+- Each slice's diff; I review each report and rerun the suite before the next slice starts.
+
+### What should be done in the future
+- Run slices A-F; then the report; then persona testing.
+
+### Code review instructions
+- `git -C /home/manuel/code/wesen/slop-worktrees/slop3-028 show fbf7251`
+
+### Technical details
+- Branch stack: `c5c6658` (origin/main) ← SLOP3-027 (9 commits) ← `fbf7251`.
