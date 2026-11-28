@@ -15,3 +15,7 @@ P0 done (0f7a5ea on task/slop3-027-grove-workbench): eval read-only checks effec
 ## 2026-11-28
 
 P1 done (9e707bf): ctx.visitor.via {door, kind, token, tokenName}; actor.call --as keeps the admin's credential.
+
+## 2026-11-28
+
+G1 done (ff3ec83, 414f310, 7bc3e20): Grove layer 1 app; gate passes through the CLI on the real backlog (various/g1-cli-gate/TREE.md, for the user to accept).

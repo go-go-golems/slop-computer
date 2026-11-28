@@ -186,6 +186,23 @@ Line numbers are the design doc's.
 
 P1w does not block Grove, but it closes an exposure that exists today, so it should not wait for G2.
 
+### Progress (2026-11-28)
+
+| # | State | Commits (branch `task/slop3-027-grove-workbench`) |
+| --- | --- | --- |
+| G0 | done | `302a9e9`, `6b3ad60` |
+| P0 | done: read-only by effect, `Effect: write`, `eval.access: everyone\|admins` (default unchanged) | `0f7a5ea` |
+| P1 | done: `ctx.visitor.via {door, kind, token, tokenName}`; `actor.call --as` keeps the admin's credential | `9e707bf` |
+| G1 | done: rules, operations, actor, library, backlog importer, verbs, gate on a server and through the CLI (`various/g1-cli-gate/TREE.md`, for you to accept) | `ff3ec83`, `414f310`, `7bc3e20` |
+
+What building them changed in the plan:
+
+- **Grove's collections are `write: self`, not `owner`.** In G1 an agent holds one of its person's tokens, which has the owner's level, so `owner` rules would let it write records around the actor.
+- **Identities live in the lab until P2b.** `identities/<token id>` gives a token a role, questions and a disclosed model; a person or a coordinator registers it. This is attribution and role discipline, not containment (`apps/grove/README.md`).
+- **`actor.call --as <person>` was an impersonation route** past any `kind === 'session'` check; P1 closed it.
+- **An app verb's calls keep the door the verb was reached by** (`cli`, `mcp`, `http`), so records filed through MCP say `mcp:tok_…`.
+- **Importers run as a verb that takes the text** (`lab import-backlog --text "$(cat BACKLOG.md)"`), because verbs read no files.
+
 ## 8. Open questions
 
 The design's own (§17.3), with my answers, then new ones.

@@ -3,7 +3,7 @@
 ## TODO
 - [x] P0: eval fixes: Effect write; read-only by effect; decide the exposure until workers (design 01 §7) <!-- t:64f3 -->
 - [x] P1: ctx.visitor.via {kind, token, tokenName, door} <!-- t:p1b4 -->
-- [ ] G1: Grove layer 1 (rules.js, actor, lib/grove.js, verbs, lab.import/export, identity registry) <!-- t:evps -->
+- [x] G1: Grove layer 1 (rules.js, actor, lib/grove.js, verbs, lab.import/export, identity registry) <!-- t:evps -->
 - [ ] P2a: narrow tokens (stores, max_level, hours; limits through actAs and platform) <!-- t:qzy0 -->
 - [ ] G3a: the workbench page on a real lab <!-- t:3fa0 -->
 - [ ] G3b: shared QuickJS sandbox with a host prelude; wb refusals; via: 'agent' tag <!-- t:0tqk -->

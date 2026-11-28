@@ -508,3 +508,90 @@ G1 is Grove's first layer as a real app: the lab in documents, an actor with one
   - `q/<id>`, `records/r0001…`, `withdrawals/<record>`;
   - `links/<origin>~<verb>~<target>` (readable keys; the design's SHA-256 is not available in goja without a module);
   - `directions/<id>`, `identities/<tok_…>`, `flags/<question>`.
+
+## Step 9: G1, part 2: the verbs, the gate on a server and through the CLI, the README
+
+This step finishes G1. Grove has CLI verbs (also MCP tools), a Go host test runs the whole layer-1 story through `app.verb`, and the gate passes through the real CLI: the compiler workbench's real backlog imports with `slop on lab-cw lab import-backlog` and exports to `TREE.md`. That `TREE.md` is the one the design asks the user to accept (`various/g1-cli-gate/TREE.md`).
+
+### Prompt Context
+**User prompt (verbatim):** see steps 6 and 8.
+
+**Assistant interpretation:** Finish G1 to its gate: verbs, server-side tests, the CLI run, docs. Ad-hoc scripts go in `scripts/`.
+
+**Inferred user intent:** A working Grove layer 1 the user can try on their own backlog.
+
+**Commit (code):**
+- 414f310 — "apps/grove: CLI verbs and the layer 1 gate on a server (SLOP3-027 G1)";
+- 7bc3e20 — "apps/grove: README for layer 1 …".
+
+Both are on `task/slop3-027-grove-workbench`, not pushed.
+
+### What I did
+- `apps/grove/verbs/`: `q.js`, `rec.js`, `link.js`, `identity.js`, `direction.js`, `lab.js`, plus `lib/cli.js` (the library over the board, an error's fix in the message, flat rows). The manifest gains `slop.verbs` (alias `grove`, include `verbs/*.js` and `lib/*.js`, title `lab/config`).
+- `pkg/host/grove_test.go` `TestGroveLayerOne`, through `app.verb`:
+  - the test backlog imports dry, then applied, and exports;
+  - an agent token registered as `IRWB-033-B` (implementation, on T2, disclosing gpt-6.2-astra in Codex CLI) files a result;
+  - that token is refused a review, a result on T3, and a direct `docs.set` of a record; the owner is refused a direct `docs.set` that settles `q/T2`;
+  - a reviewer identity reproduces the result, and the person decides;
+  - `flags/T2` becomes `["decision-waiting"]`;
+  - adopt is refused from the cell and from the person's own token ("sessions only"), and works through page RPC `slop.call adopt` in the person's session;
+  - `flags/T2` becomes `[]`, and the tree shows `T2 … · done`;
+  - `app.tools` lists `grove_rec_add`, `grove_q_ls`, `grove_lab_export`.
+- `scripts/07-cli-gate.sh` (and `07-approve-device-login.mjs`, copied from SLOP3-025):
+  - a local server on :18497, the CLI logged in by device code;
+  - `apps/grove` pushed, `lab-cw` created;
+  - the real backlog imported dry then `--apply`;
+  - `lab export`, `lab check`, `q ls --state ready`, `lab brief T6`, `lab whoami`, `slop grove lab-cw q show T6` and a refused `q adopt`.
+  - Outputs are in `various/g1-cli-gate/`.
+- `apps/grove/README.md`: making a lab, the verbs, who may do what, independence, what registration is not, the operations from code, the files.
+- Corrected the P1 docs (`40-actors.md`, `actor.d.ts`, the `Via` comment). An app verb's calls keep the door the verb was reached by, as in `pkg/commands/appverbs.go:225` (`if inner.Via == "" { inner.Via = "verb" }`).
+
+### Why
+- The host test drives `app.verb`, the path MCP clients and the CLI's server-side verbs take, so it exercises the verbs' JavaScript in slop's own runtime. The CLI script adds what only the real CLI does: downloading the verbs, running them locally, and argument parsing, including 59 KB of `--text`.
+- Adoption in the test goes through the page RPC because that is the person's session. It is the only caller that passes adoption by default.
+
+### What worked
+- `go test -tags sqlite_fts5 ./...`: exit 0. `TestGroveLayerOne`: `ok … 0.759s`. `node --test apps/grove/test/ops.test.cjs`: 8/8.
+- CLI gate:
+  - dry: `{"dry":true,"steps":146,"counts":{"config.set":1,"direction.add":2,"link.add":26,"question.put":79,"record.add":38},"writes":147,"errors":0}`;
+  - applied: the same counts;
+  - `lab check`: `[]`.
+- `TREE.md` from the server is identical, below its header, to the offline import (`diff` of `various/g1-cli-gate/TREE.md` and `various/g1-backlog-import/TREE.md`, from line 5).
+- The refusal as the CLI prints it: `error: permission_denied: adopt is for a person in the page: this lab adopts from sessions only`.
+- `lab whoami` from the CLI: `{"kind":"person","label":"Admin","role":"person","session":false,"via":"cli:tok_6a13…"}`.
+- The `slop grove` alias worked on first use (`q-show-T6-via-alias.json` holds T6).
+
+### What didn't work
+- `TestGroveLayerOne` failed three times on my expectations, not on Grove:
+  - I expected 17 questions where the test backlog has 15;
+  - I expected `via` to start with `verb:`; `app.verb` keeps the caller's door, `http:` here;
+  - I called `mount.set` with Ada's token: `403 … mount.set is for admins`. The test now mounts as admin.
+- `07-cli-gate.sh` first failed in the device login: the Playwright found on `NODE_PATH` (hypercard-react, 1.58.2) has no matching browser download. `CHROME=/usr/bin/google-chrome` fixed it; the script now says so.
+- `jq '{dry, …}' import-dry.json` → `Cannot index array with string "dry"`: glaze wraps a verb's result in a list of rows. `.[0]` reads it.
+- The README's first draft said `slop actor call lab-cw call '{…}'`; that verb takes no JSON. It is `slop call lab-cw call '{…}'` (`slop call <store> <action> [json]`).
+
+### What I learned
+- `app.verb` keeps the outer principal's `Via` (`appverbs.go:225`), so a verb reached over MCP files records with `via: mcp:tok_…`. That is the better attribution, and the P1 docs now say it.
+- `slop on <store>` and the alias both work in a fresh credentials directory; the alias needed no learning step here.
+
+### What was tricky to build
+- Finding an agent token's id from the test: `actor.call {op: whoami}` returns `via: http:tok_…`, the token id the actor saw. That is also the id to register.
+
+### What warrants a second pair of eyes
+- `write: self` on `identities/` means only the actor writes registrations. That is right, but an owner who wants to see the raw documents still can, since reads are `view`.
+- `TREE.md` puts containers (the root, `T`, `TY`, `F`, `M`) in state `idea`. Whether the user accepts that form is the gate's last step.
+
+### What should be done in the future
+- The user reviews `various/g1-cli-gate/TREE.md` (the gate's "a TREE.md you accept").
+- Next milestone: P2a (narrow tokens), then G3a (the page on the real lab).
+
+### Code review instructions
+- `git show 414f310 -- apps/grove/verbs apps/grove/lib/cli.js pkg/host/grove_test.go`.
+- `go test -tags sqlite_fts5 -run TestGroveLayerOne ./pkg/host/`.
+- `CHROME=/usr/bin/google-chrome NODE_PATH=<dir with playwright> scripts/07-cli-gate.sh <checkout> sources/compiler-workbench/BACKLOG-e53b255.md /tmp/out /tmp/scratch`.
+
+### Technical details
+- Gate outputs in `various/g1-cli-gate/`:
+  - `import-dry.json`, `import.json`, `TREE.md`, `check.json`;
+  - `q-ls-ready.txt` (8 ready: F1, F9, F15, F22, F28, F40, F41, M5);
+  - `brief-T6.md`, `whoami.json`, `adopt-from-cli.txt`, `push.txt` (24 files).
