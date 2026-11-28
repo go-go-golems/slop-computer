@@ -711,3 +711,46 @@ The user asked how a research agent works on a Grove board, and whether new boar
 
 ### Technical details
 - MCP for an agent: `claude mcp add --transport http slop http://slop.localhost:18498/mcp --header "Authorization: Bearer $GROVE_TOKEN"`; tools `grove_rec_add`, `grove_q_ls`, `grove_lab_brief`, …, each taking `store`.
+
+## Step 12: The plan, after SLOP3-028
+
+SLOP3-028 designed one `Principal` built from grants and delegates; it takes over this plan's P2a (narrow tokens) and P2b (delegate trees, claims) and replaces Grove's lab-local identity registry with delegate claims. The plan (design-doc 01, "After SLOP3-028") now maps each milestone to its SLOP3-028 phase and sets the order: SLOP3-028 phases 0-7 first, on a branch stacked on this one, then a project report, then persona testing of Grove.
+
+### Prompt Context
+**User prompt (verbatim):** "yes, update. Then build the whole thing. commit at appropriate intervals and keep a detailed diary as you work (using the diary format from the skill)"
+
+**Assistant interpretation:** Point P2a/P2b at SLOP3-028, then implement SLOP3-028.
+
+**Inferred user intent:** One plan across both tickets, then the build.
+
+**Commit (code):** N/A (ticket docs)
+
+### What I did
+- Added "After SLOP3-028" to design-doc 01 section 7; marked P2a and P2b as moved; added a persona-testing task.
+
+### Why
+- Two tickets would otherwise each claim narrow tokens and delegate trees.
+
+### What worked
+- The mapping is one-to-one except Grove's identity registry, which SLOP3-028 phase 7 replaces.
+
+### What didn't work
+- N/A
+
+### What I learned
+- N/A
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- Whether G3a should wait for SLOP3-028 at all; it does not depend on it.
+
+### What should be done in the future
+- After SLOP3-028: persona testing (task added).
+
+### Code review instructions
+- design-doc 01, section 7, "After SLOP3-028".
+
+### Technical details
+- SLOP3-028 branch will be stacked on `task/slop3-027-grove-workbench` (`5f1253a`); origin/main is still `c5c6658`.

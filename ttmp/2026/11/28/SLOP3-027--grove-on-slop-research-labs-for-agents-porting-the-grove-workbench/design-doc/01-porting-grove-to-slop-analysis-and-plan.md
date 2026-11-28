@@ -203,6 +203,23 @@ What building them changed in the plan:
 - **An app verb's calls keep the door the verb was reached by** (`cli`, `mcp`, `http`), so records filed through MCP say `mcp:tok_…`.
 - **Importers run as a verb that takes the text** (`lab import-backlog --text "$(cat BACKLOG.md)"`), because verbs read no files.
 
+### After SLOP3-028 (2026-11-28)
+
+SLOP3-028 (`ttmp/2026/11/28/SLOP3-028--one-principal-grants-and-delegates-identity-refactor/design-doc/01-…`) replaces slop's identity model with one `Principal` built from grants and delegates. It takes over two milestones of this plan and changes what Grove's identity layer rests on:
+
+| This plan | Becomes | SLOP3-028 phase |
+| --- | --- | --- |
+| P2a narrow tokens (stores, max level, hours; limits through `actAs` and `platform`) | delegates with limits; one module bridge; the `use('platform')` scope escalation fixed first | 0, 3, 4 |
+| P2b delegate trees, claims, `token.delegate`, `ctx.visitor.delegate` | delegate chains, `slop delegate`, claims keyed by app, the Visitor as a projection | 3, 6, 7 |
+| G1's identity registry (`identities/<token id>`) | roles and questions from Grove's claims on the agent's delegate | 7 |
+| `ctx.visitor.via.kind` `token` / `anonymous` | `delegate` / `none`; Grove's `lib/ops.js:60-69` follows | 6 |
+
+Order:
+
+1. SLOP3-028 phases 0–7, on a branch stacked on this one (Grove adapts in phases 6–7).
+2. A project report on SLOP3-028.
+3. Persona testing of Grove and its CLI by agents doing real research, iterating on what they find; G3a/G3b and G2 are picked up as the testing needs them. P1w stays independent.
+
 ## 8. Open questions
 
 The design's own (§17.3), with my answers, then new ones.
