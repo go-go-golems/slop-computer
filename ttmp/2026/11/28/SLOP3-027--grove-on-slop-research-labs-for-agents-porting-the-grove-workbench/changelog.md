@@ -11,3 +11,7 @@ Imported the Grove design doc and the Grove Workbench prototype; audited the des
 ## 2026-11-28
 
 P0 done (0f7a5ea on task/slop3-027-grove-workbench): eval read-only checks effect, eval declares the write effect, eval.access setting (everyone|admins).
+
+## 2026-11-28
+
+P1 done (9e707bf): ctx.visitor.via {door, kind, token, tokenName}; actor.call --as keeps the admin's credential.

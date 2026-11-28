@@ -326,3 +326,74 @@ The user approved the plan ("go") and asked for commits at sensible points and a
 
 ### Technical details
 - `slop.yaml`: `eval: {access: admins}`. Refusal: `permission_denied: eval is for admins on this server (eval.access: admins)`.
+
+## Step 7: P1: ctx.visitor.via
+
+The second milestone is the one platform feature Grove's first layer needs: an actor must see which door and which credential its caller used. With that it can attribute a result to the agent's token and keep `adopt` to a person in the page. `ctx.visitor.via` is now `{door, kind, token, tokenName}`. Building it turned up an impersonation hole in `actor.call --as`, which is now closed.
+
+### Prompt Context
+**User prompt (verbatim):** see step 6 ("ok, go. commit at appropriate intervals and keep a detailed diary as you work …").
+
+**Assistant interpretation:** Next milestone of design-doc 01 §7: P1.
+
+**Inferred user intent:** As in step 6.
+
+**Commit (code):** 9e707bf — "actors: ctx.visitor.via, the door and the credential (SLOP3-027 P1)" (branch `task/slop3-027-grove-workbench`, not pushed).
+
+### What I did
+- Traced every place an actor event is made, and the `via` label each gets:
+  - `actor.call` passes `p.ViaLabel()`, e.g. `cli:tok_…`, `mcp:tok_…`, `eval:tok_…`, `verb:tok_…`, `office`, or `cli (as …, by …)` for `--as`;
+  - page RPC passes `page`;
+  - routes pass kind `http`, via `http`;
+  - another store's actor passes `store:<id>`;
+  - alarms pass `alarm` or `alarm fire`, setup `activate`, reactors `reactor`;
+  - continuations copy the parent's.
+- `pkg/actor`:
+  - `Visitor` gains `Cred`, `TokenID`, `TokenName` (all `json:"-"`), plus `Via *Via`, which is set only on the copy `ctxObject` gives the handler.
+  - `viaOf(ev, seen)` reads the door from the root event (`door()`) and the kind from `Cred`.
+  - `(*Visitor).CameWith(p)` fills the credential; `VisitorOf` uses it, and `storeVisitor` and the store-to-store visitor set `Cred: "store"`.
+  - `Seen` also clears `TokenName` without the `profile` scope.
+- `access.Principal.TokenName`, set where bearer tokens are resolved: `doors/web/web.go:56` and `doors/pages/apitoken.go:41`.
+- `commands/actors.go`: `--as` calls `vis.CameWith(p)`, so the visitor keeps the admin's credential.
+- `actor.d.ts`: `Visitor.via: VisitorVia`. The drift test's shape actor lists `VisitorVia`.
+- Docs: `40-actors.md` gains a `ctx.visitor.via` subsection, with the kinds and doors table and the person-only pattern.
+- Tests:
+  - `pkg/actor/via_test.go` `TestViaOf`: door names, a continuation of a route, `--as`, another store's actor.
+  - `pkg/host/visitor_via_test.go` `TestVisitorVia`: `/api/v1` with a token; the same with `X-Slop-Via: cli`; MCP `actor_call`; `eval`; `--as anonymous`; `--as ada@…`; a signed-in page; a page as a guest; a reactor; an app without `profile`.
+
+### Why
+- The door comes from the event's label and not from the principal, because routes, reactors, alarms and setup have no principal door, and continuations must report their root's door.
+- `via` is added only in `ctxObject`. The `Visitor` that `views.go:957` sends to pages stays as it was, so pages learn nothing new.
+- Hiding `tokenName` without `profile` follows `name`: people name tokens after machines and projects.
+
+### What worked
+- `go test -tags sqlite_fts5 ./...`: exit 0. `TestVisitorVia` and `TestActorTypesDrift`: `ok … 0.268s`.
+- `golangci-lint` on the touched packages: only issues main already has (`manager.go nonamedreturns`, `actors.go QF1002`; confirmed on main at lines 612 and 640).
+
+### What didn't work
+- First run of `TestVisitorVia`:
+  - `page, anonymous: via = map[door:page kind:session …]; want … kind anonymous`. A visitor who is not signed in gets a guest account with a browser session, so `session` is right; `ctx.visitor.guest` tells them apart. The test and docs now say so. `anonymous` is only for a visitor with no id.
+  - `reactor: via = map[at:… body:map[door:reactor kind:store …] by:store:via …]`: my test read the document wrong; `docs.get` returns `body`.
+- The first `40-actors.md` draft said `slop token new --name`; the CLI takes the name as a positional argument (`slop token new <name>`).
+
+### What I learned
+- `actor.call --as <person>` builds `access.PersonPrincipal(p, "")` (`commands/access.go:22-41`), a user principal. With `kind` taken from it, an agent holding an admin token could pass any `kind === 'session'` check by calling `--as` the person. `CameWith(p)` after `VisitorOf(ctx, caller, …)` keeps the admin's token as the credential while the level, audience and LLM access stay the person's.
+- `--as anonymous` now reports `kind: token` with the admin's token. "Anonymous" describes the visitor (`id` empty), not the credential.
+
+### What was tricky to build
+- Continuations: a handler that awaits resumes in a `cont` event whose `via` is copied but whose kind is `cont`. Taking the door from `kind == "http"` on the event itself would have turned a route into `http` after its first await. `viaOf` walks `parent` to the root.
+
+### What warrants a second pair of eyes
+- `door` passes unknown labels through as they are (after cutting at `:` or a space). A new door with a new label shows up as itself, not as `http`.
+- `TokenName` now rides on every token principal, including into `eval` and `app.verb`'s inner principals (`inner := *p`). It is not logged anywhere new.
+
+### What should be done in the future
+- P2b: `kind: 'delegate'` and `ctx.visitor.delegate`.
+- G1 uses `via.kind === 'session'` for `adopt` and `via.token` as the key for registered identities.
+
+### Code review instructions
+- `git show 9e707bf -- pkg/actor/actor.go pkg/actor/manager.go pkg/commands/actors.go` first.
+- `go test -tags sqlite_fts5 -run 'TestVisitorVia|TestActorTypesDrift' ./pkg/host/ && go test -run TestViaOf ./pkg/actor/`.
+
+### Technical details
+- `ctx.visitor.via` for a CLI call: `{door: "cli", kind: "token", token: "tok_…", tokenName: "laptop"}`; for a page: `{door: "page", kind: "session", token: null, tokenName: null}`; for a reactor: `{door: "reactor", kind: "store", …}`.
