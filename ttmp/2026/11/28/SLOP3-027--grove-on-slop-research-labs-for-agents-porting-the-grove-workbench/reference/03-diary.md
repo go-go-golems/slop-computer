@@ -591,6 +591,7 @@ Both are on `task/slop3-027-grove-workbench`, not pushed.
 - `CHROME=/usr/bin/google-chrome NODE_PATH=<dir with playwright> scripts/07-cli-gate.sh <checkout> sources/compiler-workbench/BACKLOG-e53b255.md /tmp/out /tmp/scratch`.
 
 ### Technical details
+- `docmgr doctor --ticket SLOP3-027` reports the exports (`TREE.md`, `brief-T6.md`, `pages-T6.md`) as documents without frontmatter. They must stay as Grove wrote them; `--ignore-dir` and path globs did not exclude them, but name globs do: `docmgr doctor --ticket SLOP3-027 --ignore-glob TREE.md --ignore-glob brief-T6.md --ignore-glob pages-T6.md` → all checks pass. I left the shared `ttmp/.docmgrignore` alone.
 - Gate outputs in `various/g1-cli-gate/`:
   - `import-dry.json`, `import.json`, `TREE.md`, `check.json`;
   - `q-ls-ready.txt` (8 ready: F1, F9, F15, F22, F28, F40, F41, M5);
