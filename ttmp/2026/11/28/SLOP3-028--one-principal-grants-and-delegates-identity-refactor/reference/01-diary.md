@@ -247,3 +247,48 @@ I applied R1-R17, then reread the whole guide from the top as the intern would. 
 
 ### Technical details
 - Final size: see `wc -l` in Step 5.
+
+## Step 5: Validation, commit and upload
+
+The ticket passes `docmgr doctor`, is committed on local main (`63371f6`, not pushed, as the user asked), and the guide is on reMarkable.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** Close the deliverable: hygiene, commit, upload.
+
+**Inferred user intent:** The guide in the ticket and on the device.
+
+**Commit (code):** N/A (ticket-only commit `63371f6`)
+
+### What I did
+- Related seven source files to the guide (`principal.go`, `check.go`, `web.go`, `platform.go`, `actors/modules.go`, `verb.go`, `manager.go`) and the probe and trace scripts to this diary; changelog entry; `docmgr doctor --ticket SLOP3-028 --stale-after 30`: "All checks passed".
+- Committed the ticket: `63371f6 SLOP3-028: intern guide to one Principal (grants and delegates), evidence, diary` (22 files). `.idea/` left untracked.
+- A small-model helper uploaded the guide per the remarkable-upload skill: `remarquee upload bundle design-doc/01-…md --name "SLOP3-028 One Principal intern guide" --remote-dir "/ai/2026/11/28/SLOP3-028" --toc-depth 2 --non-interactive` → `OK: uploaded SLOP3-028 One Principal intern guide.pdf -> /ai/2026/11/28/SLOP3-028`. No `--force`, no auth retry.
+
+### Why
+- The skill's delivery policy: one upload; its `OK: uploaded` result is the evidence.
+
+### What worked
+- Everything on the first try.
+
+### What didn't work
+- N/A
+
+### What I learned
+- N/A
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- Evidence level: cloud delivery confirmed by the CLI; physical device sync not checked.
+
+### What should be done in the future
+- The user decides on phase 0 (the `use('platform')` escalation fix on main) and on D3 (issuer liveness for direct grants).
+
+### Code review instructions
+- `git show 63371f6 --stat`; read `design-doc/01-…md`.
+
+### Technical details
+- Sizes: guide 1031 lines; evidence reports 350 / 497 / 306 lines.

@@ -12,3 +12,7 @@ Intern guide (design-doc 01) written, reviewed and revised: today's identity mod
 
 - /home/manuel/code/wesen/slop-computer/ttmp/2026/11/28/SLOP3-028--one-principal-grants-and-delegates-identity-refactor/design-doc/01-one-principal-an-intern-s-guide-to-slop-s-identity-model-and-its-refactor.md — The guide
 - /home/manuel/code/wesen/slop-computer/ttmp/2026/11/28/SLOP3-028--one-principal-grants-and-delegates-identity-refactor/scripts/02-authz-probes/platform.out — Escalation evidence
+
+## 2026-11-28
+
+Guide uploaded to reMarkable: /ai/2026/11/28/SLOP3-028/SLOP3-028 One Principal intern guide.pdf (OK: uploaded).
