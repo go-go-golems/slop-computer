@@ -52,6 +52,9 @@ const DEFAULT_CONFIG = {
   // who passes adopt: sessions (a person in the page; the default) or
   // people (also a person's own unregistered token, from the CLI)
   adopters: 'sessions',
+  // a state for questions that only group others (a track, a section): the
+  // tree shows how many under them are settled instead of the state
+  group: null,
 };
 const KINDS = ['question', 'attempt', 'result', 'review', 'decision'];
 const QFIELDS = ['parent', 'title', 'state', 'summary', 'next', 'source', 'issue'];
@@ -221,12 +224,20 @@ function check(L) {
 }
 
 // ------------------------------------------------------------------ views (Markdown)
+// groupCount: "9 of 19 done" for a group question: the questions under it
+// that are not groups themselves, and how many of them are settled.
+function groupCount(L, id) {
+  const all = L.order.filter(k => k !== id && under(L, k, id) && L.q[k].state !== L.config.group);
+  return `${all.filter(k => L.q[k].state === L.config.settled).length} of ${all.length} ${L.config.settled}`;
+}
+
 function treeLines(L, roots) {
   const out = [];
   const walk = (k, pre, last, top, depth) => {
     const q = L.q[k];
     const f = flags(L, k);
-    out.push(`${top ? '' : pre + (last ? '└─ ' : '├─ ')}${q.id}  ${q.title}  · ${q.state}${f.length ? ' · ' + f.join(', ') : ''}`);
+    const state = L.config.group && q.state === L.config.group ? groupCount(L, k) : q.state;
+    out.push(`${top ? '' : pre + (last ? '└─ ' : '├─ ')}${q.id}  ${q.title}  · ${state}${f.length ? ' · ' + f.join(', ') : ''}`);
     if (depth > 32) return;
     const kids = children(L, k);
     kids.forEach((c, i) => walk(c, top ? '' : pre + (last ? '   ' : '│  '), i === kids.length - 1, false, depth + 1));
@@ -312,6 +323,7 @@ function setConfig(t, a) {
   for (const k of ['initial', 'settled', 'reopened']) if (!(c[k] in c.states)) fail('invalid_argument', `config.${k} '${c[k]}' is not one of the states`, { fix: `states: ${Object.keys(c.states).join(', ')}` });
   if (!['decision', 'curation'].includes(c.settleBy)) unknown('settleBy', c.settleBy, ['decision', 'curation']);
   if (!['sessions', 'people'].includes(c.adopters)) unknown('adopters value', c.adopters, ['sessions', 'people']);
+  if (c.group !== null && !(c.group in c.states)) fail('invalid_argument', `config.group '${c.group}' is not one of the states`, { fix: 'group: null, or a state such as track' });
   for (const k of ['outcomes', 'verdicts', 'fields']) if (!Array.isArray(c[k])) fail('invalid_argument', `config.${k} must be a list`);
   t.L.config = c;
   t.put('lab/config', c);

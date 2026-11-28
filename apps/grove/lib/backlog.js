@@ -16,6 +16,7 @@
 const STATES = {
   idea: 'not yet sized', prep: 'the coordinator must build something first', decision: "needs the person's call",
   ready: 'can be briefed now', queued: 'ordered in the queue', running: 'agents are on it', done: 'settled',
+  track: 'a group of questions (the backlog itself, and its sections)',
 };
 const FIELDS = ['status', 'size', 'know', 'unknown', 'approach', 'measure', 'depends', 'hypothesis', 'prior', 'notes'];
 const SECTION_IDS = { 1: 'T', 2: 'TY', 3: 'F', 4: 'M' };
@@ -159,9 +160,9 @@ function parse(text, opts) {
   // the plan
   const steps = [];
   const add = (op, args) => steps.push({ op, args });
-  add('config.set', { set: { title, states: STATES, initial: 'idea', settled: 'done', reopened: 'ready', fields: FIELDS } });
-  add('question.put', { id: root, set: { title, source } });
-  for (const s of sections) add('question.put', { id: s.id, set: { parent: root, title: s.title, source: `${source}#${s.n}` } });
+  add('config.set', { set: { title, states: STATES, initial: 'idea', settled: 'done', reopened: 'ready', fields: FIELDS, group: 'track' } });
+  add('question.put', { id: root, set: { title, state: 'track', source } });
+  for (const s of sections) add('question.put', { id: s.id, set: { parent: root, title: s.title, state: 'track', source: `${source}#${s.n}` } });
   const links = [];
   for (const id of ids) {
     const q = byId[id], it = q.item || {};
