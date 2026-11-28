@@ -53,7 +53,7 @@ func (w *Sessions) Principal(r *http.Request) (*access.Principal, *identity.Sess
 		if p == nil {
 			return nil, nil, sysdb.ErrNotFound
 		}
-		p.Kind, p.TokenID, p.Scopes = access.KindToken, t.ID, t.Scopes
+		p.Kind, p.TokenID, p.TokenName, p.Scopes = access.KindToken, t.ID, t.Name, t.Scopes
 		return p, nil, nil
 	}
 	c, err := r.Cookie(w.CookieName())

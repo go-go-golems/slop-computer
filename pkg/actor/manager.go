@@ -357,7 +357,7 @@ func (m *Manager) storeVisitor(ctx context.Context, id string) Visitor {
 	// itself (SLOP3-007 decision 3). It is owner of its own data, in the
 	// group @store for policy, and pays for its own model calls; it never
 	// borrows its owner.
-	v := Visitor{ID: "store:" + id, Name: id, Level: "owner", Audience: string(access.AudStore), Payer: "store:" + id}
+	v := Visitor{ID: "store:" + id, Name: id, Level: "owner", Audience: string(access.AudStore), Payer: "store:" + id, Cred: "store"}
 	m.withLLM(ctx, &v)
 	return v
 }
@@ -375,6 +375,7 @@ func (m *Manager) withLLM(ctx context.Context, v *Visitor) {
 // VisitorOf describes a principal to a store's actor.
 func (m *Manager) VisitorOf(ctx context.Context, p *access.Principal, storeID string) Visitor {
 	v := Visitor{ID: p.ID(), Audience: string(access.AudGuest), Guest: true}
+	v.CameWith(p)
 	if p != nil && p.Kind == access.KindStore {
 		v.Name, v.Guest = p.Store, false
 	}
@@ -401,6 +402,34 @@ func (m *Manager) VisitorOf(ctx context.Context, p *access.Principal, storeID st
 	}
 	m.withLLM(ctx, &v)
 	return v
+}
+
+// CameWith sets how the caller proved who they are (ctx.visitor.via.kind
+// and token) from p. A call made as someone else (actor.call --as) keeps the
+// credential of whoever made it, so an admin's token never passes for a
+// person's session.
+func (v *Visitor) CameWith(p *access.Principal) {
+	v.Cred, v.TokenID, v.TokenName = credOf(p), "", ""
+	if p != nil && p.Kind == access.KindToken {
+		v.TokenID, v.TokenName = p.TokenID, p.TokenName
+	}
+}
+
+// credOf is how p proved who they are, for ctx.visitor.via.kind.
+func credOf(p *access.Principal) string {
+	switch {
+	case p == nil:
+		return "anonymous"
+	case p.Kind == access.KindToken:
+		return "token"
+	case p.Kind == access.KindStore:
+		return "store"
+	case p.Kind == access.KindSystem:
+		return "system"
+	case p.Person == nil:
+		return "anonymous"
+	}
+	return "session"
 }
 
 // --- activation ----------------------------------------------------------

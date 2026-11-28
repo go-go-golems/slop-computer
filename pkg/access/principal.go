@@ -22,8 +22,11 @@ type Principal struct {
 	Kind    string        // user, guest, token, store, system; guest with an empty Person is an id-less visitor
 	Person  *sysdb.Person // the user or guest (the token's user for tokens)
 	TokenID string        // tokens only
-	Scopes  []string      // tokens only
-	Store   string        // store principals: the store id
+	// TokenName is the name its person gave the token (tokens only), which
+	// an actor sees as ctx.visitor.via.tokenName.
+	TokenName string
+	Scopes    []string // tokens only
+	Store     string   // store principals: the store id
 	// Trusted marks a store principal admitted by a live trust row (an
 	// admin trusted its app with the module it is calling through): set
 	// only by the module bridge, never from a request.

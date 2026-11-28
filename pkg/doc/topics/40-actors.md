@@ -261,7 +261,7 @@ Every handler gets `ctx` as its first argument.
 
 | Field | Meaning |
 | --- | --- |
-| `ctx.visitor` | Who the event acts for: `{id, name, audience, level, guest, subscribed, llm}`. `level` is their level on this store (`view`…`owner`, or `""`); `audience` is `guest`, `member`, `subscriber`, `admin`, or `store`. `name` is empty unless the app declares `user` with the `profile` scope. `llm` is their LLM access (`allowed`, `remaining`, `used`, `source`). |
+| `ctx.visitor` | Who the event acts for: `{id, name, audience, level, guest, subscribed, llm, via}`. `level` is their level on this store (`view`…`owner`, or `""`); `audience` is `guest`, `member`, `subscriber`, `admin`, or `store`. `name` is empty unless the app declares `user` with the `profile` scope. `llm` is their LLM access (`allowed`, `remaining`, `used`, `source`). `via` is how they came in (below). |
 | `ctx.principal` | The same object as `ctx.visitor`. |
 | `ctx.store` | `{id, type}` of this store. |
 | `ctx.app` | `{id, version}`: the app store and the snapshot running. |
@@ -276,6 +276,34 @@ Every handler gets `ctx` as its first argument.
 
 For setup, alarms and reactors nobody is behind the event: the visitor is
 the store itself, `{id: "store:<id>", audience: "store", level: "owner"}`.
+
+### ctx.visitor.via: the door and the credential
+
+`ctx.visitor.via` is `{door, kind, token, tokenName}`:
+
+| Field | Values |
+| --- | --- |
+| `kind` | `session` (a person in a browser, guests included: `ctx.visitor.guest` says which), `token` (the CLI, MCP, an HTTP client, an `eval` program or an app verb run with a token), `store` (the store's own setup, alarms and reactors, or another store's actor), `system`, `anonymous` (a visitor without an id) |
+| `door` | `page`, `cli`, `http`, `mcp`, `eval`, `verb` (an app's verb run on the server), `office`, `route` (an HTTP route of this actor), `actor` (another store's actor), `alarm`, `reactor`, `setup` |
+| `token` | The token's id (`tok_…`) when `kind` is `token`, never its secret; otherwise `null` |
+| `tokenName` | The name its person gave the token (`slop token new <name>`), with the `profile` scope like `name`; otherwise `null` |
+
+`kind` is what the caller proved; `door` is informational, since the CLI's
+door is a header the client sends. Use `kind` to keep an operation to a
+person's own hand, so an agent holding the person's token cannot do it:
+
+```js
+adopt: { requires: 'interact', run(ctx, args) {
+  if (ctx.visitor.via.kind !== 'session') ctx.fail('permission_denied', 'adopt is for a person, in the page');
+  // …
+} },
+```
+
+Use `token` to tell a person's agents apart: two tokens of the same person
+have the same `ctx.visitor.id` and different `via.token`. An admin's
+`slop actor call --as <person>` runs with the person's id and level but
+the admin's credential (`kind: 'token'`, the admin's token), so it never
+passes a `session` check.
 
 Errors: a thrown `Error` with a `.code` keeps its code (`throw
 Object.assign(new Error('taken'), {code: 'conflict'})` reaches the caller as

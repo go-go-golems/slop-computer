@@ -30,6 +30,25 @@ interface Visitor {
   subscribed: boolean;
   /** What their language-model budget allows, when they have one. */
   llm?: { allowed: boolean; budget?: number; used: number; remaining: number | null; source?: string };
+  /** How the caller came in: the door and the credential. */
+  via: VisitorVia;
+}
+
+/**
+ * How an event's caller came in (ctx.visitor.via). `door` is informational
+ * (the CLI's door is a header the client sets); `kind` is what the caller
+ * proved. Keep an operation to a person's own hand with
+ * `ctx.visitor.via.kind === 'session'`.
+ */
+interface VisitorVia {
+  /** cli, http, mcp, eval, verb (an app's verb on the server), office or page for calls; route for an HTTP route; actor for a call from another store's actor; alarm, reactor or setup. */
+  door: string;
+  /** session (a person in a browser: a guest's account too, which ctx.visitor.guest says), token (also an admin's call as someone else), store (the store itself, or another store's actor), system, or anonymous (a visitor without an id). */
+  kind: 'session' | 'token' | 'store' | 'system' | 'anonymous';
+  /** The token's id (tok_…) when kind is token, never its secret; otherwise null. */
+  token: string | null;
+  /** The name its person gave the token, with the profile scope (like name); otherwise null. */
+  tokenName: string | null;
 }
 
 /** What every handler receives first. A turn is one transaction: ctx.now and ctx.rev change after an await. */

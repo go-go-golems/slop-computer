@@ -707,7 +707,7 @@ func (a *Actor) storesModule() goja.Value {
 		_ = r.Set("call", func(action string, args goja.Value) goja.Value {
 			ctx, lv, _ := fresh()
 			payload := a.fromJS(args)
-			vis := Visitor{ID: "store:" + a.st.ID, Audience: string(access.AudStore), Level: lv.String()}
+			vis := Visitor{ID: "store:" + a.st.ID, Audience: string(access.AudStore), Level: lv.String(), Cred: "store"}
 			return a.io(func() (any, error) {
 				return a.m.Call(ctx, target, action, payload, vis, "store:"+a.st.ID)
 			}, func(v any) (goja.Value, error) { return a.toJS(v), nil })

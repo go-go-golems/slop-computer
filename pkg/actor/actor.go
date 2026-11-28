@@ -54,6 +54,84 @@ type Visitor struct {
 	// View is the page's view when the event came from one: approvals of
 	// governance calls are per view.
 	View string `json:"-"`
+	// Cred is how the caller proved who they are (session, token, store,
+	// system or anonymous), and TokenID and TokenName the token's id and
+	// name when it is a token (never its secret): ctx.visitor.via.
+	Cred      string `json:"-"`
+	TokenID   string `json:"-"`
+	TokenName string `json:"-"`
+	// Via is set only on the copy a handler sees (ctxObject).
+	Via *Via `json:"via,omitempty"`
+}
+
+// Via is how an event's caller came in, as ctx.visitor.via shows it. Door
+// is informational: the CLI's door is a header the client sets. Kind says
+// what the credential was; an app that keeps an operation to a person's own
+// hand (adopting a result, say) checks kind === 'session'.
+type Via struct {
+	// Door: cli, http, mcp, eval, verb (an app's verb on the server),
+	// office or page for calls; route for an HTTP route; actor for a call
+	// from another store's actor; alarm, reactor or setup for the store's
+	// own events.
+	Door string `json:"door"`
+	// Kind: session (a person in a browser, a guest's account included:
+	// ctx.visitor.guest says which), token, store, system, or anonymous (a
+	// visitor without an id).
+	Kind string `json:"kind"`
+	// Token is the token's id (tok_…), null unless kind is token; TokenName
+	// its name, shown with the profile scope like the visitor's name.
+	Token     *string `json:"token"`
+	TokenName *string `json:"tokenName"`
+}
+
+// viaOf is ev's Via, as v (already Seen) shows it.
+func viaOf(ev *event, v Visitor) *Via {
+	root := ev
+	for root.parent != nil {
+		root = root.parent
+	}
+	kind := v.Cred
+	if kind == "" { // a Visitor built by hand (tests, store calls)
+		switch {
+		case strings.HasPrefix(v.ID, "store:"):
+			kind = "store"
+		case v.ID == "":
+			kind = "anonymous"
+		default:
+			kind = "session"
+		}
+	}
+	out := &Via{Door: door(root), Kind: kind}
+	if kind == "token" && v.TokenID != "" {
+		id, name := v.TokenID, v.TokenName
+		out.Token = &id
+		if name != "" {
+			out.TokenName = &name
+		}
+	}
+	return out
+}
+
+// door names the door an event came through, from its via label (cli,
+// cli:tok_…, cli (as …), store:<id>, alarm fire, activate, …).
+func door(ev *event) string {
+	if ev.kind == "http" {
+		return "route"
+	}
+	via := ev.via
+	if strings.HasPrefix(via, "store:") {
+		return "actor"
+	}
+	if i := strings.IndexAny(via, ": "); i >= 0 {
+		via = via[:i]
+	}
+	switch via {
+	case "":
+		return "http"
+	case "activate":
+		return "setup"
+	}
+	return via
 }
 
 // Error is an actor failure with a code (permission_denied, actor_error…).
@@ -809,7 +887,7 @@ func (v Visitor) Seen(caps rt.Caps, page bool) Visitor {
 		return v
 	}
 	if !caps.Scopes["profile"] {
-		v.Name = ""
+		v.Name, v.TokenName = "", ""
 	}
 	if page && !caps.Declared["user"] {
 		v.ID = ""
@@ -821,7 +899,9 @@ func (v Visitor) Seen(caps rt.Caps, page bool) Visitor {
 func (a *Actor) ctxObject(ev *event) *goja.Object {
 	vm := a.vm
 	o := vm.NewObject()
-	vis := a.toJS(ev.visitor.Seen(a.run.Manifest.Caps, false))
+	seen := ev.visitor.Seen(a.run.Manifest.Caps, false)
+	seen.Via = viaOf(ev, seen)
+	vis := a.toJS(seen)
 	_ = o.Set("visitor", vis)
 	_ = o.Set("principal", vis) // the lab's name for it
 	_ = o.Set("store", a.toJS(map[string]any{"id": a.st.ID, "type": a.st.Meta("type")}))

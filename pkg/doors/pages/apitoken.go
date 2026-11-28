@@ -38,7 +38,7 @@ func (s *Door) apiTokenStep(c *apiCall) bool {
 		unauthorized(c.w, "the token's person cannot sign in")
 		return false
 	}
-	p.Kind, p.TokenID, p.Scopes = access.KindToken, t.ID, t.Scopes
+	p.Kind, p.TokenID, p.TokenName, p.Scopes = access.KindToken, t.ID, t.Name, t.Scopes
 	// A token's scopes do not cap its person's level on a store; they cap
 	// what it may do: a read token makes safe requests only.
 	if !safeMethod(c.r.Method) && !p.HasScope(sysdb.ScopeWrite) {
