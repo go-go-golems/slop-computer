@@ -102,6 +102,8 @@ pi:
   models: { quick: lunaroute/small, default: lunaroute/medium, complex: lunaroute/large:high, vision: lunaroute/deepseek-4.1-flash }
 actors:
   runtime: engine               # the only runtime; "direct" was removed
+eval:
+  access: admins                # who may run eval programs: everyone (default) or admins
 local: false
 test: false
 ```
@@ -127,6 +129,7 @@ test: false
 | `llm` | empty | `pi` (Pi's models through Geppetto) or `fake`; empty disables model calls |
 | `pi.agent_dir`, `pi.models` | `~/.pi/agent`, Pi's default model | See `slop help llm-backend-pi` |
 | `actors.runtime` | `engine` | Only `engine` is accepted |
+| `eval.access` | `everyone` | Who may run `slop eval` programs: `everyone` signed in, or `admins`. Programs run in the server process, which has no memory limit per program, so a server whose members are not all trusted should say `admins` |
 
 **Keep the secret key.** Sandbox origins and encrypted app secrets derive
 from it. A new key gives every store a new sandbox origin (pages lose what

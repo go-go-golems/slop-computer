@@ -227,8 +227,10 @@ The rules:
 - A failed verb throws an `Error` with `.code`, `.message`, and `.trace` or
   `.extra` when the verb gave them. Uncaught, it ends the program with that
   code; any other uncaught exception is `eval_error`.
-- `--read-only` makes every writing verb throw
-  `permission_denied: docs.set writes, and this program is read-only`.
+- `--read-only` makes every verb that may write throw
+  `permission_denied: docs.set may write, and this program is read-only`.
+  That includes `app.verb`: an app's verbs may write, so a read-only
+  program cannot run them.
 - A `.ts` file, or `--ts`, is TypeScript (types are stripped).
 - A program has 60 seconds; then it fails with `unavailable: eval timed out`.
 
@@ -239,6 +241,10 @@ message: no document nope
 ```
 
 `eval` itself only needs the `read` scope; each verb it calls checks its own.
+MCP clients see the `eval` tool as one that may write. A server can keep
+`eval` to its admins (`eval.access: admins`, `slop help
+server-configuration`); then everyone else gets `permission_denied: eval is
+for admins on this server`.
 
 ## slop call: an actor action
 

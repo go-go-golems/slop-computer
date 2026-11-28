@@ -23,10 +23,16 @@ var EvalTimeout = 60 * time.Second
 const maxEvalLogs = 1000
 
 func evalVerbs(e evalEnv) []*verbs.Verb {
-	return []*verbs.Verb{verbs.Def[EvalIn, any]{Name: "eval", Doc: "Run a JavaScript program on the server with every verb in scope as slop.<group>.<verb>(args).", Scope: verbs.Read, Action: authz.Program,
+	// Scope read, so a read token can run a program of reads; Effect write,
+	// because the program may write (each call is checked as it runs), so
+	// MCP clients do not take it for a read-only tool.
+	return []*verbs.Verb{verbs.Def[EvalIn, any]{Name: "eval", Doc: "Run a JavaScript program on the server with every verb in scope as slop.<group>.<verb>(args).", Scope: verbs.Read, Effect: verbs.EffectWrite, Action: authz.Program,
 		Run: func(req verbs.Req, in EvalIn) (any, error) {
 			ctx := req.Context
 			p := req.Principal
+			if e.Cfg.EvalAdminsOnly() && !p.IsAdmin() {
+				return nil, verbs.Errf("permission_denied", "eval is for admins on this server (eval.access: admins)")
+			}
 			return runEval(ctx, e, p, in.Source, in.Args, in.ReadOnly, in.TS)
 		}}.Verb()}
 }
@@ -77,8 +83,9 @@ func runEval(ctx context.Context, e evalEnv, p *access.Principal, source string,
 				}
 				args = m
 			}
-			if readOnly && v.Scope != verbs.Read {
-				throw(vm, verbs.Errf("permission_denied", "%s writes, and this program is read-only", v.Name))
+			// By effect, not scope: app.verb has the read scope but may write.
+			if readOnly && v.Effect != verbs.EffectRead {
+				throw(vm, verbs.Errf("permission_denied", "%s may write, and this program is read-only", v.Name))
 			}
 			res, err := e.Verbs.Call(ctx, &inner, v.Name, args)
 			if err != nil {

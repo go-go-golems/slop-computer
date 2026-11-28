@@ -94,6 +94,10 @@ func TestMCPDoor(t *testing.T) {
 	if all["grant_set"]["annotations"].(map[string]any)["readOnlyHint"] != false {
 		t.Fatalf("grant_set is not read-only: %v", all["grant_set"])
 	}
+	// eval's programs may write (SLOP3-027 P0).
+	if all["eval"]["annotations"].(map[string]any)["readOnlyHint"] != false {
+		t.Fatalf("eval is not read-only: %v", all["eval"])
+	}
 	// A read token lists no write verb, and nobody but admins admin verbs.
 	mine := tools(reader)
 	if _, ok := mine["docs_query"]; !ok {

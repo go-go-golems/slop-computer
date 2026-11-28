@@ -65,7 +65,12 @@ type (
 		A *actor.Manager // nil in tests without actors
 	}
 	confirmEnv struct{ Confirm *verbs.Confirmations }
-	evalEnv    struct{ Verbs *verbs.Table }
+	// evalEnv runs programs whose calls go to Verbs as the caller; Cfg says
+	// who may (eval.access).
+	evalEnv struct {
+		Verbs *verbs.Table
+		Cfg   *config.Config
+	}
 	// appVerbsEnv runs apps' verbs (app.verb): their calls go to Table as
 	// the caller; Cache keeps their scans per app@snapshot.
 	appVerbsEnv struct {

@@ -57,6 +57,7 @@ same codes as `err.code` on a rejected promise, except as noted below.
 | `permission_denied: this token lacks the write scope` / `… admin scope` | The token's scopes, not your role | `slop whoami`; log in again with `--scopes` | `agent-quickstart` |
 | `permission_denied: only admins change app code` | Pushing `app.json`, `actor.js` or `verbs/` to a store with an app needs a platform admin | `slop whoami` | `access-control`, `deploying-apps` |
 | `permission_denied: <action> declares no requires, so it needs admin` | An actor action without `requires` | Add `requires: 'interact'` (or `view`) to the action | `actors` |
+| `permission_denied: eval is for admins on this server` / `… may write, and this program is read-only` | The server sets `eval.access: admins`; or a read-only program called a verb that may write (including `app.verb`) | `slop whoami`; drop `--read-only` | `cli-reference-guide`, `server-configuration` |
 | `permission_denied: no LLM access` | The person (or `store:<id>` for alarms) has no LLM access | `slop llm usage`; an admin runs `slop llm set` | `llm-access` |
 | `not_found: no store X` | It does not exist, or you hold no level on it (both answer the same) | `slop store ls`; `slop explain can X` as an admin | `access-control` |
 | `not_found: <store> has no actor` / `no action "x"` | `app.json` has no `actor`, the store runs another app, or a typo | `slop app status <store>`; the actor's `actions` in its `actor.js` | `actors` |

@@ -57,6 +57,7 @@ type Config struct {
 	LLM           string `yaml:"llm"`             // "" (off), "pi" (Pi's models through Geppetto) or "fake"
 	Pi            Pi     `yaml:"pi"`
 	Actors        Actors `yaml:"actors"`
+	Eval          Eval   `yaml:"eval"`
 }
 
 // Actors configures the actors' JavaScript runtime.
@@ -66,6 +67,16 @@ type Actors struct {
 	// release as the way back, was removed in SLOP3-021.
 	Runtime string `yaml:"runtime"`
 }
+
+// Eval decides who may run the eval verb. Programs run in the server's own
+// goja runtime, which has no memory limit, so until they run in worker
+// processes (SLOP3-027 P1w) a server can keep eval to its admins.
+type Eval struct {
+	Access string `yaml:"access"` // everyone (the default: anyone signed in) or admins
+}
+
+// EvalAdminsOnly reports whether eval is for admins only (eval.access: admins).
+func (c *Config) EvalAdminsOnly() bool { return c != nil && c.Eval.Access == "admins" }
 
 // Pi configures the sample capability's models: Pi's agent directory, read
 // by Geppetto's Pi provider (pkg/llm/gepp).
@@ -93,6 +104,9 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("%s: actors.runtime: direct was removed (SLOP3-021): use engine, or leave it unset", path)
 	default:
 		return nil, fmt.Errorf("%s: actors.runtime is %q: the only runtime is engine", path, r)
+	}
+	if a := c.Eval.Access; a != "everyone" && a != "admins" {
+		return nil, fmt.Errorf("%s: eval.access is %q: use everyone or admins", path, a)
 	}
 	return c, nil
 }
@@ -130,6 +144,9 @@ func (c *Config) Defaults() {
 	}
 	if c.Actors.Runtime == "" {
 		c.Actors.Runtime = "engine"
+	}
+	if c.Eval.Access == "" {
+		c.Eval.Access = "everyone"
 	}
 }
 
