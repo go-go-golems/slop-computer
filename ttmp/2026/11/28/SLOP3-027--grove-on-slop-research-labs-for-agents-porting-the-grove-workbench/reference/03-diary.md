@@ -254,3 +254,75 @@ The user asked for the porting analysis and for the prototype's assistant to bec
 
 ### Technical details
 - Real-model server config: `llm: pi`, `pi.models.{quick,default,complex}: lunaroute/deepseek-4.1-flash`.
+
+## Step 6: P0: eval's read-only check, its effect, and who may run it
+
+The user approved the plan ("go") and asked for commits at sensible points and a detailed diary. The first milestone is P0, the `eval` fixes, because agents will reach `eval` through MCP. A read-only program could write through `app.verb`, MCP advertised `eval` as read-only, and programs run in the server's own goja runtime with no memory limit. The first two are bugs and are fixed. The third needs worker processes (P1w); meanwhile a setting lets a server keep `eval` to its admins without changing the default.
+
+### Prompt Context
+**User prompt (verbatim):** "ok, go. commit at appropriate intervals and keep a detailed diary as you work (using the diary format from the skill)"
+
+**Follow-up (verbatim, mid-step):** "oen the design doc with md-view view ..." (done: `md-view view …/design-doc/01-porting-grove-to-slop-analysis-and-plan.md`, process 1906292).
+
+**Assistant interpretation:** Carry out the plan in design-doc 01, section 7, in order (P0, P1 with G1, …), committing per milestone on the ticket's branch and writing an investigation-format diary step for each.
+
+**Inferred user intent:** Steady, reviewable progress on Grove with a record a reviewer can follow.
+
+**Commit (code):** 0f7a5ea — "eval: read-only by effect, declared as writing, eval.access (SLOP3-027 P0)" (branch `task/slop3-027-grove-workbench`, not pushed).
+
+### What I did
+- `pkg/commands/eval.go`:
+  - `Effect: verbs.EffectWrite` on the `eval` definition;
+  - the read-only test is now `v.Effect != verbs.EffectRead` (was `v.Scope != verbs.Read`), with the message "%s may write, and this program is read-only";
+  - an `eval.access: admins` refusal at the top of `Run`.
+- `pkg/config/config.go`:
+  - `Config.Eval{Access}`, defaulting to `everyone`;
+  - `Load` refuses any other value than `everyone` or `admins`;
+  - `(*Config).EvalAdminsOnly()`, which is nil-safe.
+- `pkg/commands/env.go`, `commands.go`: `evalEnv` carries `Cfg`.
+- Tests:
+  - `TestEvalReadOnlyRefusesAppVerb` (Pinboard's `kitchen` board): a read-only program's `slop.app.verb({… 'clip add' …})` is refused and adds no clip; reads still run read-only; the same write without read-only goes through.
+  - `TestEvalAccessAdmins`: default and `admins`, as an admin and as a member.
+  - The `eval` annotation in `mcp_test.go`.
+  - `pkg/config/config_test.go` `TestEvalAccess`.
+- Docs:
+  - `cli-reference-guide`: read-only covers `app.verb`; `eval.access`.
+  - `server-configuration`: the table row and the YAML example.
+  - `troubleshooting`: a row for both refusals.
+
+### Why
+- Checking the effect is what the design's pseudocode already said (its L263). The scope answers "may this token call it", the effect answers "may it change something".
+- A setting rather than a new default: changing who may run `eval` on every server is the user's decision (open question 8 in design-doc 01). The setting makes the safe choice one line on staging and production.
+- Keeping `eval`'s scope at read means a read token can still run a program of reads. Each call inside is still checked on its own.
+
+### What worked
+- Targeted host tests: `ok github.com/go-go-golems/slop-computer/pkg/host 1.561s` (TestEvalReadOnlyRefusesAppVerb, TestEvalAccessAdmins, TestEvalProgram, TestMCP…, TestPinboardVerbs).
+- The new test against the old check fails as it should: `want permission_denied, got 200 map[result:map[logs:[] result:<nil>]]`. With the fix it passes.
+- `go test -tags sqlite_fts5 ./...`: exit 0.
+- `golangci-lint` on the changed packages: one issue, `pkg/commands/actors.go:640:2: QF1002`, which main already has.
+
+### What didn't work
+- My first proof that the test fails without the fix was empty: `git stash` also stashed the new test, so the run printed `[no tests to run]`. I redid it by reverting only the read-only line in `eval.go`.
+- The test's first read used `slop.docs.get(…).data.title` and failed with `TypeError: Cannot read property 'title' of undefined`: `docs.get` has no `.data`. The test now returns the document.
+
+### What I learned
+- An unauthenticated request never reaches a verb: `apiPrincipal` answers 401 when `Sessions.Principal` finds no session or token (`pkg/doors/api/api.go:30-35`, `pkg/doors/web/web.go:59-62`). So `callable`'s rule that lets guests call read-scoped verbs does not open `eval` to anonymous callers; the exposure is anyone signed in.
+- `verbs.Def` derives the MCP `readOnlyHint` from the effect alone (`pkg/verbs/def.go:387`).
+
+### What was tricky to build
+- Nothing structural. The subtle point is that `app.verb` cannot say whether a particular app verb writes (app verbs declare no effect), so a read-only program now refuses every app verb, read-only ones included. That is the safe direction, and the docs say so.
+
+### What warrants a second pair of eyes
+- `eval.access: admins` checks `p.IsAdmin()`. For a token that means an admin-scoped token. An admin's ordinary read/write token is refused, which is the same rule other admin verbs follow.
+- Read-only refusing all app verbs could surprise someone using `eval --read-only` to run an app's report verb.
+
+### What should be done in the future
+- P1w: worker processes, then `eval.access` can stay at `everyone` everywhere.
+- Set `eval.access: admins` on staging and production if members there are not all trusted (the user's call).
+
+### Code review instructions
+- `git show 0f7a5ea`, starting with `pkg/commands/eval.go` and `pkg/config/config.go`.
+- `go test -tags sqlite_fts5 -run 'TestEvalReadOnlyRefusesAppVerb|TestEvalAccessAdmins|TestMCP' ./pkg/host/` and `go test ./pkg/config/`.
+
+### Technical details
+- `slop.yaml`: `eval: {access: admins}`. Refusal: `permission_denied: eval is for admins on this server (eval.access: admins)`.
