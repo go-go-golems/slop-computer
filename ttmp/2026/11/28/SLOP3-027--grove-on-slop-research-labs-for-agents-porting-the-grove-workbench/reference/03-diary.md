@@ -596,3 +596,50 @@ Both are on `task/slop3-027-grove-workbench`, not pushed.
   - `import-dry.json`, `import.json`, `TREE.md`, `check.json`;
   - `q-ls-ready.txt` (8 ready: F1, F9, F15, F22, F28, F40, F41, M5);
   - `brief-T6.md`, `whoami.json`, `adopt-from-cli.txt`, `push.txt` (24 files).
+
+## Step 10: Groups in the tree; a local workbench to look at
+
+The user agreed to show groups differently ("ok yeah whatever") and asked to see the workbench running. I added a group state and started a local server with the app, the imported backlog and real models. The page still runs the prototype's in-memory example labs (wiring it to `lab-cw` is G3a), and its assistant answers on an agent session.
+
+### Prompt Context
+**User prompt (verbatim):** "what's this: Decision for you: - Do you accept various/g1-cli-gate/TREE.md? …" then "ok yeah whatever. Can i see a local grove workbench running ?"
+
+**Assistant interpretation:** Explain the gate's acceptance step, apply the proposed group display, and run the workbench locally for the user to open.
+
+**Inferred user intent:** See the thing, not read about it.
+
+**Commit (code):** 29fd2e9 — "apps/grove: a group state for tracks; the tree shows 'N of M done' for groups".
+
+### What I did
+- `config.group` (default `null`, checked against the states by `config.set`); `treeLines` prints `N of M <settled>` for a question in that state, counting the non-group questions under it. The backlog importer adds the state `track` and gives it to the root and the sections. Tests updated (Node: `· 2 of 5 done`; Go: the same line).
+- `scripts/08-serve-workbench.sh`: a server on :18498 with `llm: pi`, every tier `lunaroute/deepseek-4.1-flash`, data in the scratchpad.
+- `scripts/08-setup-workbench.sh`: logs the CLI in, pushes the app, imports the backlog into `lab-cw` (applied), mounts `/lab-cw`, sets `policy grove sample @admin on` and `llm @admin on --budget 500000`.
+- `scripts/09-workbench-shot.mjs`: signs in and takes a screenshot → `various/2026-11-28-grove-workbench-local.png`.
+
+### What worked
+- `node --test`: 8/8; `TestGroveLayerOne`: ok.
+- The import on the new server: `{"config.set":1,"direction.add":2,"link.add":26,"question.put":79,"record.add":38}`.
+- `slop grove lab-cw q tree`: `CW … · 38 of 74 done`, `├─ T  Tensor track (IRWB-019)  · 8 of 19 done`.
+- The screenshot: preset G-01 with a recorded thread; frames `["Grove Workbench","Grove Workbench"]`, `errors: []`.
+
+### What didn't work
+- Nothing new.
+
+### What I learned
+- The prototype ships five compiler-workbench presets (C-01 "The backlog as a tree" to C-05). C-01 is the closest to the imported `lab-cw` until G3a.
+
+### What was tricky to build
+- Nothing; the scripts reuse 07's login.
+
+### What warrants a second pair of eyes
+- The server keeps running in the background of this session (task `bcoiezlrh`) until it is stopped.
+
+### What should be done in the future
+- G3a: the page reads `lab-cw` instead of a preset.
+
+### Code review instructions
+- `git show 29fd2e9`.
+
+### Technical details
+- Open `http://apps.localhost:18498/lab-cw` and sign in as `admin@example.com`.
+- CLI against that server: `SLOP_CREDENTIALS=<scratch>/workbench/creds.json SLOP_SERVER=http://slop.localhost:18498 XDG_CONFIG_HOME=<scratch>/workbench/config slop grove lab-cw …`.
