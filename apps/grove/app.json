@@ -1,6 +1,22 @@
 {
   "title": "Grove Workbench",
-  "type": "grove-workbench",
+  "type": "grove",
   "page": "index.html",
-  "capabilities": { "agent": {} }
+  "actor": "actor.js",
+  "capabilities": {
+    "db": {
+      "rules": [
+        { "path": "lab", "read": "view", "write": "self" },
+        { "path": "q", "read": "view", "write": "self" },
+        { "path": "records", "read": "view", "write": "self" },
+        { "path": "withdrawals", "read": "view", "write": "self" },
+        { "path": "links", "read": "view", "write": "self" },
+        { "path": "directions", "read": "view", "write": "self" },
+        { "path": "identities", "read": "view", "write": "self" },
+        { "path": "flags", "read": "view", "write": "self" }
+      ]
+    },
+    "user": { "scopes": ["profile"] },
+    "agent": {}
+  }
 }
