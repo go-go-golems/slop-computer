@@ -1,0 +1,6 @@
+{
+  "title": "Grove Workbench",
+  "type": "grove-workbench",
+  "page": "index.html",
+  "capabilities": { "agent": {} }
+}
