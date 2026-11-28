@@ -45,6 +45,12 @@ func (s *Door) platformModule(a *actor.Actor) goja.Value {
 				if p = s.Web.PersonAs(ctx, v.Payer, "app:"+a.App()); p == nil {
 					a.Throw("permission_denied", "no person to act as")
 				}
+				// A token's limits come with it, as in actAs: without them an
+				// admin's token without the admin scope would act as a full
+				// admin here, and a read token could write (SLOP3-028 phase 0).
+				if v.Scopes != nil {
+					p.Kind, p.Scopes = access.KindToken, v.Scopes
+				}
 			}
 			args, _ := a.FromJS(arg).(map[string]any)
 			if args == nil {

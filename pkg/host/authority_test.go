@@ -487,3 +487,48 @@ func contains(got any, want map[string]any) string {
 	}
 	return ""
 }
+
+const platformShareActor = `
+const platform = use('platform');
+defineActor({
+  actions: {
+    share: { requires: 'view', run(ctx, args) {
+      try { platform.grants.set({ store: 'mias', subject: '@guest', level: 'view' }); return { ok: true }; }
+      catch (e) { return { code: e.code || String(e), message: e.message }; }
+    } },
+  },
+});
+`
+
+// SLOP3-028 phase 0: use('platform') keeps the caller's token limits. An
+// admin's token without the admin scope acts as a member everywhere, so it
+// must not set a grant on someone else's store through an app either.
+func TestPlatformKeepsTokenScopes(t *testing.T) {
+	h := newHarness(t)
+	full := h.tokenFor("admin@example.com", "read", "write", "admin")
+	limited := h.tokenFor("admin@example.com", "read", "write")
+	mia := h.tokenFor("mia@example.com", "read", "write")
+	h.call(mia, "store.new", map[string]any{"id": "mias"})
+	h.call(full, "store.new", map[string]any{"id": "pf"})
+	h.push(full, map[string]any{"store": "pf", "files": files(map[string]string{
+		"app.json":   `{"title":"PF","actor":"actor.js","capabilities":{"db":{}},"slop":{"platform":["grants.set"]}}`,
+		"actor.js":   platformShareActor,
+		"index.html": "<!doctype html><title>pf</title>",
+	})})
+	h.call(full, "policy.set", map[string]any{"app": "pf", "capability": "platform", "audience": "@member", "value": "on"})
+	h.call(full, "policy.set", map[string]any{"app": "pf", "capability": "platform", "audience": "@admin", "value": "on"})
+	if st, _ := api(t, h, limited, "grant.set", map[string]any{"store": "mias", "subject": "@guest", "level": "view"}); st == 200 {
+		t.Fatal("the limited token set a grant on mias directly")
+	}
+	out := h.call(limited, "actor.call", map[string]any{"store": "pf", "action": "share"}).(map[string]any)
+	if out["ok"] == true {
+		t.Fatalf("the limited token set a grant on mias through use('platform'): %v", out)
+	}
+	if grants := asJSON(h.call(full, "grant.ls", map[string]any{"store": "mias"})); strings.Contains(grants, "@guest") {
+		t.Fatalf("mias has a @guest grant: %s", grants)
+	}
+	// The admin's full token still may.
+	if out := h.call(full, "actor.call", map[string]any{"store": "pf", "action": "share"}).(map[string]any); out["ok"] != true {
+		t.Fatalf("the admin's full token was refused: %v", out)
+	}
+}
