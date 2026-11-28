@@ -643,3 +643,71 @@ The user agreed to show groups differently ("ok yeah whatever") and asked to see
 ### Technical details
 - Open `http://apps.localhost:18498/lab-cw` and sign in as `admin@example.com`.
 - CLI against that server: `SLOP_CREDENTIALS=<scratch>/workbench/creds.json SLOP_SERVER=http://slop.localhost:18498 XDG_CONFIG_HOME=<scratch>/workbench/config slop grove lab-cw …`.
+
+## Step 11: A research agent on a new lab, end to end
+
+The user asked how a research agent works on a Grove board, and whether new boards can be made with an id for agents to post to. Yes. I fixed the one gap that blocked a brand-new lab (`q add` required `--parent`) and ran the whole flow on the local server: a new lab, a token minted and registered for the agent, the agent posting through the CLI and MCP, and its refusals.
+
+### Prompt Context
+**User prompt (verbatim):** "how can a research agent work on a grove board? can we create new grove boards and give them an id and then agents can post to it?"
+
+**Assistant interpretation:** Show, on the running server, the steps from an empty lab to an agent's attributed records, and say what is still missing.
+
+**Inferred user intent:** Start using Grove with their own agents.
+
+**Commit (code):** 5f1253a — "apps/grove: q add without --parent makes a top-level question".
+
+### What I did
+- Checked:
+  - an agent can run the CLI with its own token (`SLOP_TOKEN`, `pkg/client/client.go:109`; documented in `cli-reference-guide`);
+  - `q add` required `--parent`, so a new lab could not get its first question. Made it optional; README updated.
+- Pushed the fix to the running server (`slop push apps/grove --store grove`: version 2).
+- `scripts/10-agent-posts-demo.sh` (secrets only in variables; the transcript masks `slp_…`), transcript in `various/g1-agent-demo/transcript.txt`:
+  1. You make the lab and two questions:
+     - `store new lab-demo --app grove --type grove`;
+     - `lab set --value title=…`;
+     - `q add R`;
+     - `q add R1 --parent R`.
+  2. You mint and register the agent's token:
+     - `token new research-agent-lab-demo --days 1 -o json` (id and secret);
+     - `identity register tok_… --name CELL-A --role research --questions R --subtree --provider Anthropic --model "Claude Opus 5.5" --client "Claude Code"`.
+  3. The agent, with `SLOP_TOKEN=<secret>`:
+     - `lab whoami` shows identity CELL-A, research, on R and under it;
+     - `lab brief R1`;
+     - `rec add attempt R1 … --phase started` → r0001;
+     - `rec add result R1 … --claims fpr=0.0082 --source notes/bloom.md#fpr` → r0002;
+     - the same agent over MCP, `tools/call grove_rec_add` with `Authorization: Bearer` → r0003.
+  4. The agent is refused:
+     - a review: `the role 'research' may not file a review`;
+     - a question of its own: `the role 'research' may not run question.put`;
+     - adopting: `adopt is for a person; CELL-A is a registered research`.
+  5. You: `rec ls`; `rec show r0002`, which has CELL-A, the disclosed Claude Opus 5.5 / Claude Code, and `via: cli:tok_…`; then `token rm`.
+
+### Why
+- One script, run against the live server, answers the question with real output rather than a description, and stays rerunnable.
+
+### What worked
+- Everything above; transcript checked: `grep -c "slp_[A-Za-z0-9]\{10\}"` → 0.
+
+### What didn't work
+- Before the script, I printed `slop token new probe-shape -o json` to learn its shape. My `jq` masked `.secret`, but the secret is in `.token`, so it went to the terminal. The token was on the local test server only; I revoked it at once (`slop token rm tok_ff8b5021ba3dd7378f208af6` → `revoked`). The demo script keeps secrets in variables and masks them in the transcript.
+
+### What I learned
+- `slop token new -o json` → `{"info": {"id", "name", "person", "scopes", "expiresAt", …}, "token": "slp_…"}`.
+- The MCP door needs no `initialize` for a `tools/call`; the result's `structuredContent` is the verb's `{output, result}`.
+
+### What was tricky to build
+- Nothing beyond the secret handling.
+
+### What warrants a second pair of eyes
+- The error message "is a registered research" reads oddly ("a registered research identity" would be better).
+
+### What should be done in the future
+- Adoption from the page needs G3a. Until then the person adopts from the CLI after `lab set --value adopters=people`.
+- A "brief for an agent" text that includes these setup commands (`lab onboard <q>`?) would save every orchestrator from writing it.
+
+### Code review instructions
+- `git show 5f1253a`; read `various/g1-agent-demo/transcript.txt`.
+
+### Technical details
+- MCP for an agent: `claude mcp add --transport http slop http://slop.localhost:18498/mcp --header "Authorization: Bearer $GROVE_TOKEN"`; tools `grove_rec_add`, `grove_q_ls`, `grove_lab_brief`, …, each taking `store`.

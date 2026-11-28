@@ -1,0 +1,150 @@
+$ /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop-g27 store new lab-demo --app grove --type grove
+app: grove
+createdAt: 1795852118721
+id: lab-demo
+madeBy: usr_4ecec77e3125ad9aa96f47ab
+owner: usr_4ecec77e3125ad9aa96f47ab
+type: grove
+
+$ /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop-g27 grove lab-demo lab set --value title=Can a 1 kB Bloom filter replace the 40 kB miss set?
++----------+--------+-------+---------+-------------------------------------------------------------------------------+----------+----------+---------+--------------------------------------------------------------------------------------------------------------------+-----------------------------------------------------+----------------------------------+
+| adopters | fields | group | initial | outcomes                                                                      | reopened | settleBy | settled | states                                                                                                             | title                                               | verdicts                         |
++----------+--------+-------+---------+-------------------------------------------------------------------------------+----------+----------+---------+--------------------------------------------------------------------------------------------------------------------+-----------------------------------------------------+----------------------------------+
+| sessions |        | <nil> | open    | proof, counterexample, computation, implementation, design, partial, dead_end | open     | decision | settled | partial:some results, more to do,settled:settled by an adopted decision,background:context only,open:no result yet | Can a 1 kB Bloom filter replace the 40 kB miss set? | supports, reproduced, challenged |
++----------+--------+-------+---------+-------------------------------------------------------------------------------+----------+----------+---------+--------------------------------------------------------------------------------------------------------------------+-----------------------------------------------------+----------------------------------+
+
+$ /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop-g27 grove lab-demo q add R --title Can a 1 kB Bloom filter replace the 40 kB miss set?
++-------+----+--------+-------+-----------------------------------------------------+
+| flags | id | parent | state | title                                               |
++-------+----+--------+-------+-----------------------------------------------------+
+|       | R  |        | open  | Can a 1 kB Bloom filter replace the 40 kB miss set? |
++-------+----+--------+-------+-----------------------------------------------------+
+
+$ /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop-g27 grove lab-demo q add R1 --parent R --title False-positive rate at our key count --summary Settled by a measured FPR below 1% at 10^5 keys
++-------+----+--------+-------+--------------------------------------+
+| flags | id | parent | state | title                                |
++-------+----+--------+-------+--------------------------------------+
+|       | R1 | R      | open  | False-positive rate at our key count |
++-------+----+--------+-------+--------------------------------------+
+
+minted tok_2ff8c140a06c01e635be1650 for the agent (its secret goes to the agent's environment only)
+
+$ /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop-g27 grove lab-demo identity register tok_2ff8c140a06c01e635be1650 --name CELL-A --role research --questions R --subtree --provider Anthropic --model Claude Opus 5.5 --client Claude Code
++---------------+------------------------------+------------------------------------------------------------+------------------------------+--------+-----------+----------+---------+---------+------------------------------+
+| at            | by                           | disclose                                                   | lineage                      | name   | questions | role     | subtree | targets | token                        |
++---------------+------------------------------+------------------------------------------------------------+------------------------------+--------+-----------+----------+---------+---------+------------------------------+
+| 1795852119284 | usr_4ecec77e3125ad9aa96f47ab | provider:Anthropic,client:Claude Code,name:Claude Opus 5.5 | usr_4ecec77e3125ad9aa96f47ab | CELL-A | R         | research | true    |         | tok_2ff8c140a06c01e635be1650 |
++---------------+------------------------------+------------------------------------------------------------+------------------------------+--------+-----------+----------+---------+---------+------------------------------+
+
+$ /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop-g27 grove lab-demo lab whoami -o json
+[
+{
+  "disclose": {
+    "client": "Claude Code",
+    "name": "Claude Opus 5.5",
+    "provider": "Anthropic"
+  },
+  "id": "tok_2ff8c140a06c01e635be1650",
+  "kind": "identity",
+  "label": "CELL-A",
+  "lineage": [
+    "usr_4ecec77e3125ad9aa96f47ab",
+    "tok_2ff8c140a06c01e635be1650"
+  ],
+  "questions": [
+    "R"
+  ],
+  "role": "research",
+  "subtree": true,
+  "targets": [],
+  "via": "cli:tok_2ff8c140a06c01e635be1650"
+}
+]
+
+$ /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop-g27 grove lab-demo lab brief R1
+## R1 · False-positive rate at our key count  (open)
+
+Path: R › R1
+
+Settled by a measured FPR below 1% at 10^5 keys
+
+### Already tried, do not repeat
+- (none recorded)
+$ /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop-g27 grove lab-demo rec add attempt R1 --title Simulate 10^6 lookups against 10^5 keys --phase started
++------+--------+-------+---------+----------+---------+-----------------------------------------+---------+
+| ai   | by     | id    | kind    | question | status  | title                                   | what    |
++------+--------+-------+---------+----------+---------+-----------------------------------------+---------+
+| used | CELL-A | r0001 | attempt | R1       | current | Simulate 10^6 lookups against 10^5 keys | started |
++------+--------+-------+---------+----------+---------+-----------------------------------------+---------+
+
+$ /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop-g27 grove lab-demo rec add result R1 --title FPR 0.82% at 1 kB with k=7 --outcome computation --claims fpr=0.0082 --claims keys=100000 --source notes/bloom.md#fpr
++------+--------+-------+--------+----------+---------+----------------------------+-------------+
+| ai   | by     | id    | kind   | question | status  | title                      | what        |
++------+--------+-------+--------+----------+---------+----------------------------+-------------+
+| used | CELL-A | r0002 | result | R1       | current | FPR 0.82% at 1 kB with k=7 | computation |
++------+--------+-------+--------+----------+---------+----------------------------+-------------+
+
+$ curl -s $SLOP_SERVER/mcp -H 'Authorization: Bearer slp_…' -d '{…tools/call grove_rec_add…}'
+{"isError":null,"result":{"output":"glaze","result":{"ai":"used","by":"CELL-A","id":"r0003","kind":"result","question":"R1","status":"current","title":"FPR 0.79% with a better hash (via MCP)","what":"computation"}}}
+
+$ /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop-g27 grove lab-demo rec add review R1 --title looks right --target r0002 --verdict supports
+error: permission_denied: the role 'research' may not file a review
+
+$ /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop-g27 grove lab-demo q add R2 --parent R --title a question of its own
+error: permission_denied: the role 'research' may not run question.put
+
+$ /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop-g27 grove lab-demo q adopt R1 r0002
+error: permission_denied: adopt is for a person; CELL-A is a registered research
+
+$ /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop-g27 grove lab-demo rec ls --question R1 -o table
++------+--------+-------+---------+----------+---------+-----------------------------------------+-------------+
+| ai   | by     | id    | kind    | question | status  | title                                   | what        |
++------+--------+-------+---------+----------+---------+-----------------------------------------+-------------+
+| used | CELL-A | r0001 | attempt | R1       | current | Simulate 10^6 lookups against 10^5 keys | started     |
+| used | CELL-A | r0002 | result  | R1       | current | FPR 0.82% at 1 kB with k=7              | computation |
+| used | CELL-A | r0003 | result  | R1       | current | FPR 0.79% with a better hash (via MCP)  | computation |
++------+--------+-------+---------+----------+---------+-----------------------------------------+-------------+
+
+$ /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop-g27 grove lab-demo rec show r0002 -o json
+[
+{
+  "ai_use": "used",
+  "at": 1795852119847,
+  "by": [
+    {
+      "id": "tok_2ff8c140a06c01e635be1650",
+      "label": "CELL-A",
+      "lineage": [
+        "usr_4ecec77e3125ad9aa96f47ab"
+      ],
+      "roles": [
+        "research"
+      ]
+    }
+  ],
+  "claims": {
+    "fpr": 0.0082,
+    "keys": 100000
+  },
+  "id": "r0002",
+  "kind": "result",
+  "outcome": "computation",
+  "question": "R1",
+  "seq": 2,
+  "source": "notes/bloom.md#fpr",
+  "title": "FPR 0.82% at 1 kB with k=7",
+  "tools": [
+    {
+      "client": "Claude Code",
+      "kind": "model",
+      "name": "Claude Opus 5.5",
+      "provider": "Anthropic"
+    }
+  ],
+  "via": "cli:tok_2ff8c140a06c01e635be1650"
+}
+]
+
+$ /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop-g27 token rm tok_2ff8c140a06c01e635be1650
+revoked: tok_2ff8c140a06c01e635be1650
+
