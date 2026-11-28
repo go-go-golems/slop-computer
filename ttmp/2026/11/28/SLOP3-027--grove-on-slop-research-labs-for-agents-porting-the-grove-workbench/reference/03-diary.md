@@ -397,3 +397,114 @@ The second milestone is the one platform feature Grove's first layer needs: an a
 
 ### Technical details
 - `ctx.visitor.via` for a CLI call: `{door: "cli", kind: "token", token: "tok_…", tokenName: "laptop"}`; for a page: `{door: "page", kind: "session", token: null, tokenName: null}`; for a reactor: `{door: "reactor", kind: "store", …}`.
+
+## Step 8: G1, part 1: Grove's rules, operations, actor and backlog importer
+
+G1 is Grove's first layer as a real app: the lab in documents, an actor with one operation table, the client library, and the backlog importer. This step builds and tests everything below the CLI verbs, in Node over an in-memory store. The compiler workbench's real `BACKLOG.md` imports through the real operation table with no check errors. The verbs and the end-to-end gate on a server are step 9.
+
+### Prompt Context
+**User prompt (verbatim):** see step 6. While this step ran:
+- "why does the gate need that?"
+- "t's in ~/code/wesen/2026-11-24--compiler-workbench but we are currently working on it."
+- "you can open a worktree if you want"
+- "continue"
+- "save tepmorary scripts in the scripts/ folder of the ticket so we can track your steps, and don't forget to commit at appropriate intervals and keep a detailed diary as you work (using the diary format from the skill)"
+
+**Assistant interpretation:**
+- The backlog is a gate input, not a dependency. Read it without touching the user's checkout, freeze a copy, and keep the user's research out of the app's tree.
+- Put every ad-hoc script in `scripts/`.
+
+**Inferred user intent:** Progress on G1 that can be followed step by step, without disturbing the compiler workbench while it is being edited.
+
+**Commit (code):** ff3ec83 — "apps/grove: layer 1 rules, operations, actor and backlog importer (SLOP3-027 G1)" (branch `task/slop3-027-grove-workbench`, not pushed).
+
+### What I did
+- Answered why the gate needs the backlog: the design doc's G1 gate (§17.1, L1666) is "the compiler workbench's backlog imports and exports to a TREE.md you accept". It is test data from a real backlog, so it does not need the live file.
+- Read the committed backlog without a worktree or any change in the user's checkout:
+  - `git show e53b255:BACKLOG.md` (HEAD, 2026-11-28 01:49; `git status` showed no local edits to it);
+  - frozen as `sources/compiler-workbench/BACKLOG-e53b255.md` (541 lines, sha256 `ba50a03ec2637a15…`).
+- Read design §8–§11 and §14 in full, and the prototype's layer 1 (`grove-core.js` L1–170, L344–523).
+- Checked the platform for each design assumption:
+  - actors `require` files of the tree;
+  - verbs `require` only files their `include` matches;
+  - verbs cannot read files (no file field types, no `fs`);
+  - `db` has rules but no `indexes`;
+  - `write: "self"` exists ("only through an action");
+  - an unlimited query returns every document (`MaxQueryLimit` caps only `limit()`);
+  - thrown errors keep `.code` and `.extra` (`pkg/actor/actor.go:989-995`);
+  - a commit's revision is `max(rev) + 1` (`pkg/store/turn.go:86`).
+- Wrote the app's library and actor:
+  - `apps/grove/lib/rules.js`: model, rules, flags, views, export, check, transactions;
+  - `lib/ops.js`: the operation table, `identify`, argument checks, plans, `lab.import`, dispatch;
+  - `actor.js`: `call` and `adopt`, the model cache and the flags reactor;
+  - `lib/grove.js`: the client library and plans;
+  - `lib/backlog.js`: the parser.
+- `app.json`: the actor; every Grove collection gets `write: "self"`; `type: grove`.
+- Tests: `test/ops.test.cjs` (8 tests, `node --test`) over an in-memory store, with a made-up `test/testdata/BACKLOG.md` in the real format.
+- Ticket scripts:
+  - `scripts/05-backlog-to-tree.cjs`: the real backlog → in-memory lab → `various/g1-backlog-import/{TREE.md, pages-T6.md, import-summary.json}`;
+  - `scripts/06-backlog-parse-probe.cjs`: the parser probe I had first run inline with `node -e`, saved after the user's reminder.
+
+### Why
+- **`write: "self"` instead of the design's `write: "owner"`.** In G1 an agent holds one of its person's tokens, which has the owner's level. With `owner` rules it could `docs.set` a record and bypass the actor. `self` leaves the actor as the only writer.
+- **Identities registered in the lab.** The registry (`identities/<token id>`, written by a person or a coordinator) stands in for P2b's delegate claims. It gives roles, scopes and disclosure now, and later becomes the claims' fallback. It is attribution and discipline, not containment: the token can still do anything its person can elsewhere on slop. That limit is stated in the commit and must be in the docs.
+- **The importer parses on the caller's side and sends a plan.** Verbs cannot read files, so the CLI verb (step 9) will take the text, and the parser is a library both the verb and the tests load.
+- **The user's backlog stays out of `apps/`.** The app's test uses a backlog I wrote in the same format. The real snapshot stays in the ticket, for the gate.
+- **The model cache follows the revision.** Our own commit is `ctx.rev + 1`; any other write (an import, an owner's direct edit) moves the head past that, and the next turn reloads. The Node test "the model reloads after a write from outside the actor" checks it.
+
+### What worked
+- `node --test apps/grove/test/ops.test.cjs`: 8/8 pass:
+  - import dry then real, then export;
+  - who is calling;
+  - identity disclosure, scope and role;
+  - adoption by session, with the lineage refusal;
+  - flags;
+  - records, correction and the field whitelist;
+  - plans: references, dry runs, all or nothing;
+  - reloading after an outside write.
+- Real backlog (`scripts/05`):
+  - parsed: `{"questions":79,"links":26,"directions":2,"settled":38}`;
+  - applied: `{"config.set":1,"question.put":79,"record.add":38,"link.add":26,"direction.add":2}`;
+  - states: `idea 19, done 38, queued 6, prep 3, decision 3, ready 8, running 2`;
+  - `checkErrors: 0, warnings: 0`.
+- `TREE.md` (excerpt): `├─ T6  exact tiled contractions with a schedule IR, against cuBLAS  · done`, `├─ F1  one cross-engine check  · ready`.
+
+### What didn't work
+- `node --test test/` → `Error: Cannot find module '…/apps/grove/test'`. This Node needs the file path (`node --test test/ops.test.cjs`).
+- First run: `AssertionError … actual: 6, expected: 3` in the import test. A second import duplicated every imported decision, and its `question.put` (state `idea` for done items, before the decision) would have unsettled them. Fixed in `rules.js`:
+  - an imported decision on a question already settled by import returns the existing one;
+  - an import's `question.put` does not change a settled question's state.
+- The first `fields()` in the parser treated `  - **The gap:** …` (a bold label one level down, inside "What we know") as a new field. Only italic labels one level down (`  - _Needed:_`) start fields now, which is how the F and M items write them.
+
+### What I learned
+- The backlog has four shapes of item:
+  - index rows, where ranges like `F1–F41` stand for items defined below;
+  - `### ID: title _(status)_` headings;
+  - bullets `- **F23: title** _(status)_. prose`;
+  - section-only items like R3, which are not in the index.
+- Its directions are `### Title (person, YYYY-MM-DD)` headings.
+- The index's status can be newer than the heading's: T6's heading says "queued third", the index says "done (IRWB-033 …)". The importer prefers the index.
+
+### What was tricky to build
+- **Lineage independence.** A contributor entry stores its ancestors at filing time (`lineage` without its own id), so a later change in the registry does not rewrite history. `dependence(result, review)` refuses the same id, or a reviewer whose ancestors include the result's author. An ancestor's review counts (design 12.4); the test covers both directions.
+- **Plans.** A plan runs against one transaction copy of the model. A step that fails leaves no writes (nothing is applied until the end), and `$ref` resolves against earlier steps' results. `adopt` and nested plans are refused as steps.
+
+### What warrants a second pair of eyes
+- `write: "self"` also stops the owner from fixing a document by hand; repairs go through operations (or a new `lab.repair`). `lab.check` reports what is broken.
+- The root and section questions import in the `idea` state. A `track` or `background` state for containers may read better in `TREE.md`; that is the user's call when they review it.
+- A person's own unregistered token counts as the person for everything except adoption. An agent run with such a token files as the person, with `ai_use: none`. The docs (step 9) must say: register the agent's token, or give it its own account.
+
+### What should be done in the future
+- Step 9: verbs, Go host test with the gate on a server, and docs.
+- G3a: the page on the real lab (the prototype still runs its in-memory lab).
+
+### Code review instructions
+- `git show ff3ec83 -- apps/grove/lib/ops.js apps/grove/lib/rules.js apps/grove/actor.js`.
+- `node --test apps/grove/test/ops.test.cjs`; `node <ticket>/scripts/05-backlog-to-tree.cjs apps/grove <ticket>/sources/compiler-workbench/BACKLOG-e53b255.md /tmp/out`.
+
+### Technical details
+- Documents:
+  - `lab/config` and `lab/seq`;
+  - `q/<id>`, `records/r0001…`, `withdrawals/<record>`;
+  - `links/<origin>~<verb>~<target>` (readable keys; the design's SHA-256 is not available in goja without a module);
+  - `directions/<id>`, `identities/<tok_…>`, `flags/<question>`.
