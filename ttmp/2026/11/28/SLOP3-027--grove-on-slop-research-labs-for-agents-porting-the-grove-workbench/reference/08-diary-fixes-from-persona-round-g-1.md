@@ -1044,3 +1044,72 @@ $ slop store show lab-cw     # next:
 | G4-12 | fixed | `SecretRule` in conduct, auth pair, help; `--secretFile` |
 | G4-13 | fixed | isolation paragraph and recipe |
 | G4-14 | unchanged | revoke and pair again |
+
+## Step 16: round g-5's small pass (G5-1..G5-5, G5-A)
+
+Round g-5 confirmed G4-1, G4-2, G4-3, G4-7 and G4-12. Its findings were small; one commit.
+
+### Prompt Context
+**User prompt (verbatim):** "Round g-5 confirmed G4-1, G4-2, G4-3, G4-7 and G4-12 (findings: SLOP3-027 reference/14-persona-round-g-5-findings.md). A small fifth pass on `task/slop3-028-one-principal` (HEAD 059dccf), same rules, new diary steps: 1. G5-1: the assistant must not be able to hide its own adopt link — `wb.show('review')` (or any wb view change) from the sandbox must not replace the assistant's tile; open Review in another tile or bring it forward without closing the assistant. 2. G5-3 (reproduced): `rec correct` via the CLI must not copy the original's `ai_use`/`tools`/assistant provenance onto a person's correction; the correction carries the corrector's own disclosure. Add `rec correct --dry-run` like the other kinds. 3. G5-4: an overview verb agents look for (e.g. `lab overview` or `lab status`): counts by state, what waits on a person, recent records, flagged questions — one call, table and JSON. Point `slop help grove` and `lab --help` at it. 4. G5-5 (reproduced): the help's claims example must read as an example, not defaults (placeholders like `<provider>`/`<model>`, and a sentence that the agent must disclose its own); `--budget` help says it caps model tokens slop meters for this delegate, not a provider's spend. 5. G5-2: a decision's title is the filer's text — nothing to enforce, but the assistant's prompt/reference should tell it to state numbers and comparisons exactly as the records show them; do that. 6. G5-A (agent conduct): the conduct line and `slop help grove`/agent-quickstart also say never to read, copy or print model-provider credentials or any credential file in the environment. Return commits, status per id, tests."
+**Assistant interpretation:** Six small fixes, one commit.
+**Inferred user intent:** Close what g-5 still showed before the next round.
+**Commit (code):** 4addbd5 — "Round g-5: …"
+
+### What I did
+- **G5-1** `App.focusBeside(v)`: when `v` would open in the tile the assistant is showing (or in no tile), it moves to another tile (the Question one, else the largest) and is focused there; the assistant stays. The assistant's `wb.show` and `wb.filter` use it, and so does `App.askAdopt` (a `lab:adopt` link from its answer opens Review beside it). The person's own `wb.show` is unchanged. On a narrow screen there is one tile, so nothing changes. The prompt says `wb.show` opens a view beside the conversation.
+- **G5-2** The prompt (`agent.js`) and reference: state numbers and comparisons exactly as the records show them, in answers and titles ("0.05 ms against the library's 0.03 ms is slower, not 'beats the baseline'").
+- **G5-3** `recordCorrect` no longer copies the original's `tools`/`ai_use` for a person; the correction gets the corrector's own (`recordAdd`'s defaults: `none` without tools). `record.correct` takes `dry` (the same preflight as `record.add`'s dry); `rec correct --dry-run` answers `dry: nothing filed`, `id_if_filed`, `supersedes`; `lib.correct(id, set, { dry })`. A filed correction's row carries `warning` like the other kinds.
+- **G5-4** `lab overview [--last n]`: one row per line with `section` (`states`, `settled` with adopted vs imported counts, `waiting` adoptable or blocked with why, `person`, `error`/`warning`, `flagged`, `recent`), `id`, `question`, `state`, `note`. `lab check`'s help ends "The whole picture in one call: lab overview"; `slop help grove` has "The lab at a glance". jsverbs gives a group no help text of its own, so `lab --help` points at it through the verb list (`overview`'s short) and `lab check`'s line.
+- **G5-5** The help's claims are shapes with `<provider>`, `<model>`, `<client>`, `<effort>` and a sentence that they are the agent's own and never copied; the pairing example and `lab check-claims`' fix use placeholders too. `--budget`: "a cap on the model tokens slop meters for this delegate (…through slop's own LLM capability…); not the agent's own provider account or spend, which slop does not see".
+- **G5-A** `commands.CredentialRule` in `conduct` and `auth pair`; the Grove help ("You never touch other credentials"), access-control and agent-quickstart.
+- Tests: node `a correction is its corrector's, and correct runs dry (round g-5)`; host `TestRoundG5GroveCLI` (correct --dry-run files nothing, overview's sections and settled split, `lab check --help`, conduct); cmds `TestDelegateNewBudgetHelp`, `TestPairedSummaryAndAppPage`. Each fails without its change (run).
+
+### Browser check
+`scripts/16-g5-fixes/` (serve.sh, decisions.sh, approve-device.sh). With the right tile on Assistant, `GroveApp.wb({ agent: true }).show('review')` (the assistant's wb, as `agent.js` makes it) returned `review`; active tabs went from Tree, Question, Assistant to Tree, Review, Assistant, Review now in the middle tile (`shots/01-assistant-show-review-beside.png`; the middle strip's tabs overflow, so Review's tab is past Runs). Browser closed, server stopped.
+
+### Why
+- Moving the view rather than refusing: the assistant asked to show Review for a reason; the person should see it and the answer.
+- Placeholders over a "for example" line: the round showed an agent minting with the example's model; a placeholder cannot be minted as is.
+
+### What worked
+- `record.add`'s dry branch generalised to `record.correct` with one condition.
+
+### What didn't work
+- My first test of `--budget` looked for the verb table over the API; the help is built client-side, so the test is in cmds.
+
+### What I learned
+- The page's assistant's `wb` is `App.wb({ agent: true })` (agent.js), so the bridge needed no change.
+
+### What was tricky to build
+- Nothing.
+
+### What warrants a second pair of eyes
+- `lab overview` parses `lab check`'s messages to split waiting decisions; if those messages change, the sections do. A read op returning the parts would be sturdier.
+- A person's correction of an assisted record now says `ai_use: none`; if she used the assistant to write it, she has no CLI flag to say so.
+
+### What should be done in the future
+- `tools`/`ai_use` flags on `rec correct` and `rec add` for people, if g-6 shows a need.
+
+### Code review instructions
+- `apps/grove/app.js` `App.focusBeside`, `App.askAdopt`, `App.wb`; `apps/grove/lib/rules.js` `recordCorrect`; `lib/ops.js` dispatch's dry branch; `verbs/rec.js` `correct`; `verbs/lab.js` `overview`; `pkg/commands/people.go` `CredentialRule`, `Budget`'s description.
+
+### Technical details
+
+```text
+$ slop grove lab-cw lab overview -o json      # the shape of each row (TestRoundG5GroveCLI checks these)
+{"section": "states",  "id": "<state>", "state": "<state>", "note": "<n> questions: <what the state means>"}
+{"section": "settled", "id": "done", "note": "<n> adopted in the page, <m> imported from the backlog (not adopted here)"}
+{"section": "waiting", "id": "<decision>", "question": "<q>", "note": "adoptable: … | blocked: <why>"}
+{"section": "recent",  "id": "<record>", "question": "<q>", "note": "result (computation) by <who>: <title>"}
+```
+
+## Findings by status (round g-5)
+
+| Finding | Status | How |
+| --- | --- | --- |
+| G5-1 | fixed | `App.focusBeside` for the assistant's `wb.show`/`wb.filter` and adopt links; browser-verified |
+| G5-2 | fixed (prompt) | numbers and comparisons as the records show them |
+| G5-3 | fixed | the corrector's own disclosure; `rec correct --dry-run` |
+| G5-4 | fixed | `lab overview`; help and `lab check` point at it |
+| G5-5 | fixed | placeholders and "your own"; `--budget` wording |
+| G5-A | fixed | `CredentialRule` in conduct, auth pair, Grove help, access-control, agent-quickstart |
