@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
@@ -93,5 +94,91 @@ func TestReadTokensReadAtTheirLevel(t *testing.T) {
 		"store.rm":  {"id": "mine"},
 	} {
 		h.fail(ro, verb, args, "permission_denied")
+	}
+}
+
+// explain.can --verb answers what the dispatcher does (SLOP3-028 §13): for
+// a read token and a read-write token, every verb in the grid passes the
+// gate exactly when explain.can says it would; a read token trying to
+// write is refused by both, for the same reason.
+func TestExplainVerbMatchesTheDispatcher(t *testing.T) {
+	h := newHarness(t)
+	rw := h.tokenFor("mia@example.com", "read", "write")
+	ro := h.tokenFor("mia@example.com", "read")
+	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+	h.call(rw, "store.new", map[string]any{"id": "mine"})
+	h.call(rw, "docs.set", map[string]any{"store": "mine", "path": "notes/a", "data": map[string]any{"n": 1}})
+	h.call(admin, "store.new", map[string]any{"id": "theirs"})
+	grid := map[string]map[string]any{
+		"docs.get":  {"store": "mine", "path": "notes/a"},
+		"docs.set":  {"store": "mine", "path": "notes/b", "data": map[string]any{"n": 2}},
+		"grant.ls":  {"store": "mine"},
+		"grant.set": {"store": "mine", "subject": "@member", "level": "view"},
+		"sql.query": {"store": "mine", "sql": "SELECT 1"},
+		"files.ls":  {"store": "theirs"},
+	}
+	for _, tok := range []string{ro, rw} {
+		for verb, args := range grid {
+			store := args["store"]
+			ex := h.call(tok, "explain.can", map[string]any{"store": store, "verb": verb}).(map[string]any)
+			st, out := api(t, h, tok, verb, args)
+			e, _ := out["error"].(map[string]any)
+			gate := st == 200 || e == nil || (e["code"] != "permission_denied" && e["code"] != "not_found")
+			if ex["ok"] != gate {
+				t.Errorf("%s with %s: explain says %v, the call: %d %v\n%v", verb, store, ex["ok"], st, out, ex["trace"])
+			}
+			if !gate && ex["code"] != e["code"] {
+				t.Errorf("%s: explain's code %v, the call's %v", verb, ex["code"], e["code"])
+			}
+		}
+	}
+	ex := h.call(ro, "explain.can", map[string]any{"store": "mine", "verb": "docs.set"}).(map[string]any)
+	e := h.fail(ro, "docs.set", grid["docs.set"], "permission_denied")
+	tr := ex["trace"].([]any)
+	if ex["ok"] != false || tr[len(tr)-1] != e["message"] || !strings.Contains(e["message"].(string), "write scope") {
+		t.Fatalf("a read token writing: explain %v, call %v", ex, e)
+	}
+	h.fail(ro, "explain.can", map[string]any{"store": "mine", "verb": "no.such"}, "invalid_argument")
+}
+
+// A read-only token may start a program (eval, app.verb), whose reads run
+// and whose writes are refused step by step (SLOP3-028: Effect program).
+func TestReadTokensRunProgramsOfReads(t *testing.T) {
+	h := newHarness(t)
+	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+	h.call(admin, "store.new", map[string]any{"id": "notes-app"})
+	h.push(admin, map[string]any{"store": "notes-app", "files": files(map[string]string{
+		"app.json":   `{"title": "Notes", "page": "index.html", "slop": {"verbs": {"alias": "nt", "include": ["verbs/*.js"]}}}`,
+		"index.html": "<p>notes</p>",
+		"verbs/note.js": `function show(path) { return require("slop").board().docs.get(path); }
+__verb__("show", { parents: ["note"], short: "Read a note", fields: { path: { argument: true, help: "its path" } } });
+function put(path) { return require("slop").board().docs.set(path, { n: 1 }); }
+__verb__("put", { parents: ["note"], short: "Write a note", fields: { path: { argument: true, help: "its path" } } });`,
+	})})
+	rw := h.tokenFor("mia@example.com", "read", "write")
+	ro := h.tokenFor("mia@example.com", "read")
+	h.call(rw, "store.new", map[string]any{"id": "mine", "app": "notes-app"})
+	h.call(rw, "docs.set", map[string]any{"store": "mine", "path": "notes/a", "data": map[string]any{"title": "Soup"}})
+
+	got := h.call(ro, "eval", map[string]any{"source": `return slop.docs.get({store: "mine", path: "notes/a"})`})
+	if !strings.Contains(asJSON(got), `"title":"Soup"`) {
+		t.Fatalf("eval of a read: %v", got)
+	}
+	e := h.fail(ro, "eval", map[string]any{"source": `slop.docs.set({store: "mine", path: "notes/b", data: {n: 1}})`}, "permission_denied")
+	if !strings.Contains(e["message"].(string), "write scope") {
+		t.Fatalf("eval's write step: %v", e)
+	}
+
+	verb := func(tok, path string) (int, map[string]any) {
+		return api(t, h, tok, "app.verb", map[string]any{"store": "mine", "verb": path, "values": map[string]any{"path": "notes/a"}})
+	}
+	if st, out := verb(ro, "note show"); st != 200 || !strings.Contains(asJSON(out), `"title":"Soup"`) {
+		t.Fatalf("app.verb of a read: %d %v", st, out)
+	}
+	if st, out := verb(ro, "note put"); st == 200 || !strings.Contains(asJSON(out), "write scope") {
+		t.Fatalf("app.verb's write step with a read token: %d %v", st, out)
+	}
+	if st, out := verb(rw, "note put"); st != 200 {
+		t.Fatalf("app.verb's write step with a write token: %d %v", st, out)
 	}
 }
