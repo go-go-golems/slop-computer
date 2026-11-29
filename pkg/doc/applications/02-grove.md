@@ -61,15 +61,18 @@ model it discloses: `provider`, `model` (required except for evaluators),
 the chain claims more than its parent may hand out (such an identity may only
 read), and `adopt`: whether you can adopt here, and if not what you lack.
 
-One valid set of claims per role (give it to `slop delegate new <name>
---store <lab> --level interact --claims grove='…'`; a coordinator also needs
-`--canDelegate`):
+The shape of the claims for each role (give them to `slop delegate new
+<name> --store <lab> --level interact --claims grove='…'`; a coordinator also
+needs `--canDelegate`). These are shapes, not defaults: `provider`, `model`,
+`client` and `effort` are the ones **the agent that will hold the delegate
+actually runs**, which its records disclose. Fill in your own; never copy a
+model name from here or from another agent.
 
 ```json
-{"role":"coordinator","questions":["T"],"subtree":true,"provider":"Anthropic","model":"Claude Opus 5.5","client":"Claude Code"}
-{"role":"research","questions":["T3"],"provider":"Anthropic","model":"Claude Opus 5.5"}
-{"role":"implementation","questions":["T2"],"provider":"OpenAI","model":"gpt-6.2-astra","client":"Codex CLI","effort":"medium"}
-{"role":"review","questions":["T2"],"targets":["r0004"],"provider":"Anthropic","model":"Claude Opus 5.5"}
+{"role":"coordinator","questions":["T"],"subtree":true,"provider":"<provider>","model":"<model>","client":"<client>"}
+{"role":"research","questions":["T3"],"provider":"<provider>","model":"<model>"}
+{"role":"implementation","questions":["T2"],"provider":"<provider>","model":"<model>","client":"<client>","effort":"<effort>"}
+{"role":"review","questions":["T2"],"targets":["r0004"],"provider":"<provider>","model":"<model>"}
 {"role":"evaluator","questions":["T2"]}
 ```
 
@@ -100,6 +103,13 @@ within ten minutes. If it expired, ask for a fresh one (`slop delegate code
 <id>` from their CLI, or the lab's Pair an agent dialog).
 
 ## Read before you work
+
+**The lab at a glance:** `slop grove lab-cw lab overview` answers, in one
+call, how many questions are in each state, how the settled ones were
+settled (adopted in the page, or imported from the backlog), the decisions
+waiting on a person (adoptable or blocked, and why), questions in the
+`decision` state, flagged questions, and the last records (`--last 20`).
+One row per line, with a `section` column; `-o json` for data.
 
 `slop grove lab-cw lab brief T2` is the brief for a question: its path, what
 would settle it, related questions, the directions behind it, what was
@@ -385,6 +395,11 @@ shows: `q show`, `lab check`, `rec ls`, `lab export`. If the person needs to
 see something there, ask them to open it, and name the question and the
 record.
 
+**You never touch other credentials.** Do not read, copy or print a model
+provider's credentials (API keys, `auth.json`, `.env`) or any credential
+file on the machine, the person's or another agent's, not even to set up an
+agent: if an agent needs a model account, the person sets it up for it.
+
 **You never paste a secret or a code.** A delegate's secret or a pairing
 code goes to an agent by an environment variable or a file only it reads
 (`slop delegate new … --secretFile <path>`), never into a chat, a brief, a
@@ -430,7 +445,7 @@ In the lab's page, **Pair an agent** asks for a name, a role (research,
 implementation, review or evaluator), the questions and the model it
 discloses, and gives a code the agent exchanges with `slop auth pair <code>`.
 From the CLI, `slop delegate pair <name> --store lab-cw --level interact
---claims grove='{"role":"review","questions":["T2"],"provider":"Anthropic","model":"Claude Opus 5.5"}'`
+--claims grove='{"role":"review","questions":["T2"],"provider":"<provider>","model":"<model>"}'`
 does the same; `slop delegate new` instead hands you a secret. Agents that
 will review each other's work should not come from the same parent delegate
 (see the independence rule): mint a reviewer from a different delegate of

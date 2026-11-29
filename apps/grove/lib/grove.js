@@ -58,7 +58,7 @@ function create(store, env) {
     // layer 1 writes
     question: (id, set) => call('question.put', { id, set: set || {} }),
     record: (kind, question, fields) => call('record.add', Object.assign({}, fields || {}, { kind, question })),
-    correct: (id, set) => call('record.correct', { id, set: set || {} }),
+    correct: (id, set, o) => call('record.correct', Object.assign({ id, set: set || {} }, o && o.dry ? { dry: true } : {})),
     withdraw: (id, why) => call('record.withdraw', { id, why }),
     link: (origin, verb, target, o) => call('link.add', Object.assign({}, o || {}, { origin, verb, target })),
     unlink: (origin, verb, target) => call('link.rm', { origin, verb, target }),

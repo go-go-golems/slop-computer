@@ -44,7 +44,10 @@ so: `You are now TIMING-1 (dlg_…), a delegate of Imani Okafor on …: lab-cw, 
 most interact, effects write, until …` and its claims for each app. You are
 the delegate, not the person: report it that way. Its secret goes to your
 credentials file; never paste it, or a secret from `slop delegate new`, into
-a chat or a file someone else reads. An expired
+a chat or a file someone else reads. Never read, copy or print other
+credentials either: a model provider's API keys or `auth.json`, `.env` files,
+the person's own slop login; if an agent needs a model account, the person
+sets it up. An expired
 code cannot be retried: ask them for a fresh one (`slop delegate code <id>`,
 or the page they paired you from). The rest of this section is the other way
 in, a device login a person approves.

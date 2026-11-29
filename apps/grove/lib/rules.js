@@ -757,8 +757,10 @@ function recordCorrect(t, a) {
   if (old.kind === 'question') fail('invalid_argument', `${a.id} made question ${old.question}: change the question with question.put`, { fix: `q set ${old.question} --value title=…` });
   ownOr(t, old);
   const base = {};
+  // the correction is its corrector's: their own tools and AI use, never
+  // the original's (round g-5 G5-3: a person's correction kept the page
+  // assistant's "AI used" and its tool)
   for (const k of COMMON.concat(BY_KIND[old.kind])) if (old[k] !== undefined && !['tools', 'ai_use'].includes(k)) base[k] = clone(old[k]);
-  if (t.who.kind !== 'identity' && !t.who.agent) { base.tools = old.tools; base.ai_use = old.ai_use; }
   const set = Object.assign({}, a.set || {});
   for (const k of ['kind', 'question', 'id']) if (k in set) fail('invalid_argument', `a correction cannot change ${k}`, { fix: 'withdraw the record and file a new one' });
   const r = recordAdd(t, Object.assign(base, set, { kind: old.kind, question: old.question }));

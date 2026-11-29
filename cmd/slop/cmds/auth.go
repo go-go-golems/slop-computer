@@ -253,5 +253,5 @@ func pairedSummary(server string, tok map[string]any) string {
 		}
 	}
 	return s + "\nIts secret is stored in your credentials file (slop auth status). Do not paste it into a chat or a file; slop whoami shows this again." +
-		"\nYou act only as this delegate: do not sign in as the person or use their login, and do not widen who can see a store (grants, policies, mounts) to look at a page; if the person needs to see a page, ask them to open it. " + commands.SecretRule + " (" + commands.ConductHelp + ")."
+		"\nYou act only as this delegate: do not sign in as the person or use their login, and do not widen who can see a store (grants, policies, mounts) to look at a page; if the person needs to see a page, ask them to open it. " + commands.SecretRule + ". " + commands.CredentialRule + " (" + commands.ConductHelp + ")."
 }

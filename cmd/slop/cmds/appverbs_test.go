@@ -120,7 +120,8 @@ func TestPairedSummaryAndAppPage(t *testing.T) {
 	for _, want := range []string{"You are now TIMING-1 (dlg_1), a delegate of Imani Okafor on https://s: lab-cw, at most interact, effects write, until 2026-",
 		`Claims for grove: {"questions":["T3"],"role":"research"}`, "Do not paste it into a chat or a file",
 		"You act only as this delegate: do not sign in as the person or use their login, and do not widen who can see a store (grants, policies, mounts) to look at a page; if the person needs to see a page, ask them to open it.",
-		"Never paste a delegate's secret or a pairing code into a chat, a brief, an issue or a file others read"} {
+		"Never paste a delegate's secret or a pairing code into a chat, a brief, an issue or a file others read",
+		"Never read, copy or print a model provider's credentials"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("pairedSummary has no %q:\n%s", want, got)
 		}
@@ -201,5 +202,22 @@ func TestDelegateNewSecretFile(t *testing.T) {
 	}
 	if strings.Contains(string(out), "slp_TESTSECRET") || !strings.Contains(string(out), "written to "+path+" (mode 0600); not printed") {
 		t.Errorf("the output: %s", out)
+	}
+}
+
+// Round g-5 G5-5: --budget is slop's metering, not the agent's provider.
+func TestDelegateNewBudgetHelp(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root := Root()
+	var out strings.Builder
+	root.SetArgs([]string{"delegate", "new", "--help"})
+	root.SetOut(&out)
+	root.SetErr(&strings.Builder{})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	h := strings.Join(strings.Fields(out.String()), " ")
+	if !strings.Contains(h, "a cap on the model tokens slop meters for this delegate") || !strings.Contains(h, "not the agent's own provider account or spend") {
+		t.Errorf("delegate new --help: %s", out.String())
 	}
 }

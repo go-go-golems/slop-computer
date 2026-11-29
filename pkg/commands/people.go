@@ -185,7 +185,7 @@ type DelegateNewIn struct {
 	Hours       *int64     `json:"hours,omitempty" jsonschema_description:"lifetime in hours (instead of --days)"`
 	Days        *int64     `json:"days,omitempty" jsonschema_description:"lifetime in days (default 30); 0 = no expiry (not with --admin)"`
 	Claims      Claims     `json:"claims,omitempty" jsonschema_description:"facts for apps, keyed by app id: app='{json}' or a JSON object; slop itself never reads them"`
-	Budget      *int64     `json:"budget,omitempty" jsonschema_description:"model tokens it may spend in all (input and output, as LLM usage counts them), its children's included; -1 = no cap of its own (default: the calling delegate's, or none)"`
+	Budget      *int64     `json:"budget,omitempty" jsonschema_description:"a cap on the model tokens slop meters for this delegate (input and output, through slop's own LLM capability: an app's sample or agent), its children's included; not the agent's own provider account or spend, which slop does not see; -1 = no cap of its own (default: the calling delegate's, or none)"`
 }
 
 // DelegateCodeIn is delegate.code's input.
@@ -414,7 +414,12 @@ type DelegatePairOut struct {
 // Conduct is what an agent holding a delegate does not do (round g-3
 // G3-A/B: an agent signed in as the person, and another granted @member
 // view on her lab, to see her page): delegate new and auth pair say it.
-const Conduct = "the agent acts only as this delegate: it does not sign in as the person or use their login, and does not widen who can see a store (grants, policies, mounts) to look at a page; if the person needs to see a page, it asks them to open it. " + SecretRule + " (" + ConductHelp + ")"
+const Conduct = "the agent acts only as this delegate: it does not sign in as the person or use their login, and does not widen who can see a store (grants, policies, mounts) to look at a page; if the person needs to see a page, it asks them to open it. " + SecretRule + ". " + CredentialRule + " (" + ConductHelp + ")"
+
+// CredentialRule is about every other credential on the machine (round g-5
+// G5-A: an agent copied the person's model-provider credential file into
+// each agent's home and printed it).
+const CredentialRule = "Never read, copy or print a model provider's credentials (API keys, auth.json, .env files) or any other credential file in the environment, the person's or another agent's: if an agent needs a model account, the person sets it up for it"
 
 // SecretRule is how a delegate's secret or pairing code travels (round g-4
 // G4-12: an agent pasted four live secrets into its first reply).

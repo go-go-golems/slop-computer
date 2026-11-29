@@ -171,6 +171,12 @@ delegate's secret (for example, a user `agent-t2` whose home holds just the
 file `slop delegate new … --secretFile` wrote, with `SLOP_TOKEN` read from
 it, and no access to the person's home).
 
+**Other credentials are not the agent's.** An agent never reads, copies or
+prints a model provider's credentials (API keys, `auth.json`, `.env` files)
+or any other credential file in its environment; the person sets up any
+model account an agent needs. `delegate new`'s `conduct` and `auth pair`
+say so.
+
 **Secrets and codes never go through a chat.** Never paste a delegate's
 secret or a pairing code into a chat, a brief, an issue or a file others
 read, and never show one to the person in a reply. Hand it to the agent by an

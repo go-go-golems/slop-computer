@@ -36,7 +36,7 @@ read('lab.export', { format: 'string?', root: 'string?' }, (t, a) => R.exportTex
 // ---- writes
 op('question.put', { level: 'interact', args: { id: 'string', set: 'object' }, run: R.questionPut, doc: 'Add a question (set needs title and parent) or change one.' });
 op('record.add', { level: 'interact', args: 'record', run: R.recordAdd, doc: 'File a record: question, attempt, result, review or decision.' });
-op('record.correct', { level: 'interact', args: { id: 'string', set: 'object' }, run: R.recordCorrect, doc: 'A new record that supersedes one; the old one stays.' });
+op('record.correct', { level: 'interact', args: { id: 'string', set: 'object', dry: 'bool?' }, run: R.recordCorrect, doc: 'A new record that supersedes one; the old one stays. dry: what it would file, nothing written.' });
 op('record.withdraw', { level: 'interact', args: { id: 'string', why: 'string' }, run: R.recordWithdraw, doc: 'Withdraw a record, saying why.' });
 op('link.add', { level: 'interact', args: { origin: 'string', verb: 'string', target: 'string', reason: 'string', source: 'string?' }, run: R.linkAdd, doc: 'Link two questions, with the reason it holds.' });
 op('link.rm', { level: 'interact', args: { origin: 'string', verb: 'string', target: 'string' }, run: R.linkRm, doc: 'Remove a link.' });
@@ -358,7 +358,7 @@ function dispatch(env, ctx, name, args) {
   const t = R.tx(L, who, ctx.now, { import: def.name === 'lab.import' });
   // record.add with dry: the record as it would be filed, and whether it
   // would count, without filing it (round g-2 G2-4)
-  if (def.name === 'record.add' && args.dry) {
+  if ((def.name === 'record.add' || def.name === 'record.correct') && args.dry) {
     const a = Object.assign({}, args);
     delete a.dry;
     const r = def.run(t, a);

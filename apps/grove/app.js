@@ -689,6 +689,22 @@ App.focus = v => {
   if (!t) { const ts = App.tiles(); t = ts.find(x => x.views.includes('question')) || ts.sort((a, b) => b.views.length - a.views.length)[0]; t.views.push(v); }
   t.active = v; drawStrip(t); showActive(t); saveLayout(); return v;
 };
+// focusBeside shows view v without hiding the assistant (round g-5 G5-1:
+// the assistant's wb.show('review') replaced its own tile, its answer and
+// the adopt link in it): when v would open in the tile the assistant is
+// showing, v moves to another tile. On a narrow screen there is one tile.
+App.focusBeside = v => {
+  const keep = App.tiles().find(t => t.active === 'agent');
+  const t = App.tiles().find(x => x.views.includes(v));
+  if (keep && v !== 'agent' && !App.layout.narrow && (!t || t === keep)) {
+    const others = App.tiles().filter(x => x !== keep);
+    if (others.length) {
+      const dest = others.find(x => x.views.includes('question')) || others.slice().sort((a, b) => b.views.length - a.views.length)[0];
+      removeEverywhere(v); dest.views.push(v); drawStrip(keep);
+    }
+  }
+  return App.focus(v);
+};
 function saveLayout() { if (App.layout.narrow) return; store.set('layout', { name: App.layoutName, tree: strip(App.layout) }); }
 const strip = n => n.t === 'tile' ? { t: 'tile', views: n.views, active: n.active, size: n.size } : { t: 'split', dir: n.dir, size: n.size, kids: n.kids.map(strip) };
 App.setLayout = (nameOrTree, quiet) => {
@@ -723,7 +739,7 @@ App.select = (id, o = {}) => {
 // Review may not be mounted yet (round g-4 G4-1: a lab:adopt link did
 // nothing when Review had never been shown): the request is kept in
 // App.pendingAdopt, and focusing Review mounts it and shows it.
-App.askAdopt = (q, d) => { App.pendingAdopt = { q, d }; App.select(q, { focus: false }); App.focus('review'); };
+App.askAdopt = (q, d) => { App.pendingAdopt = { q, d }; App.select(q, { focus: false }); App.focusBeside('review'); };
 // link follows a lab: link. from: 'agent' when the assistant follows one itself: it cannot adopt.
 App.link = (href, from) => {
   let u; try { u = new URL(String(href).replace(/^lab:/, 'lab://x/')); } catch { App.toast('unknown lab link ' + href, true); return; }
@@ -757,13 +773,13 @@ App.wb = (o = {}) => {
   const W = {
     state: () => ({ lab: Lab.S && Lab.S.store, rev: Lab.S && Lab.S.rev, layout: App.layoutName, visible: App.visible(), selection: Object.fromEntries(Object.entries(App.sel).filter(([, v]) => v)), highlight: [...App.hl] }),
     views: () => ALL.map(v => ({ id: v, title: VIEWS[v].title, about: VIEWS[v].about, visible: App.visible().includes(v) })),
-    show: v => App.focus(v),
+    show: v => o.agent ? App.focusBeside(v) : App.focus(v),
     select: id => App.select(id, { focus: false }),
     layout: x => App.setLayout(x),
     dock: (view, d) => App.dock(view, d),
     layouts: () => Object.keys(LAYOUTS),
     highlight: (ids = [], note) => { ids = [].concat(ids); for (const k of ids) if (!Lab.S.questions[k]) throw new GroveError(`no question '${k}'`); App.hl = new Set(ids); App.hlNote = note || ''; refresh(); return ids.length ? `highlighted ${ids.length}` : 'cleared'; },
-    filter: (view, text) => { if (!App.filters?.[view]) throw new GroveError(`view '${view}' has no filter`, 'filters: ' + Object.keys(App.filters || {}).join(', ')); App.focus(view); App.filters[view](String(text || '')); return 'ok'; },
+    filter: (view, text) => { if (!App.filters?.[view]) throw new GroveError(`view '${view}' has no filter`, 'filters: ' + Object.keys(App.filters || {}).join(', ')); o.agent ? App.focusBeside(view) : App.focus(view); App.filters[view](String(text || '')); return 'ok'; },
     pin: (widget, p = {}) => {
       const ir = ui.ir(widget); if (!ir || !ir.t) throw new GroveError('pin takes a widget', "wb.pin(ui.card('Title').body(ui.bars(rows)), { title, anchor })");
       const live = x => !!x && (x.t === 'live' || (x.body || []).some(live));

@@ -690,3 +690,21 @@ test('a brief outside the caller\'s questions says so (round g-4)', () => {
   assert.doesNotMatch(cell.brief('T6'), /not file on it/);
   assert.match(R.INDEPENDENT, /not minted from the delegate that minted the author \(its siblings and everything below them\); the minter itself, its ancestors, the person and other branches count, and sharing an ancestor above the minter does not matter/);
 });
+
+// Round g-5 G5-3: a person's correction of the assistant's record carries
+// the person's own disclosure, not the assistant's; correct takes dry.
+test('a correction is its corrector\'s, and correct runs dry (round g-5)', () => {
+  const L = seeded();
+  const asst = L.as(assistant);
+  const r = asst.record('result', 'T6', { title: 'beats the baseline', outcome: 'computation' });
+  assert.equal(r.ai_use, 'used');
+  const before = L.docs.size;
+  const dry = L.me.correct(r.id, { title: '0.05 ms against the baseline\'s 0.03 ms' }, { dry: true });
+  assert.equal(dry.dry, true);
+  assert.equal(L.docs.size, before, 'a dry correction files nothing');
+  const c = L.me.correct(r.id, { title: '0.05 ms against the baseline\'s 0.03 ms' });
+  assert.equal(c.supersedes, r.id);
+  assert.equal(c.ai_use, 'none');
+  assert.deepEqual(c.tools, []);
+  assert.ok(c.by.every(b => !(b.roles || []).includes('assistant')), JSON.stringify(c.by));
+});

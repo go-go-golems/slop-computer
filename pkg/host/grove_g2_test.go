@@ -448,3 +448,32 @@ func TestRoundG4GroveHelp(t *testing.T) {
 		t.Errorf("lab import-backlog --help: %s", help)
 	}
 }
+
+// Round g-5 on the CLI: rec correct --dry-run files nothing and a person's
+// correction is hers (G5-3); lab overview answers the lab in one call
+// (G5-4); delegate new's conduct (G5-A).
+func TestRoundG5GroveCLI(t *testing.T) {
+	h, ada := groveLab(t)
+	r, _ := cliOn(t, h, ada, "lab-cw", "rec", "add", "result", "T2", "--title", "beats the baseline", "--outcome", "computation", "--output", "json")
+	rid := between(r, `"id": "`, `"`)
+	out, msg := cliOn(t, h, ada, "lab-cw", "rec", "correct", rid, "--title", "0.05 ms against 0.03 ms", "--dry-run", "--output", "json")
+	if msg != "" || !strings.Contains(out, `"dry": "nothing filed"`) || !strings.Contains(out, `"supersedes": "`+rid+`"`) {
+		t.Errorf("rec correct --dry-run: %s %s", msg, out)
+	}
+	if ls := verbJSON(t, h, ada, "rec ls", map[string]any{"question": "T2", "kind": "result"}); strings.Count(ls, `"id"`) != 1 {
+		t.Errorf("a dry correction filed: %s", ls)
+	}
+	out, msg = cliOn(t, h, ada, "lab-cw", "lab", "overview", "--output", "json")
+	for _, want := range []string{`"section": "states"`, `"section": "settled"`, "adopted in the page", "imported from the backlog (not adopted here)", `"section": "recent"`, "result (computation) by "} {
+		if msg != "" || !strings.Contains(out, want) {
+			t.Errorf("lab overview has no %q: %s %s", want, msg, out)
+		}
+	}
+	if help, _ := cliOn(t, h, ada, "lab-cw", "lab", "check", "--help"); !strings.Contains(help, "The whole picture in one call: lab overview") {
+		t.Errorf("lab check --help: %s", help)
+	}
+	nw := h.call(ada, "delegate.new", map[string]any{"name": "g5", "hours": 1}).(map[string]any)
+	if c, _ := nw["conduct"].(string); !strings.Contains(c, "Never read, copy or print a model provider's credentials") {
+		t.Errorf("conduct: %q", c)
+	}
+}

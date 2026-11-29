@@ -78,14 +78,16 @@ __verb__('question', { parents: ['rec', 'add'], short: 'File a question record: 
   dryRun: { type: 'bool', help: 'File nothing: check it as the lab would (its fields, your scope) and say what it would be filed as' },
 } });
 
-function correct(id, title, body, source, outcome, verdict, claims) {
-  const r = cli.run(a => a.correct(id, cli.clean({ title, body, source, outcome, verdict, claims: cli.kv(claims, 'claims') })));
+function correct(id, title, body, source, outcome, verdict, claims, dryRun) {
+  const r = cli.run(a => a.correct(id, cli.clean({ title, body, source, outcome, verdict, claims: cli.kv(claims, 'claims') }), { dry: !!dryRun }));
   cli.say(r);
-  return cli.rrow(r);
+  if (dryRun) return cli.clean({ dry: 'nothing filed', kind: r.kind, question: r.question, id_if_filed: r.would_be, supersedes: id, counts: r.counts, rule: r.rule });
+  return Object.assign(cli.rrow(r), (r.warnings || []).length ? { warning: r.warnings.join('; ') } : {});
 }
 __verb__('correct', { parents: ['rec'], short: 'File a correction that supersedes a record', fields: {
   id: { argument: true, help: 'The record' }, title: { help: 'New title' }, body: { help: 'New body' }, source: { help: 'New source' },
   outcome: { help: 'New outcome (a result)' }, verdict: { help: 'New verdict (a review)' }, claims: { type: 'stringList', help: 'name=value' },
+  dryRun: { type: 'bool', help: 'File nothing: say what the correction would be filed as' },
 } });
 
 function withdraw(id, why) { return cli.rrow(cli.run(a => a.withdraw(id, why))); }
