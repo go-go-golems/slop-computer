@@ -153,7 +153,8 @@ func evalPool(cfg *config.Config) (*jseval.Pool, error) {
 		idle = *e.Idle
 	}
 	return jseval.NewPool(jseval.Config{Command: cmd, Workers: e.Workers, Idle: idle, MemoryMB: e.MemoryMB,
-		Timeout: time.Duration(e.TimeoutS) * time.Second, MaxCalls: e.MaxCalls})
+		Timeout: time.Duration(e.TimeoutS) * time.Second, MaxCalls: e.MaxCalls,
+		Slots: jseval.SlotLimits{PerCredential: e.Slots.PerCredential, PerPerson: e.Slots.PerPerson, PerMinute: e.Slots.PerMinute}})
 }
 
 // New builds a server.

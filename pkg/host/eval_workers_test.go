@@ -4,8 +4,12 @@ package host
 // its own worker; the server, and everyone else's requests, keep running.
 
 import (
+	"bytes"
+	"encoding/json"
+	"net/http"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -97,4 +101,47 @@ func TestEvalSourceCap(t *testing.T) {
 	h := newHarness(t)
 	tok := h.tokenFor("bob@example.com")
 	h.fail(tok, "eval", map[string]any{"source": "return 1;" + strings.Repeat(" ", 256<<10)}, "invalid_argument")
+}
+
+func TestEvalSlots(t *testing.T) {
+	h := newHarnessWith(t, func(c *config.Config) { c.Eval.TimeoutS = 5 })
+	bob := h.tokenFor("bob@example.com")
+	ann := h.tokenFor("ann@example.com")
+	long := map[string]any{"source": `const t = Date.now(); while (Date.now() - t < 1500) {} return 'done'`}
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if st, out := api(t, h, bob, "eval", long); st != 200 {
+				t.Errorf("bob's long eval: %d %v", st, out)
+			}
+		}()
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for h.srv.Env.Eval.Stats().Running < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the two evals did not start: %+v", h.srv.Env.Eval.Stats())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	// A third from the same delegate is refused, with when to retry.
+	body, _ := json.Marshal(map[string]any{"source": "return 1"})
+	req, _ := http.NewRequest("POST", h.ts.URL+"/api/v1/eval", bytes.NewReader(body))
+	req.Host = h.cfg.Hosts.Main
+	req.Header.Set("Authorization", "Bearer "+bob)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := readJSON(t, resp)
+	e, _ := out["error"].(map[string]any)
+	if resp.StatusCode != 429 || resp.Header.Get("Retry-After") != "2" || e["code"] != "rate_limited" || e["extra"].(map[string]any)["retry_after"] != 2.0 {
+		t.Fatalf("third eval: %d %q %v", resp.StatusCode, resp.Header.Get("Retry-After"), out)
+	}
+	// Another person's eval runs.
+	if res := h.call(ann, "eval", map[string]any{"source": "return 'ann'"}).(map[string]any); res["result"] != "ann" {
+		t.Fatalf("ann = %v", res)
+	}
+	wg.Wait()
 }

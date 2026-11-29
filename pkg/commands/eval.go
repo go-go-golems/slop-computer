@@ -33,7 +33,7 @@ func runEval(ctx context.Context, e evalEnv, p access.Principal, source string, 
 		return nil, verbs.Errf("unavailable", "eval has no worker pool on this server")
 	}
 	inner := p.Through("eval")
-	job := jseval.Job{Source: source, Args: args, TS: ts, Verbs: evalScope(e.Verbs)}
+	job := jseval.Job{Who: evalWho(p), Source: source, Args: args, TS: ts, Verbs: evalScope(e.Verbs)}
 	return e.Pool.Run(ctx, job, func(ctx context.Context, name string, a map[string]any) (any, error) {
 		v, ok := e.Verbs.Get(name)
 		if !ok || v.Name == "eval" {
@@ -45,6 +45,18 @@ func runEval(ctx context.Context, e evalEnv, p access.Principal, source string, 
 		}
 		return e.Verbs.Call(ctx, inner, name, a)
 	})
+}
+
+// evalWho is whose slots a program takes: the credential (the delegate,
+// else the browser session, else the subject) and the person.
+func evalWho(p access.Principal) jseval.Who {
+	cred := "sub:" + p.ID()
+	if id, _ := p.Token(); id != "" {
+		cred = "dlg:" + id
+	} else if c := p.Cred(); c.SessionID != "" {
+		cred = "ses:" + c.SessionID
+	}
+	return jseval.Who{Credential: cred, Person: p.ID(), Admin: p.IsAdmin()}
 }
 
 // evalScope is every verb a program can call: all but eval itself.

@@ -55,6 +55,7 @@ type Config struct {
 	MaxMessage int           // one message, and the program's result (16 MiB)
 	Logs       int           // log lines per program (1000)
 	LogBytes   int           // log bytes per program (1 MiB)
+	Slots      SlotLimits    // one caller's share (Admin: Workers)
 }
 
 func (c *Config) defaults() {
@@ -82,6 +83,7 @@ func (c *Config) defaults() {
 	if c.Wait <= 0 {
 		c.Wait = 2 * time.Second
 	}
+	c.Slots.defaults(c.Workers)
 }
 
 // killGrace is how much longer than a program's timeout the server waits
@@ -94,8 +96,9 @@ const killGrace = 250 * time.Millisecond
 // timeout or protocol violation, or after a job whose heap passed half its
 // limit.
 type Pool struct {
-	cfg  Config
-	base string // the parent of the workers' empty directories
+	cfg   Config
+	base  string // the parent of the workers' empty directories
+	slots *Slots
 
 	mu     sync.Mutex
 	idle   []*worker
@@ -105,7 +108,7 @@ type Pool struct {
 	closed bool
 	nextID atomic.Int64
 
-	started, retired, killed atomic.Int64
+	started, retired, killed, running atomic.Int64
 }
 
 // Stats are a pool's counts, for tests and measurements.
@@ -115,13 +118,14 @@ type Stats struct {
 	Killed  int64 // workers the server killed (timeout, cancel, protocol violation)
 	Live    int   // started and not exited
 	Idle    int   // waiting for a job
+	Running int64 // programs holding a slot (waiting for a worker or running)
 }
 
 // Stats are the pool's counts now.
 func (p *Pool) Stats() Stats {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return Stats{Started: p.started.Load(), Retired: p.retired.Load(), Killed: p.killed.Load(), Live: p.n, Idle: len(p.idle)}
+	return Stats{Started: p.started.Load(), Retired: p.retired.Load(), Killed: p.killed.Load(), Live: p.n, Idle: len(p.idle), Running: p.running.Load()}
 }
 
 // NewPool makes a pool; it starts no worker (Warm does).
@@ -134,7 +138,7 @@ func NewPool(cfg Config) (*Pool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("eval pool: %w", err)
 	}
-	return &Pool{cfg: cfg, base: base, all: map[*worker]bool{}, free: make(chan struct{})}, nil
+	return &Pool{cfg: cfg, base: base, slots: NewSlots(cfg.Slots), all: map[*worker]bool{}, free: make(chan struct{})}, nil
 }
 
 // Config is the pool's configuration, with its defaults.
@@ -176,6 +180,7 @@ func (p *Pool) Close() {
 
 // Job is one program for Run.
 type Job struct {
+	Who    Who // whose it is: its slots
 	Source string
 	Args   any
 	TS     bool
@@ -195,6 +200,13 @@ func (p *Pool) Run(ctx context.Context, job Job, call ServerCall) (any, error) {
 	if len(job.Source) > MaxSource {
 		return nil, verbs.Errf("invalid_argument", "a program is at most %d KiB", MaxSource>>10)
 	}
+	release, serr := p.slots.Acquire(job.Who)
+	if serr != nil {
+		return nil, serr
+	}
+	defer release()
+	p.running.Add(1)
+	defer p.running.Add(-1)
 	w, err := p.get(ctx)
 	if err != nil {
 		return nil, err
