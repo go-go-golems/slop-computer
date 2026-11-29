@@ -56,9 +56,10 @@ func TestEvalInfiniteLoop(t *testing.T) {
 	if e["message"] != "eval timed out" || len(e["extra"].(map[string]any)["logs"].([]any)) != 1 {
 		t.Fatalf("loop = %v", e)
 	}
-	// Retired, not reused, though its own timer ended the loop cleanly.
+	// Not reused: retired, though its own timer ended the loop cleanly (or,
+	// when the server's kill came first, as under -race, killed).
 	deadline := time.Now().Add(3 * time.Second)
-	for h.srv.Env.Eval.Stats().Retired != 1 {
+	for s := h.srv.Env.Eval.Stats(); s.Retired+s.Killed != 1; s = h.srv.Env.Eval.Stats() {
 		if time.Now().After(deadline) {
 			t.Fatalf("the worker was not retired: %+v", h.srv.Env.Eval.Stats())
 		}
@@ -67,6 +68,9 @@ func TestEvalInfiniteLoop(t *testing.T) {
 }
 
 func TestEvalLargeResultIsRefused(t *testing.T) {
+	if raceDetector {
+		t.Skip("under -race the worker's shadow memory passes 512 MiB first (resource_exhausted, also safe)")
+	}
 	// 512 MiB workers, so that the 64 MiB string and its JSON fit and the
 	// worker, not the memory limit, refuses the result.
 	h := newHarnessWith(t, func(c *config.Config) { c.Eval.MemoryMB = 512 })
