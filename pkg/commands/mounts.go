@@ -693,6 +693,15 @@ func (e mountEnv) show(ctx context.Context, p access.Principal, id string) (map[
 			}
 		}
 		out["mounted"] = urls
+		// an app with a page that is not mounted has no page yet (round
+		// g-3 G3-5: a new lab's page was said to be at /<lab>)
+		if app, _ := out["app"].(map[string]any); len(urls) == 0 && app != nil && app["page"] != nil && app["page"] != "" {
+			who := "a server admin runs"
+			if p.IsAdmin() {
+				who = "run"
+			}
+			next = append(next, "no page yet: "+id+" is not mounted; "+who+" slop mount set <live host> /"+id+" "+id+" (slop server hosts lists the hosts)")
+		}
 	}
 	data := map[string]any{}
 	colls, _ := st.Collections(ctx)

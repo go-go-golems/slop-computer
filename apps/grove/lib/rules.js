@@ -156,6 +156,12 @@ function node(L, id) {
   if (f.includes('decision-waiting')) out.waiting = waiting(L, id).map(d => { const p = adoptProblems(L, d); return `${d.id} (${d.action}): ${p.length ? 'cannot be adopted: ' + p.join('; ') : 'a person can adopt it in the lab\'s page'}`; });
   return out;
 }
+// waitingWords: each waiting decision, adoptable or blocked (round g-3 G3-6:
+// two questions flagged decision-waiting read as two ready for the person,
+// when one would be refused).
+function waitingWords(L, id) {
+  return waiting(L, id).map(d => `${d.id} ${adoptProblems(L, d).length ? 'blocked: lab check says why' : 'adoptable in the page'}`);
+}
 // waiting: the current decisions on a question newer than the adopted one.
 function waiting(L, id) {
   const q = L.q[id];
@@ -175,7 +181,7 @@ function find(L, f) {
       if (Array.isArray(v) ? !v.includes(val) : val !== v) return false;
     }
     return true;
-  }).map(k => Object.assign(clone(L.q[k]), { flags: flags(L, k) }));
+  }).map(k => { const f = flags(L, k); const o = Object.assign(clone(L.q[k]), { flags: f }); if (f.includes('decision-waiting')) o.waiting = waitingWords(L, k); return o; });
 }
 
 function recordView(L, r) {
@@ -312,7 +318,8 @@ function treeLines(L, roots) {
     const q = L.q[k];
     const f = flags(L, k);
     const state = L.config.group && q.state === L.config.group ? groupCount(L, k) : q.state;
-    out.push(`${top ? '' : pre + (last ? '└─ ' : '├─ ')}${q.id}  ${q.title}  · ${state}${f.length ? ' · ' + f.join(', ') : ''}`);
+    const w = f.includes('decision-waiting') ? ` (${waitingWords(L, k).join(', ')})` : '';
+    out.push(`${top ? '' : pre + (last ? '└─ ' : '├─ ')}${q.id}  ${q.title}  · ${state}${q.adopted && q.adopted.imported ? ' (imported)' : ''}${f.length ? ' · ' + f.join(', ') + w : ''}`);
     if (depth > 32) return;
     const kids = children(L, k);
     kids.forEach((c, i) => walk(c, top ? '' : pre + (last ? '   ' : '│  '), i === kids.length - 1, false, depth + 1));
@@ -415,6 +422,10 @@ function adoptProblems(L, d) {
 function independentReview(L, id) {
   const recs = L.rorder.map(k => L.records[k]).filter(r => r.question === id && isCurrent(L, r));
   const results = recs.filter(r => r.kind === 'result');
+  // an imported settlement is the backlog's word, not evidence filed here
+  // (round g-3 G3-8: "no current result yet" read as work still expected)
+  const q = L.q[id];
+  if (!results.length && q && q.adopted && q.adopted.imported) return `no: settled by an imported decision (${q.adopted.decision}, the backlog's word); no result is recorded here`;
   if (!results.length) return 'no: no current result yet';
   const reviews = recs.filter(v => v.kind === 'review' && SUPPORTS.includes(v.verdict) && results.some(r => r.id === v.target));
   if (!reviews.length) return `no: no supporting review of ${results.map(r => r.id).join(', ')} yet`;

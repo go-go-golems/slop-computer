@@ -115,7 +115,8 @@ func TestPairedSummaryAndAppPage(t *testing.T) {
 		"delegate": map[string]any{"id": "dlg_1", "name": "TIMING-1", "stores": []any{"lab-cw"}, "maxLevel": "interact", "effects": "write", "expiresAt": "1795929581063",
 			"claims": map[string]any{"grove": map[string]any{"role": "research", "questions": []any{"T3"}}}}})
 	for _, want := range []string{"You are now TIMING-1 (dlg_1), a delegate of Imani Okafor on https://s: lab-cw, at most interact, effects write, until 2026-",
-		`Claims for grove: {"questions":["T3"],"role":"research"}`, "Do not paste it into a chat or a file"} {
+		`Claims for grove: {"questions":["T3"],"role":"research"}`, "Do not paste it into a chat or a file",
+		"You act only as this delegate: do not sign in as the person or use their login, and do not widen who can see a store (grants, policies, mounts) to look at a page; if the person needs to see a page, ask them to open it (slop help access-control)."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("pairedSummary has no %q:\n%s", want, got)
 		}

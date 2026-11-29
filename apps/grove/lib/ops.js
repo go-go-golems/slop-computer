@@ -158,7 +158,10 @@ function publicWho(w) {
 // adoptLine: lab whoami's answer to "can I adopt?" (round g-2 G2-3).
 function adoptLine(t) {
   const lacks = adoptNeeds(t.who, t.level, t.L);
-  return lacks.length ? `no: adopt needs ${lacks.join('; ')}` : `yes${t.who.session ? '' : ' (this lab lets people adopt with their own delegate)'}`;
+  // the page is the store's mount: the actor cannot see mounts, so it says
+  // where to look (round g-3 G3-5: a new lab has no page until mounted)
+  const page = 'the lab\'s page is its mount: slop store show ' + t.meta.store + ' lists it under mounted, or says it is not mounted yet';
+  return lacks.length ? `no: adopt needs ${lacks.join('; ')} (${page})` : `yes${t.who.session ? '' : ' (this lab lets people adopt with their own delegate)'}`;
 }
 
 // claimsCheck: claims checked as identify would read them on a delegate

@@ -152,6 +152,12 @@ agents page (a session); her CLI login sees what was made from it. Platform
 admins keep `--all`. `delegate ls` shows each one's `state` (live, pairing,
 revoked, expired); `--live` hides the ended ones.
 
+**An agent acts only as its delegate.** It does not sign in as the person
+(in a browser or with their CLI login), and does not widen who can see a
+store (a grant, a policy, a mount) to look at a page. If the person needs to
+see a page, the agent asks them to open it. `delegate new` (its `conduct`)
+and `auth pair` say so.
+
 **A delegate cannot be changed in place.** To narrow one (no more
 `canDelegate`, a lower level, fewer stores), revoke it (`slop delegate rm
 <id>`; `--dryRun` lists the delegates made from it, which end with it) and

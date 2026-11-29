@@ -1,6 +1,7 @@
 package host
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -72,7 +73,7 @@ func TestGroveRoundG2Verbs(t *testing.T) {
 	}
 	rid := between(out, `"id": "`, `"`)
 	out, _, msg = cliOn3(t, h, mate, "lab-cw", "rec", "add", "review", "T2", "--title", "ok", "--target", rid, "--verdict", "supports", "--dry-run", "--output", "json")
-	if msg != "" || !strings.Contains(out, `"dry": true`) || !strings.Contains(out, "no: REVIEW-B, who wrote") || !strings.Contains(out, "was minted under "+coID+", the delegate that minted CELL-A") || !strings.Contains(out, "Let A be the result's author") {
+	if msg != "" || !strings.Contains(out, `"dry": "nothing filed"`) || !strings.Contains(out, "no: REVIEW-B, who wrote") || !strings.Contains(out, "was minted under "+coID+", the delegate that minted CELL-A") || !strings.Contains(out, "Let A be the result's author") {
 		t.Errorf("rec add review --dry-run: %s %s", msg, out)
 	}
 	if ls := verbJSON(t, h, ada, "rec ls", map[string]any{"question": "T2", "kind": "review"}); ls != "[]" {
@@ -136,6 +137,9 @@ func TestRoundG2SlopCLI(t *testing.T) {
 		"claims": map[string]any{"grove": map[string]any{"role": "coordinator", "model": "m"}}}).(map[string]any)
 	if k, _ := out["keep"].(string); !strings.Contains(k, "not into a chat, a brief or a committed file") {
 		t.Errorf("delegate new's keep: %q", k)
+	}
+	if c, _ := out["conduct"].(string); !strings.Contains(c, "does not sign in as the person") || !strings.Contains(c, "asks them to open it") {
+		t.Errorf("delegate new's conduct: %q", c)
 	}
 	co, coID := out["secret"].(string), out["info"].(map[string]any)["id"].(string)
 	who := h.call(co, "whoami", nil).(map[string]any)
@@ -272,5 +276,40 @@ func TestRoundG3SlopCLI(t *testing.T) {
 	}
 	if _, msg := (&clientCall{h, bob}).call("store.show", map[string]any{"store": "grove"}); !strings.Contains(msg, "not_found: no store grove") {
 		t.Errorf("store show grove for someone without a lab: %s", msg)
+	}
+}
+
+// G3-5, G3-6, G3-9, G3-10 on the CLI: store show of an unmounted lab says it
+// has no page and who mounts it; q ls says which waiting decision is
+// adoptable; rec add result --dry-run files nothing; an unknown verb with a
+// flag after it is an unknown command, with the group's verbs.
+func TestRoundG3GroveCLI(t *testing.T) {
+	h, ada := groveLab(t)
+	sh := h.call(ada, "store.show", map[string]any{"store": "lab-cw"}).(map[string]any)
+	if !strings.Contains(fmt.Sprint(sh["next"]), "no page yet: lab-cw is not mounted; a server admin runs slop mount set <live host> /lab-cw lab-cw") {
+		t.Errorf("store show of an unmounted lab: %v", sh["next"])
+	}
+	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+	h.call(admin, "mount.set", map[string]any{"host": h.cfg.Hosts.Live[0], "path": "/lab-cw", "store": "lab-cw"})
+	if sh := h.call(ada, "store.show", map[string]any{"store": "lab-cw"}).(map[string]any); strings.Contains(asJSON(sh["next"]), "no page yet") {
+		t.Errorf("store show of a mounted lab: %v", sh["next"])
+	}
+	out, _, msg := cliOn3(t, h, ada, "lab-cw", "rec", "add", "result", "T2", "--title", "x", "--outcome", "computation", "--dry-run", "--output", "json")
+	if msg != "" || !strings.Contains(out, `"dry": "nothing filed"`) || !strings.Contains(out, `"id_if_filed": "r`) {
+		t.Errorf("rec add result --dry-run: %s %s", msg, out)
+	}
+	if ls := verbJSON(t, h, ada, "rec ls", map[string]any{"question": "T2", "kind": "result"}); ls != "[]" {
+		t.Errorf("a dry run filed a result: %s", ls)
+	}
+	r, _ := cliOn(t, h, ada, "lab-cw", "rec", "add", "result", "T2", "--title", "x", "--outcome", "computation", "--output", "json")
+	rid := between(r, `"id": "`, `"`)
+	cliOn(t, h, ada, "lab-cw", "rec", "add", "decision", "T2", "--title", "done", "--action", "resolve", "--basis", rid)
+	if out, msg := cliOn(t, h, ada, "lab-cw", "q", "ls", "--flag", "decision-waiting", "--output", "json"); !strings.Contains(out, "decision-waiting (r") || !strings.Contains(out, "blocked: lab check says why)") {
+		t.Errorf("q ls --flag decision-waiting: %s %s", msg, out)
+	}
+	for _, args := range [][]string{{"lab", "snapshot", "-o", "json"}, {"lab", "snapshot", "--output", "json"}} {
+		if _, msg := cliOn(t, h, ada, "lab-cw", args...); !strings.Contains(msg, `unknown command "snapshot" for "slop on lab-cw lab"`) || !strings.Contains(msg, "its verbs are ") {
+			t.Errorf("%v: %s", args, msg)
+		}
 	}
 }

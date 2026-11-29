@@ -616,3 +616,36 @@ test('G3b: what the assistant files discloses it, server-side; its review is not
   bot.link('T6', 'extends', 'T', { reason: 'it is part of it' });
   assert.equal(page.links({ origin: 'T6' })[0].assistant, true);
 });
+
+// Round g-3 G3-6, G3-8, G3-9 and G3-5: q ls and q tree tell an adoptable
+// waiting decision from a blocked one; an imported settlement is marked as
+// imported and q show does not say a result is still expected; every kind
+// files nothing with dry; whoami's adopt line says where the page is.
+test('waiting decisions, imported settlements, dry runs of every kind (round g-3)', () => {
+  const L = memLab();
+  const me = L.as(myDelegate);
+  const p = backlog.parse(fs.readFileSync(BACKLOG, 'utf8'), { root: 'CW' });
+  me.import(p, { dry: false });
+  const done = me.find({ state: 'done' })[0];
+  assert.match(me.node(done.id).independent_review, /^no: settled by an imported decision \(r\d+, the backlog's word\); no result is recorded here$/);
+  assert.match(me.export({ format: 'tree' }), new RegExp(`${done.id}  [^\\n]*· done \\(imported\\)`));
+  const open = me.find({}).filter(q => q.state !== 'done' && !(q.state || '').includes('group') && !me.node(q.id).children.length).slice(0, 2).map(q => q.id);
+  const [qa, qb] = open;
+  const r1 = me.record('result', qa, { title: 'found', outcome: 'computation' });
+  const v1 = me.record('review', qa, { title: 'ok', target: r1.id, verdict: 'reproduced', by: ['usr_other'] });
+  const ok = me.record('decision', qa, { title: 'settle', action: 'resolve', basis: [r1.id, v1.id] });
+  const r2 = me.record('result', qb, { title: 'found', outcome: 'computation' });
+  const blocked = me.record('decision', qb, { title: 'settle', action: 'resolve', basis: [r2.id] });
+  const w = Object.fromEntries(me.find({ flag: 'decision-waiting' }).map(q => [q.id, q.waiting]));
+  assert.deepEqual(w[qa], [`${ok.id} adoptable in the page`]);
+  assert.deepEqual(w[qb], [`${blocked.id} blocked: lab check says why`]);
+  assert.match(me.export({ format: 'tree' }), new RegExp(`${qb}  .* · decision-waiting \\(${blocked.id} blocked: lab check says why\\)`));
+  const before = L.docs.size;
+  for (const [kind, f] of [['attempt', { phase: 'started' }], ['result', { outcome: 'computation' }], ['question', { id: 'QX' }]]) {
+    const d = me.record(kind, qa, Object.assign({ title: 'dry', dry: true }, f));
+    assert.equal(d.dry, true, kind);
+    assert.ok(d.would_be, kind);
+  }
+  assert.equal(L.docs.size, before, 'a dry run files nothing');
+  assert.match(me.whoami().adopt, /\(the lab's page is its mount: slop store show lab-cw lists it under mounted, or says it is not mounted yet\)$/);
+});

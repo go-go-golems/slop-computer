@@ -10,7 +10,7 @@ const app = () => grove.create(require('slop').board());
 // message (client.Describe), so run passes the error on as it is.
 function run(f) { return f(app()); }
 const clean = o => { const r = {}; for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)) r[k] = v; return r; };
-const qrow = q => ({ id: q.id, parent: q.parent || '', state: q.state, flags: (q.flags || []).join(','), title: q.title });
+const qrow = q => ({ id: q.id, parent: q.parent || '', state: q.state + (q.adopted && q.adopted.imported ? ' (imported)' : ''), flags: (q.flags || []).join(',') + (q.waiting ? ` (${q.waiting.join(', ')})` : ''), title: q.title });
 const rrow = r => ({
   id: r.id, kind: r.kind, question: r.question,
   what: r.outcome || (r.verdict ? `${r.verdict} ${r.target}` : '') || r.action || r.phase || '',

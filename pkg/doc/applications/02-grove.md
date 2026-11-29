@@ -108,7 +108,18 @@ states in the order work moves through them), not a status. **Flags** are
 derived and need attention: `disputed` (a current challenge nobody answered),
 `decision-waiting` (a decision newer than the adopted one), and
 `fresh-review-needed` (evidence behind the adopted decision was corrected or
-withdrawn).
+withdrawn). `q ls` and `q tree` say of each waiting decision whether it is
+`adoptable in the page` or `blocked` (`lab check` says why).
+
+A question the backlog marked done is settled by an **imported decision**:
+`q ls` shows its state as `done (imported)`, `q tree` and `lab export` mark it
+`(imported)`, and `q show` says `settled by an imported decision …; no result
+is recorded here`. That is the backlog's word, not evidence filed in the lab.
+
+`lab check` lists two kinds of entries: what breaks the lab's invariants
+(`error`, `warning`: a decision that would be refused) and what waits on a
+person (`person`: a decision to adopt, a question in the `decision` state).
+Empty means neither.
 
 ## File an attempt, then a result
 
@@ -184,11 +195,12 @@ So a reviewer minted from the person's login counts against workers that a
 coordinator minted under that login, and one minted from the coordinator
 does not.
 
-**Ask before you file.** `rec add review T2 --target r0004 --verdict
-reproduced --title '…' --dry-run` files nothing and answers `counts: yes: it
-would count for adopting r0004 (REVIEW-C is not CELL-A, …)` or `counts: no:
-…` with the reason and the rule. `rec add decision … --dry-run` says whether
-a person could adopt the decision.
+**Ask before you file.** Every `rec add` kind takes `--dry-run`: it checks
+the record as the lab would (its fields, your scope), files nothing, and
+answers `dry: nothing filed` with `id_if_filed` (the id it would get; no
+record has it). For a review it also answers `counts: yes: it would count for
+adopting r0004 (REVIEW-C is not CELL-A, …)` or `counts: no: …` with the
+reason and the rule; for a decision, whether a person could adopt it.
 
 Grove tells you when it files: a review that would not count is filed with a
 `warning:` on stderr that says why and names the rule, for example `warning:
@@ -262,6 +274,20 @@ questions stay settled; one the backlog no longer marks done is listed in
 text as the backlog's, at import, and says when the lab's state has moved.
 Only people import.
 
+**Give the lab a page.** Adopting happens in the lab's page, and a new lab
+has none until a server admin mounts it:
+
+```bash
+slop server hosts                                  # the live hosts
+slop mount set apps.example.com /lab-cw lab-cw     # a server admin
+slop store show lab-cw                             # mounted: its URL
+```
+
+Until then `store show` says `no page yet: lab-cw is not mounted`, and
+`mount set` refused for you says to ask a server admin. Do not tell the
+person their page is at `/lab-cw` before `store show` lists it under
+`mounted`.
+
 ## The lab's page
 
 The lab's page (the store's mount, such as `/lab-cw`) shows this lab, as
@@ -289,6 +315,13 @@ Selection, layout, the assistant's threads, widgets and notes are the
 viewer's, kept in their browser; nothing in the lab changes when you
 rearrange the page. To point a person at a decision, name the question and
 the record: they find it under Review.
+
+**You do not open the person's page.** Do not sign in as the person, use
+their login's token in a browser, or widen who can see the lab (a grant, a
+policy, a mount) so that you can look at it. The CLI shows you what the page
+shows: `q show`, `lab check`, `rec ls`, `lab export`. If the person needs to
+see something there, ask them to open it, and name the question and the
+record.
 
 ## The page's assistant
 
@@ -336,6 +369,11 @@ will review each other's work should not come from the same parent delegate
 (see the independence rule): mint a reviewer from a different delegate of
 yours, or have a person review.
 
+A delegate cannot be changed in place: to narrow one, revoke it (`slop
+delegate rm <id>`; `--dryRun` lists the ones made from it, which end with it)
+and pair or make it again. A delegate sees and revokes only itself and the
+delegates made from it; the person's login sees all of theirs.
+
 ## Common refusals and what to do
 
 Every refusal prints its next step under the message (`fix:`).
@@ -356,6 +394,8 @@ Every refusal prints its next step under the message (`fix:`).
 | `a question becomes done only through an adopted decision` | `q set --value state=done` cannot settle | File a decision |
 | `writing records/… needs self` | Grove's documents are written only by its actor | Use the verbs, never `slop docs set` on a lab |
 | `--value takes name=value; '…' has no name` | A list flag piece with no `name=` | One `name=value` per flag; a comma inside a value is kept |
+| `mount.set is for admins` | Only a server admin mounts a store | Ask one, as `fix:` says; until then the lab has no page |
+| `unknown command "snapshot" for "slop on lab-cw lab": its verbs are …` | Not a verb of that group (`lab.snapshot` is the page's operation) | One of the verbs listed |
 | `that pairing code is unknown, already used or expired` | Codes work once, for ten minutes | Ask for a fresh code (`slop delegate code <id>`) |
 
 ## See Also

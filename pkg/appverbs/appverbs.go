@@ -375,19 +375,24 @@ func strictVerbGroups(c *cobra.Command) {
 			if len(args) == 0 {
 				return cmd.Help()
 			}
-			names := []string{}
-			for _, s := range cmd.Commands() {
-				if !s.Hidden && s.Name() != "help" {
-					names = append(names, s.Name())
-				}
-			}
-			hint := ""
-			if s := cmd.SuggestionsFor(args[0]); len(s) > 0 {
-				hint = fmt.Sprintf("; did you mean %q?", s[0])
-			}
-			return fmt.Errorf("unknown command %q for %q%s: its verbs are %s (%s --help)", args[0], cmd.CommandPath(), hint, strings.Join(names, ", "), cmd.CommandPath())
+			return unknownVerb(cmd, args[0])
 		}
 	}
+}
+
+// unknownVerb is the error for a word that is none of group's verbs.
+func unknownVerb(group *cobra.Command, word string) error {
+	names := []string{}
+	for _, s := range group.Commands() {
+		if !s.Hidden && s.Name() != "help" {
+			names = append(names, s.Name())
+		}
+	}
+	hint := ""
+	if s := group.SuggestionsFor(word); len(s) > 0 {
+		hint = fmt.Sprintf("; did you mean %q?", s[0])
+	}
+	return fmt.Errorf("unknown command %q for %q%s: its verbs are %s (%s --help)", word, group.CommandPath(), hint, strings.Join(names, ", "), group.CommandPath())
 }
 
 var unknownFlag = regexp.MustCompile(`unknown flag: --([A-Za-z0-9-]+)`)
@@ -396,6 +401,11 @@ var unknownFlag = regexp.MustCompile(`unknown flag: --([A-Za-z0-9-]+)`)
 // (round g-2 G2-6: rec ls --question E2 once worked; it is rec ls E2), and
 // the command's help for any other unknown flag.
 func flagError(c *cobra.Command, err error, positional []string) error {
+	// a group's unknown word followed by a flag (lab snapshot -o json):
+	// the word is what is wrong, not the flag (round g-3 G3-10)
+	if a := c.Flags().Args(); c.HasSubCommands() && len(a) > 0 {
+		return unknownVerb(c, a[0])
+	}
 	if m := unknownFlag.FindStringSubmatch(err.Error()); m != nil {
 		for _, a := range positional {
 			if a == m[1] {

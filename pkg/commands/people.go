@@ -81,7 +81,7 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 				if err != nil {
 					return DelegateNewOut{}, mintErr(err)
 				}
-				return DelegateNewOut{Secret: secret, Info: row, Note: expiryNote(req.Principal, spec.Lifetime, row), Keep: SecretKeep}, nil
+				return DelegateNewOut{Secret: secret, Info: row, Note: expiryNote(req.Principal, spec.Lifetime, row), Keep: SecretKeep, Conduct: Conduct}, nil
 			}}.Verb(),
 		verbs.Def[DelegateNewIn, DelegatePairOut]{Name: "delegate.pair", Doc: "Make a delegate held by a pairing code instead of a secret: give the code to an agent, which exchanges it once, within 10 minutes, for its own secret (slop auth pair <code>); slop delegate code <id> gives it a fresh code until then. The limits are delegate new's.", Effect: access.EffectWrite, Action: authz.Account,
 			Run: func(req verbs.Req, in DelegateNewIn) (DelegatePairOut, error) {
@@ -390,10 +390,11 @@ func limitsOut(l access.Limits) *LimitsOut {
 
 // DelegateNewOut is delegate.new's result.
 type DelegateNewOut struct {
-	Info   identity.DelegateRow `json:"info"`
-	Secret string               `json:"secret"`
-	Keep   string               `json:"keep"`           // what to do with the secret (round g-2 G2-12)
-	Note   string               `json:"note,omitempty"` // its expiry was cut by its chain: which link, until when
+	Info    identity.DelegateRow `json:"info"`
+	Secret  string               `json:"secret"`
+	Keep    string               `json:"keep"`           // what to do with the secret (round g-2 G2-12)
+	Conduct string               `json:"conduct"`        // what the agent holding it does not do (round g-3 G3-A/B)
+	Note    string               `json:"note,omitempty"` // its expiry was cut by its chain: which link, until when
 }
 
 // DelegatePairOut is delegate.pair's and delegate.code's result.
@@ -404,6 +405,14 @@ type DelegatePairOut struct {
 	Note          string               `json:"note,omitempty"`
 	Next          string               `json:"next"`
 }
+
+// Conduct is what an agent holding a delegate does not do (round g-3
+// G3-A/B: an agent signed in as the person, and another granted @member
+// view on her lab, to see her page): delegate new and auth pair say it.
+const Conduct = "the agent acts only as this delegate: it does not sign in as the person or use their login, and does not widen who can see a store (grants, policies, mounts) to look at a page; if the person needs to see a page, it asks them to open it (" + ConductHelp + ")"
+
+// ConductHelp is where Conduct is explained.
+const ConductHelp = "slop help access-control"
 
 // SecretKeep is what delegate new says about the secret it shows once.
 const SecretKeep = "shown once: hand it to the agent's environment (SLOP_TOKEN, or a file only it reads), not into a chat, a brief or a committed file; anyone holding it acts as this delegate until it is revoked (slop delegate rm)"

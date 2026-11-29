@@ -2,7 +2,7 @@
 const cli = require('../lib/cli.js');
 
 function check() { return cli.run(a => a.check()); }
-__verb__('check', { parents: ['lab'], short: 'What breaks the invariants (empty when none)' });
+__verb__('check', { parents: ['lab'], short: 'What breaks the lab\'s invariants (error, warning: a decision that would be refused) and what waits on a person (person: a decision to adopt); empty when neither' });
 
 function exportLab(root, format) { return cli.run(a => a.export(cli.clean({ format, root }))); }
 __verb__('exportLab', { name: 'export', parents: ['lab'], short: 'The lab as Markdown: tree (TREE.md), page or pages; lab export T2 --format page is one question', output: 'text', fields: {
