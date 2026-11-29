@@ -59,6 +59,18 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 				}
 				return DelegateNewOut{Secret: secret, Info: row}, nil
 			}}.Verb(),
+		verbs.Def[DelegateNewIn, DelegatePairOut]{Name: "delegate.pair", Doc: "Make a delegate held by a pairing code instead of a secret: give the code to an agent, which exchanges it once, within 10 minutes, for its own secret (slop auth pair <code>). The limits are delegate new's.", Effect: access.EffectWrite, Action: authz.Account,
+			Run: func(req verbs.Req, in DelegateNewIn) (DelegatePairOut, error) {
+				spec, err := in.spec(req.Principal.Limits())
+				if err != nil {
+					return DelegatePairOut{}, err
+				}
+				row, code, err := e.People.StartPairing(req.Context, req.Principal, spec)
+				if err != nil {
+					return DelegatePairOut{}, mintErr(err)
+				}
+				return DelegatePairOut{Code: code, CodeExpiresAt: *row.PairExpiresAt, Info: row}, nil
+			}}.Verb(),
 		verbs.Def[DelegateRmIn, DelegateRmOut]{Name: "delegate.rm", Doc: "Revoke a delegate and every delegate made from it (its subject or an admin).", Effect: access.EffectWrite, Action: authz.Account,
 			Run: func(req verbs.Req, in DelegateRmIn) (DelegateRmOut, error) {
 				revoked, err := e.People.Revoke(req.Context, req.Principal, in.ID)
@@ -182,6 +194,13 @@ func limitsOut(l access.Limits) *LimitsOut {
 type DelegateNewOut struct {
 	Info   identity.DelegateRow `json:"info"`
 	Secret string               `json:"secret"`
+}
+
+// DelegatePairOut is delegate.pair's result.
+type DelegatePairOut struct {
+	Info          identity.DelegateRow `json:"info"`
+	Code          string               `json:"code"`          // exchanged once: slop auth pair <code>
+	CodeExpiresAt int64                `json:"codeExpiresAt"` // ms
 }
 
 // DelegateRmOut is delegate.rm's result.

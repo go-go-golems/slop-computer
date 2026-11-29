@@ -8,10 +8,11 @@ import (
 
 	"github.com/go-go-golems/slop-computer/pkg/config"
 	"github.com/go-go-golems/slop-computer/pkg/doors/web"
+	"github.com/go-go-golems/slop-computer/pkg/httpx"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
 )
 
-// Door serves /auth/* and /device.
+// Door serves /auth/*, /device and the People and agents page.
 type Door struct {
 	Cfg    *config.Config
 	Web    *web.Sessions
@@ -20,4 +21,7 @@ type Door struct {
 	// oidcLogin starts an OIDC sign-in (nil until Setup configures OIDC).
 	oidcLogin func(w http.ResponseWriter, r *http.Request, ret string)
 	oidc      *identity.Provider
+
+	// pairs limits the pairing exchange per address.
+	pairs httpx.Limiter
 }

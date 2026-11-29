@@ -83,6 +83,10 @@ type DelegateSpec struct {
 	Limits   access.Limits // Expires is ignored: Lifetime sets it
 	Lifetime time.Duration // 0: never; a delegate never outlives its chain
 	Claims   map[string]json.RawMessage
+	// App is the app a person mints it through (use('agents') in its
+	// actor), recorded with it; "" when minted directly. Only the actor
+	// door sets it.
+	App string
 }
 
 // DelegateRow is a delegate as stored and listed (never with its secret).
@@ -108,8 +112,13 @@ type DelegateRow struct {
 	Depth       int            `json:"depth,omitempty"` // in a tree listing: 0 for a root
 	// Module is the Go module a trust delegate is for (holder app); ""
 	// for every other delegate.
-	Module    string `json:"module,omitempty"`
-	holderRef string
+	Module string `json:"module,omitempty"`
+	// App is the app it was minted through (use('agents')); "" otherwise.
+	App string `json:"app,omitempty"`
+	// PairExpiresAt is when a pairing delegate's code stops working (ms);
+	// nil once it was exchanged, and for every other holder.
+	PairExpiresAt *int64 `json:"pairExpiresAt,omitempty"`
+	holderRef     string
 }
 
 // Live reports a delegate neither revoked nor expired at now (ms).
@@ -147,14 +156,16 @@ func (r DelegateRow) record(subj access.Subject) access.DelegateRecord {
 }
 
 const delegateCols = `id, coalesce(parent, ''), subject, issued_by, holder_kind, coalesce(holder_ref, ''), name, stores,
-	max_level, effects, admin, can_delegate, budget, spent, claims, created_at, expires_at, last_used_at, revoked_at, coalesce(module, '')`
+	max_level, effects, admin, can_delegate, budget, spent, claims, created_at, expires_at, last_used_at, revoked_at, coalesce(module, ''),
+	coalesce(app, ''), pair_expires_at`
 
 func scanDelegate(row interface{ Scan(...any) error }) (DelegateRow, error) {
 	var r DelegateRow
 	var stores, claims sql.NullString
-	var exp, used, rev sql.NullInt64
+	var exp, used, rev, pair sql.NullInt64
 	err := row.Scan(&r.ID, &r.Parent, &r.Subject, &r.IssuedBy, &r.Holder, &r.holderRef, &r.Name, &stores,
-		&r.MaxLevel, &r.Effects, &r.Admin, &r.CanDelegate, &r.Budget, &r.Spent, &claims, &r.CreatedAt, &exp, &used, &rev, &r.Module)
+		&r.MaxLevel, &r.Effects, &r.Admin, &r.CanDelegate, &r.Budget, &r.Spent, &claims, &r.CreatedAt, &exp, &used, &rev, &r.Module,
+		&r.App, &pair)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, sysdb.ErrNotFound
 	}
@@ -177,7 +188,7 @@ func scanDelegate(row interface{ Scan(...any) error }) (DelegateRow, error) {
 	for _, v := range []struct {
 		n   sql.NullInt64
 		out **int64
-	}{{exp, &r.ExpiresAt}, {used, &r.LastUsedAt}, {rev, &r.RevokedAt}} {
+	}{{exp, &r.ExpiresAt}, {used, &r.LastUsedAt}, {rev, &r.RevokedAt}, {pair, &r.PairExpiresAt}} {
 		if v.n.Valid {
 			n := v.n.Int64
 			*v.out = &n
@@ -224,6 +235,23 @@ func (d *Accounts) Delegates(ctx context.Context, subject string) ([]DelegateRow
 // delegates (members and admins) mint, admin power is for platform admins
 // and must expire within MaxAdminDays.
 func (d *Accounts) Mint(ctx context.Context, from access.Principal, spec DelegateSpec) (DelegateRow, string, error) {
+	return d.mintHeld(ctx, from, spec, access.HolderBearer)
+}
+
+// PairMinutes is how long a pairing code can be exchanged.
+const PairMinutes = 10
+
+// StartPairing makes a delegate as Mint does, held by a pairing code
+// instead of a secret (SLOP3-028 §9.5): nobody can act with it until an
+// agent exchanges the code (Pair), once, within PairMinutes. It returns
+// the delegate and the code, shown once; only its hash is stored.
+func (d *Accounts) StartPairing(ctx context.Context, from access.Principal, spec DelegateSpec) (DelegateRow, string, error) {
+	return d.mintHeld(ctx, from, spec, access.HolderPairing)
+}
+
+// mintHeld is Mint and StartPairing: the delegate, held by a new bearer
+// secret or a new pairing code, which it returns.
+func (d *Accounts) mintHeld(ctx context.Context, from access.Principal, spec DelegateSpec, holder access.HolderKind) (DelegateRow, string, error) {
 	person := from.Subject().Person
 	if from.Subject().Kind != access.SubjectPerson || person == nil || person.Kind != "user" {
 		return DelegateRow{}, "", refuse("permission_denied", "only signed-in people make delegates")
@@ -301,9 +329,13 @@ func (d *Accounts) Mint(ctx context.Context, from access.Principal, spec Delegat
 	if e := from.Limits().Expires; e != 0 && (lim.Expires == 0 || lim.Expires > e) {
 		lim.Expires = e
 	}
-	secret := ids.Secret("slp_")
+	secret, pairExp := ids.Secret("slp_"), sql.NullInt64{}
+	if holder == access.HolderPairing {
+		secret = ids.UserCode()
+		pairExp = sql.NullInt64{Int64: now + PairMinutes*time.Minute.Milliseconds(), Valid: true}
+	}
 	dl, err := d.mint.Delegate(access.DelegateRecord{ID: ids.New("dlg_", 12), Parent: parent, Name: name, IssuedBy: from.ID(), Subject: from.Subject(),
-		Holder: access.Holder{Kind: access.HolderBearer, Ref: ids.Hash(secret)}, Limits: lim, Claims: spec.Claims, Created: now})
+		Holder: access.Holder{Kind: holder, Ref: ids.Hash(secret)}, Limits: lim, Claims: spec.Claims, Created: now})
 	if err != nil {
 		return DelegateRow{}, "", err
 	}
@@ -321,12 +353,21 @@ func (d *Accounts) Mint(ctx context.Context, from access.Principal, spec Delegat
 	}
 	err = d.Tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO delegates (id, parent, subject, issued_by, holder_kind, holder_ref, name, stores,
-			max_level, effects, admin, can_delegate, budget, claims, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			dl.ID(), sysdb.NullStr(parent), from.ID(), dl.IssuedBy(), string(access.HolderBearer), dl.Holder().Ref, name, stores,
-			lim.MaxLevel.String(), string(lim.Effects), lim.Admin, lim.CanDelegate, lim.Budget, claims, now, sysdb.NullInt(exp)); err != nil {
+			max_level, effects, admin, can_delegate, budget, claims, created_at, expires_at, pair_expires_at, app)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			dl.ID(), sysdb.NullStr(parent), from.ID(), dl.IssuedBy(), string(holder), dl.Holder().Ref, name, stores,
+			lim.MaxLevel.String(), string(lim.Effects), lim.Admin, lim.CanDelegate, lim.Budget, claims, now, sysdb.NullInt(exp),
+			pairExp, sysdb.NullStr(spec.App)); err != nil {
 			return err
 		}
-		_, err := sysdb.Log(ctx, tx, now, from.ID(), from.ViaLabel(), "delegate "+dl.ID()+" ("+name+") created",
+		what := "delegate " + dl.ID() + " (" + name + ") created"
+		if holder == access.HolderPairing {
+			what += ", waiting to be paired"
+		}
+		if spec.App != "" {
+			what += " through " + spec.App
+		}
+		_, err := sysdb.Log(ctx, tx, now, from.ID(), from.ViaLabel(), what,
 			sysdb.Change{Kind: "delegate", Key: dl.ID(), Op: "create", After: describe(lim, parent)})
 		return err
 	})

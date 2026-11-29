@@ -14,7 +14,7 @@ import (
 
 func authCmd() *cobra.Command {
 	auth := &cobra.Command{Use: "auth", Short: "Log in to a slop server and manage the stored login (a delegate)"}
-	auth.AddCommand(authLoginCmd(), authStatusCmd(), authLogoutCmd())
+	auth.AddCommand(authLoginCmd(), authPairCmd(), authStatusCmd(), authLogoutCmd())
 	return auth
 }
 
@@ -69,25 +69,8 @@ func authLoginCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				creds, err := client.LoadCredentials()
+				l, err := saveLogin(server, name, tok)
 				if err != nil {
-					return err
-				}
-				l := client.Login{Name: name, SavedAt: time.Now().UTC().Format(time.RFC3339)}
-				l.Token, _ = tok["token"].(string)
-				l.TokenID, _ = tok["tokenId"].(string)
-				l.ExpiresAt = tok["expiresAt"]
-				if u, ok := tok["user"].(map[string]any); ok {
-					l.User = u
-				}
-				if sc, ok := tok["scopes"].([]any); ok {
-					for _, s := range sc {
-						l.Scopes = append(l.Scopes, fmt.Sprint(s))
-					}
-				}
-				creds.Servers[server] = l
-				creds.Default = server
-				if err := creds.Save(); err != nil {
 					return err
 				}
 				fmt.Fprintf(os.Stderr, "Logged in to %s as %v with scopes %v (delegate %s).\n", server, l.User["name"], l.Scopes, l.TokenID)
@@ -100,6 +83,58 @@ func authLoginCmd() *cobra.Command {
 	cmd.Flags().StringVar(&scopes, "scopes", "", "comma-separated scopes to ask for (default: all your role allows)")
 	cmd.Flags().IntVar(&days, "days", 30, "lifetime in days (0 = no expiry; with the admin scope 1–90)")
 	return cmd
+}
+
+// saveLogin stores the login a device login or a pairing handed out (the
+// keys of /auth/device/token and /auth/pair) as server's, and makes it the
+// default.
+func saveLogin(server, name string, tok map[string]any) (client.Login, error) {
+	creds, err := client.LoadCredentials()
+	if err != nil {
+		return client.Login{}, err
+	}
+	l := client.Login{Name: name, SavedAt: time.Now().UTC().Format(time.RFC3339)}
+	l.Token, _ = tok["token"].(string)
+	l.TokenID, _ = tok["tokenId"].(string)
+	l.ExpiresAt = tok["expiresAt"]
+	if u, ok := tok["user"].(map[string]any); ok {
+		l.User = u
+	}
+	if sc, ok := tok["scopes"].([]any); ok {
+		for _, s := range sc {
+			l.Scopes = append(l.Scopes, fmt.Sprint(s))
+		}
+	}
+	creds.Servers[server] = l
+	creds.Default = server
+	return l, creds.Save()
+}
+
+func authPairCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "pair <code>",
+		Short: "Become the delegate a person paired for you: exchange its code (slop delegate pair, the People and agents page, or an app) for its secret, once",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := client.Resolve(flagServer) // --server, SLOP_SERVER or the default login's
+			if err != nil {
+				return err
+			}
+			server := c.Server
+			c.Token = "" // the code is the credential
+			var tok map[string]any
+			if err := c.Post("/auth/pair", map[string]any{"code": args[0]}, &tok); err != nil {
+				return err
+			}
+			name, _ := tok["name"].(string)
+			l, err := saveLogin(server, name, tok)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(os.Stderr, "Paired with %s as %v: delegate %s (%s), scopes %v.\n", server, l.User["name"], l.TokenID, name, l.Scopes)
+			return nil
+		},
+	}
 }
 
 func clientFor(server string) (*client.Client, error) {

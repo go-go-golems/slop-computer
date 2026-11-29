@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/httpx"
 	"github.com/go-go-golems/slop-computer/pkg/registry"
 )
 
@@ -64,7 +65,7 @@ func (s *Door) runAPIChain(c *apiCall) bool {
 
 // limitStep takes a token from the bucket of (mount, rule, key).
 func (s *Door) limitStep(c *apiCall, rl registry.RateLimitConfig, key string, now time.Time) bool {
-	ok, retry := s.limiter.take(c.mount+"|"+rl.Per+"|"+key, rl, now)
+	ok, retry := s.limiter.Take(c.mount+"|"+rl.Per+"|"+key, httpx.Rate{Limit: rl.Limit, Burst: rl.Burst, Window: rl.WindowDuration()}, now)
 	if ok {
 		return true
 	}

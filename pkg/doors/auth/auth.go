@@ -14,8 +14,8 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
 
-// Routes registers sign-in, sign-out, the session probe, the OIDC callback
-// and device login.
+// Routes registers sign-in, sign-out, the session probe, the OIDC callback,
+// device login and the pairing exchange.
 func (s *Door) Routes(m *http.ServeMux) {
 	s.deviceRoutes(m)
 	m.HandleFunc("GET /auth/login", s.loginPage)
@@ -23,6 +23,7 @@ func (s *Door) Routes(m *http.ServeMux) {
 	m.HandleFunc("POST /auth/logout", s.logout)
 	m.HandleFunc("GET /auth/session", s.sessionInfo)
 	m.HandleFunc("GET /auth/callback", s.oidcCallback)
+	m.HandleFunc("POST /auth/pair", s.pairExchange)
 }
 
 var signInFailedTmpl = template.Must(template.New("failed").Parse(`<!doctype html><meta charset="utf-8">

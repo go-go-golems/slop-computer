@@ -265,6 +265,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 				return
 			case now := <-t.C:
 				s.Pages.Tick(ctx, now)           // expired views; comps and subscription periods that ended
+				s.auth.Tick(now)                 // the pairing exchange's idle buckets
 				_, _ = s.Ledger.ExpireHolds(ctx) // model rounds whose outcome never arrived: charged in full
 			}
 		}

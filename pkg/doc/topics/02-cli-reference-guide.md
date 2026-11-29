@@ -278,7 +278,7 @@ call verbs underneath and follow the same output and error rules.
 | Command | What it does | Read |
 | --- | --- | --- |
 | `slop serve` | Runs a server (`--local` sign-in form, `--llm fake`, `--data`, `--listen`, `--config slop.yaml`) | `server-configuration` |
-| `slop auth login / status / logout` | Device login, stored logins, revoke | `agent-quickstart` |
+| `slop auth login / pair / status / logout` | Device login, exchanging a pairing code, stored logins, revoke | `agent-quickstart`, `access-control` |
 | `slop push <dir>` | Replace a store's tree with a folder and snapshot it onto a ref (default `main`); only missing bytes are sent | `store-data`, `deploying-apps` |
 | `slop pull <store> <dir>` | Write a store's tree (default `--at main`) into a folder | `store-data` |
 | `slop dev <dir>` | Push a folder to an app's `draft` on every change and run it in your dev instance | `deploying-apps` |
