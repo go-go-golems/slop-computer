@@ -53,7 +53,11 @@ func TestSystemModule(t *testing.T) {
 	h.call(admin, "people.role", map[string]any{"id": patID, "role": "pending"})
 	letIn := map[string]any{"store": "office", "action": "letIn", "args": map[string]any{"id": patID}}
 	e := h.fail(admin, "actor.call", letIn, "confirmation_required") // governance: W6
-	h.call(admin, "confirm.approve", map[string]any{"id": e["extra"].(map[string]any)["confirm"]})
+	ab := h.browser()
+	ab.signIn("admin@example.com")
+	if st, out := ab.verb("confirm.approve", map[string]any{"id": e["extra"].(map[string]any)["confirm"]}); st != 200 {
+		t.Fatalf("approve: %d %v", st, out)
+	}
 	got := h.call(admin, "actor.call", letIn).(map[string]any)
 	if got["role"] != "member" {
 		t.Fatalf("letIn = %v", got)

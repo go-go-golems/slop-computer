@@ -89,8 +89,13 @@ trusted the app with), the server answers `confirmation_required`. The
 runtime then asks the shell, which shows "Allow <app> to do this?" outside
 the app's frame. If the person allows it, the runtime retries the call (up
 to four times); the approval holds for two minutes for the same call. If
-they decline, the call rejects `confirmation_declined`. From the CLI the
-same confirmation is `slop confirm approve <id>`.
+they decline, the call rejects `confirmation_declined`. Only the person
+allows a confirmation, signed in in a browser: `confirm.approve` refuses
+every delegate (a CLI login, an agent's, one paired through an app), so an
+agent cannot allow what an app asks its person. A call made with a
+delegate that needs a confirmation (`slop call`, `slop on`) is therefore
+made from the app's page instead, or as the verb itself, which is not
+confirmed.
 
 ### stores.open(alias)
 

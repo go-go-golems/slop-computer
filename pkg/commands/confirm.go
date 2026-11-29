@@ -11,6 +11,15 @@ func confirmVerbs(e confirmEnv) []*verbs.Verb {
 		verbs.Def[ConfirmApproveIn, *verbs.Confirmation]{Name: "confirm.approve", Doc: "Allow a change an app asked to make for you (the id from its confirmation_required error).", Effect: access.EffectWrite, Action: authz.Account,
 			Run: func(req verbs.Req, in ConfirmApproveIn) (*verbs.Confirmation, error) {
 				p := req.Principal
+				// Only the person, in a browser session with no chain, allows a
+				// confirmation: any delegate of theirs (a CLI login, an agent's,
+				// one paired through an app) could otherwise allow what an app
+				// asks for that person, an agent its own person's pairing sheet
+				// among them.
+				if !p.IsSession() {
+					return nil, &verbs.Error{Code: "permission_denied", Message: "only you, signed in in a browser, may allow a confirmation; this call comes with a delegate, which may be an agent's",
+						Extra: map[string]any{"fix": "allow it in the sheet slop shows in the app's page (make the call from the page), or call the verb directly: a direct call is not confirmed"}}
+				}
 				x, ok := e.Confirm.Approve(in.ID, p.ID())
 				if !ok {
 					return nil, verbs.Errf("not_found", "no confirmation %s waits for you", in.ID)

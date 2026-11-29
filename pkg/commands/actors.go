@@ -31,7 +31,7 @@ func actorErr(err error) error {
 			e.Extra = ae.Extra // an action that rethrows a verb's error keeps its details
 		}
 		if ae.Confirm != "" {
-			e.Message += "; allow it with: slop confirm approve " + ae.Confirm + ", then repeat the call"
+			e.Message += "; only the person, signed in in a browser, allows it (confirmation " + ae.Confirm + "): make the call from the app's page, where slop asks, or call the verb directly"
 			e.Extra = map[string]any{"confirm": ae.Confirm}
 		}
 		return e

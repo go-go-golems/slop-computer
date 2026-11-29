@@ -14,7 +14,7 @@ import (
 func TestConfirmations(t *testing.T) {
 	h := newHarness(t)
 	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
-	mia := h.tokenFor("mia@example.com", "read", "write", "admin")
+	h.tokenFor("mia@example.com", "read", "write", "admin")
 	h.tokenFor("pat@example.com")
 	h.tokenFor("quinn@example.com")
 	live := h.cfg.Hosts.Live[0]
@@ -35,17 +35,44 @@ func TestConfirmations(t *testing.T) {
 	}
 	confirmID := func(e map[string]any) string { return e["extra"].(map[string]any)["confirm"].(string) }
 
-	// The CLI path: fail, approve, repeat.
+	// The CLI path: fail, approve (in a browser session), repeat.
 	e := h.fail(admin, "actor.call", letIn(pat), "confirmation_required")
 	id1 := confirmID(e)
-	if msg := e["message"].(string); !strings.Contains(msg, "people.role") || !strings.Contains(msg, pat) || !strings.Contains(msg, "slop confirm approve "+id1) {
+	if msg := e["message"].(string); !strings.Contains(msg, "people.role") || !strings.Contains(msg, pat) || !strings.Contains(msg, "confirmation "+id1) || !strings.Contains(msg, "signed in in a browser") {
 		t.Fatalf("message = %q", msg)
 	}
 	if again := confirmID(h.fail(admin, "actor.call", letIn(pat), "confirmation_required")); again != id1 {
 		t.Fatalf("a waiting call got a new confirmation: %s vs %s", again, id1)
 	}
-	h.fail(mia, "confirm.approve", map[string]any{"id": id1}, "not_found") // not hers
-	h.call(admin, "confirm.approve", map[string]any{"id": id1})
+	// Only the person in a browser session allows it: none of their
+	// delegates (a CLI login, a narrow one, an agent's) may, whatever its
+	// limits (G3a: an agent could allow its own person's pairing sheet).
+	mk := func(args map[string]any) string {
+		return h.call(admin, "delegate.new", args).(map[string]any)["secret"].(string)
+	}
+	wide := mk(map[string]any{"name": "wide", "hours": 1})
+	narrow := mk(map[string]any{"name": "narrow", "store": []any{"office"}, "level": "interact", "hours": 1})
+	reader := mk(map[string]any{"name": "reader", "store": []any{"office"}, "level": "view", "effects": "read", "hours": 1})
+	for _, tok := range []string{admin, wide} {
+		e := h.fail(tok, "confirm.approve", map[string]any{"id": id1}, "permission_denied")
+		x, _ := e["extra"].(map[string]any)
+		if fix, _ := x["fix"].(string); !strings.Contains(e["message"].(string), "signed in in a browser") || !strings.Contains(fix, "app's page") {
+			t.Fatalf("delegate approve: %v", e)
+		}
+	}
+	h.fail(narrow, "confirm.approve", map[string]any{"id": id1}, "permission_denied")
+	h.fail(reader, "confirm.approve", map[string]any{"id": id1}, "permission_denied")
+	h.fail(admin, "actor.call", letIn(pat), "confirmation_required") // still waiting
+	bmia := h.browser()
+	bmia.signIn("mia@example.com")
+	if st, out := bmia.verb("confirm.approve", map[string]any{"id": id1}); st != 404 { // not hers
+		t.Fatalf("another person's session approved: %d %v", st, out)
+	}
+	badmin := h.browser()
+	badmin.signIn("admin@example.com")
+	if st, out := badmin.verb("confirm.approve", map[string]any{"id": id1}); st != 200 {
+		t.Fatalf("the person's session: %d %v", st, out)
+	}
 	if got := h.call(admin, "actor.call", letIn(pat)).(map[string]any); got["role"] != "member" {
 		t.Fatalf("after approval: %v", got)
 	}

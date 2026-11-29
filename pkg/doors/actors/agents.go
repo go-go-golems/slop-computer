@@ -36,7 +36,7 @@ import (
 //   - Its claims are the running app's only: the object given is stored
 //     under the app's id.
 //   - Each pairing is allowed by the person in a confirmation slop words
-//     (the shell's sheet, or slop confirm approve), once.
+//     (the shell's sheet: only a session allows it, never a delegate), once.
 //
 // ls and revoke see only the delegates this person minted through this
 // app.

@@ -18,7 +18,8 @@ const ConfirmTTL = 2 * time.Minute
 
 // A Confirmation is a governance change an app's actor asked to make for a
 // person (SLOP3-002). The person allows it in the shell, outside the app's
-// frame, or with slop confirm approve; until then the call fails with
+// frame, or with confirm.approve from a browser session (never a delegate:
+// SLOP3-027 G3a); until then the call fails with
 // confirmation_required. An approval holds for the same person, view and
 // call until it expires, so the app can simply retry.
 type Confirmation struct {

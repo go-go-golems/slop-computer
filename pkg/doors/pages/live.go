@@ -731,6 +731,12 @@ func (s *Door) siteConfirm(w http.ResponseWriter, r *http.Request, id string) {
 			return
 		}
 	case http.MethodPost:
+		// a session only, never a delegate (an agent's could allow its own
+		// person's sheet); the site door reads no bearer, so this holds
+		// already, and says so
+		if !p.IsSession() {
+			break
+		}
 		if c, ok := book.Approve(id, p.ID()); ok {
 			httpx.JSON(w, 200, c)
 			return

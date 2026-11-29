@@ -567,7 +567,9 @@ func TestRegistryDocuments(t *testing.T) {
 	if errCode(out) != "confirmation_required" {
 		t.Fatalf("a registry write without confirmation: %v", out)
 	}
-	h.call(admin, "confirm.approve", map[string]any{"id": out["error"].(map[string]any)["confirm"]})
+	if r, _ := s.do("POST", h.cfg.Hosts.Live[0], "/_site/confirm/"+out["error"].(map[string]any)["confirm"].(string), map[string]any{}, nil); r.StatusCode != 200 {
+		t.Fatalf("approve in the shell: %d", r.StatusCode)
+	}
 	if out := rpc(s, v, "db.write", write); out["result"] == nil {
 		t.Fatalf("the confirmed write: %v", out)
 	}

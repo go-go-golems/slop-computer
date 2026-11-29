@@ -107,6 +107,18 @@ func (b *browser) do(method, path, host string, body io.Reader, hdr map[string]s
 	return resp
 }
 
+// verb calls a verb on /api/v1 with the browser's main-host session (and
+// its CSRF token): the person themselves, no delegate. It returns the
+// status and the answer.
+func (b *browser) verb(name string, args map[string]any) (int, map[string]any) {
+	b.h.t.Helper()
+	sess := readJSON(b.h.t, b.do("GET", "/auth/session", b.h.cfg.Hosts.Main, nil, nil))
+	csrf, _ := sess["csrf"].(string)
+	body, _ := json.Marshal(args)
+	r := b.do("POST", "/api/v1/"+name, b.h.cfg.Hosts.Main, bytes.NewReader(body), map[string]string{"X-CSRF-Token": csrf, "Content-Type": "application/json"})
+	return r.StatusCode, readJSON(b.h.t, r)
+}
+
 func readJSON(t *testing.T, r *http.Response) map[string]any {
 	t.Helper()
 	defer r.Body.Close()
