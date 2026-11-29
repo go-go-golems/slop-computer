@@ -5,13 +5,10 @@
 const grove = require('./grove.js');
 
 const app = () => grove.create(require('slop').board());
-// run calls f with the library; an error's fix goes into the message the CLI prints.
-function run(f) {
-  try { return f(app()); } catch (e) {
-    if (e && e.extra && e.extra.fix && !String(e.message).includes(e.extra.fix)) e.message += ` (fix: ${e.extra.fix})`;
-    throw e;
-  }
-}
+// run calls f with the library. An actor's refusal arrives with its code and
+// e.extra (the fix and the values it allows); slop prints the fix under the
+// message (client.Describe), so run passes the error on as it is.
+function run(f) { return f(app()); }
 const clean = o => { const r = {}; for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)) r[k] = v; return r; };
 const qrow = q => ({ id: q.id, parent: q.parent || '', state: q.state, flags: (q.flags || []).join(','), title: q.title });
 const rrow = r => ({

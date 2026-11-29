@@ -209,6 +209,9 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }
 
+// Details is the error's extra (client.FixOf reads its fix).
+func (e *Error) Details() any { return e.Extra }
+
 // Status is the HTTP status for an error code.
 func (e *Error) Status() int {
 	switch e.Code {

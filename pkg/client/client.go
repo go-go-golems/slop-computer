@@ -132,6 +132,32 @@ func (e *APIError) Error() string {
 	return s
 }
 
+// Details is the error's extra: an actor's or a verb's fix and the values
+// it allows.
+func (e *APIError) Details() any { return e.Extra }
+
+// Describe is an error as the CLI prints it: code and message, then the
+// next step when the error carries one (extra.fix, from a verb or an app's
+// actor; SLOP3-027 round g-1 P-1).
+func Describe(err error) string {
+	s := err.Error()
+	if f := FixOf(err); f != "" && !strings.Contains(s, f) {
+		s += "\n  fix: " + f
+	}
+	return s
+}
+
+// FixOf is the fix an error's details carry, or "".
+func FixOf(err error) string {
+	var d interface{ Details() any }
+	if !errors.As(err, &d) {
+		return ""
+	}
+	m, _ := d.Details().(map[string]any)
+	f, _ := m["fix"].(string)
+	return f
+}
+
 // Post sends JSON to a path and decodes the JSON answer into out.
 func (c *Client) Post(path string, in, out any) error {
 	var body io.Reader

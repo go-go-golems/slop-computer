@@ -327,7 +327,7 @@ func RunUnknownAlias(err error, args []string) (handled bool, _ error) {
 // top-level command with a store after it was already tried as an alias
 // (RunUnknownAlias); without one, the hint says to name a store (G9, P-2).
 func Explain(err error) string {
-	msg := err.Error()
+	msg := client.Describe(err)
 	if strings.HasPrefix(msg, "unknown command ") && strings.Contains(strings.SplitN(msg, "\n", 2)[0], ` for "slop"`) {
 		return msg + "\n\nIf this is an app's alias, name a store after it (`slop pb <board> …`): the CLI asks\n" +
 			"the server which app that store runs. `slop on <store> …` works without an alias.\n" +

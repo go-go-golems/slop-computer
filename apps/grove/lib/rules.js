@@ -29,10 +29,13 @@ function near(k, list) {
   const best = list.map(x => [lev(k, x), x]).sort((a, b) => a[0] - b[0])[0];
   return best && best[0] <= Math.max(2, Math.floor(String(k).length / 3)) ? best[1] : null;
 }
+// unknown: a not_found that names what there is (extra.allowed, and the
+// fix the CLI prints: all of them, or the first 16 and how many more).
 function unknown(what, k, list, fix) {
   const n = near(String(k), list);
+  const some = list.length <= 16 ? list.join(', ') : `${list.slice(0, 16).join(', ')}, … (${list.length} in all)`;
   return fail('not_found', `no ${what} '${k}'${n ? `; did you mean '${n}'?` : ''}`,
-    { near: n || undefined, fix: fix || (list.length <= 16 ? `${what}s: ${list.join(', ')}` : undefined) });
+    { near: n || undefined, allowed: list.length <= 64 ? list.slice() : undefined, fix: fix || (list.length ? `${what}s: ${some}` : `there are no ${what}s yet`) });
 }
 
 // ------------------------------------------------------------------ helpers
@@ -321,12 +324,12 @@ function bump(t, name) { t.L.seq[name] = (t.L.seq[name] || 0) + 1; t.put('lab/se
 function setConfig(t, a) {
   const c = Object.assign(clone(t.L.config), a.set || {});
   for (const k of Object.keys(a.set || {})) if (!(k in DEFAULT_CONFIG)) unknown('config field', k, Object.keys(DEFAULT_CONFIG));
-  if (typeof c.states !== 'object' || !Object.keys(c.states).length) fail('invalid_argument', 'config.states must name at least one state');
+  if (typeof c.states !== 'object' || !Object.keys(c.states).length) fail('invalid_argument', 'config.states must name at least one state', { fix: "states: { open: 'no result yet', settled: 'settled by an adopted decision' }" });
   for (const k of ['initial', 'settled', 'reopened']) if (!(c[k] in c.states)) fail('invalid_argument', `config.${k} '${c[k]}' is not one of the states`, { fix: `states: ${Object.keys(c.states).join(', ')}` });
   if (!['decision', 'curation'].includes(c.settleBy)) unknown('settleBy', c.settleBy, ['decision', 'curation']);
   if (!['sessions', 'people'].includes(c.adopters)) unknown('adopters value', c.adopters, ['sessions', 'people']);
   if (c.group !== null && !(c.group in c.states)) fail('invalid_argument', `config.group '${c.group}' is not one of the states`, { fix: 'group: null, or a state such as track' });
-  for (const k of ['outcomes', 'verdicts', 'fields']) if (!Array.isArray(c[k])) fail('invalid_argument', `config.${k} must be a list`);
+  for (const k of ['outcomes', 'verdicts', 'fields']) if (!Array.isArray(c[k])) fail('invalid_argument', `config.${k} must be a list`, { fix: `${k}: [${(DEFAULT_CONFIG[k] || []).map(x => `'${x}'`).join(', ')}]` });
   t.L.config = c;
   t.put('lab/config', c);
   return clone(c);
@@ -346,10 +349,10 @@ function questionPut(t, a) {
     fail('permission_denied', `a question becomes ${L.config.settled} only through an adopted decision`,
       { fix: who.kind === 'person' ? `record a decision with a result and an independent review as its basis, then adopt it in the workbench` : `record a decision and ask the person to adopt it` });
   }
-  if (fields.parent) { qOr(L, fields.parent, 'parent question'); if (fields.parent === id || under(L, fields.parent, id)) fail('invalid_argument', `${id} cannot be under ${fields.parent}: that is a loop`); }
+  if (fields.parent) { qOr(L, fields.parent, 'parent question'); if (fields.parent === id || under(L, fields.parent, id)) fail('invalid_argument', `${id} cannot be under ${fields.parent}: that is a loop`, { fix: `${fields.parent} is ${id} or under it: pick a parent outside ${id}` }); }
   if (who.kind === 'identity' && !covers(L, who.scope, fields.parent || (q && q.parent) || id) && !covers(L, who.scope, id)) fail('permission_denied', `${id} is outside ${who.label}'s questions`, { fix: `its questions: ${(who.scope.questions || []).join(', ')}` });
   if (!q) {
-    if (!fields.title) fail('invalid_argument', `new question ${id} needs a title`);
+    if (!fields.title) fail('invalid_argument', `new question ${id} needs a title`, { fix: `q add ${id} --parent … --title '…'` });
     const nq = Object.assign({ id, parent: null, title: '', state: L.config.initial }, clone(fields), { n: bump(t, 'questions'), at: t.imp && fields.at ? fields.at : t.now, by: who.id });
     L.q[id] = nq; L.order.push(id);
     t.put('q/' + id, nq);
@@ -382,7 +385,7 @@ function recordAdd(t, a) {
     const role = ROLE[who.role];
     if (!role.kinds.includes(kind)) fail('permission_denied', `the role '${who.role}' may not file a ${kind}`, { fix: kind === 'review' ? 'reviews come from an identity with the role review or evaluator, a coordinator, or a person' : `the role ${who.role} files: ${role.kinds.join(', ')}` });
     if (!covers(L, who.scope, a.question)) fail('permission_denied', `${a.question} is outside ${who.label}'s questions`, { fix: `its questions: ${(who.scope.questions || []).join(', ')}${who.scope.subtree ? ' and everything under them' : ''}` });
-    if (kind === 'review' && (who.scope.targets || []).length && !who.scope.targets.includes(a.target)) fail('permission_denied', `${who.label} reviews only ${who.scope.targets.join(', ')}`);
+    if (kind === 'review' && (who.scope.targets || []).length && !who.scope.targets.includes(a.target)) fail('permission_denied', `${who.label} reviews only ${who.scope.targets.join(', ')}`, { fix: `--target ${who.scope.targets[0]}${who.scope.targets.length > 1 ? ' (or ' + who.scope.targets.slice(1).join(', ') + ')' : ''}` });
   }
   let qid = a.question;
   if (kind === 'question') {
@@ -393,17 +396,17 @@ function recordAdd(t, a) {
   if (kind === 'review') {
     if (!L.config.verdicts.includes(a.verdict)) unknown('verdict', a.verdict, L.config.verdicts);
     if (!a.target) fail('invalid_argument', 'a review needs a target', { fix: "target: the id of the record it reviews (target: 'r0007'), or the question's id with a revision" });
-    if (a.target !== qid) { const tg = recOr(L, a.target); if (tg.question !== qid) fail('invalid_argument', `review target ${tg.id} is on ${tg.question}, not ${qid}`); }
-    else if (!a.revision) fail('invalid_argument', 'a review of the question itself needs the revision it reviewed');
+    if (a.target !== qid) { const tg = recOr(L, a.target); if (tg.question !== qid) fail('invalid_argument', `review target ${tg.id} is on ${tg.question}, not ${qid}`, { fix: `file the review on ${tg.question}: rec add review ${tg.question} --target ${tg.id} …` }); }
+    else if (!a.revision) fail('invalid_argument', 'a review of the question itself needs the revision it reviewed', { fix: `--revision <the question's revision>, or --target the record you reviewed (rec ls ${qid})` });
   }
   if (kind === 'decision') {
     if (!['resolve', 'reopen'].includes(a.action)) unknown('decision action', a.action, ['resolve', 'reopen']);
     if (!t.imp || !a.imported) {
       if (!Array.isArray(a.basis) || !a.basis.length) fail('invalid_argument', 'a decision needs a basis', { fix: "basis: ['r0007', 'r0009'] (a result and a supporting review)" });
-      for (const b of a.basis) { const r = recOr(L, b); if (r.question !== qid) fail('invalid_argument', `basis ${b} is on ${r.question}, not ${qid}`); }
+      for (const b of a.basis) { const r = recOr(L, b); if (r.question !== qid) fail('invalid_argument', `basis ${b} is on ${r.question}, not ${qid}`, { fix: `a decision rests on records of its own question: rec ls ${qid}` }); }
     }
   }
-  if (a.imported && !t.imp) fail('permission_denied', 'only lab.import records imported decisions');
+  if (a.imported && !t.imp) fail('permission_denied', 'only lab.import records imported decisions', { fix: 'leave imported out' });
   // importing again: a question an import already settled keeps its decision
   if (a.imported && kind === 'decision' && L.q[qid] && L.q[qid].adopted && L.q[qid].adopted.imported) return recordView(L, L.records[L.q[qid].adopted.decision]);
   // contributors, tools and AI use
@@ -453,8 +456,8 @@ function recordCorrect(t, a) {
   const L = t.L;
   const old = recOr(L, a.id);
   if (L.succ[a.id]) fail('conflict', `${a.id} is already superseded by ${L.succ[a.id]}`, { fix: `correct ${current(L, a.id).id}, the current version` });
-  if (L.withdrawn[a.id]) fail('conflict', `${a.id} is withdrawn`);
-  if (old.kind === 'question') fail('invalid_argument', `${a.id} made question ${old.question}: change the question with question.put`);
+  if (L.withdrawn[a.id]) fail('conflict', `${a.id} is withdrawn`, { fix: 'file a new record instead' });
+  if (old.kind === 'question') fail('invalid_argument', `${a.id} made question ${old.question}: change the question with question.put`, { fix: `q set ${old.question} --value title=…` });
   ownOr(t, old);
   const base = {};
   for (const k of COMMON.concat(BY_KIND[old.kind])) if (old[k] !== undefined && !['tools', 'ai_use'].includes(k)) base[k] = clone(old[k]);
@@ -473,7 +476,7 @@ function recordWithdraw(t, a) {
   const L = t.L;
   const r = recOr(L, a.id);
   if (!a.why) fail('invalid_argument', 'say why the record is withdrawn', { fix: "withdraw('r0007', 'the timing ran on the wrong GPU')" });
-  if (L.withdrawn[r.id]) fail('conflict', `${r.id} is already withdrawn`);
+  if (L.withdrawn[r.id]) fail('conflict', `${r.id} is already withdrawn`, { fix: `rec show ${r.id} says why` });
   ownOr(t, r);
   const w = { record: r.id, why: a.why, by: t.who.id, at: t.now };
   L.withdrawn[r.id] = w;
@@ -486,7 +489,7 @@ function linkAdd(t, a) {
   qOr(L, a.origin); qOr(L, a.target);
   if (!VERB.test(a.verb || '')) fail('invalid_argument', `a link's verb is a lowercase word (got '${a.verb}')`, { fix: "link('T3b', 'extends', 'T3', { reason, source })" });
   if (!a.reason) fail('invalid_argument', `link ${a.origin} ${a.verb} ${a.target} has no reason`, { fix: "{ reason: 'why it holds, one sentence', source: 'where it is shown' }" });
-  if (t.who.kind === 'identity' && !covers(L, t.who.scope, a.origin)) fail('permission_denied', `${a.origin} is outside ${t.who.label}'s questions`);
+  if (t.who.kind === 'identity' && !covers(L, t.who.scope, a.origin)) fail('permission_denied', `${a.origin} is outside ${t.who.label}'s questions`, { fix: `its questions: ${(t.who.scope.questions || []).join(', ')}: a link starts from one of them` });
   const key = linkKey(a.origin, a.verb, a.target);
   const ex = L.links[key];
   const l = ex ? Object.assign(ex, { reason: a.reason, source: a.source || ex.source || null })
@@ -498,7 +501,7 @@ function linkAdd(t, a) {
 
 function linkRm(t, a) {
   const key = linkKey(a.origin, a.verb, a.target);
-  if (!t.L.links[key]) fail('not_found', `no link ${a.origin} ${a.verb} ${a.target}`);
+  if (!t.L.links[key]) fail('not_found', `no link ${a.origin} ${a.verb} ${a.target}`, { fix: `link ls --origin ${a.origin} lists its links` });
   delete t.L.links[key];
   t.del('links/' + key);
   return { removed: key };
@@ -506,7 +509,7 @@ function linkRm(t, a) {
 
 function directionAdd(t, a) {
   const L = t.L;
-  if (typeof a.id !== 'string' || !ID.test(a.id)) fail('invalid_argument', `a direction id is a letter or digit, then letters, digits, _ . - (got '${a.id}')`);
+  if (typeof a.id !== 'string' || !ID.test(a.id)) fail('invalid_argument', `a direction id is a letter or digit, then letters, digits, _ . - (got '${a.id}')`, { fix: 'an id such as dir-2026-11-timing' });
   if (!a.person) fail('invalid_argument', 'a direction needs the person who gave it', { fix: "{ person: 'Manuel', date, role, quote or title, questions: [...] }" });
   for (const k of a.questions || []) qOr(L, k);
   const d = { id: a.id, person: a.person, date: a.date || null, role: a.role || null, quote: a.quote || null, title: a.title || null, account: a.account || null, questions: a.questions || [], by: t.who.id, at: t.now };
@@ -521,8 +524,8 @@ function adopt(t, a) {
   const L = t.L;
   const q = qOr(L, a.question);
   const d = current(L, a.decision);
-  if (d.kind !== 'decision' || d.question !== q.id) fail('invalid_argument', `${a.decision} is not a decision on ${q.id}`);
-  if (L.withdrawn[d.id]) fail('conflict', `${d.id} is withdrawn`);
+  if (d.kind !== 'decision' || d.question !== q.id) fail('invalid_argument', `${a.decision} is not a decision on ${q.id}`, { fix: `rec ls ${q.id} --kind decision lists its decisions` });
+  if (L.withdrawn[d.id]) fail('conflict', `${d.id} is withdrawn`, { fix: 'record a new decision' });
   if (d.action === 'resolve') {
     const basis = (d.basis || []).map(b => L.records[b]);
     const results = basis.filter(r => r && r.kind === 'result' && r.question === q.id && isCurrent(L, r));

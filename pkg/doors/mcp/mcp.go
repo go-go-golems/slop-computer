@@ -298,7 +298,13 @@ func partMessage(part any) string {
 func toolResult(res any, err error) map[string]any {
 	if err != nil {
 		e := verbs.AsError(err)
-		return map[string]any{"isError": true, "content": []map[string]string{{"type": "text", "text": e.Code + ": " + e.Message}}}
+		text := e.Code + ": " + e.Message
+		if m, _ := e.Extra.(map[string]any); m != nil {
+			if f, _ := m["fix"].(string); f != "" && !strings.Contains(text, f) {
+				text += "\nfix: " + f // the next step an app's actor or a verb named (round g-1 P-1)
+			}
+		}
+		return map[string]any{"isError": true, "content": []map[string]string{{"type": "text", "text": text}}}
 	}
 	b, _ := json.Marshal(res)
 	out := map[string]any{"content": []map[string]string{{"type": "text", "text": string(b)}}}

@@ -119,8 +119,8 @@ function publicWho(w) {
 
 function authorize(def, who, level, L) {
   if (def.read) { if (who.kind === 'store') fail('permission_denied', `${def.name} is not for the store`); return; }
-  if (who.kind === 'guest' || who.kind === 'store') fail('permission_denied', `${def.name} writes; sign in`);
-  if ((RANKS[level] || 0) < RANKS[def.level]) fail('permission_denied', `${def.name} needs ${def.level}; ${who.label} has ${level || 'no level'}`);
+  if (who.kind === 'guest' || who.kind === 'store') fail('permission_denied', `${def.name} writes; sign in`, { fix: 'slop auth login (a person), or slop auth pair <code> with the code a person in the lab gave you' });
+  if ((RANKS[level] || 0) < RANKS[def.level]) fail('permission_denied', `${def.name} needs ${def.level}; ${who.label} has ${level || 'no level'}`, { fix: `ask an admin of the lab for ${def.level} (slop grant …), or a delegate with it` });
   if (who.kind === 'identity') {
     if (who.invalid) fail('permission_denied', `${who.label}'s Grove claims do not hold: ${who.invalid}`, { fix: "mint it again with claims inside its parent's: slop delegate new … --claims grove='{…}'" });
     if (def.person) fail('permission_denied', `${def.name} is for a person; ${who.label} is a ${who.role} (by its delegate's Grove claims)`, def.name === 'adopt' ? { fix: 'record a decision and ask the person to adopt it in the workbench' } : undefined);
@@ -136,7 +136,7 @@ const TYPES = {
   object: v => v !== null && typeof v === 'object' && !Array.isArray(v), array: v => Array.isArray(v), any: () => true,
 };
 function checkArgs(def, a) {
-  if (a === null || typeof a !== 'object' || Array.isArray(a)) fail('invalid_argument', `${def.name} takes one object of arguments`);
+  if (a === null || typeof a !== 'object' || Array.isArray(a)) fail('invalid_argument', `${def.name} takes one object of arguments`, { fix: def.args === 'record' ? '{ kind, question, title, … }' : `{ ${Object.keys(def.args).join(', ')} }` });
   if (def.args === 'record') return; // recordAdd checks the fields of each kind
   const names = Object.keys(def.args);
   for (const k of Object.keys(a)) if (!(k in def.args)) {
@@ -145,10 +145,12 @@ function checkArgs(def, a) {
   }
   for (const [k, spec] of Object.entries(def.args)) {
     const opt = spec.endsWith('?'), type = spec.replace('?', '');
-    if (a[k] === undefined || a[k] === null) { if (!opt) fail('invalid_argument', `${def.name} needs ${k} (${type})`); continue; }
-    if (!TYPES[type](a[k])) fail('invalid_argument', `${def.name}: ${k} is a ${type}`);
+    if (a[k] === undefined || a[k] === null) { if (!opt) fail('invalid_argument', `${def.name} needs ${k} (${type})`, { fix: `arguments: ${argList(def.args)}` }); continue; }
+    if (!TYPES[type](a[k])) fail('invalid_argument', `${def.name}: ${k} is a ${type}`, { fix: `arguments: ${argList(def.args)}` });
   }
 }
+
+const argList = args => Object.entries(args).map(([k, t]) => `${k} (${t.endsWith('?') ? 'optional ' + t.slice(0, -1) : t})`).join(', ');
 
 // resolveRefs replaces {$ref: i, field} with that field of step i's result.
 function resolveRefs(v, out) {
@@ -156,7 +158,7 @@ function resolveRefs(v, out) {
   if (v && typeof v === 'object') {
     if ('$ref' in v) {
       const r = out[v.$ref];
-      if (r === undefined) fail('invalid_argument', `$ref ${v.$ref} points at a later or missing step`);
+      if (r === undefined) fail('invalid_argument', `$ref ${v.$ref} points at a later or missing step`, { fix: 'a $ref names an earlier step by its index, from 0' });
       return v.field ? r[v.field] : r;
     }
     const o = {};
@@ -172,10 +174,10 @@ function runPlan(t, def, a, level) {
   const counts = {};
   a.ops.forEach((step, i) => {
     try {
-      if (!step || typeof step.op !== 'string') fail('invalid_argument', 'a step is { op, args }');
+      if (!step || typeof step.op !== 'string') fail('invalid_argument', 'a step is { op, args }', { fix: "{ op: 'record.add', args: { kind: 'result', question: 'T6', … } }" });
       const sd = byName[step.op] || unknown('operation', step.op, ops.map(d => d.name));
       if (sd.plan || sd.alone) fail('invalid_argument', `${sd.name} cannot be a step of a plan`, sd.alone ? { fix: 'adopt on its own, so the person sees what they adopt' } : undefined);
-      if (imp && !sd.read && !IMPORT_STEPS.includes(sd.name)) fail('invalid_argument', `lab.import runs ${IMPORT_STEPS.join(', ')}; not ${sd.name}`);
+      if (imp && !sd.read && !IMPORT_STEPS.includes(sd.name)) fail('invalid_argument', `lab.import runs ${IMPORT_STEPS.join(', ')}; not ${sd.name}`, { fix: `run ${sd.name} with apply, after the import` });
       const args = resolveRefs(step.args || {}, out);
       authorize(sd, t.who, level, t.L);
       checkArgs(sd, args);
@@ -210,7 +212,7 @@ function pairSpec(env, ctx, a) {
   const claims = clean({ role: a.role, questions: (a.questions || []).length ? a.questions : undefined, subtree: a.subtree || undefined,
     targets: (a.targets || []).length ? a.targets : undefined, provider: a.provider, model: a.model, client: a.client, effort: a.effort });
   const problem = claimsProblem(claims);
-  if (problem) fail('invalid_argument', problem);
+  if (problem) fail('invalid_argument', problem, { fix: `roles: ${R.ROLES.filter(r => r !== 'coordinator').join(', ')}; every role but evaluator names its model` });
   return { name: a.name, level: 'interact', effects: 'write', hours: a.hours || 24, claims };
 }
 

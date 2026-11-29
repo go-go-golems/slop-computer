@@ -484,18 +484,29 @@ func boardObject(vm *goja.Runtime, c Caller, b Board) *goja.Object {
 	return o
 }
 
-// jsError turns a server error into a JavaScript Error with its code.
+// jsError turns a server error into a JavaScript Error with its code, and
+// its details as e.extra (an actor's fix and the values it allows: round
+// g-1 lost them here, so no Grove refusal reached the CLI with its fix).
 func jsError(vm *goja.Runtime, err error) goja.Value {
 	e := vm.NewGoError(err)
 	var ae *client.APIError
 	var ve *verbs.Error
+	var extra any
 	switch {
 	case errors.As(err, &ae):
 		_ = e.Set("code", ae.Code)
 		_ = e.Set("message", ae.Message)
+		extra = ae.Extra
 	case errors.As(err, &ve):
 		_ = e.Set("code", ve.Code)
 		_ = e.Set("message", ve.Message)
+		extra = ve.Extra
+	}
+	if extra != nil {
+		var plainExtra any // through JSON: typed details become plain objects
+		if b, jerr := json.Marshal(extra); jerr == nil && json.Unmarshal(b, &plainExtra) == nil {
+			_ = e.Set("extra", vm.ToValue(plainExtra))
+		}
 	}
 	return e
 }
@@ -530,7 +541,13 @@ func unwrapException(err error) error {
 				if m := obj.Get("message"); m != nil && !goja.IsUndefined(m) {
 					msg = m.String()
 				}
-				return &verbs.Error{Code: c.String(), Message: msg}
+				out := &verbs.Error{Code: c.String(), Message: msg}
+				if x := obj.Get("extra"); x != nil && !goja.IsUndefined(x) && !goja.IsNull(x) {
+					if m, ok := x.Export().(map[string]any); ok && len(m) > 0 {
+						out.Extra = m // the fix the server or the verb gave
+					}
+				}
+				return out
 			}
 		}
 		return errors.New(ex.Value().String())

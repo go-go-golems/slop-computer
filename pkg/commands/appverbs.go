@@ -238,7 +238,12 @@ func (e appVerbsEnv) runVerb(ctx context.Context, p access.Principal, in AppVerb
 			ve = &verbs.Error{Code: "app_error", Message: err.Error()}
 		}
 		if l := logs.lines(); len(l) > 0 {
-			ve.Extra = map[string]any{"logs": l}
+			extra, _ := ve.Extra.(map[string]any) // keep the verb's details (its fix) beside the logs
+			if extra == nil {
+				extra = map[string]any{}
+			}
+			extra["logs"] = l
+			ve.Extra = extra
 		}
 		return AppVerbOut{}, ve
 	}

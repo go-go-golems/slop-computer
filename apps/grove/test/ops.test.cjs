@@ -266,3 +266,21 @@ test('pairing: a person in the page asks slop for an agent with Grove claims', (
   // an evaluator discloses no model
   assert.deepEqual(ops.pairSpec(L.env, ctx(session), { name: 'judge', role: 'evaluator' }).claims, { role: 'evaluator' });
 });
+
+// round g-1 (SLOP3-027 reference/07): what each refusal tells an agent to do next
+const fixOf = (fn, c, re) => assert.throws(fn, e => { assert.equal(e.code, c, e.message); assert.match((e.extra || {}).fix || '', re); return true; });
+
+test('P-1: refusals carry their next step in extra.fix', () => {
+  const L = seeded();
+  const cell = mint(L, 'dlg_cal', { name: 'cal-e2', grove: Object.assign({ role: 'implementation', questions: ['T6'] }, astra) });
+  fixOf(() => cell.record('result', 'T6', { title: 'x', outcome: 'implementation', metrics: { a: 1 } }), 'invalid_argument', /^fields: kind, question, title, .*outcome$/);
+  fixOf(() => cell.record('result', 'T6', { title: 'x', outcome: 'speedup' }), 'not_found', /^outcomes: proof, counterexample, computation, implementation, design, partial, dead_end$/);
+  fixOf(() => cell.record('result', 'T', { title: 'x', outcome: 'design' }), 'permission_denied', /^its questions: T6$/);
+  assert.throws(() => cell.record('result', 'T6', { title: 'x', outcome: 'speedup' }), e => e.extra.allowed.includes('dead_end'));
+  // a long list names the first 16 and how many there are
+  for (let i = 0; i < 20; i++) L.me.question('Q' + i, { parent: 'T', title: 'q' + i });
+  fixOf(() => L.me.node('NOPE'), 'not_found', /^questions: T, T6, Q0, .*, … \(22 in all\)$/);
+  fixOf(() => L.as(guest).question('X', { parent: 'T', title: 'x' }), 'permission_denied', /slop auth pair <code>/);
+  fixOf(() => L.me.call('q.get', {}), 'invalid_argument', /^arguments: id \(string\)$/);
+  fixOf(() => L.me.unlink('T6', 'uses', 'T'), 'not_found', /link ls --origin T6/);
+});
