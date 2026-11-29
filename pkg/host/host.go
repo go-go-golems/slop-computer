@@ -286,6 +286,10 @@ func (s *Server) mainRoutes(m *http.ServeMux) {
 func (s *Server) ListenAndServe(ctx context.Context) error {
 	srv := &http.Server{Addr: s.Cfg.Listen, Handler: s, ReadHeaderTimeout: 10 * time.Second}
 	if s.Env.Eval != nil {
+		c := s.Env.Eval.Config()
+		for _, w := range jseval.Warnings(c.Workers, c.MemoryMB) {
+			log.Printf("warning: %s", w)
+		}
 		s.Env.Eval.Warm()
 	}
 	if s.Env.A != nil {

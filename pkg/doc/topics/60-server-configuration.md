@@ -129,7 +129,13 @@ test: false
 | `llm` | empty | `pi` (Pi's models through Geppetto) or `fake`; empty disables model calls |
 | `pi.agent_dir`, `pi.models` | `~/.pi/agent`, Pi's default model | See `slop help llm-backend-pi` |
 | `actors.runtime` | `engine` | Only `engine` is accepted |
-| `eval.access` | `everyone` | Who may run `slop eval` programs: `everyone` signed in, or `admins`. Programs run in the server process, which has no memory limit per program, so a server whose members are not all trusted should say `admins` |
+| `eval.access` | `everyone` | Who may run `slop eval` programs: `everyone` signed in, or `admins`. Programs run in worker processes with the limits below, so `everyone` is safe for the server; `admins` keeps `eval` to admins for other reasons |
+| `eval.workers` | 4 | The most eval worker processes at once (a program runs in one; see "eval workers" below) |
+| `eval.idle` | 1 | Started workers kept waiting, so a program does not wait for one to start (0: none) |
+| `eval.memory_mb` | 512 | What one program may add to its worker's memory (Linux: `RLIMIT_DATA`); past it, `resource_exhausted` |
+| `eval.timeout_s` | 60 | Seconds per program; its worker's CPU limit is this plus 10 |
+| `eval.max_calls` | 1000 | Verb calls per program |
+| `eval.slots.per_credential`, `.per_person`, `.per_minute` | 2, 6, 120 | One caller's share: programs at once per credential (a delegate or a browser session) and per person (an admin's is `eval.workers`), and programs started per credential per minute; past them, `rate_limited` with `Retry-After` |
 
 **Keep the secret key.** Sandbox origins and encrypted app secrets derive
 from it. A new key gives every store a new sandbox origin (pages lose what
@@ -251,6 +257,20 @@ containers:
 The binary is built with cgo (SQLite through `mattn/go-sqlite3`), so use the
 published image or a glibc base.
 
+### eval workers
+
+`slop eval` programs run in `slop eval-worker` processes that the server
+starts from its own binary: an empty environment and working directory, no
+open files but their pipes, their own memory, CPU and file limits, and the
+kernel's out-of-memory killer pointed at them first. They live in the
+server's container, so size the container for them: `eval.workers` ×
+(`eval.memory_mb` + about 64 MiB an idle worker holds) must fit beside the
+server. With the defaults that is 4 × 576 MiB ≈ 2.3 GiB; a pod with a
+2 GiB limit should lower `eval.workers` to 2 or `eval.memory_mb` to 256. At
+start the server warns when the workers do not fit in 3/4 of the
+container's memory (cgroup v2 `memory.max`), and on macOS, where a worker's
+memory is bounded only by a watchdog.
+
 ## The data directory, backups and upgrades
 
 | Path under `data` | Holds |
@@ -304,6 +324,8 @@ whole server, copy its data directory instead.
 | `actors.runtime: direct was removed` | An old configuration | Remove the key or set `engine` |
 | `unknown llm "…" (pi or fake)` | Bad `llm` value | Use `pi`, `fake`, or leave it empty |
 | `/readyz` answers 503 | `system.db` is unreadable (disk, permissions) | Check the volume and the server log |
+| `warning: eval workers may use … MiB …, more than 3/4 of this container's memory` at start | `eval.workers` × (`eval.memory_mb` + 64 MiB) is too much for the container | Lower `eval.workers` or `eval.memory_mb`, or raise the memory limit |
+| Every `eval` fails `unavailable: no eval worker: …` | The server cannot start `slop eval-worker` (its binary moved or was replaced while running) | Restart the server from the binary it should run |
 
 ## See Also
 
