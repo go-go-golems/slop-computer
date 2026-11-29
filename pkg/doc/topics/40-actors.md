@@ -286,7 +286,7 @@ the store itself, `{id: "store:<id>", audience: "store", level: "owner"}`.
 | `kind` | `session` (a person in a browser, guests included: `ctx.visitor.guest` says which), `token` (the CLI, MCP, an HTTP client, an `eval` program or an app verb run with a token), `store` (the store's own setup, alarms and reactors, or another store's actor), `system`, `anonymous` (a visitor without an id) |
 | `door` | `page`, `cli`, `http`, `mcp`, `eval`, `office`, `route` (an HTTP route of this actor), `actor` (another store's actor), `alarm`, `reactor`, `setup`. An app verb's calls keep the door the verb was reached by (`cli`, `mcp`, `http`); `verb` only when it had none |
 | `token` | The token's id (`tok_…`) when `kind` is `token`, never its secret; otherwise `null` |
-| `tokenName` | The name its person gave the token (`slop token new <name>`), with the `profile` scope like `name`; otherwise `null` |
+| `tokenName` | The name its person gave the delegate (`slop delegate new <name>`, or the CLI login's name), with the `profile` scope like `name`; otherwise `null` |
 
 `kind` is what the caller proved; `door` is informational, since the CLI's
 door is a header the client sends. Use `kind` to keep an operation to a

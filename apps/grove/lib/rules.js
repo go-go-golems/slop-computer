@@ -40,7 +40,7 @@ const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
 const pad = (n, w) => String(n).padStart(w, '0');
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 const VERB = /^[a-z][a-z-]{0,31}$/;
-const TOKEN = /^tok_[A-Za-z0-9]{1,64}$/;
+const TOKEN = /^(tok|dlg)_[A-Za-z0-9]{1,64}$/; // a delegate's id: tok_ for tokens migrated to delegates, dlg_ since
 
 const DEFAULT_CONFIG = {
   title: 'Untitled lab',
@@ -513,7 +513,7 @@ function directionAdd(t, a) {
 
 function identityRegister(t, a) {
   const L = t.L, who = t.who;
-  if (!TOKEN.test(a.token || '')) fail('invalid_argument', `register a token by its id (tok_…), never its secret (got '${a.token}')`, { fix: 'slop token ls shows the ids' });
+  if (!TOKEN.test(a.token || '')) fail('invalid_argument', `register a delegate by its id (dlg_… or tok_…), never its secret (got '${a.token}')`, { fix: 'slop delegate ls shows the ids' });
   if (who.token && who.token === a.token) fail('invalid_argument', 'you are calling with that token: registering it would take away your own permissions', { fix: 'register the agent’s token from your own session or token' });
   if (!ROLES.includes(a.role)) unknown('role', a.role, ROLES);
   if (who.kind === 'identity' && !(RANK[a.role] < RANK[who.role])) fail('permission_denied', `a ${who.role} cannot register a ${a.role}`);

@@ -39,7 +39,10 @@ var rules = []struct {
 	{"capabilities know nothing of HTTP, goja, the runtime or doors", caps, concat(runtime, doors, []string{netHTTP, gojaPath})},
 	{"the actor runtime is given its capabilities by a door, through interfaces", runtime, caps},
 	{"core imports no domain, capability, runtime, table or door", core, concat(domains, caps, runtime, table, doors)},
-	{"identity imports no slop package but sysdb and ids (design §8: it can leave as its own module)", []string{"pkg/identity"}, concat(without(core, "pkg/sysdb", "pkg/ids"), without(domains, "pkg/identity"), caps, runtime, table, commands, doors)},
+	// SLOP3-028 §8.2: identity is the only maker of principals (Authenticate,
+	// Mint), so it imports the principal's package, access, and the levels
+	// that access uses (rt); both import only sysdb besides.
+	{"identity imports no slop package but sysdb, ids, and access and rt for the principals it makes (design §8: it can leave as its own module, with them)", []string{"pkg/identity"}, concat(without(core, "pkg/sysdb", "pkg/ids", "pkg/access", "pkg/rt"), without(domains, "pkg/identity"), caps, runtime, table, commands, doors)},
 	{"only the host (and cmd/) builds doors", concat(core, domains, caps, runtime, table, commands), doors},
 	{"only cmd/ imports the host", concat(core, domains, caps, runtime, table, commands, doors), host},
 	{"commands are installed by the host and reached through the table, not imported by doors, domains, capabilities or the runtime", concat(core, domains, caps, runtime, table, doors), commands},

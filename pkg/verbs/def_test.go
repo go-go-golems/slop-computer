@@ -74,7 +74,12 @@ func TestTable(t *testing.T) {
 	tb.Register(tDef().Verb(), &Verb{Name: "test.get", Action: authz.Account,
 		Args: []Arg{{Name: "path", Type: "string", Pos: 1, Required: true}, {Name: "n", Type: "int"}},
 		Run:  func(context.Context, access.Principal, Args) (any, error) { return "ok", nil }})
-	reader := access.TokenPrincipal(sysdb.Person{ID: "usr_r", Kind: "user", Role: sysdb.RoleMember}, "tok_r", "r", []string{"read"}, 0, 0, "")
+	rp := sysdb.Person{ID: "usr_r", Kind: "user", Role: sysdb.RoleMember}
+	reader, err := access.PersonPrincipal(rp, "").Narrow(access.Delegate{ID: "dlg_r", Name: "r", Subject: access.PersonSubject(rp),
+		Limits: access.ScopeLimits([]string{"read"}, 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if out, err := tb.Call(context.Background(), reader, "test.get", Args{"path": "x"}); err != nil || out != "ok" {
 		t.Fatalf("call: %v %v", out, err)
 	}

@@ -80,7 +80,7 @@ func (s *Door) mcpPrincipal(w http.ResponseWriter, r *http.Request) (access.Prin
 	p, _, err := s.Web.Principal(r)
 	if err != nil || p.Cred.Kind != access.CredDelegate {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="slop"`)
-		httpx.Fail(w, 401, "unauthenticated", "send Authorization: Bearer <token> (slop token.new)")
+		httpx.Fail(w, 401, "unauthenticated", "send Authorization: Bearer <secret> (slop delegate new)")
 		return access.Principal{}, false
 	}
 	return p.Via("mcp"), true

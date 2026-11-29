@@ -71,7 +71,7 @@ func TestSystemModule(t *testing.T) {
 	if rows := h.call(admin, "actor.call", map[string]any{"store": "office", "action": "verb", "args": map[string]any{"name": "grant.ls", "args": map[string]any{"store": "office"}}}).([]any); len(rows) == 0 {
 		t.Fatalf("call grant.ls = %v", rows)
 	}
-	for _, v := range []string{"token.new", "app.trust", "files.push", "sql.exec"} {
+	for _, v := range []string{"delegate.new", "app.trust", "files.push", "sql.exec"} {
 		e = h.fail(admin, "actor.call", map[string]any{"store": "office", "action": "verb", "args": map[string]any{"name": v, "args": map[string]any{}}}, "permission_denied")
 		if !strings.Contains(e["message"].(string), "not in the system module") {
 			t.Fatalf("call %s: %v", v, e)

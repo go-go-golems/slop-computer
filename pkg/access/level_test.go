@@ -69,7 +69,7 @@ func TestLevelNeverAboveCap(t *testing.T) {
 		pr := access.PersonPrincipal(p, "")
 		tok := tokens[r.Intn(len(tokens))]
 		if tok != nil {
-			pr = access.TokenPrincipal(p, "tok_t", "t", tok, 0, 0, "")
+			pr = tokenPrincipal(p, "tok_t", "t", tok, 0, 0, "")
 		}
 
 		// The model.

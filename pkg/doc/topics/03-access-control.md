@@ -1,7 +1,7 @@
 ---
 Title: "Access control: people, levels, grants, rules, policy and explain can"
 Slug: "access-control"
-Short: "How slop decides who may do what: roles and audiences, tokens and scopes, levels and grants, share links, document rules, action requires, the policy matrix, trust, and how to read an explain can trace."
+Short: "How slop decides who may do what: roles and audiences, delegates and their limits, levels and grants, share links, document rules, action requires, the policy matrix, trust, and how to read an explain can trace."
 Topics:
 - access
 - security
@@ -12,7 +12,7 @@ Commands:
 - link
 - policy
 - explain
-- token
+- delegate
 - app
 - guest
 Flags:
@@ -46,7 +46,7 @@ A **principal** is whoever makes a call:
 | Kind | Id | Who |
 | --- | --- | --- |
 | user | `usr_…` | A person who signed in, in the browser |
-| token | `tok_…` (acts as its user) | The CLI or a script, through `slop auth login` or `slop token new` |
+| delegate | `dlg_…` (acts as its user, within limits) | The CLI or a script, through `slop auth login` or `slop delegate new` |
 | guest | `vis_…` | A visitor without an account, given an id when they open a store that admits guests or bring a share link |
 | store | `store:<id>` | A store's actor acting on its own (alarms, reactors, calls to other stores) |
 
@@ -54,10 +54,10 @@ A user has a platform **role**, which an admin sets:
 
 | Role | Meaning |
 | --- | --- |
-| `pending` | Signed up on a server with approval signup; waits for an admin. Acts as a guest, holds at most `interact`, and cannot make tokens (so cannot log in the CLI). |
+| `pending` | Signed up on a server with approval signup; waits for an admin. Acts as a guest, holds at most `interact`, and cannot make delegates (so cannot log in the CLI). |
 | `member` | A normal account. |
 | `admin` | Runs the server: `admin` level on every store, the admin-only verbs, and the only role that may push app code. |
-| `disabled` | Holds nothing. Disabling a person also ends their sessions and **revokes all their tokens**; setting the role back does not bring the tokens back, so they must log in again. |
+| `disabled` | Holds nothing. Disabling a person also ends their sessions and **revokes all their delegates**; setting the role back does not bring the delegates back, so they must log in again. |
 
 **How someone becomes a member.** A person signs in once (the **Sign in**
 link in the bar above every app) with their email; that creates their
@@ -92,7 +92,7 @@ People commands (admins):
 slop people ls -o table                     # users; --kind guest for guests
 slop people role usr_3fb66e2782b745b1925754e4 member
 slop guest sweep                            # delete guests unseen for 90 days (--days)
-slop log system --limit 20 -o table         # sign-ups, roles, tokens, grants, mounts, policy
+slop log system --limit 20 -o table         # sign-ups, roles, delegates, grants, mounts, policy
 ```
 
 `people role` takes the `usr_…` id, not an email. Who signs up as what is
@@ -102,34 +102,49 @@ or `signup: approval` (new people are `pending` until an admin runs
 --admin-email`) for people who become admins on first sign-in. See
 `slop help server-configuration`.
 
-## Tokens and scopes
+## Delegates: the CLI's and scripts' credentials
 
-A token acts as its person, limited by its **scopes**:
+A **delegate** is a secret (`slp_…`) that acts as its person within
+**limits**. `slop auth login` makes one for the CLI; `slop delegate new`
+makes more, for a script, a bot or a coding agent. Every limit is a
+ceiling: a delegate never holds more than its person.
 
-| Scope | Allows |
-| --- | --- |
-| `read` | Verbs with effect `read` |
-| `write` | Also verbs that change things (implies `read`) |
-| `admin` | Acting with the person's admin role. **Without it, an admin's token acts as a member**: no admin level on other stores, no admin-only verbs, no code push. |
+| Limit | Flag | Allows |
+| --- | --- | --- |
+| stores | `--store a,b` | Only these stores (default: any) |
+| level | `--level interact` | At most this level on any store (default: `owner`, no cap) |
+| effects | `--effects read` | `read`: verbs with effect read; `write` (default): also verbs that change things; `govern`: also grants, roles and policy |
+| admin | `--admin` | Acting with the person's admin role. **Without it, an admin's delegate acts as a member**: no admin level on other stores, no admin-only verbs, no code push. |
+| can delegate | `--canDelegate` | Making delegates of its own |
+| lifetime | `--days N` or `--hours N` | Default 30 days; `--days 0` never expires (not with `--admin`) |
 
-Scopes do not change what a person *owns*: an admin's token without `admin`
-is still the owner of the admin's own stores, so it cannot stand in for a
-member there. To see what a member or a guest may do, ask the server instead:
-`slop explain can <store> <level> --subject <usr_…|anonymous>`, or
+`--claims app='{json}'` stores facts for one app (the app named by the key
+reads them; slop itself never does).
+
+Limits do not change what a person *owns*: an admin's delegate without
+`admin` is still the owner of the admin's own stores, so it cannot stand in
+for a member there. To see what a member or a guest may do, ask the server
+instead: `slop explain can <store> <level> --subject <usr_…|anonymous>`, or
 `--action <action>` for an action of the store's actor.
 
-Members may give a token `read` and `write`; admins also `admin`. A token
-lives 0–366 days (0: no expiry); a token with `admin` must expire within
-1–90 days.
+Members and admins make delegates; only admins give `--admin`, which must
+expire within 90 days. A delegate lives at most 366 days.
+
+**Made from a delegate.** A delegate made with another delegate (the CLI's
+login, for instance) is its **child**: it needs that delegate to have
+`can delegate` (the CLI login has it), its limits must fit inside the
+parent's (asking for more is refused; unspecified limits are the parent's),
+it expires no later than the parent, and **revoking the parent revokes the
+child**. One made in the browser's session is a root.
 
 ```bash
-slop token new deploy-bot --scopes read,write --days 30   # the secret (slp_…) is shown once
-SLOP_TOKEN=slp_… slop whoami                              # use it
-slop token ls -o table                                    # yours; admins: --all
-slop token rm tok_80f257a47c77061423422b97                # revoke
+slop delegate new deploy-bot --store notes --effects write --days 30   # the secret (slp_…) is shown once
+SLOP_TOKEN=slp_… slop whoami                                            # use it: shows its chain and limits
+slop delegate ls --tree -o table                                        # yours, each under its parent; admins: --all
+slop delegate rm dlg_80f257a47c77061423422b97                           # revoke it and every delegate made from it
 ```
 
-A missing scope answers `permission_denied: this token lacks the write
+A missing effect answers `permission_denied: this token lacks the write
 scope`, or `… needs a token with the admin scope`.
 
 ## Levels: what you hold on one store
@@ -150,7 +165,8 @@ Sources:
 Ceilings:
 
 - guests and pending people: at most `interact`, whatever the grants say;
-- a disabled account, or a token without scopes: nothing.
+- a disabled account: nothing;
+- a delegate: at most its `--level`, and nothing on a store outside its `--store` list (every delegate in its chain counts).
 
 What each level is for, in the platform's own checks (an app can ask for
 more, never less):
@@ -493,20 +509,20 @@ anonymous` is the check for those.
 | `permission_denied: writing p needs owner` | A rule like `shelves` write `owner`, and `p` is not under your `{self}` | Write under your own id, or ask the owner |
 | A guest cannot get past `interact` | Guests and pending people are capped at `interact` | Sign in, or approve the person (`people role … member`) |
 | `permission_denied: only admins change app code …` | Pushing `app.json` needs the admin role (D9) | An admin pushes; or push without `app.json` |
-| `permission_denied: … needs a token with the admin scope` | An admin's token without `admin` acts as a member | Log in again with the admin scope |
+| `permission_denied: … needs a token with the admin scope` | An admin's delegate without `admin` acts as a member | Log in again with the admin scope, or `slop delegate new … --admin` |
 | `permission_denied: you cannot grant more than your own level` | Grants are capped at the granter's level | Ask someone who holds more |
 | `invalid_argument: a subject is usr_…, vis_…, store:<id>, @guest, @member or @subscriber` | `@admin`, an email or a name as subject | Use the id (`slop people ls`) or a group |
 | `not_found: no person bob@example.com` from `people role` | `people role` takes the `usr_…` id | `slop people ls -o table` |
 | `invalid_argument: X does not declare sample, so it cannot be turned on` | Policy cells exist only for what `app.json` declares | Declare it, push, then `policy set` |
 | `not_granted` from a page or actor | Capability not declared, or its policy cell is off for the audience | `slop policy ls <app>` |
 | A share link stopped working | Revoked, expired, or its creator lost the level | `slop link ls <store>`; make a new one |
-| A person's CLI stopped working after a role change | `disabled` revokes every token | Set the role back, then they log in again |
+| A person's CLI stopped working after a role change | `disabled` revokes every delegate | Set the role back, then they log in again |
 | `permission_denied: draft declares no requires, so it needs admin` | The action has no `requires` | Add `requires: 'interact'` (or the level meant) |
 
 ## See Also
 
 - `slop help slop-overview` — the vocabulary
-- `slop help agent-quickstart` — logging in, tokens and scopes from the CLI side
+- `slop help agent-quickstart` — logging in and delegates from the CLI side
 - `slop help app-manifest` — every `app.json` field
 - `slop help actors` — `requires`, `ctx.need`, store principals
 - `slop help llm-access` — LLM access rows and budgets, the second half of model calls

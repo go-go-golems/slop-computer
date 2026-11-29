@@ -21,7 +21,7 @@ slop grove lab-cw lab export > TREE.md
 | `q` | `ls [--state --flag --under --parent]`, `show <id>`, `add <id> --title [--parent]`, `set <id> --value field=value`, `tree [root]`, `adopt <q> <decision>` |
 | `rec` | `add <kind> <question> --title …`, `correct <id>`, `withdraw <id> <why>`, `ls [--question --kind --by --all]`, `show <id>` |
 | `link` | `add <origin> <verb> <target> --reason`, `rm`, `ls` |
-| `identity` | `register <tok_…> --name --role [--questions --subtree --targets] --provider --model [--client --effort]`, `ls`, `rm` |
+| `identity` | `register <dlg_…> --name --role [--questions --subtree --targets] --provider --model [--client --effort]`, `ls`, `rm` |
 | `direction` | `add <id> --person [--date --quote --title --questions]`, `ls` |
 | `lab` | `check`, `export [--format tree\|page\|pages] [--root]`, `config`, `set --value name=value`, `schema`, `whoami`, `brief <q>`, `import-backlog` |
 

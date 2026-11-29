@@ -17,7 +17,9 @@ import (
 
 // Login is one stored server login. The file keeps slop-computer v2's
 // format, so v2's CLI (installed as slop2 during the cut-over) and this one
-// share ~/.config/slop/credentials.json, keyed by server URL.
+// share ~/.config/slop/credentials.json, keyed by server URL: token is the
+// bearer secret of the login's delegate and tokenId the delegate's id
+// (tok_… for logins made before delegates replaced tokens, dlg_… since).
 type Login struct {
 	Token     string         `json:"token"`
 	TokenID   string         `json:"tokenId"`

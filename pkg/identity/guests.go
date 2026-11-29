@@ -48,10 +48,14 @@ func (d *Accounts) StaleGuests(ctx context.Context, before int64) ([]string, err
 	return out, rows.Err()
 }
 
-// DeleteGuest removes a guest, its sessions (by cascade) and its grants.
+// DeleteGuest removes a guest, its sessions (by cascade), its grants and
+// its delegates.
 func (d *Accounts) DeleteGuest(ctx context.Context, id string) error {
 	return d.Tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM grants WHERE subject = ?`, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM delegates WHERE subject = ?`, id); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM people WHERE id = ? AND kind = 'guest'`, id); err != nil {

@@ -13,7 +13,7 @@ import (
 )
 
 func authCmd() *cobra.Command {
-	auth := &cobra.Command{Use: "auth", Short: "Log in to a slop server and manage the stored token"}
+	auth := &cobra.Command{Use: "auth", Short: "Log in to a slop server and manage the stored login (a delegate)"}
 	auth.AddCommand(authLoginCmd(), authStatusCmd(), authLogoutCmd())
 	return auth
 }
@@ -23,7 +23,7 @@ func authLoginCmd() *cobra.Command {
 	var days int
 	cmd := &cobra.Command{
 		Use:   "login",
-		Short: "Get a token by approving this CLI in the browser (device login)",
+		Short: "Get a delegate by approving this CLI in the browser (device login)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			server := strings.TrimRight(flagServer, "/")
 			if server == "" {
@@ -40,7 +40,7 @@ func authLoginCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			c.Token = "" // the device flow needs no token
+			c.Token = "" // the device flow needs no credential
 			req := map[string]any{"name": name, "days": days}
 			if scopes != "" {
 				req["scopes"] = strings.Split(scopes, ",")
@@ -90,15 +90,15 @@ func authLoginCmd() *cobra.Command {
 				if err := creds.Save(); err != nil {
 					return err
 				}
-				fmt.Fprintf(os.Stderr, "Logged in to %s as %v with scopes %v (token %s).\n", server, l.User["name"], l.Scopes, l.TokenID)
+				fmt.Fprintf(os.Stderr, "Logged in to %s as %v with scopes %v (delegate %s).\n", server, l.User["name"], l.Scopes, l.TokenID)
 				return nil
 			}
 			return errors.New("the login expired; run it again")
 		},
 	}
-	cmd.Flags().StringVar(&name, "name", "", "a name for this token (default: slop CLI on <host>)")
+	cmd.Flags().StringVar(&name, "name", "", "a name for this login's delegate (default: slop CLI on <host>)")
 	cmd.Flags().StringVar(&scopes, "scopes", "", "comma-separated scopes to ask for (default: all your role allows)")
-	cmd.Flags().IntVar(&days, "days", 30, "token lifetime in days (0 = no expiry; admin tokens 1–90)")
+	cmd.Flags().IntVar(&days, "days", 30, "lifetime in days (0 = no expiry; with the admin scope 1–90)")
 	return cmd
 }
 
@@ -121,7 +121,7 @@ func authStatusCmd() *cobra.Command {
 			}
 			rows := []any{}
 			for url, l := range creds.Servers {
-				rows = append(rows, map[string]any{"server": url, "default": url == creds.Default, "token": l.TokenID, "name": l.Name, "scopes": l.Scopes})
+				rows = append(rows, map[string]any{"server": url, "default": url == creds.Default, "delegate": l.TokenID, "name": l.Name, "scopes": l.Scopes})
 			}
 			return printOut(rows)
 		},
@@ -131,7 +131,7 @@ func authStatusCmd() *cobra.Command {
 func authLogoutCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "logout",
-		Short: "Revoke the stored token and forget it",
+		Short: "Revoke the stored login's delegate (and every delegate made from it) and forget it",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := client.Resolve(flagServer)
 			if err != nil {
@@ -143,8 +143,8 @@ func authLogoutCmd() *cobra.Command {
 			}
 			l := creds.Servers[c.Server]
 			if l.TokenID != "" {
-				if _, err := c.Call("token.rm", map[string]any{"id": l.TokenID}); err != nil {
-					fmt.Fprintln(os.Stderr, "could not revoke the token:", err)
+				if _, err := c.Call("delegate.rm", map[string]any{"id": l.TokenID}); err != nil {
+					fmt.Fprintln(os.Stderr, "could not revoke the delegate:", err)
 				}
 			}
 			delete(creds.Servers, c.Server)

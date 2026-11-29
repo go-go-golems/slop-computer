@@ -64,7 +64,7 @@ type CredKind string
 const (
 	CredNone     CredKind = ""
 	CredSession  CredKind = "session"  // a browser's cookie: the person themselves
-	CredDelegate CredKind = "delegate" // a bearer secret (today a token): a chain of delegates
+	CredDelegate CredKind = "delegate" // a bearer secret: a chain of delegates
 	CredStore    CredKind = "store"    // a store acting on its own (alarms, reactors, setup)
 	CredSystem   CredKind = "system"   // the kernel
 )
@@ -73,14 +73,19 @@ const (
 type Cred struct {
 	Kind      CredKind
 	SessionID string // the session row, when there is one
-	Delegate  string // the last delegate's id (the token's tok_… for now)
+	Delegate  string // the last delegate's id
 }
 
 // HolderKind says who may present a delegate.
 type HolderKind string
 
-// Kinds of holder. Only bearer exists so far: whoever presents the secret.
-const HolderBearer HolderKind = "bearer"
+// Kinds of holder (SLOP3-028 §7.3).
+const (
+	HolderBearer  HolderKind = "bearer"  // whoever presents its secret
+	HolderPairing HolderKind = "pairing" // a code exchanged once for a bearer secret
+	HolderStore   HolderKind = "store"   // one store's actor, from inside slop
+	HolderApp     HolderKind = "app"     // the actor of every store that runs one app
+)
 
 // Holder names who may present a delegate.
 type Holder struct {
@@ -235,10 +240,10 @@ func sortedSet(s []string) []string {
 	return slices.Compact(out)
 }
 
-// ScopeLimits are the limits of a token with these scopes (until tokens
-// are stored as delegates): read lets it read, write write, admin use its
-// person's admin power, and governance needs write and admin. A token
-// without scopes holds nothing.
+// ScopeLimits are the limits the device login's scope words ask for (and
+// what the delegates migration gave each token): read lets it read, write
+// write, admin use its person's admin power, and governance needs write
+// and admin. No scopes hold nothing.
 func ScopeLimits(scopes []string, expires int64) Limits {
 	l := Limits{MaxLevel: rt.LevelOwner, Effects: EffectNone, Budget: -1, Expires: expires}
 	has := func(s string) bool { return slices.Contains(scopes, s) }
@@ -286,16 +291,7 @@ func StorePrincipal(id, door string) Principal {
 	return Principal{Subject: StoreSubject(id), Cred: Cred{Kind: CredStore}, Door: door}
 }
 
-// TokenPrincipal is a person acting through a token: a chain of one
-// delegate whose limits are the token's scopes.
-func TokenPrincipal(person sysdb.Person, id, name string, scopes []string, created, expires int64, door string) Principal {
-	subj := PersonSubject(person)
-	d := Delegate{ID: id, Name: name, IssuedBy: person.ID, Subject: subj, Holder: Holder{Kind: HolderBearer},
-		Limits: ScopeLimits(scopes, expires), Created: created}
-	return Principal{Subject: subj, Cred: Cred{Kind: CredDelegate, Delegate: id}, Chain: []Delegate{d}, Door: door}
-}
-
-// ID is what logs and slop_principal() record: the person (a token acts
+// ID is what logs and slop_principal() record: the person (a delegate acts
 // as its person), store:<id> for stores, "system", "" for nobody.
 func (p Principal) ID() string { return p.Subject.ID }
 
@@ -311,8 +307,8 @@ func (p Principal) Limits() Limits {
 // IsSession reports a person in a browser.
 func (p Principal) IsSession() bool { return p.Cred.Kind == CredSession }
 
-// Token is the credential's delegate (the token's id) and its name, or ""
-// when the credential is not a delegate.
+// Token is the credential's delegate id and the name of the chain's last
+// link, or "" when the credential is not a delegate.
 func (p Principal) Token() (id, name string) {
 	if p.Cred.Kind != CredDelegate {
 		return "", ""
@@ -371,7 +367,7 @@ func (p Principal) IsAdmin() bool {
 }
 
 // ViaLabel is the log's via column: the last step (eval, app:<app>) or
-// else the door, plus the token's id when the credential is a delegate.
+// else the door, plus the delegate's id when the credential is one.
 func (p Principal) ViaLabel() string {
 	v := p.Door
 	if n := len(p.Steps); n > 0 {

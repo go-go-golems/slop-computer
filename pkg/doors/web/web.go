@@ -1,8 +1,8 @@
 // Package web is the HTTP plumbing every door shares (SLOP3-010 PR 3):
-// who a request is (a bearer token or a session cookie on the main host),
-// the person an id acts as, cookies, the client's address, server-sent
-// events, safe redirects and secret files. A door imports this package and
-// nothing of another door.
+// who a request is on the main host (identity.Authenticate through the
+// http door), the person an id acts as, cookies, the client's address,
+// server-sent events, safe redirects and secret files. A door imports this
+// package and nothing of another door.
 package web
 
 import (
@@ -40,63 +40,45 @@ func (w *Sessions) SetCookie(rw http.ResponseWriter, name, value string, maxAge 
 		Secure: w.Cfg.SecureCookies(), SameSite: sameSite})
 }
 
-// Principal resolves the caller on the main host: a bearer token, or a
-// session cookie. It returns the zero principal for nobody, and the
-// session for CSRF checks.
+// Presented is what r presents to a door that reads a bearer secret
+// (bearer) and the session cookie named cookie ("" reads none), for
+// identity.Authenticate.
+func Presented(r *http.Request, bearer bool, cookie string) identity.Presented {
+	c := identity.Presented{Host: r.Host}
+	if h := r.Header.Get("Authorization"); bearer && strings.HasPrefix(h, "Bearer ") {
+		c.HasBearer, c.Bearer = true, strings.TrimPrefix(h, "Bearer ")
+	}
+	if cookie != "" {
+		if k, err := r.Cookie(cookie); err == nil {
+			c.Cookie = k.Value
+		}
+	}
+	return c
+}
+
+// Principal is the caller on the main host (identity.Authenticate of a
+// bearer secret, else the main host's session cookie) through the door
+// http: the zero principal for nobody, the session for CSRF checks, and an
+// error for a bearer secret that does not authenticate.
 func (w *Sessions) Principal(r *http.Request) (access.Principal, *identity.Session, error) {
-	ctx := r.Context()
-	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-		t, err := w.People.TokenBySecret(ctx, strings.TrimPrefix(h, "Bearer "))
-		if err != nil {
-			return access.Principal{}, nil, err
-		}
-		p, ok := w.TokenAs(ctx, t, "http")
-		if !ok {
-			return access.Principal{}, nil, sysdb.ErrNotFound
-		}
-		return p, nil, nil
-	}
-	c, err := r.Cookie(w.CookieName())
-	if err != nil || c.Value == "" {
-		return access.Principal{}, nil, nil
-	}
-	sess, err := w.People.SessionBySecret(ctx, c.Value, r.Host)
+	p, sess, err := w.People.Authenticate(r.Context(), Presented(r, true, w.CookieName()))
 	if err != nil {
-		return access.Principal{}, nil, nil
+		return access.Principal{}, nil, err
 	}
-	p, ok := w.PersonAs(ctx, sess.Person, "http")
-	if !ok {
-		return access.Principal{}, nil, nil
-	}
-	return p, &sess, nil
+	return p.Via("http"), sess, nil
 }
 
 // PersonAs is the principal person id acts as through door, or false when
-// the person is gone or their account is disabled. Sessions, tokens, views,
-// previews and apps acting for their payer all turn a stored person id into
-// someone who acts here, so a disabled account is refused the same way on
-// every door.
+// the person is gone or their account is disabled. Views, previews and
+// apps acting for their payer turn a stored person id into someone who
+// acts here (until views keep their credential, SLOP3-028 phase 4), so a
+// disabled account is refused as identity.Authenticate refuses it.
 func (w *Sessions) PersonAs(ctx context.Context, id, door string) (access.Principal, bool) {
 	p, err := w.People.Person(ctx, id)
 	if err != nil || p.Role == sysdb.RoleDisabled {
 		return access.Principal{}, false
 	}
 	return access.PersonPrincipal(p, door), true
-}
-
-// TokenAs is the principal a live token acts as through door: its person,
-// narrowed by a chain of one delegate made from the token's scopes and
-// lifetime. False when the person is gone or disabled.
-func (w *Sessions) TokenAs(ctx context.Context, t identity.Token, door string) (access.Principal, bool) {
-	p, err := w.People.Person(ctx, t.Person)
-	if err != nil || p.Role == sysdb.RoleDisabled {
-		return access.Principal{}, false
-	}
-	var exp int64
-	if t.ExpiresAt != nil {
-		exp = *t.ExpiresAt
-	}
-	return access.TokenPrincipal(p, t.ID, t.Name, t.Scopes, t.CreatedAt, exp, door), true
 }
 
 // ClientIP is the caller's address (X-Forwarded-For only behind a trusted

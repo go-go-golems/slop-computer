@@ -7,7 +7,7 @@ function register(token, name, role, questions, subtree, targets, provider, mode
   return cli.run(a => a.register(token, cli.clean({ name, role, questions, subtree, targets, disclose })));
 }
 __verb__('register', { parents: ['identity'], short: "Give an agent's token a role in this lab", fields: {
-  token: { argument: true, help: 'The token id (tok_…, from slop token ls), never its secret' },
+  token: { argument: true, help: 'The delegate id (dlg_… or tok_…, from slop delegate ls), never its secret' },
   name: { required: true, help: 'The ticket or cell, e.g. IRWB-033-B' },
   role: { type: 'choice', choices: ['coordinator', 'research', 'implementation', 'review', 'evaluator'], required: true, help: 'What it may do' },
   questions: { type: 'stringList', help: 'Where it may write' }, subtree: { type: 'bool', help: 'And everything under those questions' },

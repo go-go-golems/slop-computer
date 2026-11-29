@@ -12,7 +12,7 @@ import (
 
 func peopleVerbs(e peopleEnv) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[WhoamiIn, WhoamiOut]{Name: "whoami", Doc: "Who this call acts as: person, role, token and scopes (slop explain can shows your audience and level on a store).", Action: authz.Account,
+		verbs.Def[WhoamiIn, WhoamiOut]{Name: "whoami", Doc: "Who this call acts as: person, role, and the delegate chain with its limits (slop explain can shows your audience and level on a store).", Action: authz.Account,
 			Run: func(req verbs.Req, in WhoamiIn) (WhoamiOut, error) {
 				p := req.Principal
 				out := WhoamiOut{Kind: kindOf(p), ID: p.ID(), Via: p.ViaLabel()}
@@ -20,76 +20,52 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 					out.Person = p.Subject.Person
 				}
 				if id, _ := p.Token(); id != "" {
-					t, err := e.People.Token(req.Context, id)
-					if err != nil {
-						return out, err
+					out.Delegate = ptr[string](id)
+					chain := []string{}
+					for _, d := range p.Chain {
+						chain = append(chain, d.ID)
 					}
-					out.Token = ptr[string](id)
-					out.Scopes = ptr[[]string](t.Scopes)
+					out.Chain = chain
+					out.Limits = limitsOut(p.Limits())
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[TokenLsIn, []identity.Token]{Name: "token.ls", Doc: "List your API tokens (admins: --all for everyone's).", Action: authz.Account,
-			Run: func(req verbs.Req, in TokenLsIn) ([]identity.Token, error) {
+		verbs.Def[DelegateLsIn, []identity.DelegateRow]{Name: "delegate.ls", Doc: "List your delegates, newest first, revoked ones too (--tree: each under its parent; admins: --all for everyone's).", Action: authz.Account,
+			Run: func(req verbs.Req, in DelegateLsIn) ([]identity.DelegateRow, error) {
 				ctx := req.Context
 				p := req.Principal
 				who := p.ID()
 				if in.All {
 					if !p.IsAdmin() {
-						return nil, verbs.Errf("permission_denied", "only admins list everyone's tokens")
+						return nil, verbs.Errf("permission_denied", "only admins list everyone's delegates")
 					}
 					who = ""
 				}
-				return e.People.Tokens(ctx, who)
+				rows, err := e.People.Delegates(ctx, who)
+				if err != nil || !in.Tree {
+					return rows, err
+				}
+				return delegateTree(rows), nil
 			}}.Verb(),
-		verbs.Def[TokenNewIn, TokenNewOut]{Name: "token.new", Doc: "Make an API token; its secret is shown once.", Effect: access.EffectWrite, Action: authz.Account,
-			Run: func(req verbs.Req, in TokenNewIn) (TokenNewOut, error) {
-				ctx := req.Context
-				p := req.Principal
-				if p.Subject.Person == nil || p.Subject.Person.Kind != "user" {
-					return TokenNewOut{}, verbs.Errf("permission_denied", "only signed-in people make tokens")
-				}
-				scopes := []string(in.Scopes)
-				if len(scopes) == 0 {
-					scopes = []string{sysdb.ScopeRead, sysdb.ScopeWrite}
-				}
-				// A token's new token stays within its effects and admin power.
-				lim, want := p.Limits(), access.ScopeLimits(scopes, 0)
-				if !want.Effects.Within(lim.Effects) || want.Admin && !lim.Admin {
-					return TokenNewOut{}, verbs.Errf("permission_denied", "a token cannot make a token with more scopes than its own")
-				}
-				scopes, err := identity.CheckTokenGrant(p.Subject.Person.Role, scopes, int(or(in.Days, 30)))
+		verbs.Def[DelegateNewIn, DelegateNewOut]{Name: "delegate.new", Doc: "Make a delegate: a secret that acts as you within limits (stores, level, effects, lifetime). From a delegate it is a narrower child that dies with it. Its secret is shown once.", Effect: access.EffectWrite, Action: authz.Account,
+			Run: func(req verbs.Req, in DelegateNewIn) (DelegateNewOut, error) {
+				spec, err := in.spec(req.Principal.Limits())
 				if err != nil {
-					var ge *identity.GrantError
-					if errors.As(err, &ge) {
-						return TokenNewOut{}, verbs.Errf(ge.Code, "%s", ge.Message)
-					}
-					return TokenNewOut{}, err
+					return DelegateNewOut{}, err
 				}
-				secret, t, err := e.People.CreateToken(ctx, p.ID(), in.Name, scopes, int(or(in.Days, 30)))
+				row, secret, err := e.People.Mint(req.Context, req.Principal, spec)
 				if err != nil {
-					return TokenNewOut{}, err
+					return DelegateNewOut{}, mintErr(err)
 				}
-				return TokenNewOut{Token: secret, Info: t}, nil
+				return DelegateNewOut{Secret: secret, Info: row}, nil
 			}}.Verb(),
-		verbs.Def[TokenRmIn, TokenRmOut]{Name: "token.rm", Doc: "Revoke a token.", Effect: access.EffectWrite, Action: authz.Account,
-			Run: func(req verbs.Req, in TokenRmIn) (TokenRmOut, error) {
-				ctx := req.Context
-				p := req.Principal
-				t, err := e.People.Token(ctx, in.ID)
-				if errors.Is(err, sysdb.ErrNotFound) {
-					return TokenRmOut{}, verbs.Errf("not_found", "no token %s", in.ID)
-				}
+		verbs.Def[DelegateRmIn, DelegateRmOut]{Name: "delegate.rm", Doc: "Revoke a delegate and every delegate made from it (its subject or an admin).", Effect: access.EffectWrite, Action: authz.Account,
+			Run: func(req verbs.Req, in DelegateRmIn) (DelegateRmOut, error) {
+				revoked, err := e.People.Revoke(req.Context, req.Principal, in.ID)
 				if err != nil {
-					return TokenRmOut{}, err
+					return DelegateRmOut{}, mintErr(err)
 				}
-				if t.Person != p.ID() && !p.IsAdmin() {
-					return TokenRmOut{}, verbs.Errf("permission_denied", "that token is not yours")
-				}
-				if err := e.People.RevokeToken(ctx, p.ID(), p.ViaLabel(), t.ID); err != nil {
-					return TokenRmOut{}, err
-				}
-				return TokenRmOut{Revoked: t.ID}, nil
+				return DelegateRmOut{Revoked: revoked}, nil
 			}}.Verb(),
 		verbs.Def[PeopleLsIn, []sysdb.Person]{Name: "people.ls", Doc: "List people: users, or guests with --kind guest.", Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in PeopleLsIn) ([]sysdb.Person, error) {
@@ -128,20 +104,27 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 type WhoamiIn struct {
 }
 
-// TokenLsIn is token.ls's input.
-type TokenLsIn struct {
-	All bool `json:"all,omitempty" jsonschema_description:"every person's tokens (admins)"`
+// DelegateLsIn is delegate.ls's input.
+type DelegateLsIn struct {
+	All  bool `json:"all,omitempty" jsonschema_description:"every person's delegates (admins)"`
+	Tree bool `json:"tree,omitempty" jsonschema_description:"each delegate under its parent, with its depth"`
 }
 
-// TokenNewIn is token.new's input.
-type TokenNewIn struct {
-	Name   string     `json:"name" slop:"pos=1"`
-	Scopes verbs.List `json:"scopes,omitempty" jsonschema_description:"comma-separated: read,write,admin"`
-	Days   *int64     `json:"days,omitempty" jsonschema_description:"lifetime in days; 0 = no expiry (not with admin)"`
+// DelegateNewIn is delegate.new's input.
+type DelegateNewIn struct {
+	Name        string     `json:"name" slop:"pos=1"`
+	Store       verbs.List `json:"store,omitempty" jsonschema_description:"the stores it may act on, comma-separated (default: the calling delegate's, or any)"`
+	Level       string     `json:"level,omitempty" jsonschema_description:"the most it holds on a store: view, interact, admin or owner (default: the calling delegate's, or owner)"`
+	Effects     string     `json:"effects,omitempty" jsonschema_description:"the most it may do: read, write or govern (default: write, or less if the calling delegate has less)"`
+	Admin       bool       `json:"admin,omitempty" jsonschema_description:"may use your admin power (platform admins; must expire within 90 days)"`
+	CanDelegate bool       `json:"canDelegate,omitempty" jsonschema_description:"may make delegates of its own"`
+	Hours       *int64     `json:"hours,omitempty" jsonschema_description:"lifetime in hours (instead of --days)"`
+	Days        *int64     `json:"days,omitempty" jsonschema_description:"lifetime in days (default 30); 0 = no expiry (not with --admin)"`
+	Claims      Claims     `json:"claims,omitempty" jsonschema_description:"facts for apps, keyed by app id: app='{json}' or a JSON object; slop itself never reads them"`
 }
 
-// TokenRmIn is token.rm's input.
-type TokenRmIn struct {
+// DelegateRmIn is delegate.rm's input.
+type DelegateRmIn struct {
 	ID string `json:"id" slop:"pos=1"`
 }
 
@@ -163,30 +146,49 @@ type LogSystemIn struct {
 
 // WhoamiOut is whoami's result.
 type WhoamiOut struct {
-	ID     string        `json:"id"`
-	Kind   string        `json:"kind"`
-	Person *sysdb.Person `json:"person,omitempty"` // set only when there is one
-	Scopes *[]string     `json:"scopes,omitempty"` // present (even empty) for a token
-	Token  *string       `json:"token,omitempty"`
-	Via    string        `json:"via"`
+	ID       string        `json:"id"`
+	Kind     string        `json:"kind"`
+	Person   *sysdb.Person `json:"person,omitempty"`   // set only when there is one
+	Delegate *string       `json:"delegate,omitempty"` // the credential's delegate
+	Chain    []string      `json:"chain,omitempty"`    // its chain, root first
+	Limits   *LimitsOut    `json:"limits,omitempty"`   // the chain's meet
+	Via      string        `json:"via"`
 }
 
-// TokenNewOut is token.new's result.
-type TokenNewOut struct {
-	Info  identity.Token `json:"info"`
-	Token string         `json:"token"`
+// LimitsOut is a chain's limits as whoami shows them.
+type LimitsOut struct {
+	Stores      []string `json:"stores"` // null: any store
+	MaxLevel    string   `json:"maxLevel"`
+	Effects     string   `json:"effects"`
+	Admin       bool     `json:"admin"`
+	CanDelegate bool     `json:"canDelegate"`
+	ExpiresAt   *int64   `json:"expiresAt,omitempty"`
 }
 
-// TokenRmOut is token.rm's result.
-type TokenRmOut struct {
-	Revoked string `json:"revoked"`
+func limitsOut(l access.Limits) *LimitsOut {
+	out := &LimitsOut{Stores: l.Stores, MaxLevel: l.MaxLevel.String(), Effects: string(l.Effects), Admin: l.Admin, CanDelegate: l.CanDelegate}
+	if l.Expires != 0 {
+		out.ExpiresAt = &l.Expires
+	}
+	return out
 }
 
-// kindOf is whoami's kind: user, guest, token, store or system.
+// DelegateNewOut is delegate.new's result.
+type DelegateNewOut struct {
+	Info   identity.DelegateRow `json:"info"`
+	Secret string               `json:"secret"`
+}
+
+// DelegateRmOut is delegate.rm's result.
+type DelegateRmOut struct {
+	Revoked []string `json:"revoked"` // the delegate, then its live descendants
+}
+
+// kindOf is whoami's kind: user, guest, delegate, store or system.
 func kindOf(p access.Principal) string {
 	switch {
 	case p.Cred.Kind == access.CredDelegate:
-		return "token"
+		return "delegate"
 	case p.Subject.Kind == access.SubjectStore:
 		return "store"
 	case p.Subject.Kind == access.SubjectSystem:

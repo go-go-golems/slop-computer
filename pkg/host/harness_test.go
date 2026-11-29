@@ -20,9 +20,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
 	"github.com/go-go-golems/slop-computer/pkg/commands"
 	"github.com/go-go-golems/slop-computer/pkg/config"
+	"github.com/go-go-golems/slop-computer/pkg/identity"
+	"github.com/go-go-golems/slop-computer/pkg/ids"
 	"github.com/go-go-golems/slop-computer/pkg/kernel"
 	"github.com/go-go-golems/slop-computer/pkg/store"
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
@@ -137,7 +140,12 @@ func api(t *testing.T, h *harness, token, verb string, args any) (int, map[strin
 	return resp.StatusCode, readJSON(t, resp)
 }
 
-// tokenFor signs a person in (making them on first use) and mints a token.
+// tokenFor signs a person in (making them on first use) and gives them a
+// root delegate with the limits the scope words ask for (default read and
+// write) and, like a CLI login, the right to delegate. It writes the row
+// itself rather than through identity.Mint, as CreateToken did: tests give
+// members admin-scoped credentials ("the role decides") and credentials to
+// people who are pending, which Mint refuses to make.
 func (h *harness) tokenFor(email string, scopes ...string) string {
 	h.t.Helper()
 	ctx := context.Background()
@@ -148,8 +156,14 @@ func (h *harness) tokenFor(email string, scopes ...string) string {
 	if len(scopes) == 0 {
 		scopes = []string{"read", "write"}
 	}
-	secret, _, err := h.k.People.CreateToken(ctx, p.ID, "test", scopes, 30)
-	if err != nil {
+	lim := access.ScopeLimits(scopes, 0)
+	if lim.Effects == access.EffectNone {
+		h.t.Fatalf("tokenFor %s: no scopes", email)
+	}
+	secret, now := ids.Secret("slp_"), h.sys.NowMs()
+	if _, err := h.sys.ExecContext(ctx, `INSERT INTO delegates (id, subject, issued_by, holder_kind, holder_ref, name, effects, admin, can_delegate, created_at, expires_at)
+		VALUES (?, ?, ?, 'bearer', ?, 'test', ?, ?, 1, ?, ?)`, ids.New("dlg_", 12), p.ID, p.ID, ids.Hash(secret), string(lim.Effects), lim.Admin,
+		now, now+30*int64(identity.Day/time.Millisecond)); err != nil {
 		h.t.Fatal(err)
 	}
 	return secret

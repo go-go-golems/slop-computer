@@ -74,31 +74,26 @@ func (s *Door) parseState(v string) (string, string, bool) {
 	return parts[0], parts[1], true
 }
 
-// sitePrincipal is whoever this browser is on this live host: a user, a
-// guest, or nil. The cookie names the person only on safe requests or on
-// requests from this host's own pages: an unsafe request from another
-// origin acts as nobody (an app's sandbox origin is same-site, so SameSite
-// cookies alone would let its pages post as the person).
+// sitePrincipal is whoever this browser is on this live host
+// (identity.Authenticate with the site cookie, through the door page): a
+// user, a guest, or nobody. A bearer secret is not read here (only API
+// mounts with the apiToken middleware read one). The cookie names the
+// person only on safe requests or on requests from this host's own pages:
+// an unsafe request from another origin acts as nobody (an app's sandbox
+// origin is same-site, so SameSite cookies alone would let its pages post
+// as the person). A guest's session is renewed while they visit.
 func (s *Door) sitePrincipal(r *http.Request) (access.Principal, *identity.Session) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && s.crossOrigin(r) {
 		return access.Principal{}, nil
 	}
-	c, err := r.Cookie(s.siteCookie())
-	if err != nil || c.Value == "" {
-		return access.Principal{}, nil
-	}
-	sess, err := s.People.SessionBySecret(r.Context(), c.Value, r.Host)
-	if err != nil {
-		return access.Principal{}, nil
-	}
-	p, ok := s.Web.PersonAs(r.Context(), sess.Person, "page")
-	if !ok {
+	p, sess, err := s.People.Authenticate(r.Context(), web.Presented(r, false, s.siteCookie()))
+	if err != nil || sess == nil {
 		return access.Principal{}, nil
 	}
 	if p.Subject.IsGuest() {
-		s.People.SeeGuest(r.Context(), c.Value, sess)
+		s.People.SeeGuest(r.Context(), *sess)
 	}
-	return p, &sess
+	return p.Via("page"), sess
 }
 
 // newGuest gives this browser a guest id on this host.
@@ -372,8 +367,10 @@ func (s *Door) handoff(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad handoff", http.StatusBadRequest)
 		return
 	}
+	// Only a signed-in person's session hands off: a delegate carried to
+	// a live host as a session cookie would shed its limits.
 	p, _, _ := s.Web.Principal(r)
-	if !p.Subject.IsUser() {
+	if !p.IsSession() || !p.Subject.IsUser() {
 		http.Redirect(w, r, "/auth/login?return="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 		return
 	}

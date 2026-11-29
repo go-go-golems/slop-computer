@@ -48,7 +48,7 @@ return { books: rows.length, recent: recent.map(d => d.body.title),
 	// Every write is in the log as made by the person, via eval with the token.
 	log := h.call(admin, "log.show", map[string]any{"store": "library"}).([]any)
 	first := log[len(log)-1].(map[string]any)
-	if !strings.HasPrefix(first["via"].(string), "eval:tok_") || !strings.HasPrefix(first["principal"].(string), "usr_") {
+	if !strings.HasPrefix(first["via"].(string), "eval:dlg_") || !strings.HasPrefix(first["principal"].(string), "usr_") {
 		t.Fatalf("log entry = %v", first)
 	}
 	// Snapshot 1 still has the first index.html; main points at 2.

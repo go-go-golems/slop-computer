@@ -225,9 +225,9 @@ func TestAdminTokenWithoutTheAdminScopeIsAMember(t *testing.T) {
 		reason string
 	}{
 		{"session", access.PersonPrincipal(ada, "office"), true, rt.LevelAdmin, ""},
-		{"read,write,admin token", access.TokenPrincipal(ada, "tok_a", "a", []string{"read", "write", "admin"}, 0, 0, "cli"), true, rt.LevelAdmin, ""},
-		{"read,write token", access.TokenPrincipal(ada, "tok_w", "w", []string{"read", "write"}, 0, 0, "cli"), false, rt.LevelNone, "needs a token with the admin scope"},
-		{"read token", access.TokenPrincipal(ada, "tok_r", "r", []string{"read"}, 0, 0, "cli"), false, rt.LevelNone, "needs a token with the admin scope"},
+		{"read,write,admin token", tokenPrincipal(ada, "tok_a", "a", []string{"read", "write", "admin"}, 0, 0, "cli"), true, rt.LevelAdmin, ""},
+		{"read,write token", tokenPrincipal(ada, "tok_w", "w", []string{"read", "write"}, 0, 0, "cli"), false, rt.LevelNone, "needs a token with the admin scope"},
+		{"read token", tokenPrincipal(ada, "tok_r", "r", []string{"read"}, 0, 0, "cli"), false, rt.LevelNone, "needs a token with the admin scope"},
 	} {
 		aud := c.AudienceOf(ctx, tc.p)
 		if (aud == access.AudAdmin) != tc.admin || tc.p.IsAdmin() != tc.admin || (!tc.admin && aud != access.AudMember) {
@@ -279,7 +279,7 @@ func TestChainCeilings(t *testing.T) {
 	if d := c.Level(ctx, narrow(ended), dir.stores["lab"]); d.Level != rt.LevelNone || !strings.Contains(strings.Join(d.Trace, "\n"), "has ended") {
 		t.Errorf("ended: %s %v", d.Level, d.Trace)
 	}
-	none := access.TokenPrincipal(ada, "tok_0", "empty", nil, 0, 0, "cli")
+	none := tokenPrincipal(ada, "tok_0", "empty", nil, 0, 0, "cli")
 	if d := c.Level(ctx, none, dir.stores["lab"]); d.Level != rt.LevelNone {
 		t.Errorf("no scopes: %s %v", d.Level, d.Trace)
 	}
@@ -292,4 +292,16 @@ func TestChainCeilings(t *testing.T) {
 	if got := none.Through("eval").ViaLabel(); got != "eval:tok_0" {
 		t.Errorf("ViaLabel through eval %q", got)
 	}
+}
+
+// tokenPrincipal is person acting through a root delegate whose limits
+// are those the scope words ask for (as a migrated token's are).
+func tokenPrincipal(person sysdb.Person, id, name string, scopes []string, created, expires int64, door string) access.Principal {
+	d := access.Delegate{ID: id, Name: name, IssuedBy: person.ID, Subject: access.PersonSubject(person),
+		Holder: access.Holder{Kind: access.HolderBearer}, Limits: access.ScopeLimits(scopes, expires), Created: created}
+	p, err := access.PersonPrincipal(person, door).Narrow(d)
+	if err != nil {
+		panic(err)
+	}
+	return p
 }

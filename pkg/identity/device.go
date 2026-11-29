@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/ids"
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
@@ -58,8 +59,11 @@ func (d *Accounts) DeviceByUserCode(ctx context.Context, code string) (DeviceCod
 	return dc, err
 }
 
-// ApproveDevice approves (with a token made for person) or denies a device login.
-func (d *Accounts) ApproveDevice(ctx context.Context, code, person string, scopes []string, days int, deny bool) error {
+// ApproveDevice approves a device login with a root delegate minted by
+// from (the approving session) with the limits scopes ask for and a
+// lifetime of days (0: never), or denies it. A CLI login may make narrower
+// delegates, as a token could make narrower tokens.
+func (d *Accounts) ApproveDevice(ctx context.Context, code string, from access.Principal, scopes []string, days int, deny bool) error {
 	dc, err := d.DeviceByUserCode(ctx, code)
 	if err != nil {
 		return err
@@ -71,12 +75,14 @@ func (d *Accounts) ApproveDevice(ctx context.Context, code, person string, scope
 		_, err := d.ExecContext(ctx, `UPDATE device_codes SET denied = 1 WHERE user_code = ?`, dc.UserCode)
 		return err
 	}
-	secret, tok, err := d.CreateToken(ctx, person, dc.Name, scopes, days)
+	lim := access.ScopeLimits(scopes, 0)
+	lim.CanDelegate = true
+	row, secret, err := d.Mint(ctx, from, DelegateSpec{Name: dc.Name, Limits: lim, Lifetime: time.Duration(days) * Day})
 	if err != nil {
 		return err
 	}
-	_, err = d.ExecContext(ctx, `UPDATE device_codes SET approved_by = ?, token_id = ?, token_plain = ? WHERE user_code = ?`,
-		person, tok.ID, secret, dc.UserCode)
+	_, err = d.ExecContext(ctx, `UPDATE device_codes SET approved_by = ?, delegate_id = ?, secret_plain = ?, scopes = ? WHERE user_code = ?`,
+		from.ID(), row.ID, secret, strings.Join(scopes, " "), dc.UserCode)
 	return err
 }
 
@@ -86,33 +92,36 @@ var (
 	ErrDenied  = errors.New("access_denied")
 )
 
-// PollDevice returns the token once a device login is approved. The secret
-// is handed out exactly once.
-func (d *Accounts) PollDevice(ctx context.Context, deviceSecret string) (string, Token, error) {
-	var tokenID, plain sql.NullString
+// PollDevice returns the delegate's secret once a device login is
+// approved, with the delegate and the scopes approved. The secret is
+// handed out exactly once.
+func (d *Accounts) PollDevice(ctx context.Context, deviceSecret string) (string, DelegateRow, []string, error) {
+	var delegateID, plain sql.NullString
+	var scopes string
 	var denied bool
 	var exp int64
-	err := d.QueryRowContext(ctx, `SELECT token_id, token_plain, denied, expires_at FROM device_codes WHERE device_hash = ?`,
-		ids.Hash(deviceSecret)).Scan(&tokenID, &plain, &denied, &exp)
+	err := d.QueryRowContext(ctx, `SELECT delegate_id, secret_plain, scopes, denied, expires_at FROM device_codes WHERE device_hash = ?`,
+		ids.Hash(deviceSecret)).Scan(&delegateID, &plain, &scopes, &denied, &exp)
+	none := DelegateRow{}
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", Token{}, sysdb.ErrNotFound
+		return "", none, nil, sysdb.ErrNotFound
 	}
 	if err != nil {
-		return "", Token{}, err
+		return "", none, nil, err
 	}
 	switch {
 	case denied:
-		return "", Token{}, ErrDenied
-	case !tokenID.Valid && exp <= d.NowMs():
-		return "", Token{}, sysdb.ErrNotFound
-	case !tokenID.Valid:
-		return "", Token{}, ErrPending
+		return "", none, nil, ErrDenied
+	case !delegateID.Valid && exp <= d.NowMs():
+		return "", none, nil, sysdb.ErrNotFound
+	case !delegateID.Valid:
+		return "", none, nil, ErrPending
 	case !plain.Valid:
-		return "", Token{}, sysdb.ErrNotFound // already collected
+		return "", none, nil, sysdb.ErrNotFound // already collected
 	}
-	if _, err := d.ExecContext(ctx, `UPDATE device_codes SET token_plain = NULL WHERE device_hash = ?`, ids.Hash(deviceSecret)); err != nil {
-		return "", Token{}, err
+	if _, err := d.ExecContext(ctx, `UPDATE device_codes SET secret_plain = NULL WHERE device_hash = ?`, ids.Hash(deviceSecret)); err != nil {
+		return "", none, nil, err
 	}
-	t, err := d.Token(ctx, tokenID.String)
-	return plain.String, t, err
+	row, err := d.Delegate(ctx, delegateID.String)
+	return plain.String, row, sysdb.SplitScopes(scopes), err
 }

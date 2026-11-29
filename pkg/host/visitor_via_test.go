@@ -38,7 +38,7 @@ func TestVisitorVia(t *testing.T) {
 		h.call(admin, "mount.set", map[string]any{"host": live, "path": "/" + id, "store": id})
 	}
 	ada := h.tokenFor("ada@example.com") // named "test"
-	adaTok := h.call(ada, "token.ls", nil).([]any)[0].(map[string]any)["id"].(string)
+	adaTok := h.call(ada, "delegate.ls", nil).([]any)[0].(map[string]any)["id"].(string)
 	want := func(what string, got any, door, kind string, token, name any) {
 		t.Helper()
 		m, _ := got.(map[string]any)
@@ -69,7 +69,7 @@ func TestVisitorVia(t *testing.T) {
 	want("eval", ev["result"], "eval", "token", adaTok, "test")
 	// A call as someone else carries the admin's credential, not the person's:
 	// an admin's token never passes a check for kind === 'session'.
-	adminTok := h.call(admin, "token.ls", nil).([]any)[0].(map[string]any)["id"].(string)
+	adminTok := h.call(admin, "delegate.ls", nil).([]any)[0].(map[string]any)["id"].(string)
 	want("--as anonymous", h.call(admin, "actor.call", map[string]any{"store": "via", "action": "who", "as": "anonymous"}), "cli", "token", adminTok, "test")
 	want("--as ada", h.call(admin, "actor.call", map[string]any{"store": "via", "action": "who", "as": "ada@example.com"}), "cli", "token", adminTok, "test")
 
