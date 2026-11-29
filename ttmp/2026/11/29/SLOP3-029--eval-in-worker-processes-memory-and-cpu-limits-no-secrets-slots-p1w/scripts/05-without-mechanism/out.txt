@@ -1,0 +1,72 @@
+## memory: limits on (control): TestZZBoundedBomb PASS (4.7s)
+    ok  	github.com/go-go-golems/slop-computer/pkg/host	0.919s
+## memory: no RLIMIT_DATA (watchdog only): TestZZBoundedBomb PASS (4.3s)
+    ok  	github.com/go-go-golems/slop-computer/pkg/host	0.934s
+## memory: no watchdog (RLIMIT_DATA only): TestZZBoundedBomb PASS (4.6s)
+    ok  	github.com/go-go-golems/slop-computer/pkg/host	0.799s
+## memory: neither: TestZZBoundedBomb FAIL (7.3s)
+    --- FAIL: TestZZBoundedBomb (4.07s)
+        zz_mechanism_test.go:11: eval map[source:const a = []; for (let i = 0; i < 40; i++) a.push('x'.repeat(16 << 20) + i); return a.length]: want resource_exhausted, got 200 map[result:map[logs:[] result:40]]
+    FAIL
+    FAIL	github.com/go-go-golems/slop-computer/pkg/host	4.118s
+    FAIL
+## regexp: no kill by the server: TestEvalRegexpIsKilledAtTheTimeout FAIL (14.5s)
+    --- FAIL: TestEvalRegexpIsKilledAtTheTimeout (12.02s)
+        eval_workers_test.go:45: after 11.968157758s: map[code:unavailable extra:map[logs:[]] message:eval timed out]
+    FAIL
+    FAIL	github.com/go-go-golems/slop-computer/pkg/host	12.070s
+    FAIL
+## infinite loop: not retired after a timeout: TestEvalInfiniteLoop FAIL (7.6s)
+    --- FAIL: TestEvalInfiniteLoop (4.29s)
+        eval_workers_test.go:63: the worker was not retired: {Started:2 Retired:0 Killed:0 Live:2 Idle:2 Running:0}
+    FAIL
+    FAIL	github.com/go-go-golems/slop-computer/pkg/host	4.352s
+    FAIL
+## large result: neither the worker's value cap nor the server's line cap: TestEvalLargeResultIsRefused FAIL (8.4s)
+    --- FAIL: TestEvalLargeResultIsRefused (4.50s)
+        eval_workers_test.go:81: eval map[source:return 'x'.repeat(64 << 20)]: want invalid_argument, got 200 map[result:map[logs:[] result:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+    FAIL
+    FAIL	github.com/go-go-golems/slop-computer/pkg/host	4.768s
+    FAIL
+## call cap: neither the worker's nor the server's: TestEvalCallCap FAIL (63.3s)
+    --- FAIL: TestEvalCallCap (60.19s)
+        eval_workers_test.go:93: eval map[source:let n = 0; try { for (;;) { slop.whoami(); n++ } } catch (e) { return [n, e.code, e.message] }]: 503 map[error:map[code:unavailable extra:map[logs:[]] message:eval timed out]]
+    FAIL
+    FAIL	github.com/go-go-golems/slop-computer/pkg/host	60.273s
+    FAIL
+## source cap: TestEvalSourceCap FAIL (3.3s)
+    --- FAIL: TestEvalSourceCap (0.14s)
+        eval_workers_test.go:103: eval map[source:return 1;                                                                                                                                                                                                                                                                                                                                                         
+    FAIL
+    FAIL	github.com/go-go-golems/slop-computer/pkg/host	0.191s
+    FAIL
+## slots: TestEvalSlots FAIL (5.5s)
+    --- FAIL: TestEvalSlots (1.73s)
+        eval_workers_test.go:140: third eval: 200 "" map[result:map[logs:[] result:1]]
+    FAIL
+    FAIL	github.com/go-go-golems/slop-computer/pkg/host	1.811s
+    FAIL
+## environment: inherited: TestWorkerEnvironment FAIL (2.2s)
+    --- FAIL: TestWorkerEnvironment (1.01s)
+        pool_test.go:189: env = [the test process's whole environment, elided here: it was inherited]
+    FAIL
+    FAIL	github.com/go-go-golems/slop-computer/pkg/jseval	1.026s
+    FAIL
+## limits: not set: TestWorkerLimits FAIL (2.2s)
+    --- FAIL: TestWorkerLimits (1.01s)
+        pool_test.go:230: RLIMIT_DATA = [18446744073709551615 18446744073709551615]
+    FAIL
+    FAIL	github.com/go-go-golems/slop-computer/pkg/jseval	1.014s
+    FAIL
+## protocol: an unknown verb is called: TestProtocolViolation/unknown-verb FAIL (3.7s)
+    --- FAIL: TestProtocolViolation (2.25s)
+            pool_test.go:263: unknown-verb: err = unavailable: eval timed out, called = true
+    FAIL
+    FAIL	github.com/go-go-golems/slop-computer/pkg/jseval	2.262s
+    FAIL
+## protocol: a message for another job is followed: TestProtocolViolation/other-job FAIL (3.4s)
+    --- FAIL: TestProtocolViolation (2.26s)
+            pool_test.go:263: other-job: err = unavailable: eval timed out, called = true
+    FAIL
+    FAIL	github.com/go-go-golems/slop-computer/pkg/jseval	2.273s
+    FAIL

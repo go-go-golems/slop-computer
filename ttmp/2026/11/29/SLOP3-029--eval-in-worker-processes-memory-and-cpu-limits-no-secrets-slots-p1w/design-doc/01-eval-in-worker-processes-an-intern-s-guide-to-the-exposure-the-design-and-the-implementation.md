@@ -329,6 +329,11 @@ parent still running 0s later: yes
 
 The child dies at the limit. The parent sees exit status 2 and keeps running.
 
+> [!note] Implementation note (SLOP3-029 diary, step 2)
+> The real worker is the slop binary, which is linked with cgo (SQLite). Its runtime threads are pthreads with 8 MiB stacks, which are private writable mappings that `RLIMIT_DATA` counts, and an idle worker already has about 140 MiB of data (58 MiB resident, 7 threads). A flat 128 MiB limit killed it at start (`runtime/cgo: pthread_create failed`). The worker therefore sets `RLIMIT_DATA` to its own VmData at start plus `--memory-mb`: `memory_mb` is what a program may add to an idle worker.
+>
+> `RLIMIT_CPU` counts the whole process's CPU time, and a worker runs up to 100 jobs. The hard limit is `(timeout + 10 s) × (jobs + 1)` for the worker's life, and before each job the worker moves the soft limit to its usage + timeout + 10 s. Go ignores SIGXCPU unless a program subscribes, so the worker subscribes and exits with status 4.
+
 Two softer controls run inside the worker as well, because a hard kill is the last resort, not the first:
 
 - **`GOMEMLIMIT`** (set in the environment) makes the Go garbage collector work harder as the heap approaches the limit, so ordinary programs that allocate and free do not die needlessly.
@@ -369,6 +374,9 @@ The scope-building code (`slop.<group>.<verb>` functions, `console`, `toJS`, `ex
 
 The worker also keeps its own interrupt timer (the job's timeout) so that an ordinary JavaScript loop ends with a clean "eval timed out" error. The parent's kill is the backstop for the cases section 3.2 showed.
 
+> [!note] Implementation note
+> `Serve(in, out)` is the loop only; it sets no limits, so tests can run it in the test process over pipes. `WorkerMain` (the `eval-worker` command) sets the limits, starts the watchdog and then runs the same loop. Exit statuses: 0 stdin closed, 2 Go runtime fatal (out of memory), 3 watchdog, 4 SIGXCPU, 5 protocol.
+
 ## 8. The protocol
 
 Messages are JSON objects, one per line (NDJSON), on the worker's stdin (parent to worker) and stdout (worker to parent). The format is the one SLOP3-027's design (§3.4) proposed, adjusted to the current verb's fields:
@@ -391,6 +399,9 @@ Rules the parent enforces, because it treats everything the worker says as untru
 - **Totals are bounded too.** Logs stop counting at 1000 lines and 1 MiB in total, and the result value at 16 MiB.
 - **Only the current job's messages are accepted.** A message with another job id, an `n` out of sequence, an unknown verb name or an unknown `t` is a protocol violation. The parent kills the worker and answers `internal`.
 - **The worker never names a principal.** No message has a field for one. The parent uses the principal it already holds.
+
+> [!note] Implementation note
+> In the code, `err` and `done` carry the error as a nested `"error": {"code", "message", "trace", "extra"}` object (a `verbs.Error`), and `done` also carries `"heap"`, the most heap the worker saw during the job, used only to retire a worker early. The parent also caps what it sends: a verb answer over 16 MiB is replied as an `invalid_argument` error to the program.
 
 The parent writes `ret` values with the same JSON conversion `toJS` uses today, so a program sees exactly the values it sees now.
 
@@ -461,6 +472,9 @@ Starting a process costs time: the slop binary is large and the Go runtime must 
 
 The pool belongs to the server. `host.Open` (`pkg/host/host.go:120`) creates it from the config and hands it to `evalEnv`; the server's shutdown (`host.go:298`) closes it.
 
+> [!note] Implementation note
+> `host.Open` creates the pool but starts no worker, so the hundreds of tests that build a server do not each start a process; `ListenAndServe` warms it (and logs the start-up warnings), and closes it after the HTTP server's shutdown. The first program on a cold pool starts its worker. The pool's kill is `context.AfterFunc(jobCtx, kill)`: the SIGKILL also unblocks a write to a worker that stopped reading.
+
 ### 9.3 Slots and rates
 
 The pool bounds the server's total. Slots bound one caller's share, so that one runaway agent cannot hold every worker while everyone else waits. The defaults come from SLOP3-027's design (§7.2):
@@ -495,6 +509,9 @@ Every outcome has a code a client can act on. Existing codes are kept where the 
 | `eval.access: admins` | `permission_denied` | unchanged | same |
 
 `resource_exhausted` is a new code. It needs a line in `verbs.Error.Status` (HTTP 413 or 429; 429 is closer to "try something smaller later", and clients already back off on it) and an entry in the help's error table.
+
+> [!note] Implementation note
+> `resource_exhausted` already existed (the page runtime's 65th `db` subscription, and `app.verb`'s verb-file limits) and mapped to 500. It is 429 now for all of them.
 
 ## 11. Security argument
 
@@ -553,6 +570,9 @@ func Run(vm *goja.Runtime, source string, args any, ts bool) (any, error)    // 
 
 **Phase 6 — measure.** Record in the diary, on a development machine and on staging: the latency of a trivial `eval` with a warm worker and with a cold start; the worker's resident memory when idle; and the time to kill and replace a worker. Set `eval.idle` and the timeout margin from these numbers, as SLOP3-027's design (§16.4) asked.
 
+> [!note] Implementation note (linux/amd64 development machine; staging still to do)
+> Warm trivial eval: median 0.14 ms. Cold start: median 0.11–0.14 s (process start of the 100 MB binary dominates; `slop --version` takes as long). One verb call's round trip: 30–50 µs. Idle worker: 59 MiB resident, 143 MiB VmData, 7 threads. Kill and replace (one worker allowed): median 0.12 s. Defaults kept (`idle: 1`, 250 ms kill grace, 10 s CPU margin). See the diary, step 7, and `scripts/03-measure/out.txt`.
+
 ## 13. Tests
 
 | Test | Where | Asserts |
@@ -568,6 +588,10 @@ func Run(vm *goja.Runtime, source string, args any, ts bool) (any, error)    // 
 | `TestWorkerLimits` | `pkg/jseval` (Linux) | `RLIMIT_DATA`, `RLIMIT_NOFILE`, `RLIMIT_FSIZE` are set as configured |
 | `TestProtocolViolation` | `pkg/jseval` | a fake worker that sends a call for another job, an unknown verb or an over-long line is killed and the eval answers `internal` or `invalid_argument` |
 | `TestFreshRuntimePerJob` | `pkg/jseval` | a global set by one job is undefined in the next job on the same worker |
+
+
+> [!note] Implementation note
+> `/proc/self/fd` in a worker lists 0, 1, 2 and three descriptors the Go runtime opens in the worker itself: the cgroup's `cpu.max` (Go 1.25+ reads it for GOMAXPROCS) and the netpoller's `eventpoll` and `eventfd`. `TestWorkerEnvironment` allows exactly those and fails on any other (a file the test process holds open is checked not to appear). `commands.EvalTimeout` is gone (the timeout is `eval.timeout_s`), so `TestEvalProgram`'s last check, the 200 ms interrupt of `while (true) {}`, moved to `TestEvalInfiniteLoop`.
 
 **How tests start a worker.** In tests the running binary is the test binary, not `slop`, so `os.Executable()` cannot run `slop eval-worker`. Use the re-exec pattern: `TestMain` in `pkg/jseval` and `pkg/host` checks for an environment variable (`SLOP_EVAL_WORKER_TEST=1`) and, if set, calls `jseval.Serve(os.Stdin, os.Stdout)` and exits. The pool takes the command to start as configuration, so tests point it at `os.Args[0]` with that variable. The variable is the one exception to "no inherited environment", and only in tests.
 
@@ -630,6 +654,8 @@ All fields have the defaults shown, so existing `slop.yaml` files keep working. 
 
 1. **Cold-start latency.** If a cold worker takes hundreds of milliseconds to start, agents that call `eval` once per turn pay it whenever the idle worker is taken. Measure in phase 6; raise `idle` if needed.
 2. **cgo threads.** slop links SQLite through cgo (`Dockerfile`). The worker never opens SQLite, so no cgo threads should start in it, but if one does, its thread stack is a mapping that `RLIMIT_DATA` does not count and `RLIMIT_AS` would. Verify with `/proc/<pid>/status` during phase 6.
+
+   *Implementation note:* the opposite holds. In a cgo binary every runtime thread is a pthread, and its stack *is* counted by `RLIMIT_DATA` (Linux counts private writable mappings without `VM_GROWSDOWN`; `MAP_STACK` does not set it). This is why the limit is relative to the idle worker (section 7.2's note). See the diary's phase-6 step for the thread counts.
 3. **The goja escape** (section 11.3): decide whether Landlock is worth adding in P1w or after it.
 4. **Sharing the pool.** App verbs (`app.verb`, 4-minute timeout) run in-process too. They are admin-installed, so P1w leaves them; if they later move, they can use the same pool and protocol, with the app's files sent in the job.
 5. **`eval.access` after P1w.** With workers in place, the stopgap is no longer needed for safety. Keep the setting (some servers may want `eval` for admins only for other reasons) and update its comment.

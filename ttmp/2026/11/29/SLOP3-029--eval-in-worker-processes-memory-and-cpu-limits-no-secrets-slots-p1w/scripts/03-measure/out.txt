@@ -1,0 +1,12 @@
+Sun Nov 29 03:46:08 PM EST 2026
+Linux 6.8.0-151-generic x86_64
+go version go1.26.11 linux/amd64
+cpus: 8
+cold (start a worker, then the job): n=20 min=116.59ms median=136.73ms p95=167.28ms max=170.67ms
+idle worker 2171916: VmHWM: 58944 kB, VmRSS: 58944 kB, VmData: 143656 kB, Threads: 7, thread names map[slop:7]
+warm (a started worker): n=100 min=80µs median=140µs p95=640µs max=3.23ms
+one verb call's round trip (jobs of 100 calls): n=20 min=30µs median=50µs p95=80µs max=90µs
+after a TypeScript job: VmHWM: 73388 kB, VmRSS: 73388 kB, VmData: 160172 kB, Threads: 8, thread names map[slop:8]
+regexp, timeout 1 s, answered after: n=5 min=1.25012s median=1.25018s p95=1.2505s max=1.2507s
+the next job, right after the kill (reap + start + job): n=5 min=113.91ms median=123.19ms p95=133.82ms max=154.97ms
+stats: {Started:6 Retired:0 Killed:5 Live:1 Idle:1 Running:0}
