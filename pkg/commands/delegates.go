@@ -58,6 +58,9 @@ func (in DelegateNewIn) spec(caller access.Limits) (identity.DelegateSpec, error
 	if in.Store != nil {
 		lim.Stores = []string(in.Store)
 	}
+	if in.Budget != nil {
+		lim.Budget = *in.Budget
+	}
 	if in.Level != "" {
 		l, ok := rt.ParseLevel(in.Level)
 		if !ok {

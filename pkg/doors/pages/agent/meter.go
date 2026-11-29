@@ -18,11 +18,12 @@ import (
 // (SLOP3-007): before the provider is contacted it checks the person's LLM
 // access, reserves the round's estimated cost on the ledger and caps the
 // round's output to the hold; the round's usage settles it, and a round
-// that reported no usage is charged in full.
+// that reported no usage is charged in full. The view's budgeted delegates
+// are held and charged with the person.
 type meteredEngine struct {
 	inner    engine.Engine
 	ledger   *llm.Ledger
-	payer    string
+	charge   llm.Charge
 	audience string
 	call     string
 	maxOut   int
@@ -32,14 +33,19 @@ type meteredEngine struct {
 var _ engine.Engine = (*meteredEngine)(nil)
 
 func (m *meteredEngine) RunInference(ctx context.Context, t *turns.Turn) (*turns.Turn, error) {
-	l := m.ledger.LLMFor(ctx, m.payer, m.audience)
-	switch {
+	l := m.ledger.LLMFor(ctx, m.charge.Account, m.audience)
+	var be *llm.BudgetError
+	switch err := m.ledger.CheckLinks(ctx, m.charge.Links); {
 	case !l.Allowed:
 		return nil, httpapi.Coded("permission_denied", "no LLM access")
 	case l.Remaining != nil && *l.Remaining <= 0:
 		return nil, httpapi.Coded("quota_exceeded", "token budget used up for this month")
+	case errors.As(err, &be):
+		return nil, httpapi.Coded("budget_exceeded", be.Error())
+	case err != nil:
+		return nil, err
 	}
-	meter := m.ledger.NewMeter(m.payer, l.Budget, m.call)
+	meter := m.ledger.NewMeter(m.charge, l.Budget, m.call)
 	defer meter.Close()
 	est := llm.Estimate{InputTokens: estimate(ctx, t), MaxOutputTokens: int64(m.maxOut)}
 	capped, err := meter.Before(ctx, int(m.round.Add(1)-1), est)

@@ -291,7 +291,7 @@ defineActor({
 Actor tools are `{name, description, inputSchema, execute}`; each `execute`
 runs as a new turn of the same event, so its writes commit, and it has 60 s
 to settle. A whole actor call has 3 minutes. Refusals throw actor errors with
-the codes `permission_denied` (`this app may not use sample for <audience>`: the policy cell is off; or no LLM access), `quota_exceeded`,
+the codes `permission_denied` (`this app may not use sample for <audience>`: the policy cell is off; or no LLM access), `quota_exceeded`, `budget_exceeded` (a delegate of the caller's chain spent its budget),
 `invalid_argument`, `prompt_too_large` and `unavailable` (no backend, or the
 provider failed).
 

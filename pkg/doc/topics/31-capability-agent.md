@@ -328,6 +328,7 @@ a real one.
 | `cancelled` | The `signal` aborted, `stop()` was called, or the session object was closed |
 | `permission_denied` | The person has no LLM access |
 | `quota_exceeded` | The person's monthly budget is spent |
+| `budget_exceeded` | A delegate of the credential that opened the view spent its budget |
 | `not_granted` | The policy cell is off for this viewer (the event stream answers 403) |
 | `not_declared` | The app does not declare `agent` |
 | `session_not_found` | The session was deleted |

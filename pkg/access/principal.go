@@ -511,6 +511,20 @@ func (p Principal) Token() (id, name string) {
 	return p.cred.Delegate, name
 }
 
+// Budgets are the stored links of p's chain that have a model budget of
+// their own (Limits.Budget >= 0), root first: the delegates a model call
+// made as p charges besides its subject (SLOP3-028 §7.5 rule 5). A
+// transient link has no row to charge, so it is never listed.
+func (p Principal) Budgets() []string {
+	var out []string
+	for _, d := range p.chain {
+		if d.id != "" && d.limits.Budget >= 0 {
+			out = append(out, d.id)
+		}
+	}
+	return out
+}
+
 // Via is a copy of p that came in through door.
 func (p Principal) Via(door string) Principal {
 	p.door = door

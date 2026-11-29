@@ -184,3 +184,79 @@ func TestClaimsAreTheNamedAppsOnly(t *testing.T) {
 		t.Errorf("delegate.ls: %s", ls)
 	}
 }
+
+// A delegate's budget is enforced (SLOP3-028 phase 6): every model call
+// made through a chain charges spent on each link that has a budget,
+// besides the person's usage, and once a link is spent its calls are
+// refused (budget_exceeded, naming it) while the rest of the chain goes on.
+// A child's budget cannot exceed its chain's.
+func TestDelegateBudgetsAreEnforced(t *testing.T) {
+	h := newHarness(t)
+	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+	bea := h.tokenFor("bea@example.com")
+	storeCallPair(t, h, admin)
+	beaID := personID(t, h, "bea@example.com")
+	h.call(admin, "llm.set", map[string]any{"subject": beaID, "value": "on", "budget": 100000})
+	h.call(admin, "policy.set", map[string]any{"app": "c", "capability": "sample", "audience": "@member", "value": "on"})
+	h.call(admin, "grant.set", map[string]any{"store": "c", "subject": beaID, "level": "view"})
+
+	root := h.call(bea, "delegate.new", map[string]any{"name": "coordinator", "canDelegate": true, "budget": 100}).(map[string]any)
+	rootSecret, rootID := root["secret"].(string), root["info"].(map[string]any)["id"].(string)
+	h.fail(rootSecret, "delegate.new", map[string]any{"name": "greedy", "budget": 200}, "permission_denied")
+	h.fail(rootSecret, "delegate.new", map[string]any{"name": "unbounded", "budget": -1}, "permission_denied")
+	cell := h.call(rootSecret, "delegate.new", map[string]any{"name": "cell", "budget": 50}).(map[string]any)
+	cellSecret, cellID := cell["secret"].(string), cell["info"].(map[string]any)["id"].(string)
+	// A child without --budget takes its chain's (here the root's 100).
+	if b := h.call(rootSecret, "delegate.new", map[string]any{"name": "plain"}).(map[string]any)["info"].(map[string]any)["budget"]; b != 100.0 {
+		t.Errorf("a child's default budget: %v", b)
+	}
+
+	spent := func() (root, cell float64) {
+		t.Helper()
+		for _, d := range h.call(bea, "delegate.ls", nil).([]any) {
+			m := d.(map[string]any)
+			switch m["id"] {
+			case rootID:
+				root = m["spent"].(float64)
+			case cellID:
+				cell = m["spent"].(float64)
+			}
+		}
+		return
+	}
+	used := func() float64 {
+		return llmAllowed(t, h, bea)["used"].(float64)
+	}
+
+	// The fake model counts a byte as a token: "hi" as JSON is 4 in, its
+	// answer 18 out.
+	before := used()
+	h.call(cellSecret, "sample.run", map[string]any{"input": "hi"})
+	if r, c := spent(); r != 22 || c != 22 || used()-before != 22 {
+		t.Fatalf("after one call: root %v, cell %v, person +%v", r, c, used()-before)
+	}
+	// Through an actor, as the caller: the same chain pays.
+	if out := h.call(cellSecret, "actor.call", map[string]any{"store": "c", "action": "ask"}).(map[string]any); out["text"] == nil {
+		t.Fatalf("ask: %v", out)
+	}
+	if r, c := spent(); r != 44 || c != 44 {
+		t.Fatalf("after the actor's call: root %v, cell %v", r, c)
+	}
+	// 6 left on the cell: the next answer is cut to fit, then it is spent.
+	if out := h.call(cellSecret, "sample.run", map[string]any{"input": "hi"}).(map[string]any); out["text"] != "sl" {
+		t.Fatalf("the last call, capped: %v", out)
+	}
+	if r, c := spent(); r != 50 || c != 50 {
+		t.Fatalf("at the cell's limit: root %v, cell %v", r, c)
+	}
+	e := h.fail(cellSecret, "sample.run", map[string]any{"input": "hi"}, "budget_exceeded")
+	if !strings.Contains(asJSON(e), cellID) {
+		t.Errorf("the refusal names the link: %v", e)
+	}
+	h.fail(cellSecret, "actor.call", map[string]any{"store": "c", "action": "ask"}, "budget_exceeded")
+	// The root has 50 left of its own.
+	h.call(rootSecret, "sample.run", map[string]any{"input": "hi"})
+	if r, c := spent(); r != 72 || c != 50 {
+		t.Fatalf("the root alone: root %v, cell %v", r, c)
+	}
+}

@@ -56,6 +56,7 @@ func (s *Door) serveAgentRoute(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, 503, "unavailable", "the agent service failed to start: "+err.Error())
 		return
 	}
-	ctx := capagent.WithView(r.Context(), capagent.View{User: v.User, App: v.Target, Audience: v.Role})
+	ctx := capagent.WithView(r.Context(), capagent.View{User: v.User, App: v.Target, Audience: v.Role,
+		Budgets: s.viewPrincipal(r.Context(), v).Budgets()})
 	svc.ServeHTTP(w, r.WithContext(ctx))
 }

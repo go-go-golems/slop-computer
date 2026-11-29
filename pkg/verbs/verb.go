@@ -222,7 +222,7 @@ func (e *Error) Status() int {
 		return 404
 	case "conflict", "missing_blobs":
 		return 409
-	case "quota_exceeded", "rate_limited":
+	case "quota_exceeded", "budget_exceeded", "rate_limited":
 		return 429
 	case "unavailable":
 		return 503

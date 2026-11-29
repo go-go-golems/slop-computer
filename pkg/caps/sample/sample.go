@@ -7,8 +7,11 @@
 //
 // Which app policy applies, who pays, and how tools and partial text reach
 // the caller stay with the caller: a page pays as its viewer under the
-// app's policy for their audience, an actor as its visitor (or the store's
-// owner for alarms), the CLI as the token's person with no app in between.
+// app's policy for their audience, an actor as its visitor (the store
+// itself for alarms, reactors and setup), the CLI as the delegate's person
+// with no app in between. Every delegate of the caller's chain that has a
+// budget is charged too, and refuses the call once it is spent
+// (budget_exceeded, SLOP3-028 phase 6).
 package sample
 
 import (
@@ -47,10 +50,12 @@ func (s *Sampler) Limits(ctx context.Context, payer, audience string) llm.LLM {
 	return s.Ledger.LLMFor(ctx, payer, audience)
 }
 
-// Check refuses a call payer may not make now: no backend (unavailable), no
-// id or no LLM access (permission_denied), the month's budget used up
-// (quota_exceeded). It returns the payer's limits.
-func (s *Sampler) Check(ctx context.Context, payer, audience string) (llm.LLM, error) {
+// Check refuses a call c may not make now: no backend (unavailable), no
+// account or no LLM access (permission_denied), the month's budget used up
+// (quota_exceeded), a delegate of the chain whose budget is spent
+// (budget_exceeded). It returns the account's limits.
+func (s *Sampler) Check(ctx context.Context, c llm.Charge, audience string) (llm.LLM, error) {
+	payer := c.Account
 	if !s.Available() {
 		return llm.LLM{}, fail("unavailable", "this server has no model backend")
 	}
@@ -64,6 +69,12 @@ func (s *Sampler) Check(ctx context.Context, payer, audience string) (llm.LLM, e
 	if l.Remaining != nil && *l.Remaining <= 0 {
 		return l, fail("quota_exceeded", "token budget used up for this month")
 	}
+	var be *llm.BudgetError
+	if err := s.Ledger.CheckLinks(ctx, c.Links); errors.As(err, &be) {
+		return l, be.Failure()
+	} else if err != nil {
+		return l, err
+	}
 	return l, nil
 }
 
@@ -72,20 +83,20 @@ func noTools(context.Context, llm.Event) (llm.ToolResult, error) {
 	return llm.ToolResult{Value: json.RawMessage(`"tools are not available here"`), IsError: true}, nil
 }
 
-// Run runs req for payer under the limits l: it meters every round, sends
+// Run runs req for c under the limits l: it meters every round, sends
 // emit the call's events except usage (which never leaves the server), and
 // hands tool uses to execute (nil: no tools). It returns the answer; an
 // error event of the backend is the answer's Failure, already emitted. The
-// error is the backend's own: a *llm.Failure quota_exceeded when the
-// budget ran out mid-call, else upstream_error.
-func (s *Sampler) Run(ctx context.Context, payer string, l llm.LLM, req llm.Request, emit func(llm.Event), execute llm.ExecuteTool) (llm.Answer, error) {
+// error is the backend's own: a *llm.Failure quota_exceeded or
+// budget_exceeded when a budget ran out mid-call, else upstream_error.
+func (s *Sampler) Run(ctx context.Context, c llm.Charge, l llm.LLM, req llm.Request, emit func(llm.Event), execute llm.ExecuteTool) (llm.Answer, error) {
 	if !s.Available() {
 		return llm.Answer{}, fail("unavailable", "this server has no model backend")
 	}
 	if execute == nil {
 		execute = noTools
 	}
-	meter := s.Ledger.NewMeter(payer, l.Budget, req.CallID)
+	meter := s.Ledger.NewMeter(c, l.Budget, req.CallID)
 	req.Meter = meter
 	var ans llm.Answer
 	err := s.Backend.Sample(ctx, req, func(e llm.Event) {
@@ -113,7 +124,7 @@ func (s *Sampler) Run(ctx context.Context, payer string, l llm.LLM, req llm.Requ
 	meter.Close() // a round that reported no usage is charged in full
 	var f *llm.Failure
 	switch {
-	case errors.As(err, &f) && f.Code == "quota_exceeded":
+	case errors.As(err, &f) && (f.Code == "quota_exceeded" || f.Code == "budget_exceeded"):
 		return ans, f
 	case err != nil:
 		return ans, fail("upstream_error", "the model failed: "+err.Error())

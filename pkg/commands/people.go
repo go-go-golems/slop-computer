@@ -121,6 +121,7 @@ type DelegateNewIn struct {
 	Hours       *int64     `json:"hours,omitempty" jsonschema_description:"lifetime in hours (instead of --days)"`
 	Days        *int64     `json:"days,omitempty" jsonschema_description:"lifetime in days (default 30); 0 = no expiry (not with --admin)"`
 	Claims      Claims     `json:"claims,omitempty" jsonschema_description:"facts for apps, keyed by app id: app='{json}' or a JSON object; slop itself never reads them"`
+	Budget      *int64     `json:"budget,omitempty" jsonschema_description:"model tokens it may spend in all (input and output, as LLM usage counts them), its children's included; -1 = no cap of its own (default: the calling delegate's, or none)"`
 }
 
 // DelegateRmIn is delegate.rm's input.
@@ -163,10 +164,14 @@ type LimitsOut struct {
 	Admin       bool     `json:"admin"`
 	CanDelegate bool     `json:"canDelegate"`
 	ExpiresAt   *int64   `json:"expiresAt,omitempty"`
+	Budget      *int64   `json:"budget,omitempty"` // the smallest budget of the chain (model tokens); absent: none
 }
 
 func limitsOut(l access.Limits) *LimitsOut {
 	out := &LimitsOut{Stores: l.Stores, MaxLevel: l.MaxLevel.String(), Effects: string(l.Effects), Admin: l.Admin, CanDelegate: l.CanDelegate}
+	if l.Budget >= 0 {
+		out.Budget = &l.Budget
+	}
 	if l.Expires != 0 {
 		out.ExpiresAt = &l.Expires
 	}

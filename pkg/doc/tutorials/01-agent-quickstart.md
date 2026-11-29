@@ -264,6 +264,7 @@ The codes you will meet most:
 | `conflict` | Something moved under you: a store id is taken, a document is not at the version you said (`--ifVersion`), a ref moved since you read it | Re-read, then retry |
 | `not_granted` | An app's page or actor asked for a capability its manifest does not declare, or the policy is off for your audience | `slop policy ls <app>`; see `access-control` |
 | `quota_exceeded`, `rate_limited` | A budget or rate limit | Wait, or ask an admin (`slop llm usage`) |
+| `budget_exceeded` | Your delegate (or one above it) spent its `--budget` | `slop delegate ls` shows `spent`; ask for a new delegate |
 | `unavailable` | The app is broken, or the server could not do it now | `slop app status <store>`, `slop app logs <store>` |
 | `internal` | A server bug | Report it, with the command |
 

@@ -269,6 +269,9 @@ func (d *Accounts) Mint(ctx context.Context, from access.Principal, spec Delegat
 	if lim.Budget < -1 {
 		return DelegateRow{}, "", refuse("invalid_argument", "a budget is -1 (no cap) or more")
 	}
+	if b := from.Limits().Budget; b >= 0 && (lim.Budget < 0 || lim.Budget > b) {
+		return DelegateRow{}, "", refuse("permission_denied", "a budget of at most %d model tokens: the calling delegate's chain has no more", b)
+	}
 	if lim.Admin {
 		if person.Role != sysdb.RoleAdmin {
 			return DelegateRow{}, "", refuse("permission_denied", "admin power is for platform admins only")
@@ -346,6 +349,9 @@ func describe(l access.Limits, parent string) string {
 	}
 	if l.CanDelegate {
 		s += ", can delegate"
+	}
+	if l.Budget >= 0 {
+		s += fmt.Sprintf(", budget %d", l.Budget)
 	}
 	if parent != "" {
 		s += ", parent " + parent

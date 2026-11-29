@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -25,6 +26,68 @@ import (
 
 // ErrQuota is a refused reservation: the budget left cannot cover the round.
 var ErrQuota = errors.New("token budget used up for this month")
+
+// Charge is who a model call is charged to: the account (its subject: a
+// person, or a store acting as itself) and the delegates of the caller's
+// chain that have a budget of their own (access.Principal.Budgets), each
+// charged too and each a cap (SLOP3-028 §7.5 rule 5).
+type Charge struct {
+	Account string
+	Links   []string
+}
+
+// BudgetError is a refused reservation: a delegate of the chain has spent
+// its budget (Spent and Reserved of Budget model tokens).
+type BudgetError struct {
+	Link, Name              string
+	Budget, Spent, Reserved int64
+}
+
+func (e *BudgetError) Error() string {
+	return fmt.Sprintf("delegate %s (%s) has used its budget: %d of %d model tokens spent, %d held", e.Link, e.Name, e.Spent, e.Budget, e.Reserved)
+}
+
+// Failure is the refusal as a model failure (budget_exceeded).
+func (e *BudgetError) Failure() *Failure {
+	return &Failure{Code: "budget_exceeded", Message: e.Error()}
+}
+
+// linkLeft is what each budgeted link of links has left after its spent
+// and its open holds, in tx: the first that has nothing left (or less than
+// input) refuses with a BudgetError; otherwise the least left.
+func linkLeft(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, links []string, input int64) (left int64, capped bool, err error) {
+	for _, id := range links {
+		var name string
+		var budget, spent, reserved int64
+		err := q.QueryRowContext(ctx, `SELECT name, budget, spent, reserved FROM delegates WHERE id = ?`, id).Scan(&name, &budget, &spent, &reserved)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue // gone: its chain no longer authenticates anyway
+		}
+		if err != nil {
+			return 0, false, err
+		}
+		if budget < 0 {
+			continue
+		}
+		avail := budget - spent - reserved - input
+		if avail <= 0 {
+			return 0, false, &BudgetError{Link: id, Name: name, Budget: budget, Spent: spent, Reserved: reserved}
+		}
+		if !capped || avail < left {
+			left, capped = avail, true
+		}
+	}
+	return left, capped, nil
+}
+
+// CheckLinks refuses with a BudgetError when a delegate of links has no
+// budget left: a check before a call, as Check does for the account.
+func (d *Ledger) CheckLinks(ctx context.Context, links []string) error {
+	_, _, err := linkLeft(ctx, d.DB, links, 0)
+	return err
+}
 
 // HoldTTL is how long a hold may stay open before ExpireHolds charges it
 // in full (the provider may have billed a round whose outcome is unknown).
@@ -52,10 +115,13 @@ func (d *Ledger) ledgerTx(ctx context.Context, fn func(tx *sql.Tx) error) error 
 }
 
 // Reserve holds budget for one round: the input estimate plus as much
-// output as the limit allows, up to maxOut (0: as much as is left; with no
-// limit, no cap). It fails with ErrQuota when nothing is left after the
-// input. key makes it idempotent: a retry returns the hold it made.
-func (d *Ledger) Reserve(ctx context.Context, account string, limit *int64, input, maxOut int64, key string) (Hold, error) {
+// output as the limit and every budgeted link of c allow, up to maxOut (0:
+// as much as is left; with no limit, no cap). It fails with ErrQuota when
+// the account has nothing left after the input, and with a BudgetError
+// when a link has not. The hold reserves on the account and on each
+// budgeted link. key makes it idempotent: a retry returns the hold it made.
+func (d *Ledger) Reserve(ctx context.Context, c Charge, limit *int64, input, maxOut int64, key string) (Hold, error) {
+	account := c.Account
 	h := Hold{ID: key, Account: account}
 	err := d.ledgerTx(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT period, amount, output FROM llm_holds WHERE id = ?`, key).Scan(&h.Period, &h.Amount, &h.Output)
@@ -86,10 +152,27 @@ func (d *Ledger) Reserve(ctx context.Context, account string, limit *int64, inpu
 				h.Output = avail
 			}
 		}
-		h.Amount = input + max(h.Output, 0)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO llm_holds (id, account, period, amount, output, state, created_at, expires_at)
-			VALUES (?, ?, ?, ?, ?, 'held', ?, ?)`, key, account, h.Period, h.Amount, h.Output, now.UnixMilli(), now.Add(HoldTTL).UnixMilli()); err != nil {
+		left, capped, err := linkLeft(ctx, tx, c.Links, input)
+		if err != nil {
 			return err
+		}
+		if capped && (h.Output <= 0 || h.Output > left) {
+			h.Output = left
+		}
+		h.Amount = input + max(h.Output, 0)
+		var links sql.NullString
+		if len(c.Links) > 0 {
+			raw, _ := json.Marshal(c.Links)
+			links = sql.NullString{String: string(raw), Valid: true}
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO llm_holds (id, account, period, amount, output, state, created_at, expires_at, delegates)
+			VALUES (?, ?, ?, ?, ?, 'held', ?, ?, ?)`, key, account, h.Period, h.Amount, h.Output, now.UnixMilli(), now.Add(HoldTTL).UnixMilli(), links); err != nil {
+			return err
+		}
+		for _, id := range c.Links {
+			if _, err := tx.ExecContext(ctx, `UPDATE delegates SET reserved = reserved + ? WHERE id = ? AND budget >= 0`, h.Amount, id); err != nil {
+				return err
+			}
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE llm_usage SET reserved_tokens = reserved_tokens + ?, updated_at = ? WHERE person = ? AND period = ?`,
 			h.Amount, now.UnixMilli(), account, h.Period)
@@ -115,7 +198,8 @@ func (d *Ledger) closeHold(ctx context.Context, id string, used int64, state str
 	return d.ledgerTx(ctx, func(tx *sql.Tx) error {
 		var account, period, cur string
 		var amount int64
-		err := tx.QueryRowContext(ctx, `SELECT account, period, amount, state FROM llm_holds WHERE id = ?`, id).Scan(&account, &period, &amount, &cur)
+		var links sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT account, period, amount, state, delegates FROM llm_holds WHERE id = ?`, id).Scan(&account, &period, &amount, &cur, &links)
 		if errors.Is(err, sql.ErrNoRows) || cur != "held" {
 			return nil
 		}
@@ -127,6 +211,17 @@ func (d *Ledger) closeHold(ctx context.Context, id string, used int64, state str
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE llm_holds SET state = ?, used = ? WHERE id = ?`, state, used, id); err != nil {
 			return err
+		}
+		var ids []string
+		if links.Valid {
+			if err := json.Unmarshal([]byte(links.String), &ids); err != nil {
+				return fmt.Errorf("hold %s: delegates: %w", id, err)
+			}
+		}
+		for _, l := range ids {
+			if _, err := tx.ExecContext(ctx, `UPDATE delegates SET spent = spent + ?, reserved = max(0, reserved - ?) WHERE id = ? AND budget >= 0`, used, amount, l); err != nil {
+				return err
+			}
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE llm_usage SET used_tokens = used_tokens + ?, reserved_tokens = max(0, reserved_tokens - ?), updated_at = ?
 			WHERE person = ? AND period = ?`, used, amount, d.NowMs(), account, period)
@@ -172,10 +267,10 @@ func (d *Ledger) LLMReserved(ctx context.Context, account, period string) int64 
 // each round (Meter), the caller reports each round's usage event and
 // closes it when the call ends.
 type BudgetMeter struct {
-	d       *Ledger
-	account string
-	limit   *int64
-	call    string
+	d      *Ledger
+	charge Charge
+	limit  *int64
+	call   string
 
 	mu  sync.Mutex
 	cur string // the open hold, between Before and the round's usage
@@ -183,9 +278,10 @@ type BudgetMeter struct {
 
 var _ Meter = (*BudgetMeter)(nil)
 
-// NewMeter meters a call for account, against limit (nil: none).
-func (d *Ledger) NewMeter(account string, limit *int64, call string) *BudgetMeter {
-	return &BudgetMeter{d: d, account: account, limit: limit, call: call}
+// NewMeter meters a call charged to c, against limit (the account's; nil:
+// none) and the budgets of c's links.
+func (d *Ledger) NewMeter(c Charge, limit *int64, call string) *BudgetMeter {
+	return &BudgetMeter{d: d, charge: c, limit: limit, call: call}
 }
 
 // Before reserves for a round and returns its output cap (0: no cap). A
@@ -197,9 +293,13 @@ func (m *BudgetMeter) Before(ctx context.Context, round int, est Estimate) (int6
 		_ = m.d.Settle(context.Background(), m.cur, -1)
 		m.cur = ""
 	}
-	h, err := m.d.Reserve(context.Background(), m.account, m.limit, est.InputTokens, est.MaxOutputTokens, fmt.Sprintf("%s/%d", m.call, round))
-	if errors.Is(err, ErrQuota) {
+	h, err := m.d.Reserve(context.Background(), m.charge, m.limit, est.InputTokens, est.MaxOutputTokens, fmt.Sprintf("%s/%d", m.call, round))
+	var be *BudgetError
+	switch {
+	case errors.Is(err, ErrQuota):
 		return 0, &Failure{Code: "quota_exceeded", Message: ErrQuota.Error()}
+	case errors.As(err, &be):
+		return 0, be.Failure()
 	}
 	if err != nil {
 		return 0, err

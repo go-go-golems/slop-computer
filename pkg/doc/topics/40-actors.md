@@ -433,7 +433,8 @@ slop llm set store:t1 on --budget 10000     # ... and the store pays for those
 Changing the policy restarts the app's actors, so `use('sample')` is
 re-evaluated. Failures: `unavailable` (`sample` was `null` and the action
 said so), `permission_denied: this app may not use sample for <audience>`,
-`no LLM access`, `quota_exceeded`. With `slop serve --llm fake`, `sample`
+`no LLM access`, `quota_exceeded`, `budget_exceeded` (a delegate of the
+caller's chain spent its `--budget`). With `slop serve --llm fake`, `sample`
 answers `slop is connected.`; with tools it calls the first tool once with
 `{}` and answers `The browser tool completed successfully.`
 

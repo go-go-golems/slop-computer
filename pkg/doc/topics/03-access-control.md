@@ -118,6 +118,7 @@ ceiling: a delegate never holds more than its person.
 | admin | `--admin` | Acting with the person's admin role. **Without it, an admin's delegate acts as a member**: no admin level on other stores, no admin-only verbs, no code push. |
 | can delegate | `--canDelegate` | Making delegates of its own |
 | lifetime | `--days N` or `--hours N` | Default 30 days; `--days 0` never expires (not with `--admin`) |
+| budget | `--budget N` | At most N model tokens (input and output, as `slop llm usage` counts them) in all, its children's calls included (default: the calling delegate's chain's, or no cap) |
 
 `--claims app='{json}'` stores facts for one app: its actor sees them as
 `ctx.visitor.claims` (the nearest link of the chain with claims for it), and

@@ -51,7 +51,8 @@ func Verbs(d Deps) []*verbs.Verb {
 			if r.Principal.Subject().Person != nil {
 				payer = r.Principal.Subject().Person.ID
 			}
-			l, err := sp.Check(r, payer, aud)
+			charge := llm.Charge{Account: payer, Links: r.Principal.Budgets()}
+			l, err := sp.Check(r, charge, aud)
 			if err != nil {
 				return llm.Answer{}, asVerbError(err)
 			}
@@ -63,7 +64,7 @@ func Verbs(d Deps) []*verbs.Verb {
 			if err != nil {
 				return llm.Answer{}, asVerbError(err)
 			}
-			ans, err := sp.Run(r, payer, l, req, func(e llm.Event) {
+			ans, err := sp.Run(r, charge, l, req, func(e llm.Event) {
 				if e.Type == "text" {
 					_ = r.Emit(Part{Text: e.Text, Delta: e.Delta})
 				}
