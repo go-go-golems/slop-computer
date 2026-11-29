@@ -140,7 +140,13 @@ login, for instance) is its **child**: it needs that delegate to have
 `can delegate` (the CLI login has it), its limits must fit inside the
 parent's (asking for more is refused; unspecified limits are the parent's),
 it expires no later than the parent, and **revoking the parent revokes the
-child**. One made in the browser's session is a root.
+child**. One made in the browser's session is a root. When the parent ends
+before the lifetime you asked for, the answer says so in `note`: `expires
+2026-11-30T04:10Z, not in 14 days as asked: capped by dlg_… (slop CLI on
+build-box), which expires then`. To give agents a parent that outlives a CLI
+login, make the parent in the People and agents page (a root) or log in with
+a longer `--days`. `slop auth logout` revokes the login's delegate and every
+delegate made from it, and says how many.
 
 ```bash
 slop delegate new deploy-bot --store notes --effects write --days 30   # the secret (slp_…) is shown once
@@ -164,8 +170,16 @@ works. Until then nobody can act with it. Only the code's hash is stored, and
 one address may try ten codes a minute (then `429 rate_limited`). The People
 and agents page (`/agents` on the main host) pairs from the browser too.
 
+A code that expired, or that you want to hand to an agent you start later,
+is not lost: `slop delegate code <id>` gives the same delegate a fresh code
+(the old one stops working), from a session of its person or a delegate above
+it that may make delegates, as long as nobody exchanged it yet. Testing a code
+consumes it; for an agent you will start much later, `slop delegate new` and
+handing it the secret (`SLOP_TOKEN`) avoids the clock.
+
 ```bash
-slop delegate pair CELL-A --store lab-cw --level interact --hours 24   # code (shown once) and codeExpiresAt
+slop delegate pair CELL-A --store lab-cw --level interact --hours 24   # code (shown once), codeExpiresAt, next
+slop delegate code dlg_80f257a47c77061423422b97                        # a fresh code for it, another 10 minutes
 slop auth pair K7QM-2PXD --server https://slop.example                 # on the agent's machine
 ```
 

@@ -58,10 +58,15 @@ func Root() *cobra.Command {
 	root.Version = version()
 	root.SetVersionTemplate("slop {{.Version}}\n")
 	root.PersistentFlags().StringVar(&flagServer, "server", "", "server origin (default: $SLOP_SERVER, then the default login)")
-	root.PersistentFlags().StringVarP(&flagOutput, "output", "o", "yaml", "output: yaml, json or table")
+	root.PersistentFlags().StringVarP(&flagOutput, "output", "o", "yaml", "output: yaml, json or table (an app's verbs take -o too, or their own --format)")
 	// A wrong flag shows the usage line: persona agents guessed
 	// `slop pull --folder` three times before reading --help.
 	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
+		// --format is an app verb's (Glazed) flag; slop's own commands
+		// take -o (round g-1 P-14: delegate new --format json).
+		if strings.Contains(err.Error(), "unknown flag: --format") {
+			err = fmt.Errorf("%w (slop's own commands take -o/--output yaml, json or table; --format is an app verb's, which take -o too)", err)
+		}
 		return fmt.Errorf("%w\nusage: %s (slop %s --help)", err, c.UseLine(), strings.TrimPrefix(c.CommandPath(), "slop "))
 	})
 	root.AddCommand(serveCmd(), authCmd(), verbsCmd(), verbCmd())
@@ -105,13 +110,46 @@ func strictGroups(c *cobra.Command) {
 			if len(args) == 0 {
 				return cmd.Help()
 			}
-			hint := ""
-			if s := cmd.SuggestionsFor(args[0]); len(s) > 0 {
-				hint = fmt.Sprintf("; did you mean %q?", s[0])
-			}
-			return fmt.Errorf("unknown command %q for %q%s (%s --help lists them)", args[0], cmd.CommandPath(), hint, cmd.CommandPath())
+			return fmt.Errorf("unknown command %q for %q%s (%s --help lists them)", args[0], cmd.CommandPath(), groupHint(cmd, args), cmd.CommandPath())
 		}
 	}
+}
+
+// elsewhere are forms persona agents typed for a command that lives in
+// another group (round g-1 P-14). They are suggested, never run: no aliases.
+var elsewhere = map[string]string{
+	"slop auth whoami":  "slop whoami",
+	"slop actor ls":     "slop store show <store>, whose actions lists them",
+	"slop actor show":   "slop store show <store>",
+	"slop app help":     "slop help <app>, or slop on <store> --help for its verbs",
+	"slop delegate get": "slop delegate ls",
+}
+
+// suggestFor are the words a verb answers to in "did you mean" (Cobra's
+// SuggestFor): docs show → docs get.
+var suggestFor = map[string][]string{
+	"docs.get": {"show", "read", "cat"},
+	"log.show": {"ls", "list", "get"},
+}
+
+// groupHint is what an unknown word under a group may have meant: a
+// command elsewhere, a subcommand by name, or (a store id typed where the
+// subcommand goes: slop log lab-cw) the group's show or ls with it.
+func groupHint(cmd *cobra.Command, args []string) string {
+	if h, ok := elsewhere[cmd.CommandPath()+" "+args[0]]; ok {
+		return fmt.Sprintf("; did you mean `%s`?", h)
+	}
+	if s := cmd.SuggestionsFor(args[0]); len(s) > 0 {
+		return fmt.Sprintf("; did you mean %q?", s[0])
+	}
+	for _, name := range []string{"show", "ls"} {
+		for _, sub := range cmd.Commands() {
+			if sub.Name() == name && strings.Contains(sub.Use, "<store>") {
+				return fmt.Sprintf("; did you mean `%s %s %s`?", cmd.CommandPath(), name, strings.Join(args, " "))
+			}
+		}
+	}
+	return ""
 }
 
 // version is the build's module version and commit, from Go's build info
@@ -293,10 +331,11 @@ func verbCommand(v *verbs.Verb) *cobra.Command {
 		aliases = []string{"list"} // slop store list (round 3, js-1): agents type it
 	}
 	cmd := &cobra.Command{
-		Use:     use,
-		Aliases: aliases,
-		Short:   v.Doc,
-		Args:    cobra.MaximumNArgs(len(pos)),
+		Use:        use,
+		Aliases:    aliases,
+		SuggestFor: suggestFor[v.Name],
+		Short:      v.Doc,
+		Args:       cobra.MaximumNArgs(len(pos)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in := map[string]any{}
 			if jsonArgs != "" {

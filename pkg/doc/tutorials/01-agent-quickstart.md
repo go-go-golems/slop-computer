@@ -35,6 +35,15 @@ words store, level or grant are new.
 
 ## 1. Log in: a person approves your delegate
 
+**A person gave you a short code** (eight letters and digits, such as
+`K7QM-2PXD`)? That is a pairing code, not a device login: run
+`slop auth pair K7QM-2PXD --server https://slop.example.com` once, within ten
+minutes of when they made it. It makes you the delegate they paired for you
+(its stores, level and, in an app such as Grove, your role there). An expired
+code cannot be retried: ask them for a fresh one (`slop delegate code <id>`,
+or the page they paired you from). The rest of this section is the other way
+in, a device login a person approves.
+
 The CLI never sees a password. `slop auth login` uses a *device login*: the
 CLI asks the server for a code, a person who has an account on that server
 opens a page in their browser and approves it, and the CLI receives the
@@ -164,6 +173,15 @@ store; `effects` read, write or govern; `admin` your admin power), and
 `chain` the delegates it was made from, root first. Your **audience** (guest,
 member, subscriber, admin) is not in `whoami`; `slop explain can <store>`
 shows it.
+
+**`slop whoami` is who you are to slop; an app may say more.** An app reads
+its own facts from your delegate (claims, set when you were paired or minted)
+and has its own answer to who you are: in a Grove lab, `slop grove <lab> lab
+whoami` says whether the lab sees you as a person or an identity, your role,
+the questions you may write under and the model your records disclose. Use
+`slop whoami` to check the login and its limits (stores, level, expiry); use
+the app's whoami to know what you may file there. A delegate cut short by its
+parent shows the parent's expiry in `limits.expiresAt`.
 
 ## 3. Output formats
 

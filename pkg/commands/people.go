@@ -2,6 +2,8 @@ package commands
 
 import (
 	"errors"
+	"fmt"
+	"time"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
@@ -57,9 +59,9 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 				if err != nil {
 					return DelegateNewOut{}, mintErr(err)
 				}
-				return DelegateNewOut{Secret: secret, Info: row}, nil
+				return DelegateNewOut{Secret: secret, Info: row, Note: expiryNote(req.Principal, spec.Lifetime, row)}, nil
 			}}.Verb(),
-		verbs.Def[DelegateNewIn, DelegatePairOut]{Name: "delegate.pair", Doc: "Make a delegate held by a pairing code instead of a secret: give the code to an agent, which exchanges it once, within 10 minutes, for its own secret (slop auth pair <code>). The limits are delegate new's.", Effect: access.EffectWrite, Action: authz.Account,
+		verbs.Def[DelegateNewIn, DelegatePairOut]{Name: "delegate.pair", Doc: "Make a delegate held by a pairing code instead of a secret: give the code to an agent, which exchanges it once, within 10 minutes, for its own secret (slop auth pair <code>); slop delegate code <id> gives it a fresh code until then. The limits are delegate new's.", Effect: access.EffectWrite, Action: authz.Account,
 			Run: func(req verbs.Req, in DelegateNewIn) (DelegatePairOut, error) {
 				spec, err := in.spec(req.Principal.Limits())
 				if err != nil {
@@ -69,7 +71,15 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 				if err != nil {
 					return DelegatePairOut{}, mintErr(err)
 				}
-				return DelegatePairOut{Code: code, CodeExpiresAt: *row.PairExpiresAt, Info: row}, nil
+				return pairOut(row, code, expiryNote(req.Principal, spec.Lifetime, row)), nil
+			}}.Verb(),
+		verbs.Def[DelegateCodeIn, DelegatePairOut]{Name: "delegate.code", Doc: "A fresh pairing code for a delegate made with delegate pair whose code expired or was not exchanged yet (the old code stops working); from a session of its person or a delegate above it that can make delegates.", Effect: access.EffectWrite, Action: authz.Account,
+			Run: func(req verbs.Req, in DelegateCodeIn) (DelegatePairOut, error) {
+				row, code, err := e.People.NewPairCode(req.Context, req.Principal, in.ID)
+				if err != nil {
+					return DelegatePairOut{}, mintErr(err)
+				}
+				return pairOut(row, code, ""), nil
 			}}.Verb(),
 		verbs.Def[DelegateRmIn, DelegateRmOut]{Name: "delegate.rm", Doc: "Revoke a delegate and every delegate made from it (its subject or an admin).", Effect: access.EffectWrite, Action: authz.Account,
 			Run: func(req verbs.Req, in DelegateRmIn) (DelegateRmOut, error) {
@@ -136,6 +146,11 @@ type DelegateNewIn struct {
 	Budget      *int64     `json:"budget,omitempty" jsonschema_description:"model tokens it may spend in all (input and output, as LLM usage counts them), its children's included; -1 = no cap of its own (default: the calling delegate's, or none)"`
 }
 
+// DelegateCodeIn is delegate.code's input.
+type DelegateCodeIn struct {
+	ID string `json:"id" slop:"pos=1" jsonschema_description:"the pairing delegate (dlg_…, from delegate pair or delegate ls)"`
+}
+
 // DelegateRmIn is delegate.rm's input.
 type DelegateRmIn struct {
 	ID string `json:"id" slop:"pos=1"`
@@ -194,13 +209,53 @@ func limitsOut(l access.Limits) *LimitsOut {
 type DelegateNewOut struct {
 	Info   identity.DelegateRow `json:"info"`
 	Secret string               `json:"secret"`
+	Note   string               `json:"note,omitempty"` // its expiry was cut by its chain: which link, until when
 }
 
-// DelegatePairOut is delegate.pair's result.
+// DelegatePairOut is delegate.pair's and delegate.code's result.
 type DelegatePairOut struct {
 	Info          identity.DelegateRow `json:"info"`
 	Code          string               `json:"code"`          // exchanged once: slop auth pair <code>
 	CodeExpiresAt int64                `json:"codeExpiresAt"` // ms
+	Note          string               `json:"note,omitempty"`
+	Next          string               `json:"next"`
+}
+
+func pairOut(row identity.DelegateRow, code, note string) DelegatePairOut {
+	return DelegatePairOut{Code: code, CodeExpiresAt: *row.PairExpiresAt, Info: row, Note: note,
+		Next: fmt.Sprintf("the agent runs slop auth pair %s within %d minutes; the code works once. Expired or not used yet: slop delegate code %s gives a fresh one. For an agent you start later, slop delegate new hands you a secret instead", code, identity.PairMinutes, row.ID)}
+}
+
+// expiryNote says when a delegate's chain cut the lifetime it asked for
+// (round g-1 P-12: --days 14 under a one-day login silently gave a day),
+// naming the link that limits it.
+func expiryNote(p access.Principal, life time.Duration, row identity.DelegateRow) string {
+	if row.ExpiresAt == nil {
+		return ""
+	}
+	got := *row.ExpiresAt
+	if life > 0 && got >= row.CreatedAt+life.Milliseconds() {
+		return ""
+	}
+	by := "the credential that made it"
+	for _, l := range p.Chain() {
+		if l.Limits().Expires == got {
+			by = l.ID()
+			if l.Name() != "" {
+				by += " (" + l.Name() + ")"
+			}
+			break
+		}
+	}
+	asked := "no expiry"
+	if life > 0 {
+		asked = fmt.Sprintf("in %d hours", life/time.Hour)
+		if life >= identity.Day {
+			asked = fmt.Sprintf("in %d days", life/identity.Day)
+		}
+	}
+	return fmt.Sprintf("expires %s, not %s as asked: capped by %s, which expires then (a delegate never outlives the one that makes it)",
+		time.UnixMilli(got).UTC().Format("2006-01-02T15:04Z"), asked, by)
 }
 
 // DelegateRmOut is delegate.rm's result.

@@ -3,6 +3,8 @@ package cmds
 import (
 	"strings"
 	"testing"
+
+	"github.com/go-go-golems/slop-computer/pkg/appverbs"
 )
 
 // SLOP3-017 F5: cached verbs are per server URL, not per host.
@@ -61,5 +63,44 @@ func TestMdEscapeKeepsHelpTextLiteral(t *testing.T) {
 	want := "Give store:\\<id\\> to &#64;member, not `<x>`.\n\n```\n  slop vendor add preact@10.24.3\n  slop vendor rm preact\n```\n\nDone."
 	if got != want {
 		t.Fatalf("mdEscape:\n%q\nwant\n%q", got, want)
+	}
+}
+
+// Round g-1 P-14: the forms persona agents typed are answered with the
+// command they meant (suggested, never run), and --format on a slop
+// command says slop's own take -o. P-12: auth logout says what it revoked.
+func TestUnknownFormsSuggestTheCommand(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for args, want := range map[string]string{
+		"log lab-cw":                   "did you mean `slop log show lab-cw`?",
+		"docs show lab-cw x":           `did you mean "get"?`,
+		"auth whoami":                  "did you mean `slop whoami`?",
+		"actor ls":                     "did you mean `slop store show <store>, whose actions lists them`?",
+		"delegate new x --format json": "slop's own commands take -o/--output yaml, json or table; --format is an app verb's",
+	} {
+		root := Root()
+		root.SetArgs(strings.Fields(args))
+		root.SetOut(&strings.Builder{})
+		root.SetErr(&strings.Builder{})
+		err := root.Execute()
+		if err == nil || !strings.Contains(Explain(err), want) {
+			t.Errorf("slop %s: %v, want %q", args, err, want)
+		}
+	}
+	if got := logoutSummary("https://s", "dlg_a", map[string]any{"revoked": []any{"dlg_a", "dlg_b", "dlg_c"}}); got != "logged out of https://s: revoked this login's delegate dlg_a and 2 delegates made from it: dlg_b, dlg_c" {
+		t.Errorf("logout: %s", got)
+	}
+	if got := logoutSummary("https://s", "dlg_a", map[string]any{"revoked": []any{"dlg_a"}}); !strings.Contains(got, "no delegates were made from it") {
+		t.Errorf("logout alone: %s", got)
+	}
+}
+
+// Round g-1 H-1: slop grove <lab> --help names the app's page in slop help.
+func TestAppVerbsHelpNamesTheGuide(t *testing.T) {
+	if g := appGuide(&appverbs.Source{App: "grove", Alias: "grove"}); g != " (what it is, its rules and refusals: slop help grove)" {
+		t.Errorf("grove: %q", g)
+	}
+	if g := appGuide(&appverbs.Source{App: "jot"}); g != "" {
+		t.Errorf("an app without a page: %q", g)
 	}
 }

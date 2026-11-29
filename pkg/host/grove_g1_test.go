@@ -222,3 +222,91 @@ func between(s, from, to string) string {
 	}
 	return s
 }
+
+// P-11: a pairing delegate whose code expired or was not exchanged gets a
+// fresh one (slop delegate code <id>); the old code stops; once exchanged,
+// or from an agent beside it, there is none. P-12: a lifetime cut by the
+// chain says so and names the link.
+func TestDelegateCodeAndCappedExpiry(t *testing.T) {
+	h := newHarness(t)
+	ada := h.tokenFor("ada@example.com")
+	// a coordinator that lives a day and may make delegates
+	co := h.call(ada, "delegate.new", map[string]any{"name": "laptop", "hours": 24, "canDelegate": true}).(map[string]any)
+	coSecret, coID := co["secret"].(string), co["info"].(map[string]any)["id"].(string)
+	if co["note"] != nil {
+		t.Errorf("a delegate within its parent's lifetime has a note: %v", co["note"])
+	}
+	// P-12: --days 14 under it
+	kid := h.call(coSecret, "delegate.new", map[string]any{"name": "T2 implementer", "days": 14}).(map[string]any)
+	if n, _ := kid["note"].(string); !strings.Contains(n, "not in 14 days as asked: capped by "+coID+" (laptop), which expires then") {
+		t.Errorf("delegate new --days 14 under a day: note %q", n)
+	}
+	pr := h.call(coSecret, "delegate.pair", map[string]any{"name": "T2 reviewer", "days": 14}).(map[string]any)
+	if n, _ := pr["note"].(string); !strings.Contains(n, "capped by "+coID) {
+		t.Errorf("delegate pair --days 14 under a day: note %q", n)
+	}
+	id := pr["info"].(map[string]any)["id"].(string)
+	if nx, _ := pr["next"].(string); !strings.Contains(nx, "slop delegate code "+id) || !strings.Contains(nx, "slop delegate new hands you a secret") {
+		t.Errorf("delegate pair's next: %q", nx)
+	}
+	old := pr["code"].(string)
+
+	// P-11: a fresh code, from the delegate above it; the old one stops.
+	fresh := h.call(coSecret, "delegate.code", map[string]any{"id": id}).(map[string]any)
+	code := fresh["code"].(string)
+	if code == old || fresh["info"].(map[string]any)["id"] != id {
+		t.Fatalf("delegate code: %v", fresh)
+	}
+	if st, _ := pairExchange(t, h, old); st == 200 {
+		t.Fatal("the old code still pairs")
+	}
+	// an agent beside it (no canDelegate, not above it) gets none
+	h.fail(kid["secret"].(string), "delegate.code", map[string]any{"id": id}, "permission_denied")
+	// someone else gets nothing
+	bob := h.tokenFor("bob@example.com")
+	h.fail(bob, "delegate.code", map[string]any{"id": id}, "permission_denied")
+	// Ada's CLI login is the root of its chain: it may; the code before stops
+	again := h.call(ada, "delegate.code", map[string]any{"id": id}).(map[string]any)
+	if st, _ := pairExchange(t, h, code); st == 200 {
+		t.Fatal("a replaced code still pairs")
+	}
+	code = again["code"].(string)
+	st, tok := pairExchange(t, h, code)
+	if st != 200 {
+		t.Fatalf("the fresh code: %d %v", st, tok)
+	}
+	// exchanged: no more codes
+	e := h.fail(coSecret, "delegate.code", map[string]any{"id": id}, "invalid_argument")
+	if !strings.Contains(asJSON(e), "already exchanged") {
+		t.Errorf("delegate code after the exchange: %v", e)
+	}
+	// a bearer delegate is not waiting for a code
+	h.fail(coSecret, "delegate.code", map[string]any{"id": kid["info"].(map[string]any)["id"]}, "invalid_argument")
+}
+
+// P-13: store show <lab> as a member who cannot read the app store sends
+// them to the app's verbs and guide, not to slop pull grove; app ls lists
+// the app their store runs.
+func TestStoreShowForAMember(t *testing.T) {
+	h, ada := groveLab(t)
+	show := h.call(ada, "store.show", map[string]any{"store": "lab-cw"}).(map[string]any)
+	code := show["app"].(map[string]any)["code"].(string)
+	if strings.Contains(code, "slop pull grove") || !strings.Contains(code, "which you cannot read") || !strings.Contains(code, "slop grove lab-cw --help") || !strings.Contains(code, "slop app verbs lab-cw") {
+		t.Errorf("store show lab-cw's app code for a member: %q", code)
+	}
+	next := asJSON(show["next"])
+	for _, want := range []string{"slop grove lab-cw --help (the app's verbs, run as you)", "slop app verbs lab-cw", "slop help grove"} {
+		if !strings.Contains(next, want) {
+			t.Errorf("store show lab-cw's next has no %q: %s", want, next)
+		}
+	}
+	// the admin, who can read grove, is told where its code is
+	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+	if c := h.call(admin, "store.show", map[string]any{"store": "lab-cw"}).(map[string]any)["app"].(map[string]any)["code"].(string); !strings.Contains(c, "slop pull grove <dir>") {
+		t.Errorf("store show lab-cw's app code for the admin: %q", c)
+	}
+	apps := h.call(ada, "app.ls", nil).([]any)
+	if len(apps) != 1 || asJSON(apps[0]) != `{"app":"grove","readable":false,"runs":["lab-cw"],"title":"Grove Workbench","type":"grove"}` {
+		t.Errorf("app ls for a member: %s", asJSON(apps))
+	}
+}

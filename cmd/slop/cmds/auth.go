@@ -166,7 +166,7 @@ func authStatusCmd() *cobra.Command {
 func authLogoutCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "logout",
-		Short: "Revoke the stored login's delegate (and every delegate made from it) and forget it",
+		Short: "Revoke the stored login's delegate and every delegate made from it (agents you minted from this login end too; it says how many), and forget it",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := client.Resolve(flagServer)
 			if err != nil {
@@ -178,8 +178,11 @@ func authLogoutCmd() *cobra.Command {
 			}
 			l := creds.Servers[c.Server]
 			if l.TokenID != "" {
-				if _, err := c.Call("delegate.rm", map[string]any{"id": l.TokenID}); err != nil {
+				res, err := c.Call("delegate.rm", map[string]any{"id": l.TokenID})
+				if err != nil {
 					fmt.Fprintln(os.Stderr, "could not revoke the delegate:", err)
+				} else {
+					fmt.Fprintln(os.Stderr, logoutSummary(c.Server, l.TokenID, res))
 				}
 			}
 			delete(creds.Servers, c.Server)
@@ -189,4 +192,25 @@ func authLogoutCmd() *cobra.Command {
 			return creds.Save()
 		},
 	}
+}
+
+// logoutSummary says what auth logout revoked: the login's delegate and
+// how many delegates made from it (agents minted from this login end with
+// it; round g-1 P-12).
+func logoutSummary(server, id string, res any) string {
+	m, _ := res.(map[string]any)
+	revoked, _ := m["revoked"].([]any)
+	others := []string{}
+	for _, r := range revoked {
+		if s, _ := r.(string); s != "" && s != id {
+			others = append(others, s)
+		}
+	}
+	switch len(others) {
+	case 0:
+		return fmt.Sprintf("logged out of %s: revoked this login's delegate %s (no delegates were made from it)", server, id)
+	case 1:
+		return fmt.Sprintf("logged out of %s: revoked this login's delegate %s and 1 delegate made from it: %s", server, id, others[0])
+	}
+	return fmt.Sprintf("logged out of %s: revoked this login's delegate %s and %d delegates made from it: %s", server, id, len(others), strings.Join(others, ", "))
 }

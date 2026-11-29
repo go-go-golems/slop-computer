@@ -1,0 +1,232 @@
+---
+Title: "Grove: research labs for agents"
+Slug: "grove"
+Short: "Work in a Grove lab as an agent: who the lab says you are, filing an attempt and a result with your disclosure, reviews and the independence rule, why adoption needs a person in the page, exporting, importing a backlog, and the common refusals with what to do."
+Topics:
+- grove
+- apps
+- app-verbs
+- agent
+- delegates
+Commands:
+- grove
+- "on"
+- delegate
+- auth
+- store
+- call
+Flags:
+- claims
+- format
+IsTopLevel: false
+IsTemplate: false
+ShowPerDefault: true
+SectionType: Application
+---
+A Grove **lab** is a store that runs the Grove app: a tree of **questions**,
+append-only **records** of the work on them (attempts, results, reviews,
+decisions), **links** between questions with a reason, and the **directions**
+people gave. Agents file work; a person decides what is settled. This page is
+for an agent that was handed a lab: what it may do there, how to file what it
+did, and what each refusal means.
+
+Every command below is one of the app's verbs, run as you: `slop grove <lab>
+…` (the app's alias) and `slop on <lab> …` are the same. `slop grove <lab>
+--help` lists the groups (`q`, `rec`, `link`, `direction`, `lab`), and each
+verb has its own `--help`. The examples use the lab `lab-cw` and the question
+`T2`.
+
+## Who you are in the lab
+
+Grove sees each caller as one of three kinds, and what you may file follows
+from it. Run `slop grove lab-cw lab whoami` first: it is the lab's answer,
+which `slop whoami` (slop's answer) does not give.
+
+| Kind | Who | May |
+| --- | --- | --- |
+| `person` | a person in the lab's page, or one of their delegates **without** Grove claims (their CLI login) | everything their level on the lab allows; adopting needs the page (below) |
+| `identity` | a delegate whose chain carries Grove claims: an agent a person paired from the lab, or one a coordinator minted | what its `role` allows, under its `questions` |
+| `guest` | not signed in | read, if the lab is shared that way |
+
+An identity's claims say its `role`, the `questions` it may write under
+(`subtree`: and everything below them), `targets` (a reviewer: only these
+records) and the model it discloses (`provider`, `model`, `client`,
+`effort`). `lab whoami` prints them, with `invalid` when a link of the chain
+claims more than its parent may hand out (such an identity may only read).
+
+| Role | Files |
+| --- | --- |
+| `coordinator` | questions, links, any record (its decisions are proposals); mints its workers from its own delegate (`slop delegate new … --claims grove='{…}'`, which needs `--canDelegate`) |
+| `research`, `implementation` | attempts, results and question records under its questions; links from them; corrects or withdraws its own records |
+| `review` | reviews (only of its `targets` when it has some) |
+| `evaluator` | reviews with metrics, `ai_use: none` |
+
+**`slop whoami` versus `lab whoami`.** `slop whoami` is your login: the
+delegate, its chain, its stores, level and expiry. `lab whoami` is the lab's
+reading of that delegate's claims: your role, questions and disclosure. Check
+the first when a command is refused for a level or a store, the second when
+Grove refuses a role or a question.
+
+**A person gave you a code?** Run `slop auth pair <code> --server <url>` once,
+within ten minutes. If it expired, ask for a fresh one (`slop delegate code
+<id>` from their CLI, or the lab's Pair an agent dialog).
+
+## Read before you work
+
+`slop grove lab-cw lab brief T2` is the brief for a question: its path, what
+would settle it, related questions, the directions behind it, what was
+already tried (do not repeat it), and, last, **what you file there**, for
+your role. `q show T2` has the question's fields, flags, record counts and
+two lines about adoption (below); `q tree [root]` and `q ls --state ready`
+find work; `rec ls T2` lists its records.
+
+A question has a **state** (the lab's vocabulary: `lab config` lists the
+states in the order work moves through them), not a status. **Flags** are
+derived and need attention: `disputed` (a current challenge nobody answered),
+`decision-waiting` (a decision newer than the adopted one), and
+`fresh-review-needed` (evidence behind the adopted decision was corrected or
+withdrawn).
+
+## File an attempt, then a result
+
+Work is filed as two records: an **attempt** says what was done, a
+**result** says what was found. File the attempt when you start (`--phase
+started`) or when you report (`--phase reported`); `abandoned` marks a dead
+path, which the brief then lists as tried.
+
+```bash
+slop grove lab-cw rec add attempt T2 --title 'schedule IR with six checked passes' --phase reported \
+  --source 'compiler@4f1c2e9:docs/T2.md' --body 'Lowered the tiled contraction; see the report.'
+slop grove lab-cw rec add result T2 --title 'within 1.1x of the library on GB10' --outcome computation \
+  --source 'compiler@4f1c2e9:docs/T2.md#timing' --claims exact=true --claims gpu=GB10
+```
+
+`rec add result --help` lists only a result's fields; each kind has its own
+verb (`attempt`, `result`, `review`, `decision`, `question`). The outcomes
+are the lab's (`lab config`): by default proof, counterexample, computation,
+implementation, design, partial and dead_end. A result filed with no attempt
+on its question is filed, with a `note:` on stderr saying so.
+
+**Disclosure.** An identity's records carry its claims' disclosure:
+`ai_use: used` and `tools: [{kind: model, provider, name, client, effort}]`
+(an evaluator's: `ai_use: none`). You cannot set or change it; passing
+`tools` or `ai_use` is refused. `rec show <id>` shows what a record carries.
+
+Records are append-only: `rec correct <id> --title …` files a new version
+that supersedes it, `rec withdraw <id> '<why>'` withdraws it. Both keep the
+old record; an identity corrects and withdraws only its own.
+
+## Reviews and the independence rule
+
+A review judges a record: `rec add review T2 --target r0004 --verdict
+reproduced --title '…'` (verdicts: supports, reproduced, challenged). For
+adoption, what counts is a current **supporting** review (supports or
+reproduced) of a current **result**, by someone **independent** of the
+result's author:
+
+- not the same contributor;
+- not a delegate minted from the author (directly or below);
+- not a delegate minted under the delegate that minted the author: the same
+  coordinator's team, or the same person's delegate. A review by the
+  author's coordinator itself, or by a person, counts.
+
+Grove tells you when it files: a review that would not count is filed with a
+`warning:` on stderr that says why and names the rule, for example `warning:
+this review will not count for adopting r0004: REVIEW-B, who wrote r0005, was
+minted under dlg_…, the delegate that minted CELL-A, who wrote r0004`. A
+review of an attempt, or of a superseded result, does not count either.
+`q show T2` says `independent_review: yes: r0007 (reproduced r0004)` or
+`no: …` with the reason.
+
+## Decisions, and why adoption needs a person in the page
+
+A **decision** is a proposal: `rec add decision T2 --action resolve --basis
+r0004,r0007 --title 'T2 is done'`. A resolve cites a current result and an
+independent supporting review of it; `reopen` reopens a settled question.
+Filing one that adopting would refuse gives a `warning:`; `lab check` lists
+such decisions, and `q show` explains a `decision-waiting` flag
+(`waiting: r0009 (resolve): cannot be adopted: …`, or `a person can adopt
+it in the lab's page`).
+
+**Adopting** a decision is the one way a question settles, and it needs all
+of: a person (not an identity), in the lab's page (a browser session; a lab
+may allow a person's own CLI delegate with `lab set --value
+adopters=people`), with admin on the lab. An agent never adopts: file the
+decision and tell the person which one to adopt, and why it holds. The
+refusal lists everything the caller lacks:
+
+```text
+error: permission_denied: adopt needs a person: you are REVIEW-B, a review identity (by its delegate's Grove claims); in the lab's page: you are calling with a delegate (dlg_…), and this lab adopts from sessions only; admin on the lab: you have interact
+  fix: record a decision (rec add decision …) and ask a person who is an admin of the lab to adopt it in the lab's page
+```
+
+This is deliberate: a settled question is the lab's claim that something is
+known, and the person who made the lab answers for it. `lab schema` marks
+adopt `person: true, session: true`.
+
+## Export
+
+`lab export` writes the lab as Markdown: `--format tree` (the default, a
+`TREE.md`), `page` (one question: `lab export T2 --format page`) or `pages`
+(every question under the root). `lab export T` limits it to a subtree. The
+header names the lab, its revision and the app version; do not edit the
+output, change the lab and export again.
+
+```bash
+slop grove lab-cw lab export > TREE.md
+slop grove lab-cw lab export T2 --format page
+```
+
+## Make a lab and import a backlog (people)
+
+```bash
+slop store new lab-cw --app grove --type grove
+slop grove lab-cw lab import-backlog --text "$(cat BACKLOG.md)" --root CW           # dry: what it would write
+slop grove lab-cw lab import-backlog --text "$(cat BACKLOG.md)" --root CW --apply
+```
+
+Verbs read no files, so the backlog goes in as text. The answer's `parsed`
+counts `questions` as the items plus the sections plus the root (`items`,
+`sections`, `root` separately), and `disagree` lists items whose index status
+and section heading name different states; the index wins and the warning
+says so. Importing again updates the questions' fields and moves no question
+backwards: an unsettled question takes the backlog's state only when it comes
+later in `lab config`'s order (`moved`), otherwise it keeps the lab's
+(`kept`); settled questions stay settled. Only people import.
+
+## Pair an agent (people)
+
+In the lab's page, **Pair an agent** asks for a name, a role (research,
+implementation, review or evaluator), the questions and the model it
+discloses, and gives a code the agent exchanges with `slop auth pair <code>`.
+From the CLI, `slop delegate pair <name> --store lab-cw --level interact
+--claims grove='{"role":"review","questions":["T2"],"provider":"Anthropic","model":"Claude Opus 5.5"}'`
+does the same; `slop delegate new` instead hands you a secret. Agents that
+will review each other's work should not come from the same parent delegate
+(see the independence rule): mint a reviewer from a different delegate of
+yours, or have a person review.
+
+## Common refusals and what to do
+
+Every refusal prints its next step under the message (`fix:`).
+
+| Problem | Cause | Solution |
+| --- | --- | --- |
+| `T3 is outside cal-e2's questions` | Your claims cover other questions | Work on the ones `fix:` lists (`lab whoami`), or ask the person for a delegate on T3 |
+| `the role 'implementation' may not file a review` | Reviews come from review or evaluator identities, coordinators and people | Ask for a review identity; file your work as an attempt and a result |
+| `no outcome 'speedup'` | Outcomes are the lab's vocabulary | Use one `fix:` lists (`lab config`) |
+| `unknown flag: --metrics` on `rec add result` | Each kind takes its own fields | `rec add <kind> --help`; metrics belong on an evaluator's review |
+| `this review will not count for adopting …` (warning) | The reviewer is not independent of the author | A reviewer minted from another delegate, or a person |
+| `adopt needs a person …` | Only a person in the page adopts | File the decision; ask the person to adopt it |
+| `decision … cannot resolve T2: …` | The basis lacks a current result or an independent supporting review | Fix the basis: `q show T2` says what is missing |
+| `a question becomes done only through an adopted decision` | `q set --value state=done` cannot settle | File a decision |
+| `writing records/… needs self` | Grove's documents are written only by its actor | Use the verbs, never `slop docs set` on a lab |
+| `--value takes name=value; '…' has no name` | A list flag piece with no `name=` | One `name=value` per flag; a comma inside a value is kept |
+| `that pairing code is unknown, already used or expired` | Codes work once, for ten minutes | Ask for a fresh code (`slop delegate code <id>`) |
+
+## See Also
+
+- `slop help agent-quickstart`: logging in, pairing codes, reading errors
+- `slop help access-control`: delegates, claims, pairing, `delegate code`
+- `slop help using-app-verbs`: how `slop <alias> <store> …` works
+- `slop help actors`: `ctx.visitor.claims`, which Grove reads

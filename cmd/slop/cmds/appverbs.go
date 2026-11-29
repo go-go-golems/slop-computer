@@ -25,6 +25,7 @@ import (
 
 	"github.com/go-go-golems/slop-computer/pkg/appverbs"
 	"github.com/go-go-golems/slop-computer/pkg/client"
+	"github.com/go-go-golems/slop-computer/pkg/doc"
 )
 
 // aliasInfo is what the CLI remembers about an app with an alias.
@@ -191,7 +192,18 @@ func runAppVerbs(cmd *cobra.Command, name string, alias *aliasInfo, args []strin
 	if board.Title != "" {
 		label = board.Title + " (" + board.ID + ")"
 	}
-	return appverbs.Execute(cmd.Context(), src, c, board, []string{"slop", name, rest[0]}, src.App+"'s verbs on "+label, rest[1:], cmd.OutOrStdout(), cmd.ErrOrStderr())
+	return appverbs.Execute(cmd.Context(), src, c, board, []string{"slop", name, rest[0]}, src.App+"'s verbs on "+label+appGuide(src), rest[1:], cmd.OutOrStdout(), cmd.ErrOrStderr())
+}
+
+// appGuide points an app's verbs' help at the app's page in slop help, when
+// slop ships one (slop help grove; round g-1 H-1: agents read the source).
+func appGuide(src *appverbs.Source) string {
+	for _, slug := range []string{src.Alias, src.App} {
+		if slug != "" && doc.Has(slug) {
+			return " (what it is, its rules and refusals: slop help " + slug + ")"
+		}
+	}
+	return ""
 }
 
 func typeOf(a *aliasInfo) string {

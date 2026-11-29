@@ -11,6 +11,7 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
+	"github.com/go-go-golems/slop-computer/pkg/doc"
 	"github.com/go-go-golems/slop-computer/pkg/registry"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/store"
@@ -156,7 +157,7 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 			Run: func(req verbs.Req, in StoreShowIn) (map[string]any, error) {
 				return e.show(req.Context, req.Principal, in.Store)
 			}}.Verb(),
-		verbs.Def[AppLsIn, []map[string]any]{Name: "app.ls", Doc: "List the stores that are apps (their tree's main snapshot holds app.json).", Action: authz.Platform,
+		verbs.Def[AppLsIn, []map[string]any]{Name: "app.ls", Doc: "List the apps you can read (stores whose tree's main snapshot holds app.json), and the apps your stores run that you cannot read (readable false: used through those stores, not pulled).", Action: authz.Platform,
 			Run: func(req verbs.Req, in AppLsIn) ([]map[string]any, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -168,15 +169,36 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 					return nil, err
 				}
 				out := []map[string]any{}
+				listed := map[string]bool{}
+				runs := map[string][]string{} // app → the caller's stores that run it
 				for _, row := range rows {
 					if row.App != "" {
+						runs[row.App] = append(runs[row.App], row.ID)
 						continue
 					}
 					r, err := e.K.Running(ctx, row.ID)
 					if err != nil || r.Manifest == nil {
 						continue
 					}
-					out = append(out, map[string]any{"app": row.ID, "title": r.Manifest.Title, "type": r.Manifest.Type, "n": r.N, "live": r.Manifest.Live()})
+					listed[row.ID] = true
+					out = append(out, map[string]any{"app": row.ID, "title": r.Manifest.Title, "type": r.Manifest.Type, "n": r.N, "live": r.Manifest.Live(), "readable": true})
+				}
+				// A member sees lab-cw but not grove, the app it runs (round
+				// g-1 P-13: app ls was empty). It is listed with the stores
+				// that run it; what it is comes from those stores' status.
+				apps := []string{}
+				for a := range runs {
+					if !listed[a] {
+						apps = append(apps, a)
+					}
+				}
+				slices.Sort(apps)
+				for _, a := range apps {
+					row := map[string]any{"app": a, "readable": false, "runs": runs[a]}
+					if r, err := e.K.Peek(ctx, runs[a][0]); err == nil && r.Manifest != nil {
+						row["title"], row["type"] = r.Manifest.Title, r.Manifest.Type
+					}
+					out = append(out, row)
 				}
 				return out, nil
 			}}.Verb(),
@@ -449,6 +471,40 @@ func statusOf(ctx context.Context, e kernelEnv, a *actor.Manager, st *store.Stor
 	return out, nil
 }
 
+// canRead reports whether p may view store id (without a refusal's trace).
+func (e mountEnv) canRead(ctx context.Context, p access.Principal, id string) bool {
+	d, err := e.K.Access.Decide(ctx, p, access.Op{Store: id, Need: rt.LevelView, Name: "reading", Hidden: true})
+	return err == nil && d.OK
+}
+
+// appUseOf is how a store's app is used from the CLI: its verbs (with the
+// alias), their source, and the app's help page when slop has one.
+type appUseOf struct {
+	how  string   // appended to "you use the app through this store"
+	next []string // for store.show's next
+}
+
+func (e mountEnv) appUse(ctx context.Context, id string) appUseOf {
+	r, err := e.K.Peek(ctx, id)
+	if err != nil || r.Manifest == nil || r.Manifest.Slop.Verbs == nil {
+		return appUseOf{how: ": slop call " + id + " <action> '{…}' (store show lists its actions)"}
+	}
+	cmd := "slop on " + id
+	if a := r.Manifest.Slop.Verbs.Alias; a != "" {
+		cmd = "slop " + a + " " + id
+	}
+	u := appUseOf{how: ": its verbs are " + cmd + " --help, their source slop app verbs " + id,
+		next: []string{cmd + " --help (the app's verbs, run as you)", "slop app verbs " + id + " (the verbs' source)"}}
+	for _, slug := range []string{r.Manifest.Slop.Verbs.Alias, r.App} {
+		if slug != "" && doc.Has(slug) {
+			u.how += "; slop help " + slug + " explains it"
+			u.next = append(u.next, "slop help "+slug+" (the app's guide)")
+			break
+		}
+	}
+	return u
+}
+
 // mountAt is the mount at host+path, or nil.
 func (e mountEnv) mountAt(ctx context.Context, host, path string) *registry.Mount {
 	ms, err := e.K.Registry.Mounts(ctx, host)
@@ -585,12 +641,20 @@ func (e mountEnv) show(ctx context.Context, p access.Principal, id string) (map[
 				out["type"] = m["type"]
 			}
 		}
-		if status.App == id {
+		// what the caller can do with the app: its verbs, its help page,
+		// and its code only where they may read it (round g-1 P-13: a member
+		// was sent to slop pull grove, which answered no store grove)
+		use := e.appUse(ctx, id)
+		switch {
+		case status.App == id:
 			app["code"] = "in this store: slop pull " + id + " <dir>, edit, slop push <dir> --store " + id
-		} else {
+		case e.canRead(ctx, p, status.App):
 			app["code"] = "in the app store " + status.App + " (this store runs it): slop pull " + status.App + " <dir>"
+		default:
+			app["code"] = "in the app store " + status.App + ", which you cannot read; you use the app through this store" + use.how
 		}
 		out["app"] = app
+		next = append(next, use.next...)
 		if status.Broken != "" {
 			next = append(next, "slop app status "+id+" (why it is broken)")
 		}
