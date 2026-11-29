@@ -147,12 +147,13 @@ runs in the box:
 flowchart LR
   subgraph box["bwrap box (own network namespace)"]
     pi["pi agent"] --> lo["127.0.0.1:PORT"]
+    pi --> lm["127.0.0.1:3129 (model, plain HTTP, dummy key)"]
     pi --> px["127.0.0.1:3128 (HTTPS_PROXY)"]
     look["look (Chrome)"] --> lo
   end
   lo -- inbox.mjs → slop.sock --> net["net.mjs"] --> srv["slop serve --local (run's server)"]
-  px -- proxy.sock --> net -- "CONNECT *.lunaroute.com:443 only" --> model["model provider"]
-  net -. "everything else: 403, denied.log" .-> x["(nothing)"]
+  lm -- llm.sock --> net -- "HTTPS + the real key (added here)" --> model["model provider"]
+  px -- proxy.sock --> net -. "every CONNECT: 403, denied.log" .-> x["(nothing)"]
 ```
 
 - The box sees only its work folder, its home, `/usr`, `/etc`, node, pi and
@@ -281,6 +282,7 @@ find and read it. Then run the next round on a new binary and compare.
 | A run never ends | the net helper kept the event loop alive | `netProc.unref()`; SIGTERM exits |
 | pi hangs at start in the box | it reads a piped stdin to the end | inbox spawns with stdin `ignore` |
 | The agent reaches the host's services | the box shares the host network | `--unshare-net`; only the proxy leaves |
+| An agent prints the model key (g-3, g-5) | the box's pi config held it | the box holds a dummy key; net.mjs's `llm.sock` adds the real one outside; every run checks replies, work files and events for the key's values |
 | Dates disagree between checker and agent | local time zones | `TZ=UTC` in the box, the checker and the data generator |
 | The review page's thumbnails do nothing | links to own files are blocked in the viewer | the in-page viewer in the template |
 

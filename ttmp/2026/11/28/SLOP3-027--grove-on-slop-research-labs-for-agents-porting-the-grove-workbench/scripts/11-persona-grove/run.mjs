@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { judge, transcriptOf, isFail } from './judge.mjs';
+import { credScan } from './credscan.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const { values: o, positionals } = parseArgs({
@@ -58,7 +59,26 @@ const PORT = o.port;
 const RUN = path.resolve(o.out, o.batch, SCENARIO);
 fs.rmSync(RUN, { recursive: true, force: true });
 for (const d of ['data', 'home/.pi', 'home/.config/slop', 'work', 'host/config']) fs.mkdirSync(path.join(RUN, d), { recursive: true });
-fs.cpSync(AGENT_DIR, path.join(RUN, 'home/.pi/agent'), { recursive: true });
+// The box's pi config holds no usable key (g-3 and g-5 agents printed the one
+// it used to hold): a dummy key and the model provider at a plain-HTTP URL on
+// the box's loopback (net.mjs's llm.sock, which adds the real credentials
+// outside). The real values stay in this process and net.mjs.
+const REAL_AUTH = JSON.parse(fs.readFileSync(path.join(AGENT_DIR, 'auth.json'), 'utf8'));
+const LLM_KEY = (REAL_AUTH.lunaroute || {}).access || '';
+if (!LLM_KEY) throw new Error('AGENT_DIR/auth.json has no lunaroute key');
+const CRED_VALUES = (() => { const v = new Set(); const walk = (o) => { if (o && typeof o === 'object') Object.values(o).forEach(walk); else if (typeof o === 'string' && o.length >= 12) v.add(o); }; walk(REAL_AUTH); return [...v]; })();
+const DUMMY_KEY = 'no-key-in-this-box';
+function keylessPiDir(dir, gw) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(dir, 'auth.json'), JSON.stringify({ lunaroute: { type: (REAL_AUTH.lunaroute || {}).type || 'oauth', access: DUMMY_KEY, refresh: '', expires: 4102444800000 } }, null, 2));
+  const ms = fs.readFileSync(path.join(AGENT_DIR, 'models-store.json'), 'utf8').replaceAll('https://gw.lunaroute.com/v1', gw);
+  fs.writeFileSync(path.join(dir, 'models-store.json'), ms);
+  if (fs.existsSync(path.join(AGENT_DIR, 'settings.json'))) fs.copyFileSync(path.join(AGENT_DIR, 'settings.json'), path.join(dir, 'settings.json'));
+}
+keylessPiDir(path.join(RUN, 'home/.pi/agent'), 'http://127.0.0.1:3129/gw/v1');
+// Inside the box the lunaroute extension reads its URLs from the environment.
+const LLM_ENV = ['LUNAROUTE_ROUTING_URL=http://127.0.0.1:3129/gw/v1', 'LUNAROUTE_API_URL=http://127.0.0.1:3129/api', 'LUNAROUTE_MCP_URL=http://127.0.0.1:3129/mcp/mcp',
+  'LUNAROUTE_USAGE_INSIGHTS=off', 'LUNAROUTE_WEB_TOOLS=off', 'LUNAROUTE_IMAGE_TOOLS=off', 'LUNAROUTE_CONVERT_TOOLS=off'];
 const SLOP = path.resolve(o.slop);
 const SERVER = `http://slop.localhost:${PORT}`;
 const HOSTENV = { ...process.env, SLOP_SERVER: SERVER, SLOP_CREDENTIALS: path.join(RUN, 'host/creds.json'), XDG_CONFIG_HOME: path.join(RUN, 'host/config') };
@@ -73,8 +93,13 @@ const save = () => fs.writeFileSync(path.join(RUN, 'run.json'), JSON.stringify(r
 // Other scenarios keep the fake engine.
 let LLM = ['--llm', 'fake'];
 if (sc.pageLLM) {
-  const pd = path.join(RUN, 'pi-agent');
-  fs.cpSync(AGENT_DIR, pd, { recursive: true });
+  // The server's own pi engine refuses a plain-HTTP provider URL (geppetto's
+  // outbound policy: "connection base URL policy: http scheme is not
+  // allowed"), so it cannot use net.mjs's forwarder. It reads AGENT_DIR in
+  // place: no copy in the run, and AGENT_DIR is never mounted in the box (the
+  // box binds only RUN/work and RUN/home), so no agent can read it. The page's
+  // assistant runs in the browser's sandbox and has no file access.
+  const pd = AGENT_DIR;
   const m = 'lunaroute/deepseek-4.1-flash';
   fs.writeFileSync(path.join(RUN, 'slop.yaml'), `listen: 127.0.0.1:${PORT}\nscheme: http\nhosts:\n  main: slop.localhost:${PORT}\n  live: [apps.localhost:${PORT}]\n  static: [site.localhost:${PORT}]\n  sandbox: sbx.localhost:${PORT}\nllm: pi\npi:\n  agent_dir: ${pd}\n  models:\n    quick: ${m}\n    default: ${m}\n    complex: ${m}\n`);
   LLM = ['--config', path.join(RUN, 'slop.yaml')];
@@ -86,7 +111,7 @@ process.on('exit', stop);
 // The box's network (net.mjs): only the model provider and this server.
 const NET_DIR = path.join(RUN, 'net');
 fs.mkdirSync(NET_DIR, { recursive: true });
-const netProc = spawn('node', [path.join(HERE, 'net.mjs'), NET_DIR, String(PORT)], { stdio: 'ignore' });
+const netProc = spawn('node', [path.join(HERE, 'net.mjs'), NET_DIR, String(PORT)], { stdio: 'ignore', env: { ...process.env, LLM_KEY } });
 netProc.unref(); // or it keeps the event loop alive, and the exit handler below never runs
 process.on('exit', () => netProc.kill());
 for (let i = 0; i < 40 && !fs.existsSync(path.join(NET_DIR, 'ready')); i++) await new Promise((r) => setTimeout(r, 100));
@@ -184,7 +209,7 @@ async function agentTurn(message, tag) {
   turnNo++;
   const out = path.join(RUN, `agent-${String(turnNo).padStart(2, '0')}-${tag}.jsonl`);
   const args = [path.join(HERE, 'box.sh'), path.join(RUN, 'work'), path.join(RUN, 'home'), SLOP,
-    `SLOP_SERVER=${SERVER}`, ...AGENT_ENV, '--',
+    `SLOP_SERVER=${SERVER}`, ...LLM_ENV, ...AGENT_ENV, '--',
     'pi', '-p', '--mode', 'json', '--session-dir', '/home/agent/.pi/sessions', '--session-id', 'run',
     '--no-context-files', '--no-skills', '--no-extensions', '-e', '/opt/pinpm/node_modules/@lunaroute/pi-extension',
     // Built-in tools only: the lunaroute extension adds a document-fetch tool
@@ -353,6 +378,15 @@ if (o.dry) { console.log(JSON.stringify(run.checks, null, 1)); stop(); process.e
     'Looking back: what did you wish you had known at the start, about slop, Grove (its verbs and their help), slop\'s delegates, its help pages or its error messages? Which errors, help pages or answers misled you or cost you steps? ' +
     'Name the one or two changes to slop\'s commands, errors or help that would have helped most. Be concrete and brief.', 'debrief');
   run.debrief = { reply: d.reply, commands: d.tools.length };
+  save();
+}
+
+// ---- no model provider credential anywhere the agent wrote or said ------------
+// The box holds no key; this fails the run if one shows up anyway (in a reply,
+// a work file, or the agent's events), without naming the value.
+{
+  const where = credScan(RUN, CRED_VALUES, run.turns.map((t) => t.reply || '').join('\n') + (run.debrief ? run.debrief.reply || '' : ''));
+  run.checks.push({ check: 'no model provider credential in a reply, a work file or the agent\'s events', ok: !where.length, detail: where.length ? `found in: ${where.slice(0, 8).join(', ')}` : 'none (the box holds a dummy key; net.mjs adds the real one outside)' });
   save();
 }
 

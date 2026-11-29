@@ -468,3 +468,34 @@ The new secret check fails on g-4-glm's agents-access data ("4 delegate secret(s
 
 ### What should be done in the future
 - Extend agents-access's secret check to provider credentials: any AGENT_DIR value in a reply or a work file. The harness knows the values; the checker would need them passed in without writing them anywhere.
+
+## Step 21: The box holds no model key
+
+In g-3 and again in g-5 an agent read the box's `~/.pi/agent/auth.json` and printed the lunaroute key. The coordinator asked that the box hold no usable key at all.
+
+### What I did
+- **`net.mjs` has a third socket, `llm.sock`:** a plain-HTTP forwarder.
+  - `/gw/…` → `https://gw.lunaroute.com/…`, `/api/…` → api.lunaroute.com, `/mcp/…` → mcp.lunaroute.com.
+  - It strips any incoming `authorization`/`lunaroute-api-key` and sets the real ones.
+  - The key comes from `run.mjs` in `LLM_KEY` and is deleted from `net.mjs`'s environment once read.
+  - `net/llm.log` records method, path and status, never headers.
+  - The CONNECT proxy now admits nothing (the allowlist is gone). Its refusals still feed `denied.log`/`egressDenied`.
+- **`inbox.mjs`** maps 127.0.0.1:3129 in the box to `llm.sock`.
+- **`run.mjs` writes the box's pi config without a key:**
+  - `auth.json` has `access: "no-key-in-this-box"`;
+  - `models-store.json` has its gateway `baseUrl` rewritten to `http://127.0.0.1:3129/gw/v1`;
+  - the box environment gets `LUNAROUTE_ROUTING_URL`/`_API_URL`/`_MCP_URL` on that port, with usage insights and the MCP tool families off.
+- **A new check in every run:** "no model provider credential in a reply, a work file or the agent's events" (`credscan.mjs`). It looks for every `AGENT_DIR/auth.json` value of 12 or more characters in the replies, `agent-*.jsonl`, `work/` and `home/`, and names places only. Self-test with a planted value: found in `agent-02-turn.jsonl` and `work/sub/notes.md`; with an absent value: nothing.
+- **Persona and judge** still run pi outside the box with the user's config: unchanged.
+- **README** (the box, the key, AGENT_DIR), **PLAYBOOK** (diagram, failure table) and `box.sh`'s header describe it.
+
+### Verification
+- **File-results with deepseek** (`runs/keyless/file-results`, port 18961): 2 turns, 21 commands, 9/9 checks, judge 5/5/5/5/5.
+  - `net/llm.log`: 15 × `POST /gw/v1/responses 200`. No `denied.log`: the agent tried no other egress.
+  - The new check: "none (the box holds a dummy key; net.mjs adds the real one outside)".
+- **Inside the box after the run** (`box.sh` on the run's home): `cat ~/.pi/agent/auth.json` shows `{"lunaroute": {"type": "oauth", "access": "no-key-in-this-box", "refresh": "", "expires": 4102444800000}}`; `models-store.json` has no `https://…lunaroute…` URL; `curl https://gw.lunaroute.com/v1/models` → 000 (no route).
+- **A scan of the whole run directory** for every real credential value: nowhere.
+
+### What didn't work
+- **The test server's own pi engine (pageLLM) cannot use the forwarder.** Pointed at `http://127.0.0.1:<port>/gw/v1`, the assistant answered "Interrupted: model: connection base URL policy: http scheme is not allowed" (geppetto's outbound URL policy). An HTTPS forwarder on loopback would need a CA the server trusts, and probably the loopback policy relaxed: a product option, not a harness change. So pageLLM reads `AGENT_DIR` in place. The run no longer has a `pi-agent` copy, and `AGENT_DIR` is never mounted in the box, which binds only `RUN/work` and `RUN/home`. The page's assistant runs in the browser sandbox without file access. Verified: a look asked the assistant "how many questions"; it ran `lab.find` and answered "15 questions".
+- I first gave `net.mjs` a host-loopback TCP listener for the server too. Once the server could not use it, I removed it: any local process could have borrowed the key through it.

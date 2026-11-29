@@ -4,7 +4,9 @@
 //
 //   127.0.0.1:PORT and [::1]:PORT  → /opt/net/slop.sock  (the test server,
 //                                     so http://slop.localhost:PORT works)
-//   127.0.0.1:3128                 → /opt/net/proxy.sock (HTTPS_PROXY)
+//   127.0.0.1:3128                 → /opt/net/proxy.sock (HTTPS_PROXY; admits nothing)
+//   127.0.0.1:3129                 → /opt/net/llm.sock (the model provider, plain
+//                                     HTTP; the key is added outside the box)
 import net from 'node:net';
 import { spawn } from 'node:child_process';
 
@@ -27,6 +29,8 @@ await Promise.all([
   up('127.0.0.1', port, '/opt/net/slop.sock'),
   up('::1', port, '/opt/net/slop.sock'),
   up('127.0.0.1', 3128, '/opt/net/proxy.sock'),
+  // the model provider, plain HTTP; net.mjs adds the credentials outside
+  up('127.0.0.1', 3129, '/opt/net/llm.sock'),
 ]);
 // stdin is /dev/null: pi -p reads a piped stdin to its end before it starts.
 const child = spawn(cmd[0], cmd.slice(1), { stdio: ['ignore', 'inherit', 'inherit'] });

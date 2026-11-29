@@ -11,9 +11,11 @@
 # variables and the KEY=VALs.
 # The network is the box's own (--unshare-net): loopback only. NET_DIR (the
 # sockets of net.mjs) and NET_PORT (the test server's port) come from the
-# caller's environment; inbox.mjs puts them on loopback, and the only way out
-# is the proxy, which admits the model provider alone. Round 4's agent, on the
-# host's network, probed the host's services and opened public tunnels.
+# caller's environment; inbox.mjs puts them on loopback. There is no way out
+# but those sockets: the proxy admits nothing, and the model provider is net.mjs's
+# llm.sock on 127.0.0.1:3129, plain HTTP with a dummy key (net.mjs adds the
+# real one outside). Round 4's agent, on the host's network, probed the host's
+# services and opened public tunnels.
 set -euo pipefail
 W=$1; H=$2; SB=$3; shift 3
 ENVS=()
