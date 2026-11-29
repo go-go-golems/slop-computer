@@ -25,7 +25,7 @@ RelatedFiles:
       Note: actAs rebuilds the caller from the person id, which would shed a delegate's limits
 ExternalSources: []
 Summary: "How to port the Grove design and its prototype to slop: what each piece becomes, a verdict on every proposal in the design doc (platform and app), the corrections the doc needs, and the order to build in. Phase 0 (the prototype on slop with an agent session) is done on branch task/slop3-027-grove-workbench."
-LastUpdated: 2026-11-28T01:40:00-05:00
+LastUpdated: 2026-11-29T02:40:00-05:00
 WhatFor: "Deciding what to build for Grove, in which order, and which of the design doc's proposals to take, change or drop."
 WhenToUse: "Before planning any Grove or Grove-driven platform work; when reviewing the design doc."
 ---
@@ -194,6 +194,7 @@ P1w does not block Grove, but it closes an exposure that exists today, so it sho
 | P0 | done: read-only by effect, `Effect: write`, `eval.access: everyone\|admins` (default unchanged) | `0f7a5ea` |
 | P1 | done: `ctx.visitor.via {door, kind, token, tokenName}`; `actor.call --as` keeps the admin's credential | `9e707bf` |
 | G1 | done: rules, operations, actor, library, backlog importer, verbs, gate on a server and through the CLI (`various/g1-cli-gate/TREE.md`, for you to accept) | `ff3ec83`, `414f310`, `7bc3e20` |
+| G3a | done (on `task/slop3-028-one-principal`, PR #60): the page reads the lab through the actor (`lab.snapshot` by revision, live by `db` subscriptions), writes and adopts through it, derives events from records, keeps per-viewer state in the browser, vendors IBM Plex; presets, recorded threads, clock, simulated runs and Setup dropped; the assistant works through `lib/grove.js` and cannot adopt (its eval still runs in the page: G3b). Before it, `confirm.approve` was limited to a session (`65b448a`); a page now gets an actor's `extra` (`261b8d1`). Diary `reference/10-…`, browser check `scripts/12-g3a/` | `65b448a`, `261b8d1`, `281317f` |
 
 What building them changed in the plan:
 
@@ -232,8 +233,8 @@ The design's own (§17.3), with my answers, then new ones.
 6. **Record body size.** 16 KiB, as proposed.
 7. **The verb's name.** Settled: `eval`.
 8. **New: what about `eval`'s memory exposure until P1w?** Options: restrict `eval` to admins until workers land, or accept the risk on servers where every member is trusted. I would restrict it on staging and production.
-9. **New: the event log.** Derived from records, links and directions (my recommendation), or a written `events/` collection.
-10. **New: the recorded threads and presets.** Keep them as example labs with read-only transcripts, or drop them.
+9. **New: the event log.** Derived from records, links and directions (my recommendation), or a written `events/` collection. **Decided in G3a: derived** (`rules.events`, from questions, records, withdrawals, links, directions and adoptions; each carries `at` and `by`).
+10. **New: the recorded threads and presets.** Keep them as example labs with read-only transcripts, or drop them. **Decided in G3a: dropped** from the app. A preset would put fabricated records into a real, shared lab under the name of whoever loads it (the presets were built with `lab.as` impersonation and simulated runs); an empty lab instead says how to import a backlog or add the first question. The prototype, presets and `data-games.js` (the spec of a security-games importer) stay in `sources/grove-workbench/`.
 
 ## 9. The sample-to-agent playbook
 
