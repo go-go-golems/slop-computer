@@ -17,18 +17,29 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 )
 
-// viewPrincipal rebuilds the principal of a view's person (for an actor's
-// view, its event's visitor).
+// viewPrincipal is who a view acts as: a page's view resumes the
+// credential it was opened with (nobody once that ended; viewOf closes
+// such a view on its next call), an actor's turn is its event's principal.
 func (s *Door) viewPrincipal(ctx context.Context, v *rt.View) access.Principal {
-	if v.User == "" {
-		return access.Principal{}
-	}
-	via := "page"
-	if v.Kind == rt.KindActor {
-		via = "actor"
-	}
-	p, _ := s.Web.PersonAs(ctx, v.User, via)
+	p, _ := s.resumeView(ctx, v)
 	return p
+}
+
+// resumeView is viewPrincipal with the reason it is nobody:
+// identity.ErrUnauthenticated when the view's credential ended (signed
+// out, revoked, expired), another error when it could not be read.
+func (s *Door) resumeView(ctx context.Context, v *rt.View) (access.Principal, error) {
+	switch c := v.Cred.(type) {
+	case access.Principal:
+		return c, nil
+	case access.Ref:
+		p, err := s.People.Resume(ctx, c)
+		if err != nil {
+			return access.Principal{}, err
+		}
+		return p.Via("page"), nil
+	}
+	return access.Principal{}, nil
 }
 
 func actorFail(err error) error {
@@ -54,9 +65,10 @@ func (s *Door) rpcSlopCall(ctx context.Context, v *rt.View, raw json.RawMessage)
 		dec.UseNumber()
 		_ = dec.Decode(&in)
 	}
-	vis := s.A.VisitorOf(ctx, s.viewPrincipal(ctx, v), v.Target)
+	p := s.viewPrincipal(ctx, v)
+	vis := s.A.VisitorOf(ctx, p, v.Target)
 	vis.View = v.ID
-	out, err := s.A.Call(ctx, v.Target, a.Action, in, vis, "page")
+	out, err := s.A.Call(ctx, v.Target, a.Action, in, p, vis, "page")
 	return out, actorFail(err)
 }
 
@@ -229,7 +241,7 @@ func (s *Door) serveActorRoute(w http.ResponseWriter, r *http.Request, res *reso
 			req.Headers[strings.ToLower(h)] = v
 		}
 	}
-	out, err := s.A.Serve(ctx, a, route, req, vis)
+	out, err := s.A.Serve(ctx, a, route, req, p, vis)
 	if err != nil {
 		var ae *actor.Error
 		code, msg := "actor_error", err.Error()

@@ -27,11 +27,11 @@ func (h regHost) Viewer(ctx context.Context, v *rt.View) access.Principal {
 }
 
 func (h regHost) ActingApp(ctx context.Context, v *rt.View) access.Principal {
-	if v.User == "" {
+	p := h.s.viewPrincipal(ctx, v)
+	if p.ID() == "" {
 		return access.Principal{}
 	}
-	p, _ := h.s.Web.PersonAs(ctx, v.User, "app:"+v.App)
-	return p
+	return p.Through("app:" + v.App)
 }
 
 func (h regHost) Reachable(ctx context.Context, v *rt.View, ceil rt.Level) ([]sysdb.StoreRow, error) {

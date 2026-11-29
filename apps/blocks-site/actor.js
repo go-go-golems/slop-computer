@@ -41,7 +41,7 @@ function settings() {
 }
 
 function current() {
-  const src = stores.open('source'), rev = src.rev(), cfg = settings(), key = JSON.stringify(cfg) + (src.assets ? ' +assets' : '');
+  const src = stores.open('source', { as: 'self' }), rev = src.rev(), cfg = settings(), key = JSON.stringify(cfg) + (src.assets ? ' +assets' : '');
   if (!cache || cache.source !== src.id || cache.rev !== rev) {
     const r = fold(src);
     cache = { source: src.id, rev, K: r.K, ops: r.ops };

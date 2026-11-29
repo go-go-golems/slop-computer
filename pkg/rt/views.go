@@ -27,22 +27,32 @@ const (
 // the event's visitor (pkg/caps/db): it has no stream.
 const KindActor = "actor"
 
+// Credential is what a view acts as, as the server keeps it: an
+// access.Ref or an access.Principal (rt cannot name them; pkg/access
+// imports rt). ID is its subject's id.
+type Credential interface{ ID() string }
+
 // View is one open page (or agent) on a target: who, at which level, with
 // which capabilities. It lives in memory only; a server restart ends every
 // view and the shell opens new ones.
 type View struct {
-	ID      string          `json:"view"`
-	Secret  string          `json:"-"`
-	Target  string          `json:"target"`
-	App     string          `json:"app"`
-	Version int             `json:"version"`
-	User    string          `json:"user"`
-	Name    string          `json:"-"`
-	Role    string          `json:"-"` // the viewer's role: admin, member (visitor later); policy beyond levels
-	Level   Level           `json:"-"`
-	Caps    Caps            `json:"-"`
-	Policy  map[string]bool `json:"-"`           // the app policy cells for this viewer's audience, at open
-	Perms   []string        `json:"permissions"` // approved slop permissions
+	ID      string `json:"view"`
+	Secret  string `json:"-"`
+	Target  string `json:"target"`
+	App     string `json:"app"`
+	Version int    `json:"version"`
+	User    string `json:"user"` // Cred's subject: whom rules and rooms know the viewer as
+	// Cred is who the view acts as (SLOP3-028 §10.4): for a page's view
+	// the reference to the credential it was opened with (an access.Ref),
+	// resumed on every call, so a view ends with its session or delegate;
+	// for an actor's turn (KindActor) the event's principal itself.
+	Cred   Credential      `json:"-"`
+	Name   string          `json:"-"`
+	Role   string          `json:"-"` // the viewer's role: admin, member (visitor later); policy beyond levels
+	Level  Level           `json:"-"`
+	Caps   Caps            `json:"-"`
+	Policy map[string]bool `json:"-"`           // the app policy cells for this viewer's audience, at open
+	Perms  []string        `json:"permissions"` // approved slop permissions
 	// Space is the view's path space (SLOP3-008): its aliases and how far
 	// _stores reaches. Decided at open, like Level; a change reopens it.
 	Space   *Space    `json:"-"`

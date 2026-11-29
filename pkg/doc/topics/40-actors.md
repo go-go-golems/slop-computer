@@ -533,22 +533,41 @@ Three rules that bite:
 ## Calls between stores: use('stores')
 
 An actor reads another store, and calls its actions, through a **binding**:
-a named alias on this store that points at the other one. The calling store
-acts as itself (`store:<id>`), with only the level granted to it.
+a named alias on this store that points at the other one.
+
+By default the handle acts **as the caller**: the person behind the event,
+narrowed to that one store (and, for a binding with `--prefix`, to its
+level). The target decides on that person's own level there, sees them in
+`ctx.visitor` (`via.kind` is `token`: it is not a person in a page), and
+charges their budget for its model calls. If they have no access to the
+target, the call fails. An alarm, a reactor or setup has nobody behind it,
+so its calls are the store's own.
+
+With `{as: 'self'}` the store acts **as itself** (`store:<id>`), with only
+the level granted to it: the target sees `store:<id>`, with
+`ctx.visitor.cause` naming who made it call. Use it for the app's own
+integrations (a site reading its workspace, a catalog it shows to anyone).
 
 ```sh
 slop bind set pr1 counter t1            # on pr1, "counter" means t1
-slop grant set t1 store:pr1 interact    # what pr1 may do on t1
+slop grant set t1 store:pr1 interact    # what pr1 may do on t1 as itself
 ```
 
 ```js
 relay: { requires: 'interact', async run(ctx, { name }) {
-  const t = use('stores').open('counter');
+  const t = use('stores').open('counter', { as: 'self' });
   const info = t.docs.get('meta/info').data();   // reads follow t1's db rules at pr1's level
   const r = await t.call('count', { name });      // t1's action; the await ends this turn
   return { title: info && info.title, counted: r };
 } },
+mine: { requires: 'view', async run(ctx) {
+  // as the caller: what they may see on t1, no more
+  return use('stores').open('counter').docs.query('counts');
+} },
 ```
+
+`call(action, args, {as: 'self'})` makes one call as the store from a
+handle opened as the caller.
 
 The handle also has `t.docs.query(coll, q)`, `t.files.text(path)`,
 `t.files.list()` (the target's published `main` tree), `t.rev()`, `t.log(after)`
@@ -558,11 +577,13 @@ without the setup, in order:
 ```text
 error: not_found: no binding for "counter" on pr1
 error: permission_denied: store:pr1 cannot read t1 (grant it view)
+error: permission_denied: usr_… cannot read t1 through counter (as the caller; {as: 'self'} reads with the store's own grants)
 error: permission_denied: count needs interact; you have view
 ```
 
-The grant is checked again on every call: revoking it stops a handle that is
-already open.
+Access is checked again on every call: revoking the grant (or the caller's
+access) stops a handle that is already open. A handle kept across events
+acts for each event's own caller.
 
 ## sample from an actor
 

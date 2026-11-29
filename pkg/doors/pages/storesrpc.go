@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"sort"
 
+	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 )
 
@@ -54,7 +55,7 @@ func (s *Door) rpcSlopStores(ctx context.Context, v *rt.View, raw json.RawMessag
 		}
 		row := map[string]any{"id": r.ID, "app": r.App, "level": d.LevelName(), "mine": r.Owner == p.ID(), "createdAt": r.CreatedAt}
 		if a.Title != "" {
-			if t := s.storeTitle(ctx, p.ID(), r.ID, a.Title); t != "" {
+			if t := s.storeTitle(ctx, p, r.ID, a.Title); t != "" {
 				row["title"] = t
 			}
 		}
@@ -64,8 +65,7 @@ func (s *Door) rpcSlopStores(ctx context.Context, v *rt.View, raw json.RawMessag
 }
 
 // storeTitle reads path's "title" from a store as the person, or "".
-func (s *Door) storeTitle(ctx context.Context, uid, id, path string) string {
-	p, _ := s.Web.PersonAs(ctx, uid, "page")
+func (s *Door) storeTitle(ctx context.Context, p access.Principal, id, path string) string {
 	st, d, err := s.K.Open(ctx, p, id, rt.LevelView, "reading", true)
 	if err != nil || !d.OK {
 		return ""

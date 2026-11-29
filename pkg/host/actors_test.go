@@ -36,7 +36,7 @@ defineActor({
       ctx.fail('conflict', 'no thanks');
     },
     count() { return sql.one('SELECT count(*) AS n FROM tasks').n; },
-    catalog(ctx) { return stores.open('catalog').docs.get('items/a').data(); },
+    catalog(ctx) { return stores.open('catalog', { as: 'self' }).docs.get('items/a').data(); },
     hijack() { sql.run('DELETE FROM _docs'); },
   },
   http: {
@@ -212,7 +212,8 @@ func TestActors(t *testing.T) {
 		t.Fatalf("level-checked route for nobody: %d", r.StatusCode)
 	}
 
-	// A read alias: the actor reads another store by a grant to store:tracker.
+	// A read alias: the actor reads another store as itself ({as: 'self'}),
+	// by a grant to store:tracker.
 	h.call(admin, "store.new", map[string]any{"id": "cat", "type": "catalog"})
 	h.call(admin, "docs.set", map[string]any{"store": "cat", "path": "items/a", "data": map[string]any{"name": "A"}})
 	// docs ls without a collection names the store's collections (round 3).

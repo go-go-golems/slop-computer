@@ -69,10 +69,10 @@ func (w *Sessions) Principal(r *http.Request) (access.Principal, *identity.Sessi
 }
 
 // PersonAs is the principal person id acts as through door, or false when
-// the person is gone or their account is disabled. Views, previews and
-// apps acting for their payer turn a stored person id into someone who
-// acts here (until views keep their credential, SLOP3-028 phase 4), so a
-// disabled account is refused as identity.Authenticate refuses it.
+// the person is gone or their account is disabled. Only previews still
+// turn a stored person id into someone who acts here (a preview row keeps
+// no credential yet, SLOP3-028); a disabled account is refused as
+// identity.Authenticate refuses it.
 func (w *Sessions) PersonAs(ctx context.Context, id, door string) (access.Principal, bool) {
 	p, err := w.People.Person(ctx, id)
 	if err != nil || p.Role == sysdb.RoleDisabled {

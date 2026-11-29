@@ -2,6 +2,8 @@ package identity
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
@@ -45,4 +47,64 @@ func (d *Accounts) Authenticate(ctx context.Context, c Presented) (access.Princi
 	p := access.PersonPrincipal(person, "")
 	p.Cred.SessionID = sess.ID
 	return p, &sess, nil
+}
+
+// Resume is the principal ref refers to, loaded again from the rows it
+// names (SLOP3-028 §10.4): a page view keeps a ref and resumes it on every
+// call. A session must still be live and the person's; a delegate's chain
+// must be the same links, all still live; the person must exist and not
+// be disabled. Otherwise it is ErrUnauthenticated: the credential ended
+// (signed out, revoked, expired). Nothing can widen, since the limits come
+// from the rows. A ref of nobody is nobody. The principal has no door.
+func (d *Accounts) Resume(ctx context.Context, ref access.Ref) (access.Principal, error) {
+	switch ref.Kind {
+	case access.CredNone:
+		if ref.Subject == "" {
+			return access.Principal{}, nil
+		}
+	case access.CredSession:
+		var person string
+		err := d.QueryRowContext(ctx, `SELECT person FROM sessions WHERE id_hash = ? AND expires_at > ?`, ref.SessionID, d.NowMs()).Scan(&person)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && person != ref.Subject) {
+			return access.Principal{}, ErrUnauthenticated
+		}
+		if err != nil {
+			return access.Principal{}, err
+		}
+		pp, err := d.Person(ctx, person)
+		if errors.Is(err, sysdb.ErrNotFound) || (err == nil && pp.Role == sysdb.RoleDisabled) {
+			return access.Principal{}, ErrUnauthenticated
+		}
+		if err != nil {
+			return access.Principal{}, err
+		}
+		p := access.PersonPrincipal(pp, "")
+		p.Cred.SessionID = ref.SessionID
+		return p, nil
+	case access.CredDelegate:
+		if len(ref.Chain) == 0 {
+			break
+		}
+		last, err := d.Delegate(ctx, ref.Chain[len(ref.Chain)-1])
+		if errors.Is(err, sysdb.ErrNotFound) {
+			return access.Principal{}, ErrUnauthenticated
+		}
+		if err != nil {
+			return access.Principal{}, err
+		}
+		p, err := d.chainOf(ctx, last)
+		if err != nil {
+			return access.Principal{}, err
+		}
+		if p.ID() != ref.Subject || len(p.Chain) != len(ref.Chain) {
+			return access.Principal{}, ErrUnauthenticated
+		}
+		for i, l := range p.Chain {
+			if l.ID != ref.Chain[i] {
+				return access.Principal{}, ErrUnauthenticated
+			}
+		}
+		return p, nil
+	}
+	return access.Principal{}, ErrUnauthenticated
 }

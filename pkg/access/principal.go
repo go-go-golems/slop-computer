@@ -276,6 +276,48 @@ type Principal struct {
 	// admin trusted its app with the module it is calling through): set
 	// only by the module bridge, never from a request.
 	Trusted bool
+	// Cause is, for a store acting as itself (the actor runtime's Self),
+	// the id of the principal whose event made it act ("" for alarms and
+	// setup): provenance for logs and callees, never authority.
+	Cause string
+}
+
+// Ref refers to the credential a principal was authenticated with, for
+// what outlives a request (a page view keeps one): identity.Resume loads
+// exactly those rows again on each use. A ref of a credential that ended
+// (signed out, revoked, expired) resumes to an error, and a ref never
+// widens: its limits come from the rows, not from the ref.
+type Ref struct {
+	Subject   string   // the subject's id
+	Kind      CredKind // none, session or delegate
+	SessionID string   // a session's row
+	Chain     []string // a delegate's chain of ids, root first
+}
+
+// ID is the subject's id.
+func (r Ref) ID() string { return r.Subject }
+
+// Ref is p's credential as a Ref, or false when p cannot be resumed from
+// rows: a store or the kernel acting, or a chain with a transient link
+// (one that has no row).
+func (p Principal) Ref() (Ref, bool) {
+	r := Ref{Subject: p.ID(), Kind: p.Cred.Kind}
+	switch {
+	case p.ID() == "":
+		return Ref{}, true
+	case p.Cred.Kind == CredSession && len(p.Chain) == 0 && p.Cred.SessionID != "":
+		r.SessionID = p.Cred.SessionID
+		return r, true
+	case p.Cred.Kind == CredDelegate && len(p.Chain) > 0:
+		for _, d := range p.Chain {
+			if d.ID == "" {
+				return Ref{}, false
+			}
+			r.Chain = append(r.Chain, d.ID)
+		}
+		return r, true
+	}
+	return Ref{}, false
 }
 
 // PersonPrincipal is a person acting as themselves (a session's principal)
@@ -304,20 +346,23 @@ func (p Principal) Limits() Limits {
 	return l
 }
 
-// IsSession reports a person in a browser.
-func (p Principal) IsSession() bool { return p.Cred.Kind == CredSession }
+// IsSession reports a person in a browser: a session not narrowed by a
+// transient link (a store calling another on their behalf).
+func (p Principal) IsSession() bool { return p.Cred.Kind == CredSession && len(p.Chain) == 0 }
 
-// Token is the credential's delegate id and the name of the chain's last
-// link, or "" when the credential is not a delegate.
+// Token is the credential's delegate id and that delegate's name, or ""
+// when the credential is not a delegate. Transient links after it (a
+// store passing the call on) do not rename it.
 func (p Principal) Token() (id, name string) {
 	if p.Cred.Kind != CredDelegate {
 		return "", ""
 	}
-	id = p.Cred.Delegate
-	if n := len(p.Chain); n > 0 {
-		name = p.Chain[n-1].Name
+	for _, d := range p.Chain {
+		if d.ID == p.Cred.Delegate {
+			name = d.Name
+		}
 	}
-	return id, name
+	return p.Cred.Delegate, name
 }
 
 // Via is a copy of p that came in through door.

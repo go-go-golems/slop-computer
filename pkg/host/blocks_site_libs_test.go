@@ -39,7 +39,7 @@ const render = require('./lib/render.js');
 defineActor({
   actions: {
     render(ctx, { root }) {
-      const src = use('stores').open('source');
+      const src = use('stores').open('source', { as: 'self' });
       const r = fold(src), s = site.build(r.K, { root }, src.id);
       const files = render.staticFiles(s);
       return { rev: src.rev(), ops: r.ops, pages: s.pages, home: s.home, paths: files.map((f) => f.path),

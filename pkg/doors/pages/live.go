@@ -110,14 +110,16 @@ func (s *Door) newGuest(w http.ResponseWriter, r *http.Request) (access.Principa
 	if err != nil {
 		return access.Principal{}, err
 	}
-	secret, _, err := s.People.CreateSessionFor(r.Context(), g.ID, r.Host, "", identity.GuestDays)
+	secret, sess, err := s.People.CreateSessionFor(r.Context(), g.ID, r.Host, "", identity.GuestDays)
 	if err != nil {
 		return access.Principal{}, err
 	}
 	// The cookie outlives any guest; the session (renewed while the guest
 	// visits) decides how long the identity lasts.
 	s.setSiteCookie(w, s.siteCookie(), secret, 400*24*3600)
-	return access.PersonPrincipal(g, "page"), nil
+	p := access.PersonPrincipal(g, "page")
+	p.Cred.SessionID = sess.ID // its views resume this session
+	return p, nil
 }
 
 // sameOrigin guards /_site/* calls: they must come from this host's pages.
@@ -410,6 +412,14 @@ func (s *Door) siteCallback(w http.ResponseWriter, r *http.Request) {
 func (s *Door) siteLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(s.siteCookie()); err == nil {
 		_ = s.People.DeleteSession(r.Context(), c.Value)
+		// The session's views end with it (each would on its next call).
+		ended := ids.Hash(c.Value)
+		for _, v := range s.rt.views.Where(func(v *rt.View) bool {
+			ref, ok := v.Cred.(access.Ref)
+			return ok && ref.Kind == access.CredSession && ref.SessionID == ended
+		}) {
+			s.rt.views.CloseFor(v, true, "its session was signed out")
+		}
 	}
 	s.setSiteCookie(w, s.siteCookie(), "", -1)
 	httpx.JSON(w, 200, map[string]any{"ok": true})

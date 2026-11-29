@@ -3,6 +3,7 @@ package actors
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/dop251/goja"
@@ -13,8 +14,8 @@ import (
 )
 
 // Verb-backed Go modules (SLOP3-002). A module function is a named verb
-// call made as the event's visitor: the verb applies its ordinary checks
-// to that person, and the system log records via app:<app>. Functions
+// call made as the event's principal (bridge): the verb applies its
+// ordinary checks to it, and the system log records via app:<app>. Functions
 // return promises, so no verb runs while the turn holds its transaction.
 
 // verbFail is a verb's error as JavaScript sees it: an Error with the
@@ -139,21 +140,15 @@ func single(vals []any) (map[string]any, bool) {
 	return m, ok
 }
 
-// callVerb runs a module function's verb as the visitor and returns its
-// promise.
+// callVerb runs a module function's verb through the bridge and returns
+// its promise.
 func (s *Door) callVerb(a *actor.Actor, module string, f modFunc, args map[string]any) goja.Value {
 	name := f.Verb
 	v, ok := s.Verbs.Get(name)
 	if !ok {
 		a.Throw("not_found", "no verb "+name)
 	}
-	// The trust that let the app use() this module is checked again on every
-	// call: it ends when it is withdrawn, or when the admin who made it is
-	// no longer an admin (SLOP3-007), without waiting for a restart.
-	if module != "" && !s.Gov.Trusted(context.Background(), a.App(), module) {
-		a.Throw("permission_denied", a.App()+" is no longer trusted with "+module)
-	}
-	p := s.actAs(a, module, v.Effect != access.EffectRead)
+	p := s.bridge(a, module, name, v.Effect)
 	confirm := f.Confirm || v.Effect == access.EffectGovern // the verb says, or the module function
 	if confirm && p.Subject.Person == nil {
 		a.Throw("permission_denied", name+" asks a person to confirm, and nobody is behind this call")
@@ -181,42 +176,40 @@ func (s *Door) callVerb(a *actor.Actor, module string, f modFunc, args map[strin
 	}, func(out any) (goja.Value, error) { return a.ToJS(out), nil })
 }
 
-// actAs is the principal a module call runs as: the person behind the
-// event, narrowed by their token's chain if they came with one, labelled
-// app:<app>. Reactors, alarms and other stores have nobody behind them:
-// they act as the store itself (SLOP3-007), never as its owner, and may
-// only read. The trust row that lets the app use the module admits the
-// store (Principal.Trusted); it counts only while the admin who made it
-// is still an admin.
-func (s *Door) actAs(a *actor.Actor, module string, write bool) access.Principal {
-	v := a.Visitor()
-	person := v.ID
-	if id, ok := strings.CutPrefix(person, "store:"); ok {
-		if write {
+// bridge is the one way use('system'), use('workshop') and use('platform')
+// act (SLOP3-028 §9.3). It checks the module's gate once: a current trust
+// row for system and workshop (it ends when withdrawn, or when the admin
+// who made it is no longer one, without waiting for a restart); for
+// platform, op listed in app.json slop.platform and the policy cell on.
+// Then it is the event's principal, as the request authenticated it
+// (chain, credential and door included), marked as going through the app:
+// the verb's own gate applies that principal's limits, so a delegate
+// stays within its delegate's limits here too.
+//
+// With nobody behind the event (an alarm, a reactor, setup) the principal
+// is the store itself. Through a trusted module it may only read, and the
+// trust row admits it as an admin (Principal.Trusted), but only for its
+// own events: a store that called this one as itself does not borrow this
+// app's trust. Through platform it holds only what was granted to
+// store:<id>, and may write with that (SLOP3-007).
+func (s *Door) bridge(a *actor.Actor, module, op string, effect access.Effect) access.Principal {
+	if module == "platform" {
+		a.Need("platform")
+		if !slices.Contains(a.Manifest().Slop.Platform, op) {
+			a.Throw("permission_denied", op+" is not in app.json slop.platform")
+		}
+	} else if !s.Gov.Trusted(context.Background(), a.App(), module) {
+		a.Throw("permission_denied", a.App()+" is no longer trusted with "+module)
+	}
+	p := a.Principal().Through("app:" + a.App())
+	switch {
+	case p.ID() == "":
+		a.Throw("permission_denied", "no person to act as")
+	case p.Subject.Kind == access.SubjectStore && module != "platform":
+		if effect != access.EffectRead {
 			a.Throw("permission_denied", "a module write needs a person; reactors, alarms and other stores may only read")
 		}
-		p := access.StorePrincipal(id, "app:"+a.App())
-		p.Trusted = module != "" && s.Gov.Trusted(context.Background(), a.App(), module)
-		return p
-	}
-	if person == "" {
-		a.Throw("permission_denied", "no person to act as")
-	}
-	p, ok := s.Web.PersonAs(context.Background(), person, "app:"+a.App())
-	if !ok {
-		a.Throw("permission_denied", "no person to act as")
-	}
-	return withChain(a, p, v.Chain)
-}
-
-// withChain is p, rebuilt from the visitor's id, narrowed again by the
-// chain the visitor came with: a token's limits survive the bridge.
-func withChain(a *actor.Actor, p access.Principal, chain []access.Delegate) access.Principal {
-	for _, d := range chain {
-		var err error
-		if p, err = p.Narrow(d); err != nil {
-			a.Throw("permission_denied", err.Error())
-		}
+		p.Trusted = p.Subject.Store() == a.Store().ID
 	}
 	return p
 }

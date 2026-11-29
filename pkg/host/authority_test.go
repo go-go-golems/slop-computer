@@ -344,7 +344,7 @@ const stores = use('stores');
 let src = null;
 defineActor({
   actions: {
-    open: { requires: 'admin', run(ctx) { src = stores.open('src'); return src.docs.get('notes/a').exists; } },
+    open: { requires: 'admin', run(ctx) { src = stores.open('src', { as: 'self' }); return src.docs.get('notes/a').exists; } },
     read: { requires: 'admin', run(ctx) { return src.docs.get('notes/a').exists; } },
   },
 });

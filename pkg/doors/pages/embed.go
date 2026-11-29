@@ -129,9 +129,6 @@ func (s *Door) embed(ctx context.Context, p access.Principal, storeID, toolStore
 	if p.ID() == "" {
 		return nil, rtErr("not_granted", "an embedded view is opened for a person")
 	}
-	if p.Cred.Kind == access.CredDelegate {
-		return nil, rtErr("not_granted", tokenEmbed)
-	}
 	if dev {
 		d, _, err := s.K.Access.Can(ctx, p, storeID, rt.LevelAdmin, "developing", true)
 		if err != nil {
@@ -154,12 +151,6 @@ func (s *Door) embed(ctx context.Context, p access.Principal, storeID, toolStore
 		"origin": v.Origin, "level": v.Level, "caps": v.Caps, "dev": dev}, nil
 }
 
-// tokenEmbed refuses embeds to a caller with a token. A view keeps only its
-// person, and its calls act with the person's full authority, so a view
-// opened for a token would shed the token's scopes (and outlive its
-// revocation). An embed is for a page in a browser, opened by a person.
-const tokenEmbed = "embedded views are opened for a person in a browser, not for a token: a view would not keep the token's scopes"
-
 // verbErr gives the page door's protocol errors their codes as verb
 // errors, for the workshop module that calls Embed and RenewEmbed.
 func verbErr(err error) error {
@@ -180,9 +171,6 @@ func (s *Door) RenewEmbed(ctx context.Context, p access.Principal, viewID, toolS
 }
 
 func (s *Door) renewEmbed(ctx context.Context, p access.Principal, viewID, toolStore, toolApp string) (map[string]any, error) {
-	if p.Cred.Kind == access.CredDelegate {
-		return nil, rtErr("not_granted", tokenEmbed) // the answer carries the view's secret
-	}
 	v := s.rt.views.Get(viewID)
 	x, ok := s.rt.embeds.byView(viewID)
 	if v == nil || !ok || p.ID() == "" || v.User != p.ID() || x.parent != s.toolOrigin(toolStore, toolApp) {
@@ -200,9 +188,6 @@ func (s *Door) renewEmbed(ctx context.Context, p access.Principal, viewID, toolS
 // opened it (a tool reloading a frame opens a new view and closes the old
 // one, as the shell does with its own views).
 func (s *Door) CloseEmbed(ctx context.Context, p access.Principal, viewID, toolStore, toolApp string) (map[string]any, error) {
-	if p.Cred.Kind == access.CredDelegate {
-		return nil, verbErr(rtErr("not_granted", tokenEmbed))
-	}
 	v := s.rt.views.Get(viewID)
 	x, ok := s.rt.embeds.byView(viewID)
 	if v == nil || !ok || p.ID() == "" || v.User != p.ID() || x.parent != s.toolOrigin(toolStore, toolApp) {

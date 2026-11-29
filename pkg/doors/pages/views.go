@@ -24,6 +24,7 @@ import (
 	caproom "github.com/go-go-golems/slop-computer/pkg/caps/room"
 	"github.com/go-go-golems/slop-computer/pkg/doors/web"
 	"github.com/go-go-golems/slop-computer/pkg/httpx"
+	"github.com/go-go-golems/slop-computer/pkg/identity"
 	"github.com/go-go-golems/slop-computer/pkg/policy"
 	"github.com/go-go-golems/slop-computer/pkg/registry"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
@@ -184,7 +185,11 @@ func (s *Door) openView(ctx context.Context, p access.Principal, storeID, parent
 	for _, c := range policy.PolicyCaps {
 		pol[c] = s.Gov.Policy(ctx, run.App, c, string(d.Audience))
 	}
-	v := &rt.View{Target: storeID, App: run.App, Version: int(run.N), User: p.ID(), Name: name,
+	ref, ok := p.Ref()
+	if !ok {
+		return nil, rtErr("not_granted", "a view is opened for a person's session or delegate, which it resumes on every call")
+	}
+	v := &rt.View{Target: storeID, App: run.App, Version: int(run.N), User: p.ID(), Cred: ref, Name: name,
 		Role: string(d.Audience), Level: d.Level, Caps: caps, Policy: pol, Kind: "viewer",
 		Space: s.db.Space(ctx, storeID, caps, pol["stores"])}
 	v.Epoch.Store(epoch)
@@ -238,6 +243,14 @@ func (s *Door) viewOf(r *http.Request) *rt.View {
 		return nil
 	}
 	if id, ok := r.Context().Value(originStore{}).(string); ok && id != v.Target {
+		return nil
+	}
+	// The credential the view was opened with must still be live: signing
+	// out, or revoking the delegate, ends its views (SLOP3-028 §10.4).
+	if _, err := s.resumeView(r.Context(), v); errors.Is(err, identity.ErrUnauthenticated) {
+		s.rt.views.CloseFor(v, true, "the session or delegate it was opened with ended")
+		return nil
+	} else if err != nil {
 		return nil
 	}
 	if !s.confirm(r.Context(), v) {

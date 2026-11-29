@@ -13,7 +13,10 @@ import (
 
 // Who acts in a turn.
 type Who struct {
-	ID    string // usr_…, vis_…, store:<id>, system
+	ID string // usr_…, vis_…, store:<id>, system
+	// Cause is, when a store acts as itself, who made it act (the log's
+	// cause column): provenance, never authority.
+	Cause string
 	Via   string // page, actor, reactor:<name>, cli, http, eval:<tok>, ...
 	Level string // the actor's level on this store, for slop_level()
 	App   string // app@version running, for the log
@@ -43,6 +46,7 @@ type Commit struct {
 	Rev       int64    `json:"rev"`
 	At        int64    `json:"at"`
 	Principal string   `json:"principal"`
+	Cause     string   `json:"cause,omitempty"` // who made the store act as itself, when it did
 	Via       string   `json:"via"`
 	App       string   `json:"app,omitempty"`
 	Summary   string   `json:"summary,omitempty"`
@@ -120,7 +124,7 @@ func (s *Store) doLocked(ctx context.Context, who Who, fn func(t *Turn) error) (
 	if len(changes) == 0 {
 		return nil, nil
 	}
-	return &Commit{Store: s.ID, Epoch: s.Epoch(), Rev: t.Rev, At: t.Now, Principal: who.ID, Via: who.Via, App: who.App,
+	return &Commit{Store: s.ID, Epoch: s.Epoch(), Rev: t.Rev, At: t.Now, Principal: who.ID, Cause: who.Cause, Via: who.Via, App: who.App,
 		Summary: t.Summary, Changes: changes}, nil
 }
 
@@ -145,8 +149,8 @@ func (t *Turn) writeLog(changes []Change) error {
 	if summary == "" {
 		summary = summarize(changes)
 	}
-	if _, err := t.s.w.ExecContext(t.ctx, `INSERT INTO _log (rev, at, principal, via, app, summary) VALUES (?, ?, ?, ?, ?, ?)`,
-		t.Rev, t.Now, t.Who.ID, t.Who.Via, nullStr(t.Who.App), summary); err != nil {
+	if _, err := t.s.w.ExecContext(t.ctx, `INSERT INTO _log (rev, at, principal, cause, via, app, summary) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		t.Rev, t.Now, t.Who.ID, nullStr(t.Who.Cause), t.Who.Via, nullStr(t.Who.App), summary); err != nil {
 		return err
 	}
 	for i, c := range changes {

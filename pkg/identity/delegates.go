@@ -417,8 +417,21 @@ func (d *Accounts) bearer(ctx context.Context, secret string) (access.Principal,
 	if err != nil {
 		return access.Principal{}, err
 	}
+	p, err := d.chainOf(ctx, last)
+	if err != nil {
+		return access.Principal{}, err
+	}
+	_, _ = d.ExecContext(ctx, `UPDATE delegates SET last_used_at = ? WHERE id = ?`, d.NowMs(), last.ID)
+	return p, nil
+}
+
+// chainOf is the principal delegate last acts as: its chain up to the
+// root, every link live and for one subject, a person who exists and is
+// not disabled.
+func (d *Accounts) chainOf(ctx context.Context, last DelegateRow) (access.Principal, error) {
 	now := d.NowMs()
 	rows := []DelegateRow{last}
+	var err error
 	for cur := last; cur.Parent != ""; {
 		if len(rows) >= maxChain {
 			return access.Principal{}, ErrUnauthenticated
@@ -446,6 +459,5 @@ func (d *Accounts) bearer(ctx context.Context, secret string) (access.Principal,
 	for i := len(rows) - 1; i >= 0; i-- {
 		chain = append(chain, rows[i].Delegate(subj))
 	}
-	_, _ = d.ExecContext(ctx, `UPDATE delegates SET last_used_at = ? WHERE id = ?`, now, last.ID)
 	return access.Principal{Subject: subj, Cred: access.Cred{Kind: access.CredDelegate, Delegate: last.ID}, Chain: chain}, nil
 }

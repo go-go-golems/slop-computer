@@ -46,12 +46,13 @@ type Visitor struct {
 	Guest      bool     `json:"guest"`
 	Subscribed bool     `json:"subscribed"`
 	LLM        *llm.LLM `json:"llm,omitempty"`
-	// Payer is who an LLM call is charged to: the visitor when they are a
-	// person, the store's owner for alarms and reactors (guide §9.2).
+	// Cause is, when the store acts as itself (a reactor, or another
+	// store's call made as itself), the id of whoever made it act:
+	// provenance, never authority (SLOP3-028 §10.5).
+	Cause string `json:"cause,omitempty"`
+	// Payer is who an LLM call is charged to: the subject, a person or
+	// the store itself (alarms, reactors, setup), never its owner.
 	Payer string `json:"-"`
-	// Chain is the visitor's chain of delegates (a token's one link; nil
-	// for sessions): trusted modules act within its limits, no more.
-	Chain []access.Delegate `json:"-"`
 	// View is the page's view when the event came from one: approvals of
 	// governance calls are per view.
 	View string `json:"-"`
@@ -92,7 +93,7 @@ func viaOf(ev *event, v Visitor) *Via {
 		root = root.parent
 	}
 	kind := v.Cred
-	if kind == "" { // a Visitor built by hand (tests, store calls)
+	if kind == "" { // a Visitor built by hand (tests)
 		switch {
 		case strings.HasPrefix(v.ID, "store:"):
 			kind = "store"
@@ -157,11 +158,15 @@ type result struct {
 
 // event is one thing for the actor to do in a turn.
 type event struct {
-	kind    string // action http alarm reactor cont
-	name    string
-	visitor Visitor
-	via     string
-	late    bool
+	kind string // action http alarm reactor cont
+	name string
+	// principal is who the event acts for, as authenticated and derived
+	// (SLOP3-028 §8.5), and visitor its projection for JavaScript: modules
+	// and store calls derive from the principal, never from the visitor.
+	principal access.Principal
+	visitor   Visitor
+	via       string
+	late      bool
 	// now, when set, is the time the handler sees as ctx.now (slop alarm
 	// fire --at); the store's own clock (timestamps, rescheduling) stays real.
 	now int64
@@ -676,7 +681,7 @@ func (a *Actor) handle(ev *event) {
 
 // turnFor runs ev in one store transaction, then replies or parks it.
 func (a *Actor) turnFor(ctx context.Context, ev *event) {
-	who := store.Who{ID: ev.visitor.ID, Via: ev.via, Level: ev.visitor.Level, App: a.key}
+	who := store.Who{ID: ev.visitor.ID, Cause: ev.principal.Cause, Via: ev.via, Level: ev.visitor.Level, App: a.key}
 	var pk *park
 	if ev.parent != nil {
 		pk = ev.parent.park // nil: nobody awaits this I/O
@@ -830,7 +835,7 @@ func (pk *park) rootOr(v goja.Value) *goja.Promise {
 // continueWith posts the turn that resumes a parked handler: resolve runs
 // (inside that turn) the JavaScript after the await.
 func (a *Actor) continueWith(ev *event, resolve func() error) {
-	_ = a.m.push(a.st.ID, &event{kind: "cont", visitor: ev.visitor, via: ev.via, parent: ev, owner: a,
+	_ = a.m.push(a.st.ID, &event{kind: "cont", principal: ev.principal, visitor: ev.visitor, via: ev.via, parent: ev, owner: a,
 		run: func(a *Actor, _ *goja.Object) (goja.Value, error) { return nil, resolve() }})
 }
 

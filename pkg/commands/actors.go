@@ -76,7 +76,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				vis := e.A.VisitorOf(ctx, caller, in.Store)
 				vis.CameWith(p) // --as: the admin's credential, not the person's
-				v, err := e.A.Call(ctx, in.Store, in.Action, args, vis, via)
+				v, err := e.A.Call(ctx, in.Store, in.Action, args, caller, vis, via)
 				return v, actorErr(err)
 			}}.Verb(),
 		verbs.Def[AppLogsIn, AppLogsOut]{Name: "app.logs", Doc: "The recent log of a store's actor (console.log, ctx.log).", Action: authz.StoreAdmin,

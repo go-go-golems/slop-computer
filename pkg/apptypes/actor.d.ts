@@ -30,6 +30,8 @@ interface Visitor {
   subscribed: boolean;
   /** What their language-model budget allows, when they have one. */
   llm?: { allowed: boolean; budget?: number; used: number; remaining: number | null; source?: string };
+  /** When the store acts as itself (a reactor, another store's call made {as: 'self'}): the id of who made it act. Provenance, not authority. */
+  cause?: string;
   /** How the caller came in: the door and the credential. */
   via: VisitorVia;
 }
@@ -43,7 +45,7 @@ interface Visitor {
 interface VisitorVia {
   /** cli, http, mcp, eval, office or page for calls (an app verb's calls keep the door the verb was reached by; verb when it had none); route for an HTTP route; actor for a call from another store's actor; alarm, reactor or setup. */
   door: string;
-  /** session (a person in a browser: a guest's account too, which ctx.visitor.guest says), token (also an admin's call as someone else), store (the store itself, or another store's actor), system, or anonymous (a visitor without an id). */
+  /** session (a person in a browser: a guest's account too, which ctx.visitor.guest says), token (also an admin's call as someone else, and a person whose call another store passed on), store (the store itself, or another store's actor acting as itself), system, or anonymous (a visitor without an id). */
   kind: 'session' | 'token' | 'store' | 'system' | 'anonymous';
   /** The token's id (tok_…) when kind is token, never its secret; otherwise null. */
   token: string | null;
@@ -363,7 +365,12 @@ interface LogModule {
   debug(...args: unknown[]): void;
 }
 
-/** Another store, bound to this one under an alias, read with this store's own grant. */
+/**
+ * Another store, bound to this one under an alias. By default it is read
+ * and called as the caller (the person behind the event, narrowed to that
+ * store and to the binding's level); opened with {as: 'self'}, as this
+ * store itself, with the grants made to store:<id>.
+ */
 interface StoreHandle {
   id: string;
   docs: {
@@ -377,11 +384,16 @@ interface StoreHandle {
   /** Its latest rev. */
   rev(): number;
   log(after: number): Commit[];
-  /** Calls one of its actor's actions as this store. */
-  call(action: string, args?: unknown): Promise<unknown>;
+  /**
+   * Calls one of its actor's actions as the handle reads: the caller by
+   * default (the target sees them, and they pay for its model calls), or
+   * this store with {as: 'self'} (the target sees store:<id> and, as
+   * ctx.visitor.cause, who made it call).
+   */
+  call(action: string, args?: unknown, opts?: { as?: 'self' }): Promise<unknown>;
 }
 interface StoresModule {
-  open(alias: string): StoreHandle;
+  open(alias: string, opts?: { as?: 'self' }): StoreHandle;
 }
 
 interface FetchResponse {

@@ -332,9 +332,15 @@ func TestEmbeddedViews(t *testing.T) {
 		t.Fatalf("another person's renew = %v", out)
 	}
 
-	// A token, even an admin's, opens and renews no embed (Codex on #46).
-	h.fail(admin, "actor.call", map[string]any{"store": "devbench", "action": "embed", "args": map[string]any{"store": "jot-dev"}}, "not_granted")
-	h.fail(admin, "actor.call", map[string]any{"store": "devbench", "action": "renew", "args": map[string]any{"view": e["view"]}}, "not_granted")
+	// A delegate opens and renews an embed too: its view resumes the
+	// delegate on every call, so it keeps the delegate's limits and ends
+	// with it (SLOP3-028 slice C1; before, a view kept only its person).
+	if d := h.call(admin, "actor.call", map[string]any{"store": "devbench", "action": "embed", "args": map[string]any{"store": "jot-dev"}}).(map[string]any); d["secret"] == "" {
+		t.Fatalf("a delegate's embed = %v", d)
+	}
+	if r := h.call(admin, "actor.call", map[string]any{"store": "devbench", "action": "renew", "args": map[string]any{"view": e["view"]}}).(map[string]any); r["view"] != e["view"] {
+		t.Fatalf("a delegate's renew of its person's embed = %v", r)
+	}
 }
 
 // syncBuf is a bytes.Buffer two goroutines may use.

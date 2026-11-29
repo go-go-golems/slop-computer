@@ -460,7 +460,7 @@ func (s *Store) Log(ctx context.Context, after int64, limit int) ([]Commit, erro
 	if limit <= 0 || limit > 1000 {
 		limit = 100
 	}
-	rows, err := s.ro.QueryContext(ctx, `SELECT rev, at, principal, via, coalesce(app, ''), summary FROM _log WHERE rev > ? ORDER BY rev LIMIT ?`, after, limit)
+	rows, err := s.ro.QueryContext(ctx, `SELECT rev, at, principal, coalesce(cause, ''), via, coalesce(app, ''), summary FROM _log WHERE rev > ? ORDER BY rev LIMIT ?`, after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -469,7 +469,7 @@ func (s *Store) Log(ctx context.Context, after int64, limit int) ([]Commit, erro
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			c := Commit{Store: s.ID}
-			if err := rows.Scan(&c.Rev, &c.At, &c.Principal, &c.Via, &c.App, &c.Summary); err != nil {
+			if err := rows.Scan(&c.Rev, &c.At, &c.Principal, &c.Cause, &c.Via, &c.App, &c.Summary); err != nil {
 				return err
 			}
 			out = append(out, c)
