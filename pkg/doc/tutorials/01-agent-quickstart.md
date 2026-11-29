@@ -39,7 +39,12 @@ words store, level or grant are new.
 `K7QM-2PXD`)? That is a pairing code, not a device login: run
 `slop auth pair K7QM-2PXD --server https://slop.example.com` once, within ten
 minutes of when they made it. It makes you the delegate they paired for you
-(its stores, level and, in an app such as Grove, your role there). An expired
+(its stores, level and, in an app such as Grove, your role there), and says
+so: `You are now TIMING-1 (dlg_…), a delegate of Imani Okafor on …: lab-cw, at
+most interact, effects write, until …` and its claims for each app. You are
+the delegate, not the person: report it that way. Its secret goes to your
+credentials file; never paste it, or a secret from `slop delegate new`, into
+a chat or a file someone else reads. An expired
 code cannot be retried: ask them for a fresh one (`slop delegate code <id>`,
 or the page they paired you from). The rest of this section is the other way
 in, a device login a person approves.
@@ -166,6 +171,10 @@ person:
     role: admin
 via: cli:dlg_5e7c4971f946bcb10268f4db
 ```
+
+A delegate's `whoami` starts with `about`, one line: `you are <name>, a
+delegate of <person>: <stores> at most <level>, effects <effects>, until …;
+claims for <app>: {…}` (`claims` has them in full).
 
 `person.role` is your platform role (`pending`, `member`, `admin`,
 `disabled`); `limits` is what the delegate may do (`stores: null` is any

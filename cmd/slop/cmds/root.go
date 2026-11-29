@@ -66,6 +66,8 @@ func Root() *cobra.Command {
 		// take -o (round g-1 P-14: delegate new --format json).
 		if strings.Contains(err.Error(), "unknown flag: --format") {
 			err = fmt.Errorf("%w (slop's own commands take -o/--output yaml, json or table; --format is an app verb's, which take -o too)", err)
+		} else if f := camelFlag(c, err); f != "" {
+			err = fmt.Errorf("%w; did you mean --%s? (slop's own flags are camelCase: --dryRun, --canDelegate)", err, f)
 		}
 		return fmt.Errorf("%w\nusage: %s (slop %s --help)", err, c.UseLine(), strings.TrimPrefix(c.CommandPath(), "slop "))
 	})
@@ -495,4 +497,23 @@ func verbCmd() *cobra.Command {
 func fail(format string, args ...any) error {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
 	return fmt.Errorf(format, args...)
+}
+
+// camelFlag is the camelCase flag of c that an unknown kebab-case one
+// names (--dry-run → --dryRun), or "".
+func camelFlag(c *cobra.Command, err error) string {
+	_, name, ok := strings.Cut(err.Error(), "unknown flag: --")
+	if !ok || !strings.Contains(name, "-") {
+		return ""
+	}
+	parts := strings.Split(strings.Fields(name)[0], "-")
+	for i := 1; i < len(parts); i++ {
+		if parts[i] != "" {
+			parts[i] = strings.ToUpper(parts[i][:1]) + parts[i][1:]
+		}
+	}
+	if f := strings.Join(parts, ""); c.Flags().Lookup(f) != nil {
+		return f
+	}
+	return ""
 }

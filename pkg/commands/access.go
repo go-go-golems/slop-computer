@@ -89,7 +89,9 @@ func accessVerbs(e actorEnv, table *verbs.Table) []*verbs.Verb {
 				}
 				need, ok := rt.ParseLevel(lv)
 				if !ok {
-					return ExplainCanOut{}, verbs.Errf("invalid_argument", "unknown level %q", lv)
+					// round g-2 G2-14: explain can lab-cw adopt
+					return ExplainCanOut{}, &verbs.Error{Code: "invalid_argument", Message: fmt.Sprintf("unknown level %q: the levels are view, interact, admin and owner", lv),
+						Extra: map[string]any{"fix": fmt.Sprintf("an actor's action is --action: slop explain can %s --action %s; an app's own rule (Grove's adopt) is the app's to explain: slop on %s --help", in.Store, lv, in.Store)}}
 				}
 				id := in.Store
 				st, err := e.K.Registry.StoreByID(ctx, id)

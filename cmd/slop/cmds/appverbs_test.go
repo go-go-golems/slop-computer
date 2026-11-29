@@ -104,3 +104,25 @@ func TestAppVerbsHelpNamesTheGuide(t *testing.T) {
 		t.Errorf("an app without a page: %q", g)
 	}
 }
+
+// Round g-2 G2-12: auth pair says who the agent now is; G2-16: an app's
+// alias before any of its stores exists names its page.
+func TestPairedSummaryAndAppPage(t *testing.T) {
+	got := pairedSummary("https://s", map[string]any{"user": map[string]any{"name": "Imani Okafor"},
+		"delegate": map[string]any{"id": "dlg_1", "name": "TIMING-1", "stores": []any{"lab-cw"}, "maxLevel": "interact", "effects": "write", "expiresAt": "1795929581063",
+			"claims": map[string]any{"grove": map[string]any{"role": "research", "questions": []any{"T3"}}}}})
+	for _, want := range []string{"You are now TIMING-1 (dlg_1), a delegate of Imani Okafor on https://s: lab-cw, at most interact, effects write, until 2026-",
+		`Claims for grove: {"questions":["T3"],"role":"research"}`, "Do not paste it into a chat or a file"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("pairedSummary has no %q:\n%s", want, got)
+		}
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root := Root()
+	root.SetArgs([]string{"grove", "--help"})
+	root.SetOut(&strings.Builder{})
+	root.SetErr(&strings.Builder{})
+	if err := root.Execute(); err == nil || !strings.Contains(Explain(err), "grove is an app: slop help grove explains it") {
+		t.Errorf("slop grove --help with no lab: %v", err)
+	}
+}

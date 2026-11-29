@@ -1,9 +1,12 @@
 package cmds
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -127,11 +130,10 @@ func authPairCmd() *cobra.Command {
 				return err
 			}
 			name, _ := tok["name"].(string)
-			l, err := saveLogin(server, name, tok)
-			if err != nil {
+			if _, err := saveLogin(server, name, tok); err != nil {
 				return err
 			}
-			fmt.Fprintf(os.Stderr, "Paired with %s as %v: delegate %s (%s), scopes %v.\n", server, l.User["name"], l.TokenID, name, l.Scopes)
+			fmt.Fprintln(os.Stderr, pairedSummary(server, tok))
 			return nil
 		},
 	}
@@ -213,4 +215,41 @@ func logoutSummary(server, id string, res any) string {
 		return fmt.Sprintf("logged out of %s: revoked this login's delegate %s and 1 delegate made from it: %s", server, id, others[0])
 	}
 	return fmt.Sprintf("logged out of %s: revoked this login's delegate %s and %d delegates made from it: %s", server, id, len(others), strings.Join(others, ", "))
+}
+
+// pairedSummary is what auth pair says (round g-2 G2-12: agents reported
+// "paired as <the person>" and read scopes [read write] as their reach):
+// who the agent now is, its limits and its claims, and where its secret is.
+func pairedSummary(server string, tok map[string]any) string {
+	d, _ := tok["delegate"].(map[string]any)
+	u, _ := tok["user"].(map[string]any)
+	person, _ := u["name"].(string)
+	if person == "" {
+		person, _ = d["subject"].(string)
+	}
+	stores := "any store"
+	if ss, ok := d["stores"].([]any); ok && ss != nil {
+		parts := []string{}
+		for _, s := range ss {
+			parts = append(parts, fmt.Sprint(s))
+		}
+		stores = strings.Join(parts, ", ")
+	}
+	s := fmt.Sprintf("You are now %v (%v), a delegate of %s on %s: %s, at most %v, effects %v", d["name"], d["id"], person, server, stores, d["maxLevel"], d["effects"])
+	if e, err := strconv.ParseInt(fmt.Sprint(d["expiresAt"]), 10, 64); err == nil {
+		s += fmt.Sprintf(", until %s", time.UnixMilli(e).UTC().Format("2006-01-02T15:04Z"))
+	}
+	s += "."
+	if cl, ok := d["claims"].(map[string]any); ok && len(cl) > 0 {
+		apps := []string{}
+		for a := range cl {
+			apps = append(apps, a)
+		}
+		sort.Strings(apps)
+		for _, a := range apps {
+			b, _ := json.Marshal(cl[a])
+			s += fmt.Sprintf("\nClaims for %s: %s (the app reads them: slop help %s; Grove: slop grove <lab> lab whoami).", a, b, a)
+		}
+	}
+	return s + "\nIts secret is stored in your credentials file (slop auth status). Do not paste it into a chat or a file; slop whoami shows this again."
 }

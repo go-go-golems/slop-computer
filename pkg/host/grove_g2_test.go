@@ -119,3 +119,49 @@ func (c *clientCall) call(verb string, args map[string]any) (any, string) {
 	}
 	return res, ""
 }
+
+// G2-11..G2-14 on slop's side: pull for a member points where store show
+// does; whoami leads with who a delegate is; delegate new says what to do
+// with the secret; delegate show and rm --dryRun audit a tree; explain can
+// with an action word as a level says how to ask; an unknown verb in a
+// group is refused, not answered with the group's help.
+func TestRoundG2SlopCLI(t *testing.T) {
+	h, ada := groveLab(t)
+	cl := &clientCall{h, ada}
+	if _, msg := cl.call("files.ls", map[string]any{"store": "lab-cw", "at": "main"}); strings.Contains(msg, "slop pull grove") ||
+		!strings.Contains(msg, "it runs the app grove, whose store you cannot read") || !strings.Contains(msg, "\n  fix: slop store show lab-cw says how to use it; slop app verbs lab-cw") {
+		t.Errorf("slop pull lab-cw for a member: %s", msg)
+	}
+	out := h.call(ada, "delegate.new", map[string]any{"name": "coordinator", "store": "lab-cw", "level": "interact", "hours": 24, "canDelegate": true,
+		"claims": map[string]any{"grove": map[string]any{"role": "coordinator", "model": "m"}}}).(map[string]any)
+	if k, _ := out["keep"].(string); !strings.Contains(k, "not into a chat, a brief or a committed file") {
+		t.Errorf("delegate new's keep: %q", k)
+	}
+	co, coID := out["secret"].(string), out["info"].(map[string]any)["id"].(string)
+	who := h.call(co, "whoami", nil).(map[string]any)
+	if a, _ := who["about"].(string); !strings.HasPrefix(a, "you are coordinator, a delegate of ") || !strings.Contains(a, ": lab-cw at most interact, effects write, until ") ||
+		!strings.Contains(a, `claims for grove: {"model":"m","role":"coordinator"}`) {
+		t.Errorf("whoami's about: %q", a)
+	}
+	kid := h.call(co, "delegate.new", map[string]any{"name": "worker", "hours": 2}).(map[string]any)["info"].(map[string]any)["id"].(string)
+	grand := h.call(co, "delegate.new", map[string]any{"name": "other", "hours": 2}).(map[string]any)["info"].(map[string]any)["id"].(string)
+	sh := h.call(ada, "delegate.show", map[string]any{"id": coID}).(map[string]any)
+	if len(sh["above"].([]any)) != 1 || len(sh["below"].([]any)) != 2 || sh["delegate"].(map[string]any)["claims"] == nil {
+		t.Errorf("delegate show: %s", asJSON(sh))
+	}
+	dry := h.call(ada, "delegate.rm", map[string]any{"id": coID, "dryRun": true}).(map[string]any)
+	if dry["dryRun"] != true || asJSON(dry["revoked"]) != asJSON([]string{coID, kid, grand}) && asJSON(dry["revoked"]) != asJSON([]string{coID, grand, kid}) {
+		t.Errorf("delegate rm --dryRun: %v", dry)
+	}
+	h.call(co, "whoami", nil) // still alive
+	bob := h.tokenFor("bob@example.com")
+	h.fail(bob, "delegate.show", map[string]any{"id": coID}, "not_found")
+
+	if _, msg := cl.call("explain.can", map[string]any{"store": "lab-cw", "level": "adopt"}); !strings.Contains(msg, `unknown level "adopt": the levels are view, interact, admin and owner`) ||
+		!strings.Contains(msg, "fix: an actor's action is --action: slop explain can lab-cw --action adopt") {
+		t.Errorf("explain can lab-cw adopt: %s", msg)
+	}
+	if _, msg := cliOn(t, h, ada, "lab-cw", "direction", "show", "X1"); !strings.Contains(msg, `unknown command "show" for "slop on lab-cw direction": its verbs are add, ls`) {
+		t.Errorf("direction show: %q", msg)
+	}
+}

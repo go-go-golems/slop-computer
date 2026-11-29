@@ -26,9 +26,17 @@ import (
 // store that runs another app has no code of its own, so pulling it is
 // almost always meant for its app: say which (SLOP3-026, persona round 1:
 // "slop pull guestbook" answered only "no snapshot or ref main").
-func (e filesEnv) noSnapshot(ctx context.Context, id, at string) error {
+//
+// A caller who cannot read the app store is told what they can use instead
+// (round g-2 G2-11: a member was sent to slop pull grove, which answered no
+// store grove), as store show does.
+func (e filesEnv) noSnapshot(ctx context.Context, p access.Principal, id, at string) error {
 	if st, err := e.K.Registry.StoreByID(ctx, id); err == nil && st.App != "" && st.App != id {
-		return verbs.Errf("not_found", "no snapshot or ref %s: %s has no code of its own, it runs the app %s (slop pull %s <dir>)", at, id, st.App, st.App)
+		if d, err := e.K.Access.Decide(ctx, p, access.Op{Store: st.App, Need: rt.LevelView, Name: "reading", Hidden: true}); err == nil && d.OK {
+			return verbs.Errf("not_found", "no snapshot or ref %s: %s has no code of its own, it runs the app %s (slop pull %s <dir>)", at, id, st.App, st.App)
+		}
+		return &verbs.Error{Code: "not_found", Message: fmt.Sprintf("no snapshot or ref %s: %s has no code of its own, it runs the app %s, whose store you cannot read", at, id, st.App),
+			Extra: map[string]any{"fix": "slop store show " + id + " says how to use it; slop app verbs " + id + " is its verbs' source, slop on " + id + " --help its verbs"}}
 	}
 	return verbs.Errf("not_found", "no snapshot or ref %s", at)
 }
@@ -46,7 +54,7 @@ func filesVerbs(e filesEnv) []*verbs.Verb {
 				if at := in.At; at != "" {
 					n, err := s.Ref(ctx, at)
 					if err != nil {
-						return nil, e.noSnapshot(ctx, in.Store, at)
+						return nil, e.noSnapshot(ctx, p, in.Store, at)
 					}
 					fs, err := s.SnapshotFiles(ctx, n)
 					if err != nil {
@@ -74,7 +82,7 @@ func filesVerbs(e filesEnv) []*verbs.Verb {
 				if at := in.At; at != "" {
 					n, rerr := s.Ref(ctx, at)
 					if rerr != nil {
-						return nil, e.noSnapshot(ctx, in.Store, at)
+						return nil, e.noSnapshot(ctx, p, in.Store, at)
 					}
 					f, err = s.SnapshotFile(ctx, n, in.Path)
 				} else {

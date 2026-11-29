@@ -161,6 +161,8 @@ delegate made from it, and says how many.
 slop delegate new deploy-bot --store notes --effects write --days 30   # the secret (slp_…) is shown once
 SLOP_TOKEN=slp_… slop whoami                                            # use it: shows its chain and limits
 slop delegate ls --tree -o table                                        # yours, each under its parent; admins: --all
+slop delegate show dlg_80f257a47c77061423422b97                         # it in full: limits, claims, the chain above, the live delegates below
+slop delegate rm dlg_80f257a47c77061423422b97 --dryRun                  # what rm would revoke: it and every live delegate made from it
 slop delegate rm dlg_80f257a47c77061423422b97                           # revoke it and every delegate made from it
 ```
 

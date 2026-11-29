@@ -81,6 +81,9 @@ claims, so `delegate new` accepts claims Grove will refuse; check them here.
 | `review` | reviews (only of its `targets` when it has some) |
 | `evaluator` | reviews with metrics, `ai_use: none` |
 
+`lab whoami -o json` (like every app verb's JSON) is a list of one row: `jq
+'.[0]'`.
+
 **`slop whoami` versus `lab whoami`.** `slop whoami` is your login: the
 delegate, its chain, its stores, level and expiry. `lab whoami` is the lab's
 reading of that delegate's claims: your role, questions and disclosure. Check

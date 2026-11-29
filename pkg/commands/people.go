@@ -1,8 +1,11 @@
 package commands
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
@@ -29,6 +32,8 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 					}
 					out.Chain = chain
 					out.Limits = limitsOut(p.Limits())
+					out.Claims = chainClaims(p)
+					out.About = aboutDelegate(p, out.Limits, out.Claims)
 				}
 				return out, nil
 			}}.Verb(),
@@ -59,7 +64,7 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 				if err != nil {
 					return DelegateNewOut{}, mintErr(err)
 				}
-				return DelegateNewOut{Secret: secret, Info: row, Note: expiryNote(req.Principal, spec.Lifetime, row)}, nil
+				return DelegateNewOut{Secret: secret, Info: row, Note: expiryNote(req.Principal, spec.Lifetime, row), Keep: SecretKeep}, nil
 			}}.Verb(),
 		verbs.Def[DelegateNewIn, DelegatePairOut]{Name: "delegate.pair", Doc: "Make a delegate held by a pairing code instead of a secret: give the code to an agent, which exchanges it once, within 10 minutes, for its own secret (slop auth pair <code>); slop delegate code <id> gives it a fresh code until then. The limits are delegate new's.", Effect: access.EffectWrite, Action: authz.Account,
 			Run: func(req verbs.Req, in DelegateNewIn) (DelegatePairOut, error) {
@@ -81,8 +86,26 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 				}
 				return pairOut(row, code, ""), nil
 			}}.Verb(),
-		verbs.Def[DelegateRmIn, DelegateRmOut]{Name: "delegate.rm", Doc: "Revoke a delegate and every delegate made from it (its subject or an admin).", Effect: access.EffectWrite, Action: authz.Account,
+		verbs.Def[DelegateShowIn, DelegateShowOut]{Name: "delegate.show", Doc: "One delegate in full: its limits, stores, claims, expiry and use, the chain above it and the live delegates made from it (which delegate rm would end too).", Action: authz.Account,
+			Run: func(req verbs.Req, in DelegateShowIn) (DelegateShowOut, error) {
+				return e.showDelegate(req, in.ID)
+			}}.Verb(),
+		verbs.Def[DelegateRmIn, DelegateRmOut]{Name: "delegate.rm", Doc: "Revoke a delegate and every delegate made from it (its subject or an admin); --dryRun lists what it would revoke and revokes nothing.", Effect: access.EffectWrite, Action: authz.Account,
 			Run: func(req verbs.Req, in DelegateRmIn) (DelegateRmOut, error) {
+				if in.DryRun {
+					sh, err := e.showDelegate(req, in.ID)
+					if err != nil {
+						return DelegateRmOut{}, err
+					}
+					if sh.Delegate.RevokedAt != nil {
+						return DelegateRmOut{}, verbs.Errf("not_found", "delegate %s is already revoked", in.ID)
+					}
+					out := DelegateRmOut{DryRun: true, Revoked: []string{in.ID}}
+					for _, d := range sh.Below {
+						out.Revoked = append(out.Revoked, d.ID)
+					}
+					return out, nil
+				}
 				revoked, err := e.People.Revoke(req.Context, req.Principal, in.ID)
 				if err != nil {
 					return DelegateRmOut{}, mintErr(err)
@@ -153,7 +176,70 @@ type DelegateCodeIn struct {
 
 // DelegateRmIn is delegate.rm's input.
 type DelegateRmIn struct {
+	ID     string `json:"id" slop:"pos=1"`
+	DryRun bool   `json:"dryRun,omitempty" jsonschema_description:"revoke nothing: list the delegate and the live delegates made from it, which it would revoke"`
+}
+
+// DelegateShowIn is delegate.show's input.
+type DelegateShowIn struct {
 	ID string `json:"id" slop:"pos=1"`
+}
+
+// DelegateShowOut is delegate.show's result (round g-2 G2-13: auditing a
+// tree took delegate ls --tree -o json, its claims cut in a table).
+type DelegateShowOut struct {
+	Delegate identity.DelegateRow   `json:"delegate"`
+	Above    []identity.DelegateRow `json:"above"` // its chain, root first, without it
+	Below    []identity.DelegateRow `json:"below"` // the live delegates made from it, at any depth (each with depth)
+}
+
+// showDelegate is delegate.show: the caller's own delegate (an admin: anyone's).
+func (e peopleEnv) showDelegate(req verbs.Req, id string) (DelegateShowOut, error) {
+	p := req.Principal
+	who := p.ID()
+	if p.IsAdmin() {
+		who = ""
+	}
+	rows, err := e.People.Delegates(req.Context, who)
+	if err != nil {
+		return DelegateShowOut{}, err
+	}
+	byID := map[string]identity.DelegateRow{}
+	for _, r := range rows {
+		byID[r.ID] = r
+	}
+	d, ok := byID[id]
+	if !ok {
+		return DelegateShowOut{}, &verbs.Error{Code: "not_found", Message: "no delegate " + id + " of yours", Extra: map[string]any{"fix": "slop delegate ls --tree lists yours"}}
+	}
+	out := DelegateShowOut{Delegate: d, Above: []identity.DelegateRow{}, Below: []identity.DelegateRow{}}
+	for cur := d; cur.Parent != ""; {
+		up, ok := byID[cur.Parent]
+		if !ok {
+			break
+		}
+		out.Above = append([]identity.DelegateRow{up}, out.Above...)
+		cur = up
+	}
+	now := time.Now().UnixMilli()
+	for _, r := range delegateTree(rows) {
+		if r.ID == id {
+			continue
+		}
+		for cur, depth := r, 1; cur.Parent != ""; depth++ {
+			if cur.Parent == id {
+				if r.Live(now) {
+					r.Depth = depth
+					out.Below = append(out.Below, r)
+				}
+				break
+			}
+			if cur, ok = byID[cur.Parent]; !ok {
+				break
+			}
+		}
+	}
+	return out, nil
 }
 
 // PeopleLsIn is people.ls's input.
@@ -174,13 +260,58 @@ type LogSystemIn struct {
 
 // WhoamiOut is whoami's result.
 type WhoamiOut struct {
-	ID       string        `json:"id"`
-	Kind     string        `json:"kind"`
-	Person   *sysdb.Person `json:"person,omitempty"`   // set only when there is one
-	Delegate *string       `json:"delegate,omitempty"` // the credential's delegate
-	Chain    []string      `json:"chain,omitempty"`    // its chain, root first
-	Limits   *LimitsOut    `json:"limits,omitempty"`   // the chain's meet
-	Via      string        `json:"via"`
+	// About leads (round g-2 G2-12): who a delegate is, in one line: its
+	// name, its person, its stores, level, effects and expiry, its claims.
+	About    string                     `json:"about,omitempty"`
+	ID       string                     `json:"id"`
+	Kind     string                     `json:"kind"`
+	Person   *sysdb.Person              `json:"person,omitempty"`   // set only when there is one
+	Delegate *string                    `json:"delegate,omitempty"` // the credential's delegate
+	Chain    []string                   `json:"chain,omitempty"`    // its chain, root first
+	Limits   *LimitsOut                 `json:"limits,omitempty"`   // the chain's meet
+	Claims   map[string]json.RawMessage `json:"claims,omitempty"`   // by app: the nearest link's (what each app reads)
+	Via      string                     `json:"via"`
+}
+
+// chainClaims is, for each app, the claims of the nearest link that has
+// some: what that app's actor sees as ctx.visitor.claims.
+func chainClaims(p access.Principal) map[string]json.RawMessage {
+	out := map[string]json.RawMessage{}
+	for _, d := range p.Chain() {
+		for app, c := range d.Claims() {
+			out[app] = c
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// aboutDelegate is whoami's first line for a delegate.
+func aboutDelegate(p access.Principal, l *LimitsOut, claims map[string]json.RawMessage) string {
+	_, name := p.Token()
+	person := p.ID()
+	if pp := p.Subject().Person; pp != nil && pp.Name != "" {
+		person = pp.Name
+	}
+	stores := "any store"
+	if l.Stores != nil {
+		stores = strings.Join(l.Stores, ", ")
+	}
+	s := fmt.Sprintf("you are %s, a delegate of %s: %s at most %s, effects %s", name, person, stores, l.MaxLevel, l.Effects)
+	if l.ExpiresAt != nil {
+		s += ", until " + time.UnixMilli(*l.ExpiresAt).UTC().Format("2006-01-02T15:04Z")
+	}
+	apps := []string{}
+	for app := range claims {
+		apps = append(apps, app)
+	}
+	sort.Strings(apps)
+	for _, app := range apps {
+		s += fmt.Sprintf("; claims for %s: %s", app, claims[app])
+	}
+	return s
 }
 
 // LimitsOut is a chain's limits as whoami shows them.
@@ -209,6 +340,7 @@ func limitsOut(l access.Limits) *LimitsOut {
 type DelegateNewOut struct {
 	Info   identity.DelegateRow `json:"info"`
 	Secret string               `json:"secret"`
+	Keep   string               `json:"keep"`           // what to do with the secret (round g-2 G2-12)
 	Note   string               `json:"note,omitempty"` // its expiry was cut by its chain: which link, until when
 }
 
@@ -220,6 +352,9 @@ type DelegatePairOut struct {
 	Note          string               `json:"note,omitempty"`
 	Next          string               `json:"next"`
 }
+
+// SecretKeep is what delegate new says about the secret it shows once.
+const SecretKeep = "shown once: hand it to the agent's environment (SLOP_TOKEN, or a file only it reads), not into a chat, a brief or a committed file; anyone holding it acts as this delegate until it is revoked (slop delegate rm)"
 
 func pairOut(row identity.DelegateRow, code, note string) DelegatePairOut {
 	return DelegatePairOut{Code: code, CodeExpiresAt: *row.PairExpiresAt, Info: row, Note: note,
@@ -260,7 +395,8 @@ func expiryNote(p access.Principal, life time.Duration, row identity.DelegateRow
 
 // DelegateRmOut is delegate.rm's result.
 type DelegateRmOut struct {
-	Revoked []string `json:"revoked"` // the delegate, then its live descendants
+	DryRun  bool     `json:"dryRun,omitempty"` // nothing was revoked: what would be
+	Revoked []string `json:"revoked"`          // the delegate, then its live descendants
 }
 
 // kindOf is whoami's kind: user, guest, delegate, store or system.

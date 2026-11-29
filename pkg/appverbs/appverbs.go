@@ -342,6 +342,7 @@ func Execute(ctx context.Context, src *Source, c Caller, b Board, use []string, 
 		return err
 	}
 	hideGlazedFlags(parent)
+	strictVerbGroups(parent)
 	args = outputAsFormat(parent, args)
 	top.SetArgs(append(append([]string{}, use[1:]...), args...))
 	top.SetOut(stdout)
@@ -358,6 +359,35 @@ func Execute(ctx context.Context, src *Source, c Caller, b Board, use []string, 
 	}
 	top.SetFlagErrorFunc(func(c *cobra.Command, err error) error { return flagError(c, err, args2[c.CommandPath()]) })
 	return top.ExecuteContext(ctx)
+}
+
+// strictVerbGroups makes a group of verbs refuse a word that is none of
+// them (round g-2 G2-14: direction show printed the group's help and
+// exited 0), naming the nearest verb and the group's help.
+func strictVerbGroups(c *cobra.Command) {
+	for _, sub := range c.Commands() {
+		strictVerbGroups(sub)
+	}
+	if c.HasParent() && c.HasSubCommands() && c.Run == nil && c.RunE == nil {
+		c.Args = cobra.ArbitraryArgs
+		c.SuggestionsMinimumDistance = 2
+		c.RunE = func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return cmd.Help()
+			}
+			names := []string{}
+			for _, s := range cmd.Commands() {
+				if !s.Hidden && s.Name() != "help" {
+					names = append(names, s.Name())
+				}
+			}
+			hint := ""
+			if s := cmd.SuggestionsFor(args[0]); len(s) > 0 {
+				hint = fmt.Sprintf("; did you mean %q?", s[0])
+			}
+			return fmt.Errorf("unknown command %q for %q%s: its verbs are %s (%s --help)", args[0], cmd.CommandPath(), hint, strings.Join(names, ", "), cmd.CommandPath())
+		}
+	}
 }
 
 var unknownFlag = regexp.MustCompile(`unknown flag: --([A-Za-z0-9-]+)`)
