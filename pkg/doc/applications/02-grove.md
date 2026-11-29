@@ -151,14 +151,20 @@ result's author:
 - not a delegate minted from the author (directly or below);
 - not a delegate minted under the delegate that minted the author: the same
   coordinator's team, or the same person's delegate. A review by the
-  author's coordinator itself, or by a person, counts.
+  author's coordinator itself, or by a person, counts;
+- not filed by the assistant in the lab's page: its records name the
+  person with the role `assistant`, and its review is the assistant's work,
+  not the person's own check, so it never counts. The person reviews
+  themselves (the Question view's review form), or an independent agent
+  does.
 
 **The rule, mechanically.** Let A be the result's author and M the delegate
 that minted A (A's parent). A supporting review by V does not count if V is
 A, if A is in V's chain (V was minted from A, at any depth), or if M is in
 V's chain (V was minted from M, at any depth: A's siblings and everything
 below them). Everything else counts: M itself, M's ancestors, the person, and
-delegates on other branches.
+delegates on other branches. A review the page's assistant filed never
+counts.
 
 ```text
 the person
@@ -276,14 +282,47 @@ here.
   directions and adoptions), **People** (who filed what, as the records
   say: an identity with its role and the model it discloses).
 - **Assistant**: an agent that works on the lab for the person through the
-  same library (`lib/grove.js`); it cannot adopt, add directions, change the
-  vocabulary or import, and what it files says AI was used.
+  same library (`lib/grove.js`). See below.
 - Runs and Matrices (Grove's layers 2 and 3) are not built yet and say so.
 
 Selection, layout, the assistant's threads, widgets and notes are the
 viewer's, kept in their browser; nothing in the lab changes when you
 rearrange the page. To point a person at a decision, name the question and
 the record: they find it under Review.
+
+## The page's assistant
+
+The Assistant view is a model working for the person in the page, with one
+tool, `eval`: JavaScript with `lab` (Grove's library), `wb` (the workbench:
+select, highlight, show views, pin static widgets, notes) and `ui` (widgets)
+in scope. Its code does not run in the page: it runs in a sandbox beside it
+(QuickJS in a Web Worker, with no `window`, `document`, `fetch`, `claude` or
+`slop`; a few seconds of CPU and some tens of MB per eval, a runaway one is
+stopped). Each `lab` and `wb` call goes to the page, which does only what it
+allows: lab operations, sent to the actor **tagged as the assistant's**
+(`ctx.visitor.via.agent`), and the workbench calls listed above; no
+`lab:adopt` link, no live widget.
+
+Because the tag comes from the page and the assistant cannot make a call
+without it, the lab holds the assistant to less than the person, whatever
+its code tries:
+
+- it cannot adopt (by `lab.adopt`, `lab.call('adopt')`, a plan, or a
+  `lab:adopt` link), add directions, change the vocabulary, import, pair or
+  unpair agents, or settle a question by curation;
+- it cannot say who a record is by: what it files names the person with the
+  role `assistant`, with `ai_use: used` and the workbench assistant in
+  `tools` (set by the actor, not the page), and `via: page:assistant`;
+- a review it files does not count for adopting (the independence rule
+  above); a decision it files can be adopted by the person, on a basis of a
+  result and an independent review;
+- its questions, links and withdrawals are marked `assistant`, and the
+  Events view says so.
+
+It proposes instead: a decision record, and a link in its answer,
+`[adopt r0012](lab:adopt?q=T6&d=r0012)`, which the page asks the person
+about before adopting. `lab whoami` from the assistant says `assistant:
+true` and why it cannot adopt.
 
 ## Pair an agent (people)
 
@@ -310,6 +349,8 @@ Every refusal prints its next step under the message (`fix:`).
 | `no outcome 'speedup'` | Outcomes are the lab's vocabulary | Use one `fix:` lists (`lab config`) |
 | `unknown flag: --metrics` on `rec add result` | Each kind takes its own fields | `rec add <kind> --help`; metrics belong on an evaluator's review |
 | `this review will not count for adopting …` (warning) | The reviewer is not independent of the author | A reviewer minted from another delegate, or a person |
+| `… comes from the assistant in the lab's page` | The page's assistant made the call (`via.agent`); it is the person's own | Propose it: a decision record and an `[adopt …](lab:adopt?…)` link; the person acts in the page |
+| `only the person, signed in in a browser, allows it: open …/confirm/<id>` | An app asked for a change for the person from the CLI | The person opens the link, allows it, and the call is repeated within two minutes |
 | `adopt needs a person …` | Only a person in the page adopts | File the decision; ask the person to adopt it |
 | `decision … cannot resolve T2: …` | The basis lacks a current result or an independent supporting review | Fix the basis: `q show T2` says what is missing |
 | `a question becomes done only through an adopted decision` | `q set --value state=done` cannot settle | File a decision |
