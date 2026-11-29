@@ -464,11 +464,52 @@ files.
 | `fetch` | `await fetch(url, {method, headers, body})` → `{status, ok, headers, text(), json(), base64()}`; 30 s, 10 MiB | origins listed in `app.json` `slop.fetch`, policy `fetch` |
 | `secrets` | `secrets.get(name)` | names in `slop.secrets`, policy `secrets`, `slop secret set` |
 | `platform` | Create stores, set mounts and grants as the visitor | operations in `slop.platform`, policy `platform` |
+| `agents` | `pair({name, level, effects, hours, budget, claims})`, `ls()`, `revoke(id)`: agents the person in the page pairs for themselves (below) | `agents` in `app.json` capabilities, policy `agents` |
 | `system`, `workshop` | Platform administration as the visitor | `slop.modules` in `app.json` and `slop app trust <app> <module>` by an admin |
 
 `slop app modules` lists the module catalog with each module's TypeScript
 declaration. `user`, `assets`, `agent` and `comments` are page capabilities:
 `use()` returns `null` for them in an actor.
+
+### use('agents'): the person in the page pairs an agent
+
+An app that declares `"agents": {}` lets the person in its page make an
+agent of theirs for this store, without the CLI. `pair` returns a **pairing
+code** that the agent exchanges once, within 10 minutes, for its own secret
+(`slop auth pair <code>`, or `POST /auth/pair`); the app never sees that
+secret. The rules are slop's, whatever the app asks:
+
+- The caller is a **person in a session**, with no chain: a delegate (an
+  agent, the CLI), a store event (an alarm, a reactor, another store's call)
+  and an admin's `actor.call --as` are refused with `permission_denied`.
+  The policy cell `agents` must be on for their audience.
+- The agent is a root delegate **of that person** (`slop delegate ls` shows
+  it, with `app`), for **this store only** (`stores` may name only it), at
+  most **the person's own level here**, `view` or `interact` (default),
+  effects `read` or `write` (default), 1 to 720 `hours` (default 24), a
+  model `budget` (default none of its own), no admin power, no delegating.
+- `claims` is the app's own object; slop stores it under the app's id, so
+  the agent's `ctx.visitor.claims` in this app is exactly it.
+- **The person allows every pairing** in a sheet slop draws in the shell
+  (the page retries the call for them), worded by slop: `pair` throws
+  `confirmation_required` until then, and each approval pairs once.
+
+```js
+const agents = use('agents');
+defineActor({ actions: {
+  pairAgent: { requires: 'interact', run(ctx, a) {
+    const r = agents.pair({ name: a.name, level: 'interact', hours: 24, claims: { role: 'research' } });
+    return { code: r.code, id: r.id, codeExpiresAt: r.codeExpiresAt };
+  } },
+  myAgents: { requires: 'view', run() { return agents.ls(); } },   // what this person paired here
+  unpair: { requires: 'view', run(ctx, a) { return agents.revoke(a.id); } },
+} });
+```
+
+`ls()` and `revoke(id)` see only the delegates this person paired through
+this app. Each entry has `id`, `name`, `holder` (`pairing` until exchanged,
+then `bearer`), `stores`, `level`, `effects`, `budget`, `spent`, `claims`
+(the app's), `live`, `expiresAt`, `codeExpiresAt`, `lastUsedAt`, `revokedAt`.
 
 ## The JavaScript dialect
 

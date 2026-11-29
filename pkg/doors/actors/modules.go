@@ -43,14 +43,15 @@ type modFunc struct {
 	Confirm bool           // governance: the person confirms it in the shell (W6)
 }
 
-// Install puts the door's Go modules (system, workshop) and use('platform')
-// in the actor manager, with trust read from the apps' trust delegates.
+// Install puts the door's Go modules (system, workshop), use('platform')
+// and use('agents') in the actor manager, with trust read from the apps' trust delegates.
 func (s *Door) Install(m *actor.Manager) {
 	m.Grant = func(ctx context.Context, app, module string) (actor.Grant, bool) {
 		g, ok := s.People.ModuleTrust(ctx, app, module)
 		return actor.Grant{Config: json.RawMessage(g.Config), Current: g.Current}, ok
 	}
 	m.Provide("room", s.roomModule)
+	m.Provide("agents", s.agentsModule)
 	m.Provide("sample", func(a *actor.Actor) goja.Value { return s.sampleModule(m, a) })
 	m.Provide("platform", func(a *actor.Actor) goja.Value {
 		if len(a.Manifest().Slop.Platform) == 0 || !a.AllowedAny("platform") {

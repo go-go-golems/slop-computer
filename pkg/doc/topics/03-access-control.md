@@ -47,7 +47,7 @@ A **principal** is whoever makes a call:
 | Kind | Id | Who |
 | --- | --- | --- |
 | user | `usr_…` | A person who signed in, in the browser |
-| delegate | `dlg_…` (acts as its user, within limits) | The CLI or a script, through `slop auth login` or `slop delegate new` |
+| delegate | `dlg_…` (acts as its user, within limits) | The CLI or a script, through `slop auth login`, `slop delegate new` or `slop auth pair` |
 | guest | `vis_…` | A visitor without an account, given an id when they open a store that admits guests or bring a share link |
 | store | `store:<id>` | A store's actor acting on its own (alarms, reactors, calls to other stores) |
 
@@ -151,6 +151,38 @@ slop delegate rm dlg_80f257a47c77061423422b97                           # revoke
 
 A missing effect answers `permission_denied: this token lacks the write
 scope`, or `… needs a token with the admin scope`.
+
+**Pairing an agent.** `slop delegate pair <name>` takes the same limits as
+`delegate new` but, instead of a secret, prints a short **pairing code**
+(`K7QM-2PXD`). Give the code to the agent; it runs `slop auth pair <code>`
+(which stores the login as `slop auth login` does), or, without the CLI,
+posts `{"code": "K7QM-2PXD"}` to `/auth/pair` and gets `{token, tokenId,
+name, scopes, expiresAt, user, delegate}`. The code works **once**, for **10
+minutes**: after the exchange the delegate is held by the agent's own secret
+(`holder: bearer`), keeps its id, limits and claims, and the code no longer
+works. Until then nobody can act with it. Only the code's hash is stored, and
+one address may try ten codes a minute (then `429 rate_limited`). The People
+and agents page (`/agents` on the main host) pairs from the browser too.
+
+```bash
+slop delegate pair CELL-A --store lab-cw --level interact --hours 24   # code (shown once) and codeExpiresAt
+slop auth pair K7QM-2PXD --server https://slop.example                 # on the agent's machine
+```
+
+**Apps that pair.** An app that declares `agents` in its capabilities may let
+the person in its page pair an agent for themselves through its actor
+(`use('agents')`, `slop help actors`), when the `agents` policy cell is on
+for their audience (`slop policy set <app> agents @member on`). Such an
+agent is a root delegate of that person, for the app's store only, holding at
+most the person's own level there (view or interact), without admin power or
+delegating, for at most 30 days; its claims are the app's own; slop asks the
+person to allow each pairing; `slop delegate ls` shows it with `app`.
+
+**The People and agents page.** `/agents` on the main host lists your
+delegates as a tree (holder, stores, level, effects, admin, expiry, budget
+spent, claims, last use) with revoke, pairs new agents, and, for the stores
+you administer, shows their grants and invitations with their issuers and
+why a grant no longer counts.
 
 ## Levels: what you hold on one store
 
@@ -368,6 +400,7 @@ use them. These are the **policy cells**:
 | `secrets` | `slop.secrets` | off |
 | `platform` | `slop.platform` | off |
 | `stores` | `capabilities.db.stores` | off |
+| `agents` | `capabilities.agents` (people in the page pair agents through the actor; a `store` cell changes nothing, since only a person pairs) | off |
 
 Columns are `guest`, `member`, `subscriber`, `admin`, and `store` (the app's
 own actor in alarms and reactors). A cell is **effective** when it, or the

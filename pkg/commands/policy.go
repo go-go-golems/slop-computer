@@ -53,6 +53,8 @@ func (e policyEnv) declaredPolicyCaps(ctx context.Context, app string) ([]string
 			ok = len(m.Slop.Platform) > 0
 		case "stores":
 			ok = m.Caps.Stores != rt.LevelNone // capabilities.db.stores (SLOP3-008)
+		case "agents":
+			ok = m.Caps.Declared["agents"] // use('agents'): pairing agents (SLOP3-028)
 		}
 		if ok {
 			out = append(out, c)

@@ -291,6 +291,8 @@ interface SlopModules {
   sample: SampleModule | null;
   /** null unless app.json lists operations in slop.platform and the policy allows it. */
   platform: PlatformModule | null;
+  /** null unless app.json declares agents and the policy allows it for some audience. */
+  agents: AgentsModule | null;
 }
 /** The Go modules require() also returns (modules.d.ts fills it in). */
 interface SlopRequire {}
@@ -465,6 +467,38 @@ interface PlatformModule {
   stores: { create(args: Record<string, unknown>): unknown };
   mounts: { set(args: Record<string, unknown>): unknown };
   grants: { set(args: Record<string, unknown>): unknown };
+}
+
+/** What use('agents').pair asks for: a delegate of the person in the page, for this store. */
+interface AgentPairSpec {
+  name: string;
+  /** Only this store (the default). */
+  stores?: string[];
+  /** view or interact (default), at most the person's own level here. */
+  level?: "view" | "interact";
+  effects?: "read" | "write";
+  /** 1 to 720 (default 24). */
+  hours?: number;
+  /** Model tokens it may spend in all; -1 (default): no cap of its own. */
+  budget?: number;
+  /** This app's claims about it; slop keeps them under the app's id and never reads them. */
+  claims?: Record<string, unknown>;
+}
+/** An agent paired through this app, as the app sees it. */
+interface PairedAgent {
+  id: string; name: string; holder: "pairing" | "bearer"; stores: string[]; level: string; effects: string;
+  budget: number; spent: number; createdAt: number; live: boolean; claims: unknown;
+  expiresAt?: number; codeExpiresAt?: number; lastUsedAt?: number; revokedAt?: number;
+  /** pair only: the code the agent exchanges once (slop auth pair <code>), within ten minutes. */
+  code?: string;
+}
+/** Agents the person in the page pairs for themselves through this app (a session only; each pairing is confirmed by the person). */
+interface AgentsModule {
+  pair(spec: AgentPairSpec): PairedAgent;
+  /** The agents this person paired through this app, newest first. */
+  ls(): PairedAgent[];
+  /** Revokes one of them (and every delegate made from it); the ids revoked. */
+  revoke(id: string): string[];
 }
 
 interface StorageListOptions { start?: string; startAfter?: string; end?: string; prefix?: string; reverse?: boolean; limit?: number }
