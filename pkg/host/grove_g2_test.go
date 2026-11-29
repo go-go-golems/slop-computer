@@ -165,3 +165,66 @@ func TestRoundG2SlopCLI(t *testing.T) {
 		t.Errorf("direction show: %q", msg)
 	}
 }
+
+// G3-0 (round g-3): a delegate sees and revokes only itself and the
+// delegates made from it; the person's login (here the root) and an admin
+// keep the whole view. Not a sibling's, not its parent, not the login; and
+// not the person's billing from a store-limited delegate.
+func TestDelegateReachesOnlyItsSubtree(t *testing.T) {
+	h, ada := groveLab(t)
+	mint := func(tok, name string, canDelegate bool) (string, string) {
+		t.Helper()
+		out := h.call(tok, "delegate.new", map[string]any{"name": name, "store": "lab-cw", "level": "interact", "hours": 24, "canDelegate": canDelegate}).(map[string]any)
+		return out["secret"].(string), out["info"].(map[string]any)["id"].(string)
+	}
+	co, coID := mint(ada, "coordinator", true)
+	w, wID := mint(co, "T2 worker", false)
+	_, rID := mint(co, "reviewer", false)
+	loginID := h.call(ada, "whoami", nil).(map[string]any)["delegate"].(string)
+	ids := func(tok string) string {
+		t.Helper()
+		s := []string{}
+		for _, r := range h.call(tok, "delegate.ls", nil).([]any) {
+			s = append(s, r.(map[string]any)["id"].(string))
+		}
+		return strings.Join(s, ",")
+	}
+	if got := ids(w); got != wID {
+		t.Errorf("the worker lists %s, want only itself %s", got, wID)
+	}
+	if got := ids(co); !strings.Contains(got, coID) || !strings.Contains(got, wID) || !strings.Contains(got, rID) || strings.Contains(got, loginID) {
+		t.Errorf("the coordinator lists %s", got)
+	}
+	// an agent made from the login, without canDelegate, sees only itself
+	agent, agentID := mint(ada, "agent", false)
+	if got := ids(agent); got != agentID {
+		t.Errorf("an agent made from the login lists %s", got)
+	}
+	if got := ids(ada); !strings.Contains(got, loginID) || !strings.Contains(got, rID) {
+		t.Errorf("the login lists %s", got)
+	}
+	for _, target := range []string{rID, coID, loginID} {
+		e := h.fail(w, "delegate.rm", map[string]any{"id": target}, "permission_denied")
+		if !strings.Contains(asJSON(e), "a delegate revokes only itself and its own descendants") || !strings.Contains(asJSON(e), "the person revokes it, from the People and agents page") {
+			t.Errorf("the worker revoking %s: %v", target, e)
+		}
+		h.fail(w, "delegate.rm", map[string]any{"id": target, "dryRun": true}, "permission_denied")
+		h.fail(w, "delegate.show", map[string]any{"id": target}, "permission_denied")
+	}
+	h.call(co, "whoami", nil) // still alive
+	if sh := h.call(w, "delegate.show", map[string]any{"id": wID}).(map[string]any); len(sh["above"].([]any)) != 0 {
+		t.Errorf("the worker sees its chain's rows: %v", sh["above"])
+	}
+	e := h.fail(w, "billing.portal", map[string]any{}, "permission_denied")
+	if !strings.Contains(asJSON(e), "outside the stores this delegate is limited to") {
+		t.Errorf("billing portal from the worker: %v", e)
+	}
+	// the coordinator revokes its own reviewer; the worker revokes itself
+	h.call(co, "delegate.rm", map[string]any{"id": rID})
+	h.call(w, "delegate.rm", map[string]any{"id": wID})
+	// an admin keeps --all
+	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+	if got := asJSON(h.call(admin, "delegate.ls", map[string]any{"all": true})); !strings.Contains(got, coID) {
+		t.Errorf("admin --all: %s", got)
+	}
+}

@@ -47,7 +47,7 @@ func ScopesForRole(role string) []string {
 }
 
 // MintError explains why a delegate cannot be made or revoked.
-type MintError struct{ Code, Message string }
+type MintError struct{ Code, Message, Fix string }
 
 func (e *MintError) Error() string { return e.Code + ": " + e.Message }
 
@@ -401,7 +401,8 @@ func describe(l access.Limits, parent string) string {
 }
 
 // Revoke revokes a live delegate and every live descendant, and returns
-// their ids (the delegate first). Only its subject or a platform admin may.
+// their ids (the delegate first). Its subject may, from a session or with
+// the delegate itself or one above it (Reaches); a platform admin may.
 func (d *Accounts) Revoke(ctx context.Context, by access.Principal, id string) ([]string, error) {
 	r, err := d.Delegate(ctx, id)
 	if errors.Is(err, sysdb.ErrNotFound) {
@@ -412,6 +413,11 @@ func (d *Accounts) Revoke(ctx context.Context, by access.Principal, id string) (
 	}
 	if r.Subject != by.ID() && !by.IsAdmin() {
 		return nil, refuse("permission_denied", "that delegate is not yours")
+	}
+	if ok, err := d.Reaches(ctx, by, r); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, &MintError{Code: "permission_denied", Message: fmt.Sprintf("%s is not this delegate (%s) or one made from it: a delegate revokes only itself and its own descendants", id, by.Cred().Delegate), Fix: OutsideSubtreeFix}
 	}
 	if r.RevokedAt != nil {
 		return nil, refuse("not_found", "delegate %s is already revoked", id)
@@ -453,6 +459,54 @@ func (d *Accounts) Revoke(ctx context.Context, by access.Principal, id string) (
 		return err
 	})
 	return out, err
+}
+
+// IsLogin reports whether p is a person's login: a root delegate (no
+// parent) limited to no stores that may make delegates, as slop auth login
+// makes. It stands for the person in what a delegate may see and revoke
+// (G3-0: "revoking anything else needs the person, a session or her CLI
+// login"); an agent's delegate has a parent, a store list or no
+// canDelegate.
+func IsLogin(p access.Principal) bool {
+	ch := p.Chain()
+	if p.Cred().Kind != access.CredDelegate || len(ch) != 1 || ch[0].Parent() != "" {
+		return false
+	}
+	l := ch[0].Limits()
+	return l.Stores == nil && l.CanDelegate
+}
+
+// OutsideSubtreeFix is what a delegate is told when it reaches for a
+// delegate outside its own subtree (SLOP3-027 round g-3 G3-0).
+const OutsideSubtreeFix = "the person revokes it, from the People and agents page (/agents) or their own CLI login (slop delegate rm <id>); slop delegate ls lists the delegates this one may see"
+
+// Reaches reports whether by may see and revoke row (round g-3 G3-0: any
+// delegate of a person could revoke her other delegates and her login): a
+// session of its person (an empty chain), the person's login and a platform
+// admin reach every delegate of theirs; any other delegate reaches only
+// itself and the delegates made from it, at any depth.
+func (d *Accounts) Reaches(ctx context.Context, by access.Principal, row DelegateRow) (bool, error) {
+	if by.IsAdmin() || by.Cred().Kind != access.CredDelegate || IsLogin(by) {
+		return true, nil
+	}
+	self := by.Cred().Delegate
+	for cur, n := row, 0; n < maxChain+1; n++ {
+		if cur.ID == self {
+			return true, nil
+		}
+		if cur.Parent == "" {
+			return false, nil
+		}
+		next, err := d.Delegate(ctx, cur.Parent)
+		if errors.Is(err, sysdb.ErrNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		cur = next
+	}
+	return false, nil
 }
 
 // ErrUnauthenticated is a credential that does not authenticate anyone: an

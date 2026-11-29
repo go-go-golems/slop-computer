@@ -129,6 +129,11 @@ func billingVerbs(e billingEnv) []*verbs.Verb {
 			Run: func(req verbs.Req, in BillingCheckoutIn) (BillingCheckoutOut, error) {
 				ctx := req.Context
 				p := req.Principal
+				// the person's subscription is outside any store: a delegate
+				// limited to stores has no business with it (round g-3 G3-0)
+				if p.Limits().Stores != nil {
+					return BillingCheckoutOut{}, &verbs.Error{Code: "permission_denied", Message: "billing.checkout is the person's account, outside the stores this delegate is limited to", Extra: map[string]any{"fix": access.OutsideFix}}
+				}
 				if e.Billing() == nil {
 					return BillingCheckoutOut{}, verbs.Errf("unavailable", "this server has no Stripe; ask an admin for a comp")
 				}
@@ -156,6 +161,11 @@ func billingVerbs(e billingEnv) []*verbs.Verb {
 			Run: func(req verbs.Req, in BillingPortalIn) (BillingPortalOut, error) {
 				ctx := req.Context
 				p := req.Principal
+				// the person's subscription is outside any store: a delegate
+				// limited to stores has no business with it (round g-3 G3-0)
+				if p.Limits().Stores != nil {
+					return BillingPortalOut{}, &verbs.Error{Code: "permission_denied", Message: "billing.portal is the person's account, outside the stores this delegate is limited to", Extra: map[string]any{"fix": access.OutsideFix}}
+				}
 				if e.Billing() == nil {
 					return BillingPortalOut{}, verbs.Errf("unavailable", "this server has no Stripe")
 				}

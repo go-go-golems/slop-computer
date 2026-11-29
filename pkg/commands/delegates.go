@@ -90,7 +90,11 @@ func (in DelegateNewIn) spec(caller access.Limits) (identity.DelegateSpec, error
 func mintErr(err error) error {
 	var me *identity.MintError
 	if errors.As(err, &me) {
-		return verbs.Errf(me.Code, "%s", me.Message)
+		e := verbs.Errf(me.Code, "%s", me.Message)
+		if me.Fix != "" {
+			e.Extra = map[string]any{"fix": me.Fix}
+		}
+		return e
 	}
 	return err
 }

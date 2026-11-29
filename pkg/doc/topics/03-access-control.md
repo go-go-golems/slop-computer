@@ -142,6 +142,15 @@ parent's (asking for more is refused; unspecified limits are the parent's),
 it expires no later than the parent, and **revoking the parent revokes the
 child**. One made in the browser's session is a root.
 
+**What a delegate sees of its person's delegates.** A delegate lists, shows
+and revokes only itself and the delegates made from it (`delegate ls`,
+`delegate show`, `delegate rm`, `--dryRun` too): an agent cannot revoke its
+reviewer, its coordinator or the person's login, nor read their claims
+(`permission_denied: … a delegate revokes only itself and its own
+descendants`). The person sees and revokes all of hers from the People and
+agents page (a session); her CLI login sees what was made from it. Platform
+admins keep `--all`.
+
 **What `--store` covers.** A delegate with a store list acts only on those
 stores: elsewhere it holds no level, and it makes no new store (`store new`,
 `import folder`, a mount's create), mounts nothing and changes no platform

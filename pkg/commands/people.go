@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -49,8 +50,14 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 					who = ""
 				}
 				rows, err := e.People.Delegates(ctx, who)
-				if err != nil || !in.Tree {
-					return rows, err
+				if err != nil {
+					return nil, err
+				}
+				if !in.All {
+					rows = reachable(p, rows)
+				}
+				if !in.Tree {
+					return rows, nil
 				}
 				return delegateTree(rows), nil
 			}}.Verb(),
@@ -193,6 +200,30 @@ type DelegateShowOut struct {
 	Below    []identity.DelegateRow `json:"below"` // the live delegates made from it, at any depth (each with depth)
 }
 
+// reachable is the rows p may see (identity.Accounts.Reaches): all of
+// them for a session or an admin, else the caller's delegate and the ones
+// made from it (round g-3 G3-0).
+func reachable(p access.Principal, rows []identity.DelegateRow) []identity.DelegateRow {
+	if p.IsAdmin() || p.Cred().Kind != access.CredDelegate || identity.IsLogin(p) {
+		return rows
+	}
+	parent := map[string]string{}
+	for _, r := range rows {
+		parent[r.ID] = r.Parent
+	}
+	self := p.Cred().Delegate
+	out := []identity.DelegateRow{}
+	for _, r := range rows {
+		for cur, n := r.ID, 0; cur != "" && n < 64; cur, n = parent[cur], n+1 {
+			if cur == self {
+				out = append(out, r)
+				break
+			}
+		}
+	}
+	return out
+}
+
 // showDelegate is delegate.show: the caller's own delegate (an admin: anyone's).
 func (e peopleEnv) showDelegate(req verbs.Req, id string) (DelegateShowOut, error) {
 	p := req.Principal
@@ -203,6 +234,14 @@ func (e peopleEnv) showDelegate(req verbs.Req, id string) (DelegateShowOut, erro
 	rows, err := e.People.Delegates(req.Context, who)
 	if err != nil {
 		return DelegateShowOut{}, err
+	}
+	// a delegate sees itself and below; the chain above it is the person's
+	if seen := reachable(p, rows); !slices.ContainsFunc(seen, func(r identity.DelegateRow) bool { return r.ID == id }) &&
+		slices.ContainsFunc(rows, func(r identity.DelegateRow) bool { return r.ID == id }) {
+		return DelegateShowOut{}, &verbs.Error{Code: "permission_denied", Message: fmt.Sprintf("%s is not this delegate or one made from it: a delegate sees only itself and its own descendants", id),
+			Extra: map[string]any{"fix": identity.OutsideSubtreeFix}}
+	} else {
+		rows = seen
 	}
 	byID := map[string]identity.DelegateRow{}
 	for _, r := range rows {
