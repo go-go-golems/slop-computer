@@ -169,7 +169,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 			Run: func(req verbs.Req, in AppFollowIn) (AppFollowOut, error) {
 				ctx := req.Context
 				p := req.Principal
-				s, d, err := e.open(ctx, p, in.Store, rt.LevelAdmin, "changing the app version")
+				s, _, err := e.open(ctx, p, in.Store, rt.LevelAdmin, "changing the app version")
 				if err != nil {
 					return AppFollowOut{}, err
 				}
@@ -185,7 +185,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				if _, err := as.Ref(ctx, ref); err != nil {
 					return AppFollowOut{}, verbs.Errf("not_found", "%s has no ref %s", r.App, ref)
 				}
-				if _, err := s.Do(ctx, who(p, d), func(t *store.Turn) error {
+				if _, err := s.Do(ctx, req.Permit, func(t *store.Turn) error {
 					t.Summary = "follows " + r.App + "@" + ref
 					return t.SetMeta("app_ref", ref)
 				}); err != nil {

@@ -73,7 +73,7 @@ func TestTable(t *testing.T) {
 	tb := NewTable()
 	tb.Register(tDef().Verb(), &Verb{Name: "test.get", Action: authz.Account,
 		Args: []Arg{{Name: "path", Type: "string", Pos: 1, Required: true}, {Name: "n", Type: "int"}},
-		Run:  func(context.Context, access.Principal, Args) (any, error) { return "ok", nil }})
+		Run:  func(Req, Args) (any, error) { return "ok", nil }})
 	rp := sysdb.Person{ID: "usr_r", Kind: "user", Role: sysdb.RoleMember}
 	reader, err := access.PersonPrincipal(rp, "").Narrow(access.Delegate{ID: "dlg_r", Name: "r", Subject: access.PersonSubject(rp),
 		Limits: access.ScopeLimits([]string{"read"}, 0)})

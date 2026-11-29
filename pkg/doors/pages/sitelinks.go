@@ -142,7 +142,12 @@ func (s *Door) siteClaim(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				continue
 			}
-			_, err = st.Do(ctx, store.Who{ID: user, Via: "claim"}, func(t *store.Turn) error {
+			pm, perr := s.K.Permit(ctx, p.Through("claim"), id) // the user, keeping what was theirs as a guest
+			if perr != nil {
+				failView(w, perr)
+				return
+			}
+			_, err = st.Do(ctx, pm, func(t *store.Turn) error {
 				for _, d := range ds {
 					path := "data/users/" + user + "/" + strings.TrimPrefix(d.Path, "data/users/"+guest+"/")
 					if _, err := t.GetDoc(path); err == nil {

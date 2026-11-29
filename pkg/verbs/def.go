@@ -36,6 +36,12 @@ import (
 type Req struct {
 	context.Context
 	Principal access.Principal
+	// Permit is, for a verb on one store named by its arguments, what
+	// Call decided: the verb's effect on that store, at the caller's
+	// level there. A Run that writes the store writes with it; the zero
+	// permit (a verb not on a store, or one whose Run finds the store)
+	// writes nothing.
+	Permit access.Permit
 }
 
 type emitKey struct{}
@@ -81,12 +87,12 @@ func (d Def[In, Out]) Verb() *Verb {
 		v.Effect = access.EffectRead
 	}
 	run := d.Run
-	v.Run = func(ctx context.Context, p access.Principal, a Args) (any, error) {
+	v.Run = func(r Req, a Args) (any, error) {
 		x, err := decodeArgs[In](d.Name, a)
 		if err != nil {
 			return nil, err
 		}
-		return run(Req{Context: ctx, Principal: p}, x)
+		return run(r, x)
 	}
 	return v
 }

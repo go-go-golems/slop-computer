@@ -305,3 +305,40 @@ func tokenPrincipal(person sysdb.Person, id, name string, scopes []string, creat
 	}
 	return p
 }
+
+// Decide is the one maker of permits: it loads the store itself, applies
+// the gate and the level, and its permit carries the level, the effect
+// and the code right (an admin's only). The zero permit permits nothing.
+func TestDecide(t *testing.T) {
+	ctx := context.Background()
+	ada := sysdb.Person{ID: "usr_ada", Kind: "user", Role: sysdb.RoleAdmin}
+	mia := sysdb.Person{ID: "usr_mia", Kind: "user", Role: sysdb.RoleMember}
+	dir := &memDir{stores: map[string]sysdb.StoreRow{"s": {ID: "s", Owner: "usr_other"}},
+		grants: map[string][]sysdb.Grant{"s": {{Store: "s", Subject: mia.ID, Level: "interact", Via: "direct"}}},
+		people: map[string]sysdb.Person{ada.ID: ada, mia.ID: mia}, now: 1}
+	c := &access.Checker{Dir: dir}
+	if (access.Permit{}).For("s") || (access.Permit{}).For("") || (access.Permit{}).Writes() || (access.Permit{}).Code() {
+		t.Fatal("the zero permit permits something")
+	}
+	d, err := c.Decide(ctx, access.PersonPrincipal(mia, "cli"), access.Op{Store: "s", Need: rt.LevelView, Effect: access.EffectWrite})
+	if err != nil || !d.OK || !d.Permit.For("s") || d.Permit.For("t") || d.Permit.Level() != rt.LevelInteract || !d.Permit.Writes() || d.Permit.Code() || d.Permit.ID() != mia.ID {
+		t.Fatalf("mia writes s: %v %+v", err, d)
+	}
+	if d.Permit.Cap(rt.LevelView).Level() != rt.LevelView || d.Permit.Cap(rt.LevelOwner).Level() != rt.LevelInteract {
+		t.Error("Cap raised or did not lower the level")
+	}
+	if d, _ := c.Decide(ctx, access.PersonPrincipal(mia, "cli"), access.Op{Store: "s", Need: rt.LevelAdmin, Effect: access.EffectWrite}); d.OK || d.Permit.For("s") {
+		t.Errorf("mia at admin: %+v", d)
+	}
+	if d, _ := c.Decide(ctx, access.PersonPrincipal(mia, "cli"), access.Op{Store: "nope"}); d.OK || d.Code != "not_found" {
+		t.Errorf("no store: %+v", d)
+	}
+	if d, _ := c.Decide(ctx, access.PersonPrincipal(ada, "cli"), access.Op{Store: "s", Effect: access.EffectRead}); !d.OK || !d.Permit.Code() || d.Permit.Writes() {
+		t.Errorf("an admin's read permit: %+v (code right, no write)", d)
+	}
+	// A read-only delegate gets no write permit at all.
+	ro := tokenPrincipal(mia, "tok_r", "r", []string{"read"}, 0, 0, "cli")
+	if d, _ := c.Decide(ctx, ro, access.Op{Store: "s", Effect: access.EffectWrite}); d.OK || !strings.Contains(d.Trace[len(d.Trace)-1], "write scope") {
+		t.Errorf("a read-only delegate's write: %+v", d)
+	}
+}

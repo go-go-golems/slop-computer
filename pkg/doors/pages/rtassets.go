@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
-	"github.com/go-go-golems/slop-computer/pkg/authz"
 	"github.com/go-go-golems/slop-computer/pkg/httpx"
 	"github.com/go-go-golems/slop-computer/pkg/ids"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
@@ -62,7 +61,12 @@ func (s *Door) uploadAsset(w http.ResponseWriter, r *http.Request) {
 	// 16 random bytes (128 bits): the id is the capability, and pages show
 	// other stores' uploads by bare id (SLOP3-008); it was 8 bytes.
 	id := ids.New("a", 16)
-	if _, err := st.Do(r.Context(), viewWho(v), func(t *store.Turn) error {
+	pm, err := s.viewPermit(r.Context(), v, st.ID)
+	if err != nil {
+		failView(w, err)
+		return
+	}
+	if _, err := st.Do(r.Context(), pm, func(t *store.Turn) error {
 		_, err := t.PutBlob("assets", id, sum, n, ct)
 		return err
 	}); err != nil {
@@ -130,7 +134,11 @@ func (s *Door) rpcAssetsDelete(ctx context.Context, v *rt.View, raw json.RawMess
 		return nil, err
 	}
 	var ok bool
-	if _, err := st.Do(ctx, viewWho(v), func(t *store.Turn) error {
+	pm, err := s.viewPermit(ctx, v, st.ID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := st.Do(ctx, pm, func(t *store.Turn) error {
 		ok, err = t.RemoveFile("assets", a.ID)
 		return err
 	}); err != nil {
@@ -168,9 +176,11 @@ func (s *Door) rpcArtifactPublish(ctx context.Context, v *rt.View, raw json.RawM
 	man, _ := s.appManifest(ctx, st, int64(v.Version))
 	entry := man.Entry()
 	var n int64
-	who := viewWho(v)
-	who.Code = authz.CodeRightOf(s.viewPrincipal(ctx, v))
-	_, err = st.Do(ctx, who, func(t *store.Turn) error {
+	pm, err := s.viewPermit(ctx, v, st.ID) // the app's store: an admin's permit has the code right
+	if err != nil {
+		return nil, err
+	}
+	_, err = st.Do(ctx, pm, func(t *store.Turn) error {
 		cur, err := t.RefAt("main")
 		if err != nil {
 			return err

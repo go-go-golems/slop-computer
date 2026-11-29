@@ -3,27 +3,22 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/go-go-golems/slop-computer/pkg/authz"
+	"github.com/go-go-golems/slop-computer/pkg/access"
 )
 
-// Who acts in a turn.
-type Who struct {
-	ID string // usr_…, vis_…, store:<id>, system
-	// Cause is, when a store acts as itself, who made it act (the log's
-	// cause column): provenance, never authority.
-	Cause string
-	Via   string // page, actor, reactor:<name>, cli, http, eval:<tok>, ...
-	Level string // the actor's level on this store, for slop_level()
-	App   string // app@version running, for the log
-	// Code is the right to change app code (D9); without it the turn's
-	// tree and ref writes refuse to touch a store that holds app.json.
-	Code authz.CodeRight
-}
+// ErrNoPermit refuses a turn without a permit for this store: the zero
+// permit, or one decided for another store.
+var ErrNoPermit = errors.New("no permit for this store")
+
+// ErrReadOnly refuses a turn that changed something under a permit that
+// does not write (its effect was read, or the credential's limits are).
+var ErrReadOnly = errors.New("this turn may only read: its permit does not write")
 
 // Change is one changed thing in a commit.
 type Change struct {
@@ -57,7 +52,7 @@ type Commit struct {
 type Turn struct {
 	s       *Store
 	ctx     context.Context
-	Who     Who
+	permit  access.Permit
 	Now     int64
 	Rev     int64 // the rev this turn's commit gets, if it changes anything
 	Summary string
@@ -68,12 +63,19 @@ type Turn struct {
 	live    int // live documents, counted on first need (-1: not yet)
 }
 
-// Do runs fn as one turn. On success it commits; a turn that changed
-// anything gets the next rev and a log entry, and OnCommit is called with
-// the commit afterwards. On error everything rolls back.
-func (s *Store) Do(ctx context.Context, who Who, fn func(t *Turn) error) (*Commit, error) {
+// Do runs fn as one turn, with a permit for this store (access.Checker
+// Decide makes them; nothing else can): the log's principal, cause, via
+// and app, the level slop_level() sees and the right to change app code
+// all come from it. On success it commits; a turn that changed anything
+// gets the next rev and a log entry, and OnCommit is called with the
+// commit afterwards. On error everything rolls back; a permit that does
+// not write rolls back a turn that changed anything (ErrReadOnly).
+func (s *Store) Do(ctx context.Context, pm access.Permit, fn func(t *Turn) error) (*Commit, error) {
+	if !pm.For(s.ID) {
+		return nil, fmt.Errorf("store %s: %w", s.ID, ErrNoPermit)
+	}
 	s.mu.Lock()
-	c, err := s.doLocked(ctx, who, fn)
+	c, err := s.doLocked(ctx, pm, fn)
 	s.mu.Unlock()
 	if err == nil && c != nil && s.OnCommit != nil {
 		s.OnCommit(c)
@@ -82,11 +84,11 @@ func (s *Store) Do(ctx context.Context, who Who, fn func(t *Turn) error) (*Commi
 }
 
 //nolint:nonamedreturns // the deferred recover turns a panic in fn into err
-func (s *Store) doLocked(ctx context.Context, who Who, fn func(t *Turn) error) (c *Commit, err error) {
+func (s *Store) doLocked(ctx context.Context, pm access.Permit, fn func(t *Turn) error) (c *Commit, err error) {
 	if _, err := s.w.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
 		return nil, err
 	}
-	t := &Turn{s: s, ctx: ctx, Who: who, Now: time.Now().UnixMilli(), caller: CallerKernel, tables: map[string]bool{}, live: -1}
+	t := &Turn{s: s, ctx: ctx, permit: pm, Now: time.Now().UnixMilli(), caller: CallerKernel, tables: map[string]bool{}, live: -1}
 	if err := s.w.QueryRowContext(ctx, `SELECT coalesce(max(rev), 0) + 1 FROM _log`).Scan(&t.Rev); err != nil {
 		_, _ = s.w.ExecContext(context.Background(), `ROLLBACK`)
 		return nil, err
@@ -111,6 +113,10 @@ func (s *Store) doLocked(ctx context.Context, who Who, fn func(t *Turn) error) (
 		}
 	}
 	changes := t.allChanges()
+	if len(changes) > 0 && !pm.Writes() {
+		_, _ = s.w.ExecContext(context.Background(), `ROLLBACK`)
+		return nil, ErrReadOnly
+	}
 	if len(changes) > 0 {
 		if err := t.writeLog(changes); err != nil {
 			_, _ = s.w.ExecContext(context.Background(), `ROLLBACK`)
@@ -124,7 +130,7 @@ func (s *Store) doLocked(ctx context.Context, who Who, fn func(t *Turn) error) (
 	if len(changes) == 0 {
 		return nil, nil
 	}
-	return &Commit{Store: s.ID, Epoch: s.Epoch(), Rev: t.Rev, At: t.Now, Principal: who.ID, Cause: who.Cause, Via: who.Via, App: who.App,
+	return &Commit{Store: s.ID, Epoch: s.Epoch(), Rev: t.Rev, At: t.Now, Principal: pm.ID(), Cause: pm.Cause(), Via: pm.ViaLabel(), App: pm.App(),
 		Summary: t.Summary, Changes: changes}, nil
 }
 
@@ -150,7 +156,7 @@ func (t *Turn) writeLog(changes []Change) error {
 		summary = summarize(changes)
 	}
 	if _, err := t.s.w.ExecContext(t.ctx, `INSERT INTO _log (rev, at, principal, cause, via, app, summary) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		t.Rev, t.Now, t.Who.ID, nullStr(t.Who.Cause), t.Who.Via, nullStr(t.Who.App), summary); err != nil {
+		t.Rev, t.Now, t.permit.ID(), nullStr(t.permit.Cause()), t.permit.ViaLabel(), nullStr(t.permit.App()), summary); err != nil {
 		return err
 	}
 	for i, c := range changes {
@@ -186,6 +192,10 @@ func summarize(cs []Change) string {
 
 // record adds a change to the turn.
 func (t *Turn) record(c Change) { t.changes = append(t.changes, c) }
+
+// By is who acts in the turn (its permit's principal): usr_…, vis_…,
+// store:<id>, system.
+func (t *Turn) By() string { return t.permit.ID() }
 
 // Context is the turn's context.
 func (t *Turn) Context() context.Context { return t.ctx }

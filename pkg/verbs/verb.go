@@ -18,7 +18,6 @@ import (
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
-	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
 
 // Arg describes one argument.
@@ -56,9 +55,10 @@ type Verb struct {
 	Run Run `json:"-"`
 }
 
-// Run is a verb's body. Its dependencies are captured when the verb is
-// built (a command's Env), not passed per call.
-type Run func(ctx context.Context, p access.Principal, a Args) (any, error)
+// Run is a verb's body: r carries the caller and, for a verb on one store,
+// the permit Call decided for it. Its dependencies are captured when the
+// verb is built (a command's Env), not passed per call.
+type Run func(r Req, a Args) (any, error)
 
 // Group is the part before the dot ("grant" of "grant.set").
 func (v *Verb) Group() string { g, _, _ := strings.Cut(v.Name, "."); return g }
@@ -256,21 +256,19 @@ func (t *Table) Call(ctx context.Context, p access.Principal, name string, a Arg
 		return nil, err
 	}
 	v, _ := t.Get(name)
+	r := Req{Context: ctx, Principal: p}
 	if spec := v.Spec(); spec.Store {
 		if id := v.store(a); id != "" {
 			if t.Access == nil {
 				return nil, Errf("unavailable", "%s: this table has no stores", v.Name)
 			}
-			st, err := t.Access.Dir.StoreByID(ctx, id)
-			if errors.Is(err, sysdb.ErrNotFound) {
-				return nil, &Error{Code: "not_found", Message: "no store " + id}
-			}
+			d, err := t.Access.Decide(ctx, p, spec.On(id))
 			if err != nil {
 				return nil, err
 			}
-			d := t.Access.Allowed(ctx, p, spec, &st)
 			switch {
 			case d.OK:
+				r.Permit = d.Permit // what Run writes with: decided once, here
 			case d.Code == "not_found":
 				return nil, &Error{Code: "not_found", Message: "no store " + id}
 			default:
@@ -278,7 +276,7 @@ func (t *Table) Call(ctx context.Context, p access.Principal, name string, a Arg
 			}
 		}
 	}
-	return v.Run(ctx, p, a)
+	return v.Run(r, a)
 }
 
 // Spec is what access.Allowed needs from v: its effect and its action's

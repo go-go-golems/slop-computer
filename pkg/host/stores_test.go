@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/commands"
 	"github.com/go-go-golems/slop-computer/pkg/store"
 )
@@ -145,7 +146,7 @@ func TestExportImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Do(context.Background(), store.Who{ID: "system", Via: "test"}, func(tt *store.Turn) error {
+	if _, err := s.Do(context.Background(), accesstest.Kernel(s.ID), func(tt *store.Turn) error {
 		for _, q := range []string{
 			`CREATE TABLE entries (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, words INTEGER, by TEXT DEFAULT (slop_principal()))`,
 			`CREATE TABLE audit (entry INTEGER, at INTEGER)`,

@@ -688,8 +688,22 @@ func (s *Door) viewStore(ctx context.Context, v *rt.View) (*store.Store, error) 
 	return s.K.Store(ctx, v.Target)
 }
 
-func viewWho(v *rt.View) store.Who {
-	return store.Who{ID: v.User, Via: "page", Level: v.Level.String(), App: v.App + "@" + strconv.Itoa(v.Version)}
+// viewPermit is the viewer's write permit on store id, decided for the
+// view's resumed principal: on the view's own store at no more than the
+// view's level; labelled with the app the page runs.
+func (s *Door) viewPermit(ctx context.Context, v *rt.View, id string) (access.Permit, error) {
+	d, err := s.K.Access.Decide(ctx, s.viewPrincipal(ctx, v), access.Op{Store: id, Effect: access.EffectWrite, Name: "writing " + id})
+	if err != nil {
+		return access.Permit{}, err
+	}
+	if !d.OK {
+		return access.Permit{}, rtErr(d.Code, "%s", d.Trace[len(d.Trace)-1])
+	}
+	pm := d.Permit.Labelled("", v.App+"@"+strconv.Itoa(v.Version))
+	if id == v.Target {
+		pm = pm.Cap(v.Level)
+	}
+	return pm, nil
 }
 
 func docResult(d store.Doc) map[string]any {
@@ -762,7 +776,7 @@ func (s *Door) writeRoute(ctx context.Context, v *rt.View, path string) (capsdb.
 // page path lives in, or runs the registry verb a registry document's write
 // stands for.
 func (s *Door) dbWrite(ctx context.Context, v *rt.View, in capsdb.WriteIn) (int64, int64, error) {
-	version, rev, err := s.db.Write(ctx, v, viewWho(v), in)
+	version, rev, err := s.db.Write(ctx, v, in)
 	return version, rev, dbErr(err)
 }
 
@@ -810,7 +824,7 @@ func (s *Door) rpcDBAcquire(ctx context.Context, v *rt.View, raw json.RawMessage
 		if err != nil {
 			return nil, rtErr("invalid_argument", "%v", err)
 		}
-		if _, err := r.St.Do(ctx, capsdb.Who(viewWho(v), r), func(t *store.Turn) error {
+		if _, err := r.St.Do(ctx, r.Permit, func(t *store.Turn) error {
 			version, err = t.UpdateDoc(r.Tgt.Path, data)
 			return err
 		}); err != nil {

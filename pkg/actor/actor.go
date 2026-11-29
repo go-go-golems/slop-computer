@@ -681,7 +681,7 @@ func (a *Actor) handle(ev *event) {
 
 // turnFor runs ev in one store transaction, then replies or parks it.
 func (a *Actor) turnFor(ctx context.Context, ev *event) {
-	who := store.Who{ID: ev.visitor.ID, Cause: ev.principal.Cause, Via: ev.via, Level: ev.visitor.Level, App: a.key}
+	pm, perr := a.m.turnPermit(ctx, a, ev)
 	var pk *park
 	if ev.parent != nil {
 		pk = ev.parent.park // nil: nobody awaits this I/O
@@ -689,7 +689,7 @@ func (a *Actor) turnFor(ctx context.Context, ev *event) {
 	var val goja.Value
 	cur := &turn{ev: ev}
 	var ctxObj *goja.Object
-	_, err := a.st.Do(ctx, who, func(t *store.Turn) error {
+	_, err := a.st.Do(ctx, pm, func(t *store.Turn) error {
 		cur.t, cur.rev = t, t.Rev-1
 		a.cur = cur
 		defer func() { a.cur = nil }()
@@ -722,6 +722,9 @@ func (a *Actor) turnFor(ctx context.Context, ev *event) {
 			return nil
 		})
 	})
+	if perr != nil {
+		err = perr // no permit: the turn never ran
+	}
 	a.fs.end(err == nil) // the fs module's writes follow the turn
 	settled := ev.root().takeSettled()
 	if err != nil {
@@ -1029,6 +1032,11 @@ func (a *Actor) asError(err error) *Error {
 	}
 	if errors.Is(err, store.ErrAppCode) {
 		return fail("permission_denied", "%v", err)
+	}
+	if errors.Is(err, store.ErrReadOnly) {
+		// The event's principal may only read (a read-only delegate, an
+		// admin's actor.call --as without --write): the action wrote.
+		return fail("permission_denied", "this action writes, and its caller may only read (a read-only credential, or --as without --write); nothing was written")
 	}
 	var de *store.DocError
 	if errors.As(err, &de) {

@@ -10,7 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-go-golems/slop-computer/pkg/authz"
+	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/blobs"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 )
@@ -30,7 +31,7 @@ func openTest(t *testing.T) *Store {
 	return s
 }
 
-var me = Who{ID: "usr_me", Via: "test", Level: "owner", Code: authz.KernelCodeRight()}
+var me = accesstest.Permit("st_test", "usr_me", rt.LevelOwner, true)
 
 func TestDocsAndLog(t *testing.T) {
 	ctx := context.Background()
@@ -482,8 +483,8 @@ func TestNoAppSQLRunsAsTheKernel(t *testing.T) {
 func TestStoreGuardsAppCode(t *testing.T) {
 	ctx := context.Background()
 	s := openTest(t)
-	member := Who{ID: "usr_m", Via: "test", Level: "admin"} // no code right
-	do := func(who Who, fn func(t *Turn) error) error { _, err := s.Do(ctx, who, fn); return err }
+	member := accesstest.Permit("st_test", "usr_m", rt.LevelAdmin, false) // no code right
+	do := func(who access.Permit, fn func(t *Turn) error) error { _, err := s.Do(ctx, who, fn); return err }
 	put := func(p string) func(t *Turn) error {
 		return func(t *Turn) error { _, err := t.PutFile("tree", p, []byte("x"), ""); return err }
 	}
@@ -518,5 +519,31 @@ func TestStoreGuardsAppCode(t *testing.T) {
 	}
 	if err := do(me, snap); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A turn needs a permit for this store: the zero permit and a permit for
+// another store write nothing; a permit that does not write may read but
+// rolls back any change (SLOP3-028 §10.3).
+func TestDoNeedsAPermitForItself(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	set := func(t *Turn) error { _, err := t.SetDoc("notes/p", map[string]any{"n": 1}, 0); return err }
+	if _, err := s.Do(ctx, access.Permit{}, set); !errors.Is(err, ErrNoPermit) {
+		t.Fatalf("the zero permit: %v", err)
+	}
+	if _, err := s.Do(ctx, accesstest.Permit("other", "usr_me", rt.LevelOwner, true), set); !errors.Is(err, ErrNoPermit) {
+		t.Fatalf("a permit for another store: %v", err)
+	}
+	ro := accesstest.Permit("st_test", "usr_me", rt.LevelOwner, true).ReadOnly()
+	if _, err := s.Do(ctx, ro, set); !errors.Is(err, ErrReadOnly) {
+		t.Fatalf("a read permit's write: %v", err)
+	}
+	if _, err := s.Do(ctx, ro, func(t *Turn) error { _, err := t.GetDoc("notes/p"); return err }); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a read permit's read: %v (the write above must have rolled back)", err)
+	}
+	c, err := s.Do(ctx, me, set)
+	if err != nil || c.Principal != "usr_me" || c.Via != "test" {
+		t.Fatalf("a permit for this store: %+v %v", c, err)
 	}
 }

@@ -1,11 +1,9 @@
 package host
 
 import (
-	"context"
 	"strings"
 	"testing"
 
-	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
@@ -16,7 +14,7 @@ func TestCallChecksTheFloor(t *testing.T) {
 	h := newHarness(t)
 	h.srv.Verbs.Register(&verbs.Verb{Name: "test.forgetful", Action: authz.StoreAdmin,
 		Args: []verbs.Arg{{Name: "store", Type: "string", Pos: 1}},
-		Run:  func(context.Context, access.Principal, verbs.Args) (any, error) { return "ran", nil }})
+		Run:  func(verbs.Req, verbs.Args) (any, error) { return "ran", nil }})
 	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
 	h.call(admin, "store.new", map[string]any{"id": "vault"})
 	mia := h.tokenFor("mia@example.com", "read", "write")

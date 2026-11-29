@@ -19,6 +19,11 @@ type VerbSpec struct {
 	Admin  bool     // the caller must be an admin
 }
 
+// On is the verb's Op on store id, for Decide.
+func (v VerbSpec) On(id string) Op {
+	return Op{Store: id, Need: v.Level, Effect: v.Effect, Admin: v.Admin, Name: v.Name}
+}
+
 // Allowed is the one verb gate (SLOP3-028 §9.2): the verb's effect against
 // the chain's limits (a program is let start: each of its steps is
 // checked), admin by audience, no writes outside a store for guests, and

@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -26,19 +25,15 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 	return []*verbs.Verb{
 		verbs.Def[SqlQueryIn, any]{Name: "sql.query", Doc: "Run a read-only SQL statement on a store (admins).", Action: authz.StoreRoot,
 			Run: func(req verbs.Req, in SqlQueryIn) (any, error) {
-				ctx := req.Context
-				p := req.Principal
-				return runSQL(ctx, e, p, in.Store, in.Sql, in.Args, store.CallerAdminRead)
+				return runSQL(req, e, in.Store, in.Sql, in.Args, store.CallerAdminRead)
 			}}.Verb(),
 		verbs.Def[SqlExecIn, any]{Name: "sql.exec", Doc: "Run SQL on a store's app tables (admins); --write allows writes.", Effect: access.EffectWrite, Action: authz.StoreRoot,
 			Run: func(req verbs.Req, in SqlExecIn) (any, error) {
-				ctx := req.Context
-				p := req.Principal
 				caller := store.CallerAdminRead
 				if in.Write {
 					caller = store.CallerAdminWrite
 				}
-				return runSQL(ctx, e, p, in.Store, in.Sql, in.Args, caller)
+				return runSQL(req, e, in.Store, in.Sql, in.Args, caller)
 			}}.Verb(),
 		verbs.Def[SqlSchemaIn, []store.SchemaObject]{Name: "sql.schema", Doc: "A store's app tables, indexes, views and triggers.", Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in SqlSchemaIn) ([]store.SchemaObject, error) {
@@ -106,7 +101,12 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 				if err != nil {
 					return ImportFolderOut{}, verbs.Errf("invalid_argument", "%s", err.Error())
 				}
-				c, err := s.Do(ctx, store.Who{ID: p.ID(), Via: p.ViaLabel(), Level: "owner", Code: authz.CodeRightOf(p)}, func(t *store.Turn) error {
+				pm, err := e.K.Permit(ctx, p, row.ID) // the store it just made: its owner's
+				if err != nil {
+					_ = e.K.DeleteStore(ctx, p, row.ID)
+					return ImportFolderOut{}, err
+				}
+				c, err := s.Do(ctx, pm, func(t *store.Turn) error {
 					t.Summary = "imported"
 					if err := t.Restore(&b); err != nil {
 						return err
@@ -132,8 +132,6 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 			}}.Verb(),
 		verbs.Def[ImportDocsIn, ImportDocsOut]{Name: "import.docs", Doc: "Import records as documents in coll, one commit per 500; --id names the field used as document id. CSV numbers and booleans are typed unless --raw.", Effect: access.EffectWrite, Action: authz.DocWrite,
 			Run: func(req verbs.Req, in ImportDocsIn) (ImportDocsOut, error) {
-				ctx := req.Context
-				p := req.Principal
 				rows, err := records(in.Rows, or(in.Text, ""), in.Text != nil, in.Format)
 				if err != nil {
 					return ImportDocsOut{}, err
@@ -163,7 +161,7 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 				revs := []int64{}
 				for start := 0; start < len(items); start += MaxBatch {
 					end := min(start+MaxBatch, len(items))
-					res, err := applyDocs(ctx, e, p, in.Store, items[start:end], "set")
+					res, err := applyDocs(req, e, in.Store, items[start:end], "set")
 					if err != nil {
 						return ImportDocsOut{Imported: start, Revs: revs}, err
 					}
@@ -177,7 +175,7 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 			Run: func(req verbs.Req, in ImportTableIn) (ImportTableOut, error) {
 				ctx := req.Context
 				p := req.Principal
-				s, d, err := e.open(ctx, p, in.Store, rt.LevelAdmin, "importing rows")
+				s, _, err := e.open(ctx, p, in.Store, rt.LevelAdmin, "importing rows")
 				if err != nil {
 					return ImportTableOut{}, err
 				}
@@ -185,7 +183,7 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 				if err != nil {
 					return ImportTableOut{}, err
 				}
-				c, err := s.Do(ctx, who(p, d), func(t *store.Turn) error {
+				c, err := s.Do(ctx, req.Permit, func(t *store.Turn) error {
 					return t.InsertRows(store.CallerAdminWrite, in.Table, rows)
 				})
 				if err != nil {
@@ -200,8 +198,9 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 	}
 }
 
-func runSQL(ctx context.Context, e kernelEnv, p access.Principal, storeID, sql string, args any, caller string) (any, error) {
-	s, d, err := e.open(ctx, p, storeID, rt.LevelAdmin, "running SQL")
+func runSQL(req verbs.Req, e kernelEnv, storeID, sql string, args any, caller string) (any, error) {
+	ctx, p := req.Context, req.Principal
+	s, _, err := e.open(ctx, p, storeID, rt.LevelAdmin, "running SQL")
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +214,7 @@ func runSQL(ctx context.Context, e kernelEnv, p access.Principal, storeID, sql s
 	var affected int64
 	q := strings.TrimSpace(sql)
 	isQuery := returnsRows(q)
-	c, err := s.Do(ctx, who(p, d), func(t *store.Turn) error {
+	c, err := s.Do(ctx, req.Permit, func(t *store.Turn) error {
 		if isQuery {
 			var err error
 			rows, err = t.Query(caller, q, params...)

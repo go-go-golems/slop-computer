@@ -10,7 +10,6 @@ import (
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
-	"github.com/go-go-golems/slop-computer/pkg/authz"
 	"github.com/go-go-golems/slop-computer/pkg/billing/stripe"
 	"github.com/go-go-golems/slop-computer/pkg/config"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
@@ -117,11 +116,6 @@ func (e kernelEnv) open(ctx context.Context, p access.Principal, id string, need
 		return nil, d, &verbs.Error{Code: "not_found", Message: "no store " + id}
 	}
 	return s, d, err
-}
-
-// who is the store.Who for a principal acting with a decided level.
-func who(p access.Principal, d access.Decision) store.Who {
-	return store.Who{ID: p.ID(), Via: p.ViaLabel(), Level: d.LevelName(), Code: authz.CodeRightOf(p)}
 }
 
 // fileErr maps an error from a file, snapshot or ref write: a D9 refusal

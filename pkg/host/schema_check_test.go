@@ -2,7 +2,6 @@ package host
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -10,7 +9,6 @@ import (
 
 	"github.com/invopop/jsonschema"
 
-	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
 
@@ -24,8 +22,8 @@ func checkOutputs(t *testing.T, tb *verbs.Table) {
 			continue
 		}
 		run, schema, name := v.Run, v.Output, v.Name
-		v.Run = func(ctx context.Context, p access.Principal, a verbs.Args) (any, error) {
-			out, err := run(ctx, p, a)
+		v.Run = func(r verbs.Req, a verbs.Args) (any, error) {
+			out, err := run(r, a)
 			if err == nil {
 				b, merr := json.Marshal(out)
 				if merr != nil {

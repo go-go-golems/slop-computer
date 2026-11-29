@@ -362,6 +362,28 @@ func (m *Manager) selfEvent(ctx context.Context, id, cause string, ev *event) *e
 	return ev
 }
 
+// turnPermit is the permit an event's turn runs with on the actor's own
+// store: decided for the event's principal (whoever the request
+// authenticated, or the store itself), at its level there, for
+// slop_level() and the log. The app writes its own store whatever that
+// level (write: self, SLOP3-028 §10.5 switch #1), but only when the
+// principal's limits reach write: a read-only delegate, or an admin's
+// read-only actor.call --as, causes no writes through an action either.
+func (m *Manager) turnPermit(ctx context.Context, a *Actor, ev *event) (access.Permit, error) {
+	eff := access.EffectRead
+	if access.EffectWrite.Within(ev.principal.Limits().Effects) {
+		eff = access.EffectWrite
+	}
+	d, err := m.K.Access.Decide(ctx, ev.principal, access.Op{Store: a.st.ID, Effect: eff, Name: "a turn of " + a.st.ID})
+	if err != nil {
+		return access.Permit{}, err
+	}
+	if !d.OK {
+		return access.Permit{}, fail(d.Code, "%s", d.Trace[len(d.Trace)-1])
+	}
+	return d.Permit.Labelled(ev.via, a.key), nil
+}
+
 // withLLM adds what the payer may spend on the LLM this month.
 func (m *Manager) withLLM(ctx context.Context, v *Visitor) {
 	if v.Payer == "" {
@@ -421,10 +443,10 @@ func credOf(p access.Principal) string {
 	switch {
 	case p.ID() == "":
 		return "anonymous"
+	case p.Subject.Kind == access.SubjectStore:
+		return "store" // a store acting as itself, through a binding's link or not
 	case p.Cred.Kind == access.CredDelegate || len(p.Chain) > 0:
 		return "token" // a delegate, or a person narrowed by a transient link
-	case p.Subject.Kind == access.SubjectStore:
-		return "store"
 	case p.Subject.Kind == access.SubjectSystem:
 		return "system"
 	case p.Subject.Person == nil:
@@ -1091,7 +1113,12 @@ func (a *Actor) alarmDone(ev *event, msg string) {
 	if ev.late {
 		late = 1
 	}
-	_, err := a.st.Do(context.Background(), store.Who{ID: ev.visitor.ID, Cause: ev.principal.Cause, Via: ev.via, App: a.key}, func(t *store.Turn) error {
+	pm, err := a.m.turnPermit(context.Background(), a, ev)
+	if err != nil {
+		log.Printf("alarm %s %s: recording its run: %v", a.st.ID, ev.name, err)
+		return
+	}
+	_, err = a.st.Do(context.Background(), pm, func(t *store.Turn) error {
 		_, err := t.Exec(store.CallerKernel, `INSERT INTO _alarm_runs (name, at, now, via, ok, error, late) VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (name) DO UPDATE SET at = excluded.at, now = excluded.now, via = excluded.via, ok = excluded.ok, error = excluded.error, late = excluded.late`,
 			ev.name, now, seen, ev.via, ok, nullIfEmpty(msg), late)

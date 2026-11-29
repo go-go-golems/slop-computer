@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/store"
 )
 
@@ -65,7 +66,7 @@ func TestJournalExample(t *testing.T) {
 		t.Fatal(err)
 	}
 	missed := time.Now().Add(-3 * time.Hour).UnixMilli()
-	if _, err := st.Do(ctx, store.Who{ID: "system", Via: "test"}, func(tt *store.Turn) error {
+	if _, err := st.Do(ctx, accesstest.Kernel(st.ID), func(tt *store.Turn) error {
 		_, err := tt.Exec(store.CallerKernel, `UPDATE _alarms SET at = ? WHERE name = 'digest'`, missed)
 		return err
 	}); err != nil {

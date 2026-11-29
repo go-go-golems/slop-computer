@@ -57,20 +57,14 @@ func docsVerbs(e kernelEnv) []*verbs.Verb {
 			}}.Verb(),
 		verbs.Def[DocsSetIn, any]{Name: "docs.set", Doc: "Write whole documents: path and data, or batch [{path, data, ifVersion?}] in one commit.", Effect: access.EffectWrite, Action: authz.DocWrite,
 			Run: func(req verbs.Req, in DocsSetIn) (any, error) {
-				ctx := req.Context
-				p := req.Principal
-				return writeDocs(ctx, e, p, in.Store, in.Path, in.Data, in.Batch, in.IfVersion, "set")
+				return writeDocs(req, e, in.Store, in.Path, in.Data, in.Batch, in.IfVersion, "set")
 			}}.Verb(),
 		verbs.Def[DocsUpdateIn, any]{Name: "docs.update", Doc: "Deep-merge data into documents (creating them): path and data, or batch [{path, data}].", Effect: access.EffectWrite, Action: authz.DocWrite,
 			Run: func(req verbs.Req, in DocsUpdateIn) (any, error) {
-				ctx := req.Context
-				p := req.Principal
-				return writeDocs(ctx, e, p, in.Store, in.Path, in.Data, in.Batch, 0, "update")
+				return writeDocs(req, e, in.Store, in.Path, in.Data, in.Batch, 0, "update")
 			}}.Verb(),
 		verbs.Def[DocsRmIn, any]{Name: "docs.rm", Doc: "Delete documents: path, or paths [..] in one commit.", Effect: access.EffectWrite, Action: authz.DocWrite,
 			Run: func(req verbs.Req, in DocsRmIn) (any, error) {
-				ctx := req.Context
-				p := req.Principal
 				paths := []string(in.Paths)
 				if in.Path != "" {
 					paths = append(paths, in.Path)
@@ -79,7 +73,7 @@ func docsVerbs(e kernelEnv) []*verbs.Verb {
 				for i, path := range paths {
 					items[i] = docItem{Path: path}
 				}
-				return applyDocs(ctx, e, p, in.Store, items, "rm")
+				return applyDocs(req, e, in.Store, items, "rm")
 			}}.Verb(),
 	}
 }
@@ -120,7 +114,7 @@ type docItem struct {
 	IfVersion int64
 }
 
-func writeDocs(ctx context.Context, e kernelEnv, p access.Principal, storeID, path string, data, batch any, ifVersion int64, op string) (any, error) {
+func writeDocs(req verbs.Req, e kernelEnv, storeID, path string, data, batch any, ifVersion int64, op string) (any, error) {
 	var items []docItem
 	if batch != nil {
 		l, ok := listOf(batch)
@@ -146,11 +140,12 @@ func writeDocs(ctx context.Context, e kernelEnv, p access.Principal, storeID, pa
 		}
 		items = append(items, docItem{Path: path, Data: obj, IfVersion: ifVersion})
 	}
-	return applyDocs(ctx, e, p, storeID, items, op)
+	return applyDocs(req, e, storeID, items, op)
 }
 
 // applyDocs writes items in one turn after checking every path's rule.
-func applyDocs(ctx context.Context, e kernelEnv, p access.Principal, id string, items []docItem, op string) (any, error) {
+func applyDocs(req verbs.Req, e kernelEnv, id string, items []docItem, op string) (any, error) {
+	ctx, p := req.Context, req.Principal
 	if len(items) == 0 {
 		return nil, verbs.Errf("invalid_argument", "nothing to write: give path and data, or batch")
 	}
@@ -173,7 +168,7 @@ func applyDocs(ctx context.Context, e kernelEnv, p access.Principal, id string, 
 		}
 	}
 	versions := map[string]int64{}
-	c, err := s.Do(ctx, who(p, d), func(t *store.Turn) error {
+	c, err := s.Do(ctx, req.Permit, func(t *store.Turn) error {
 		for _, it := range items {
 			var v int64
 			var err error

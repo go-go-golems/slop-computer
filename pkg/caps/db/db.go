@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
@@ -100,6 +101,9 @@ type Route struct {
 	Held  rt.Level // the viewer's own level on the store, before the route's ceiling
 	Rules rt.Rules
 	Found bool // another store that exists, whether or not the viewer may read it
+	// Permit is, for a write route (WriteRoute), the viewer's write permit
+	// on the store, at no more than Level, labelled with the view's app.
+	Permit access.Permit
 }
 
 // CanRead reports whether the route's viewer may read path in its store.
@@ -266,20 +270,21 @@ func (d *DB) WriteRoute(ctx context.Context, v *rt.View, path string) (Route, er
 	if r.St == nil || !r.CanWrite(r.Tgt.Path, v.User) {
 		return Route{}, errf("invalid_argument", "this viewer cannot write %q", path)
 	}
+	dec, err := d.K.Access.Decide(ctx, d.Host.Viewer(ctx, v), access.Op{Store: r.St.ID, Effect: access.EffectWrite, Name: "writing " + path})
+	if err != nil {
+		return Route{}, err
+	}
+	if !dec.OK {
+		return Route{}, errf("permission_denied", "%s", dec.Trace[len(dec.Trace)-1])
+	}
+	r.Permit = dec.Permit.Cap(r.Level).Labelled("", v.App+"@"+strconv.Itoa(v.Version))
 	return r, nil
 }
 
-// Who is who a write through r commits as: who, at the viewer's level on
-// the store written.
-func Who(who store.Who, r Route) store.Who {
-	who.Level = r.Level.String()
-	return who
-}
-
 // Write validates and commits one write as one turn of the store the path
-// lives in, as who, or runs the registry verb a registry document's write
+// lives in, with the route's permit, or runs the registry verb a registry document's write
 // stands for. It returns the document's version and the store's rev.
-func (d *DB) Write(ctx context.Context, v *rt.View, who store.Who, in WriteIn) (int64, int64, error) {
+func (d *DB) Write(ctx context.Context, v *rt.View, in WriteIn) (int64, int64, error) {
 	if r, err := d.Route(ctx, v, in.Path, true); err == nil && r.Tgt.Registry {
 		if d.Reg == nil {
 			return 0, 0, errf("invalid_argument", "the registry's documents are not served here")
@@ -309,7 +314,7 @@ func (d *DB) Write(ctx context.Context, v *rt.View, who store.Who, in WriteIn) (
 	}
 	path := r.Tgt.Path
 	var version int64
-	c, err := r.St.Do(ctx, Who(who, r), func(t *store.Turn) error {
+	c, err := r.St.Do(ctx, r.Permit, func(t *store.Turn) error {
 		cur, err := t.GetDoc(path)
 		exists := err == nil
 		if err != nil && !errors.Is(err, store.ErrNotFound) {

@@ -84,7 +84,9 @@ func TestActors(t *testing.T) {
 	// --as a person: bob holds view on t2 through @member? He holds nothing yet.
 	h.fail(admin, "actor.call", map[string]any{"store": "t2", "action": "add", "args": map[string]any{"title": "b"}, "as": "bob@example.com"}, "not_found")
 	h.call(admin, "grant.set", map[string]any{"store": "t2", "subject": personID(t, h, "bob@example.com"), "level": "interact"})
-	if g := h.call(admin, "actor.call", map[string]any{"store": "t2", "action": "add", "args": map[string]any{"title": "b"}, "as": "bob@example.com"}).(map[string]any); g["audience"] != "member" || !strings.HasPrefix(g["by"].(string), "usr_") {
+	// read-only unless --write (identity.As, D8): the action writes
+	h.fail(admin, "actor.call", map[string]any{"store": "t2", "action": "add", "args": map[string]any{"title": "b"}, "as": "bob@example.com"}, "permission_denied")
+	if g := h.call(admin, "actor.call", map[string]any{"store": "t2", "action": "add", "args": map[string]any{"title": "b"}, "as": "bob@example.com", "write": true}).(map[string]any); g["audience"] != "member" || !strings.HasPrefix(g["by"].(string), "usr_") {
 		t.Fatalf("as bob = %v", g)
 	}
 	if b, _ := json.Marshal(h.call(admin, "log.show", map[string]any{"store": "t2"})); !strings.Contains(string(b), "as bob@example.com, by usr_") {
@@ -92,7 +94,7 @@ func TestActors(t *testing.T) {
 	}
 	// --as anonymous succeeds with a guest grant (on t2, so tracker's counts hold).
 	h.call(admin, "grant.set", map[string]any{"store": "t2", "subject": "@guest", "level": "interact"})
-	if g := h.call(admin, "actor.call", map[string]any{"store": "t2", "action": "add", "args": map[string]any{"title": "g"}, "as": "anonymous"}).(map[string]any); g["audience"] != "guest" {
+	if g := h.call(admin, "actor.call", map[string]any{"store": "t2", "action": "add", "args": map[string]any{"title": "g"}, "as": "anonymous", "write": true}).(map[string]any); g["audience"] != "guest" {
 		t.Fatalf("as anonymous = %v", g)
 	}
 	// Policy belongs to the app: an instance is refused, naming it.

@@ -43,6 +43,10 @@ type Kernel struct {
 
 	mc manifestCache
 
+	// system is the kernel acting on its own account (activation, the
+	// guest sweep): the only system root, never reachable from a request.
+	system access.Principal
+
 	// Activate runs migrations and the actor's setup inside activation;
 	// OnActivated hears that a store moved to a new version (P3, actors).
 	Activate    Activator
@@ -67,6 +71,7 @@ func New(cfg *config.Config, sys *sysdb.DB) (*Kernel, error) {
 		Ledger: llm.NewLedger(sys), Gov: policy.NewGovernance(sys), Book: billing.NewBook(sys), Blobs: b,
 		open: map[string]*store.Store{}, subs: map[int]func(*store.Commit){}}
 	k.Access = &access.Checker{Dir: directory{k}}
+	k.system = access.Principal{Subject: access.SystemSubject, Cred: access.Cred{Kind: access.CredSystem}, Door: "kernel"}
 	k.Access.Subscribed = func(ctx context.Context, person string) bool { return k.Standing(ctx, person).Allowed }
 	return k, nil
 }
@@ -144,7 +149,11 @@ func (k *Kernel) SetStoreType(ctx context.Context, p access.Principal, id, typ s
 	if s.Meta("type") == typ {
 		return row, nil
 	}
-	_, err = s.Do(ctx, store.Who{ID: p.ID(), Via: p.ViaLabel()}, func(t *store.Turn) error {
+	pm, err := k.Permit(ctx, p, id)
+	if err != nil {
+		return row, err
+	}
+	_, err = s.Do(ctx, pm, func(t *store.Turn) error {
 		t.Summary = "type " + typ
 		return t.SetMeta("type", typ)
 	})
@@ -181,7 +190,12 @@ func (k *Kernel) CreateStore(ctx context.Context, p access.Principal, n NewStore
 	if n.App != "" {
 		kv["app"] = n.App
 	}
-	_, err = s.Do(ctx, store.Who{ID: p.ID(), Via: p.ViaLabel()}, func(t *store.Turn) error {
+	pm, err := k.Permit(ctx, p, n.ID)
+	if err != nil {
+		_ = k.Registry.RemoveStore(ctx, p.ID(), p.ViaLabel(), n.ID)
+		return row, nil, err
+	}
+	_, err = s.Do(ctx, pm, func(t *store.Turn) error {
 		t.Summary = "created"
 		for key, v := range kv {
 			if err := t.SetMeta(key, v); err != nil {

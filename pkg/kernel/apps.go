@@ -225,7 +225,11 @@ type Activator func(ctx context.Context, t *store.Turn, r Running) error
 func (k *Kernel) activate(ctx context.Context, s *store.Store, r Running) error {
 	n := strconv.FormatInt(r.N, 10)
 	var from string
-	c, err := s.Do(ctx, store.Who{ID: "system", Via: "activate", App: r.App + "@" + n}, func(t *store.Turn) error {
+	pm, err := k.systemPermit(ctx, s.ID, "activate", r.App+"@"+n)
+	if err != nil {
+		return err
+	}
+	c, err := s.Do(ctx, pm, func(t *store.Turn) error {
 		from = t.Meta("app_version")
 		if from == n {
 			return nil // another request activated it first

@@ -74,7 +74,11 @@ func (k *Kernel) SweepGuests(ctx context.Context, cutoff int64) (int, error) {
 			if err != nil {
 				continue
 			}
-			if _, err := st.Do(ctx, store.Who{ID: "system", Via: "sweep"}, func(t *store.Turn) error {
+			pm, err := k.systemPermit(ctx, id, "sweep", "")
+			if err != nil {
+				return 0, err
+			}
+			if _, err := st.Do(ctx, pm, func(t *store.Turn) error {
 				for _, p := range paths {
 					if _, err := t.DeleteDoc(p); err != nil {
 						return err

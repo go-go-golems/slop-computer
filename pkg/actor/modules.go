@@ -634,14 +634,19 @@ func (a *Actor) asSelf(opts goja.Value) bool {
 	return false
 }
 
-// viaBinding is the event's principal narrowed by a transient link that
-// binding b defines (SLOP3-028 §7.3, §9.4): held by this store, for the
-// target only, at most the binding's level when it has one (a binding
-// into the pages' db, with a prefix). It is never stored: it ends with
-// the call. With nobody behind the event the principal is the store
-// itself, so an alarm's call is the store's, narrowed the same way.
-func (a *Actor) viaBinding(b registry.Binding) access.Principal {
+// viaBinding is the event's principal (or, with self, the app's own:
+// Self) narrowed by a transient link that binding b defines (SLOP3-028
+// §7.3, §9.4): held by this store, for the target only, at most the
+// binding's level when it has one (a binding into the pages' db, with a
+// prefix). It is never stored: it ends with the call. With nobody behind
+// the event the principal is the store itself, so an alarm's call is the
+// store's, narrowed the same way; so is a call made {as: 'self'} (§9.4:
+// "Binding.Level caps that too").
+func (a *Actor) viaBinding(b registry.Binding, self bool) access.Principal {
 	p := a.Principal()
+	if self {
+		p = a.Self()
+	}
 	lim := access.NoLimits
 	lim.Stores = []string{b.Target}
 	lim.CanDelegate = false
@@ -653,6 +658,9 @@ func (a *Actor) viaBinding(b registry.Binding) access.Principal {
 	q, err := p.Narrow(link)
 	if err != nil {
 		a.throw(fail("permission_denied", "%v", err))
+	}
+	if self {
+		return q // the app itself: its own door and no step, as Self
 	}
 	return q.Through("store:" + a.st.ID)
 }
@@ -676,12 +684,7 @@ func (a *Actor) storesModule() goja.Value {
 		self := a.asSelf(opts)
 		// who is the handle's principal in the turn in progress: a handle
 		// kept across turns acts for each turn's own caller.
-		who := func(self bool) access.Principal {
-			if self {
-				return a.Self()
-			}
-			return a.viaBinding(b)
-		}
+		who := func(self bool) access.Principal { return a.viaBinding(b, self) }
 		// fresh decides again on every call through the handle, in the
 		// calling turn (SLOP3-007): a handle kept across turns stops working
 		// once the grant to store:<id> (or the caller's access) is gone. It
