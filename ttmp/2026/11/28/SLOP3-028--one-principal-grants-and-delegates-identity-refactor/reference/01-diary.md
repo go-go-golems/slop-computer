@@ -532,3 +532,62 @@ But basically, make up some personas that then test the grove system and the CLI
 
 ### Technical details
 - Branch stack: `c5c6658` (origin/main) ← SLOP3-027 (9 commits) ← `fbf7251`.
+
+## Step 10: Slices A-F landed; PRs, and the vault report
+
+All six slices are on `task/slop3-028-one-principal` (18 commits after phase 0), each verified by rerunning the full suite before the next began. Both branches are pushed and have PRs: #59 (SLOP3-027, Grove) and #60 (SLOP3-028, stacked on #59). The project report is in the go-go-parc vault and pushed.
+
+### Prompt Context
+**User prompt (verbatim):** "yes  and  write a detailed project report for the obsidian vault as a deep dive technical analysis blog post using a textbook writing style (no analogies, see skill).      
+ Commit and push the bsidian vault when done (go-go-parc vault).   
+
+once slice F is done"
+
+**User prompt (verbatim):** "then continue with 027"
+
+**Assistant interpretation:** After F, push the branches and open PRs, write and push the vault report, then start Grove persona testing.
+
+**Inferred user intent:** Make the refactor reviewable and documented, then test Grove with realistic users.
+
+**Commit (code):** fbf7251 … 3dabfca (branch); docs on main up to c98817f
+
+### What I did
+- Reviewed each slice report and accepted or redirected its open decisions:
+  - A: alarms lose `eval` through trusted modules (kept).
+  - B: identity may import access and rt but not net/http (kept); `token`/`tokenId` keys stay in the credentials file because slop v2 shares it.
+  - C1: `{as:'self'}` was not capped by the binding (moved to C2); cross-store reads use the event's principal (kept).
+  - C2: the preview key lives in memory; a read-only principal causes no writes (kept).
+  - D: claimed grants would die after migration 015 (fixed in E).
+  - E: declined my claims-subset rule, which would refuse the guide's own example; Grove checks the narrowing itself (accepted, my rule was wrong).
+  - F: added a consent sheet per pairing (kept, as guide 9.5 asks).
+- Checked F's screenshots for pairing codes (both redacted) and deleted `.playwright-mcp/`, which held a code.
+- Pushed both branches; opened #59 and #60; rebased and pushed the docs on main.
+- Vault: `Projects/2026/11/28/PROJECT REPORT - slop v3 - One Principal - … - A Technical Deep Dive.md` (463 lines), go-go-parc `ecf335e`.
+- Started SLOP3-027 persona round g-1 with a subagent (harness in SLOP3-027 `scripts/11-persona-grove/`).
+
+### Why
+- The coordinator reruns the suite after each slice because a slice report is a claim.
+
+### What worked
+- Thin, ordered slices with explicit out-of-scope lists: no slice had to undo another's work, and each found at least one problem in the previous ones (handoff regression, empty store list, claimed grants, the binding cap).
+
+### What didn't work
+- My slice E brief gave a wrong rule (claims subset at mint); the implementing agent caught it against the guide's own example.
+
+### What I learned
+- Whether slop or the app checks a piece of data depends on whether slop knows what "narrower" means for it. For limits, slop does; for claims, only the app does.
+
+### What was tricky to build
+- Keeping the branch green across a change of the principal's representation, its storage, and its construction rules, in that order.
+
+### What warrants a second pair of eyes
+- PR #60's behavior-change list; the D3 measurement on staging before deploy.
+
+### What should be done in the future
+- Persona testing of Grove (running); a cost measurement of `Decide`, issuer checks and `Resume` under load.
+
+### Code review instructions
+- `gh pr view 60`; the slice diaries `reference/10`-`16`.
+
+### Technical details
+- Branch diff over SLOP3-027: 208 files, +10,259 / -2,666; migrations 013-019.
