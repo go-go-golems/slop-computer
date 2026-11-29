@@ -91,7 +91,7 @@ func TestGroveLayerOne(t *testing.T) {
 	if who["kind"] != "identity" || who["role"] != "implementation" || asJSON(who["claims"]) != `{"client":"Codex CLI","effort":"medium","model":"gpt-6.2-astra","provider":"OpenAI","questions":["T2"],"role":"implementation"}` {
 		t.Fatalf("the cell's whoami: %v", who)
 	}
-	res := verb(agent, "rec add", map[string]any{"kind": "result", "question": "T2", "title": "a schedule IR with six checked passes", "outcome": "implementation", "claims": []any{"exact=true"}}).(map[string]any)
+	res := verb(agent, "rec add result", map[string]any{"question": "T2", "title": "a schedule IR with six checked passes", "outcome": "implementation", "claims": []any{"exact=true"}}).(map[string]any)
 	if res["by"] != "IRWB-033-B" || res["ai"] != "used" {
 		t.Fatalf("the cell's result: %v", res)
 	}
@@ -101,8 +101,8 @@ func TestGroveLayerOne(t *testing.T) {
 	if !strings.Contains(asJSON(rec), `"name":"gpt-6.2-astra"`) || !strings.HasPrefix(rec["via"].(string), "http:"+agentID) {
 		t.Fatalf("records/%s = %v", rid, rec)
 	}
-	failVerb(agent, "rec add", map[string]any{"kind": "review", "question": "T2", "title": "mine", "target": rid, "verdict": "supports"}, "permission_denied")
-	failVerb(agent, "rec add", map[string]any{"kind": "result", "question": "T3", "title": "elsewhere", "outcome": "design"}, "permission_denied")
+	failVerb(agent, "rec add review", map[string]any{"question": "T2", "title": "mine", "target": rid, "verdict": "supports"}, "permission_denied")
+	failVerb(agent, "rec add result", map[string]any{"question": "T3", "title": "elsewhere", "outcome": "design"}, "permission_denied")
 	// Not around the actor either: every Grove collection is written only by it.
 	if st, out := api(t, h, agent, "docs.set", map[string]any{"store": "lab-cw", "path": "records/r9999", "data": map[string]any{"title": "forged"}}); st == 200 {
 		t.Fatalf("the agent wrote a record directly: %v", out)
@@ -122,8 +122,8 @@ func TestGroveLayerOne(t *testing.T) {
 	// A reviewer minted from the same delegate as the cell (Ada's, here) is
 	// on the cell's team: its review does not count.
 	sibling, _ := mint(ada, "teammate", map[string]any{"role": "review", "questions": []any{"T2"}, "provider": "Anthropic", "model": "Claude Opus 5.5"})
-	sv := verb(sibling, "rec add", map[string]any{"kind": "review", "question": "T2", "title": "looks right", "target": rid, "verdict": "supports"}).(map[string]any)
-	sd := verb(ada, "rec add", map[string]any{"kind": "decision", "question": "T2", "title": "T2 is done?", "action": "resolve", "basis": []any{rid, sv["id"]}}).(map[string]any)
+	sv := verb(sibling, "rec add review", map[string]any{"question": "T2", "title": "looks right", "target": rid, "verdict": "supports"}).(map[string]any)
+	sd := verb(ada, "rec add decision", map[string]any{"question": "T2", "title": "T2 is done?", "action": "resolve", "basis": []any{rid, sv["id"]}}).(map[string]any)
 	b := h.browser()
 	b.signIn("ada@example.com")
 	live := h.cfg.Hosts.Live[0]
@@ -160,11 +160,11 @@ func TestGroveLayerOne(t *testing.T) {
 	if who := verb(paired, "lab whoami", map[string]any{}).(map[string]any); who["kind"] != "identity" || who["role"] != "research" || who["id"] != pr["id"] {
 		t.Fatalf("the paired agent's whoami: %v", who)
 	}
-	timing := verb(paired, "rec add", map[string]any{"kind": "result", "question": "T3", "title": "a timing protocol with warm-up and five repeats", "outcome": "design"}).(map[string]any)
+	timing := verb(paired, "rec add result", map[string]any{"question": "T3", "title": "a timing protocol with warm-up and five repeats", "outcome": "design"}).(map[string]any)
 	if timing["by"] != "TIMING-1" || timing["ai"] != "used" {
 		t.Fatalf("the paired agent's result: %v", timing)
 	}
-	failVerb(paired, "rec add", map[string]any{"kind": "result", "question": "T2", "title": "elsewhere", "outcome": "design"}, "permission_denied")
+	failVerb(paired, "rec add result", map[string]any{"question": "T2", "title": "elsewhere", "outcome": "design"}, "permission_denied")
 	h.fail(ada, "actor.call", map[string]any{"store": "lab-cw", "action": "pair", "args": pairArgs}, "permission_denied")
 	if ls := rpc(s, v, "slop.call", map[string]any{"action": "agents"})["result"].([]any); len(ls) != 1 || ls[0].(map[string]any)["id"] != pr["id"] {
 		t.Fatalf("Ada's agents in Grove: %v", ls)
@@ -174,8 +174,8 @@ func TestGroveLayerOne(t *testing.T) {
 	// person decides.
 	other := h.tokenFor("ada@example.com")
 	reviewer, _ := mint(other, "judge", map[string]any{"role": "review", "questions": []any{"T2"}, "provider": "Anthropic", "model": "Claude Opus 5.5"})
-	rv := verb(reviewer, "rec add", map[string]any{"kind": "review", "question": "T2", "title": "reproduced on the GB10", "target": rid, "verdict": "reproduced"}).(map[string]any)
-	dec := verb(ada, "rec add", map[string]any{"kind": "decision", "question": "T2", "title": "T2 is done", "action": "resolve", "basis": []any{rid, rv["id"]}}).(map[string]any)
+	rv := verb(reviewer, "rec add review", map[string]any{"question": "T2", "title": "reproduced on the GB10", "target": rid, "verdict": "reproduced"}).(map[string]any)
+	dec := verb(ada, "rec add decision", map[string]any{"question": "T2", "title": "T2 is done", "action": "resolve", "basis": []any{rid, rv["id"]}}).(map[string]any)
 	flagsOf("T2", `["decision-waiting"]`)
 
 	// Only a person in the page adopts: not the cell, not the person's own delegate.

@@ -80,7 +80,9 @@ defineActor({
       },
     },
     adopt: {
-      requires: 'admin',
+      // ops.authorize checks admin with the rest of what adopting needs, so
+      // a refusal lists everything the caller lacks (round g-1 P-4)
+      requires: 'view',
       run(ctx, a) { return ops.dispatch(env, ctx, 'adopt', { question: a && a.question, decision: a && a.decision }); },
     },
     pair: {

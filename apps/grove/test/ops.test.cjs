@@ -284,3 +284,111 @@ test('P-1: refusals carry their next step in extra.fix', () => {
   fixOf(() => L.me.call('q.get', {}), 'invalid_argument', /^arguments: id \(string\)$/);
   fixOf(() => L.me.unlink('T6', 'uses', 'T'), 'not_found', /link ls --origin T6/);
 });
+
+test('P-2: independence shows before adoption: rec add warns, lab check and q show say why', () => {
+  const L = seeded();
+  const disclose = { provider: 'OpenAI', model: 'gpt-6.2-astra' };
+  const coord = mint(L, 'dlg_co2', { name: 'coordinator', grove: { role: 'coordinator', provider: 'Anthropic', model: 'Claude Opus 5.5' } });
+  const cell = mint(L, 'dlg_cella', { name: 'CELL-A', parent: 'dlg_co2', grove: Object.assign({ role: 'implementation', questions: ['T6'] }, disclose) });
+  const mate = mint(L, 'dlg_revb', { name: 'REVIEW-B', parent: 'dlg_co2', grove: Object.assign({ role: 'review', questions: ['T6'] }, disclose) });
+  assert.equal(L.me.node('T6').independent_review, 'no: no current result yet');
+  const att = cell.record('attempt', 'T6', { title: 'tiled it', phase: 'reported' });
+  assert.equal(att.warnings, undefined);
+  const res = cell.record('result', 'T6', { title: 'it works', outcome: 'implementation' });
+  assert.equal(res.notes, undefined, 'an attempt is on file');
+  assert.equal(L.me.node('T6').independent_review, `no: no supporting review of ${res.id} yet`);
+  // a teammate's review is filed, with a warning naming the rule
+  const v = mate.record('review', 'T6', { title: 'ok', target: res.id, verdict: 'supports' });
+  assert.equal(v.warnings.length, 1);
+  assert.match(v.warnings[0], new RegExp(`^this review will not count for adopting ${res.id}: REVIEW-B, who wrote ${v.id}, was minted under dlg_co2, the delegate that minted CELL-A`));
+  assert.match(v.warnings[0], /independence: a review counts for adopting a result only if its author is independent/);
+  assert.match(L.me.node('T6').independent_review, /^no: REVIEW-B, who wrote r\d+, was minted under dlg_co2/);
+  // a review of an attempt does not count either
+  assert.match(mate.record('review', 'T6', { title: 'fine', target: att.id, verdict: 'supports' }).warnings[0], /an attempt: only a review of a result counts/);
+  // the decision is filed too, and says it cannot be adopted; lab check lists it; q show explains decision-waiting
+  const d = coord.record('decision', 'T6', { title: 'resolve', action: 'resolve', basis: [res.id, v.id] });
+  assert.match(d.warnings[0], /^this decision cannot be adopted as it stands: REVIEW-B, who wrote/);
+  const n = L.me.node('T6');
+  assert.deepEqual(n.flags, ['decision-waiting']);
+  assert.match(n.waiting[0], new RegExp(`^${d.id} \\(resolve\\): cannot be adopted: REVIEW-B`));
+  const w = L.me.check().filter(p => p.where === d.id);
+  assert.equal(w.length, 1);
+  assert.equal(w[0].level, 'warning');
+  assert.match(w[0].message, new RegExp(`^decision ${d.id} on T6 cannot be adopted: REVIEW-B`));
+  assert.match(w[0].fix, /independent contributor/);
+  // a person's review counts: q show says yes, the next decision is adoptable
+  const pv = L.as(session).record('review', 'T6', { title: 'checked', target: res.id, verdict: 'reproduced' });
+  assert.equal(pv.warnings, undefined);
+  assert.equal(L.me.node('T6').independent_review, `yes: ${pv.id} (reproduced ${res.id})`);
+  const d2 = coord.record('decision', 'T6', { title: 'resolve', action: 'resolve', basis: [res.id, pv.id] });
+  assert.equal(d2.warnings, undefined);
+  assert.match(L.me.node('T6').waiting[1], /a person can adopt it in the lab's page/);
+});
+
+test('P-3, P-4: lab schema says adopt is for a person in the page; the refusal lists all it lacks', () => {
+  const L = seeded();
+  const s = L.me.schema().ops.find(o => o.name === 'adopt');
+  assert.deepEqual([s.person, s.session], [true, true]);
+  assert.deepEqual(L.me.schema().ops.find(o => o.name === 'config.set').session, false);
+  const rev = mint(L, 'dlg_rb', { name: 'REVIEW-B', grove: Object.assign({ role: 'review', questions: ['T6'] }, astra) });
+  // REVIEW-B at interact: not a person, not in the page, not admin: all three
+  const asInteract = Object.assign(asDelegate('dlg_rb'), { level: 'interact' });
+  assert.throws(() => L.as(asInteract).adopt('T6', 'r0001'), e => {
+    assert.equal(e.code, 'permission_denied');
+    assert.match(e.message, /^adopt needs a person: you are REVIEW-B, a review identity .*; in the lab's page: you are calling with a delegate \(dlg_rb\), and this lab adopts from sessions only; admin on the lab: you have interact$/);
+    assert.equal(e.extra.lacks.length, 3);
+    assert.match(e.extra.fix, /ask a person who is an admin of the lab to adopt it in the lab's page/);
+    return true;
+  });
+  assert.ok(rev);
+  // the person's own delegate lacks only the page
+  assert.throws(() => L.me.adopt('T6', 'r0001'), e => /^adopt needs in the lab's page: .*sessions only$/.test(e.message) && /lab set --value adopters=people/.test(e.extra.fix));
+});
+
+test('P-7: a --value with a comma keeps it; a piece with no name says how to pass it', () => {
+  assert.deepEqual(grove.kv(['state=done', 'notes=settled in the lab', ' not in the Markdown']), { state: 'done', notes: 'settled in the lab, not in the Markdown' });
+  assert.deepEqual(grove.kv(['a=1', 'b=x=y']), { a: 1, b: 'x=y' });
+  assert.throws(() => grove.kv(['no name here'], 'value'), e => e.code === 'invalid_argument' && /^--value takes name=value; 'no name here' has no name$/.test(e.message) && /one name=value per flag/.test(e.extra.fix));
+});
+
+test('P-8, P-10: importing again moves no question backwards; disagreements are reported', () => {
+  const L = memLab();
+  const me = L.as(myDelegate);
+  const text = fs.readFileSync(BACKLOG, 'utf8');
+  me.import(backlog.parse(text, { root: 'CW' }), { dry: false });
+  assert.deepEqual(Object.keys(me.config().states), ['idea', 'prep', 'decision', 'ready', 'queued', 'running', 'done', 'track']);
+  assert.equal(R.forward({ config: me.config() }, 'queued', 'running'), true);
+  assert.equal(R.forward({ config: me.config() }, 'running', 'queued'), false);
+  assert.equal(R.forward({ config: me.config() }, 'running', 'done'), false, 'only a decision settles');
+  me.question('T2', { state: 'running' });   // an agent's progress, not yet in the backlog
+  me.question('T4', { state: 'queued' });
+  // the backlog moves T4 forward (idea → ready), T2 stays where the lab has it
+  const again = backlog.parse(text.replace('| T4     | an importer                               | idea  ', '| T4     | an importer                               | running'), { root: 'CW' });
+  const dry = me.import(again);
+  assert.deepEqual(dry.kept, [{ id: 'T2', state: 'running', backlog: 'queued' }]);
+  assert.deepEqual(dry.moved, [{ id: 'T4', from: 'queued', to: 'running' }]);
+  const res = me.import(again, { dry: false });
+  assert.deepEqual(res.kept.map(k => k.id), ['T2']);
+  assert.equal(me.node('T2').state, 'running');
+  assert.equal(me.node('T4').state, 'running');
+  assert.equal(me.node('T1').state, 'done', 'settled stay settled');
+  // the index and a heading disagree: reported, the index used
+  const p = backlog.parse(text.replace('### T2: lowering to the GPU _(queued second)_', '### T2: lowering to the GPU _(running)_'), { root: 'CW' });
+  assert.deepEqual(p.disagree, [{ id: 'T2', index: 'queued 2nd', heading: 'running', used: 'index: queued' }]);
+  assert.deepEqual([p.counts.items, p.counts.sections, p.counts.root, p.counts.questions], [p.counts.questions - p.counts.sections - 1, p.counts.sections, 1, p.counts.questions]);
+});
+
+test('P-9: the brief ends with what the caller files; a result with no attempt gets a note', () => {
+  const L = seeded();
+  const cell = mint(L, 'dlg_c9', { name: 'cal-e2', grove: Object.assign({ role: 'implementation', questions: ['T6'] }, astra) });
+  const b = cell.brief('T6');
+  assert.match(b, /### Filing your work\n- What you did: `rec add attempt T6 --title '…' --phase reported`/);
+  assert.match(b, /- What you found: `rec add result T6 --title '…' --outcome <proof\|counterexample/);
+  assert.match(b, /disclosure \(OpenAI gpt-6.2-astra\)/);
+  const rv = mint(L, 'dlg_r9', { name: 'rev', grove: Object.assign({ role: 'review', questions: ['T6'] }, astra) });
+  assert.match(rv.brief('T6'), /rec add review T6 --target <result> --verdict <supports\|reproduced\|challenged>/);
+  assert.doesNotMatch(rv.brief('T6'), /rec add attempt/);
+  assert.match(L.as(guest).brief('T6'), /You may read this lab, not file in it/);
+  const r = cell.record('result', 'T6', { title: 'found it', outcome: 'computation' });
+  assert.deepEqual(r.notes, ['no attempt is filed on T6: work is filed as an attempt (what was done: rec add attempt T6 --title … --phase reported) and a result (what was found)']);
+});

@@ -103,15 +103,23 @@ function httpStore({ url, token, store }) {
 }
 
 // kv turns ["a=1", "b=true", "c=x"] (a CLI list flag) into {a: 1, b: true, c: 'x'}.
-function kv(list) {
+// A CLI list flag splits its value on commas, so --value notes="a, b" arrives
+// as ["notes=a", " b"]: a piece without '=' is the rest of the value before
+// it (round g-1 P-7: it was a TypeError). flag names the flag in a refusal.
+function kv(list, flag) {
   if (!list || !list.length) return undefined;
-  const o = {};
-  for (const s of list) {
-    const i = String(s).indexOf('=');
-    if (i < 1) throw new TypeError(`'${s}' is not name=value`);
-    const k = s.slice(0, i), v = s.slice(i + 1);
-    o[k] = v === 'true' ? true : v === 'false' ? false : v !== '' && !isNaN(Number(v)) ? Number(v) : v;
+  const pairs = [];
+  for (const s of list.map(String)) {
+    const i = s.indexOf('=');
+    if (i >= 1) { pairs.push([s.slice(0, i).trim(), s.slice(i + 1)]); continue; }
+    if (!pairs.length || i === 0) {
+      throw Object.assign(new Error(`--${flag || 'value'} takes name=value; '${s}' has no name`), { code: 'invalid_argument',
+        extra: { fix: `--${flag || 'value'} state=ready --${flag || 'value'} "notes=a, b": one name=value per flag; a comma inside a value is kept` } });
+    }
+    pairs[pairs.length - 1][1] += ',' + s;
   }
+  const o = {};
+  for (const [k, v] of pairs) o[k] = v === 'true' ? true : v === 'false' ? false : v !== '' && !isNaN(Number(v)) ? Number(v) : v;
   return o;
 }
 

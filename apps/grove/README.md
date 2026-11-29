@@ -12,19 +12,23 @@ slop grove lab-cw lab import-backlog --text "$(cat BACKLOG.md)" --root CW --appl
 slop grove lab-cw lab export > TREE.md
 ```
 
-`slop on lab-cw …` is the same as `slop grove lab-cw …`. Verbs read no files, so the backlog goes in as text. Importing again updates the questions and leaves settled ones settled.
+`slop on lab-cw …` is the same as `slop grove lab-cw …`. Verbs read no files, so the backlog goes in as text. The import's answer counts what it parsed (`questions` is the items, the sections and the root) and lists the items whose index status and section heading disagree (it uses the index, and says so).
+
+Importing again updates the questions' fields and moves no question backwards. The lab's `states` are listed in the order work moves through them (a backlog's: idea, prep, decision, ready, queued, running, done); that order is the state machine an import follows (`rules.forward`): an unsettled question takes the backlog's state only when it is later in that order, so a question set to `running` in the lab stays `running` while the backlog still says `queued`. Settling is never forward: settled questions stay settled and only a decision settles one. The dry run and the applied import list `moved` (from, to) and `kept` (the lab's state, the backlog's).
 
 ## The verbs
 
 | Group | Verbs |
 | --- | --- |
 | `q` | `ls [--state --flag --under --parent]`, `show <id>`, `add <id> --title [--parent]`, `set <id> --value field=value`, `tree [root]`, `adopt <q> <decision>` |
-| `rec` | `add <kind> <question> --title …`, `correct <id>`, `withdraw <id> <why>`, `ls [--question --kind --by --all]`, `show <id>` |
+| `rec` | `add attempt\|result\|review\|decision\|question <question> --title …` (each kind's `--help` lists its fields), `correct <id>`, `withdraw <id> <why>`, `ls [question] [--kind --by --all]`, `show <id>` |
 | `link` | `add <origin> <verb> <target> --reason`, `rm`, `ls` |
 | `direction` | `add <id> --person [--date --quote --title --questions]`, `ls` |
-| `lab` | `check`, `export [--format tree\|page\|pages] [--root]`, `config`, `set --value name=value`, `schema`, `whoami` (with an identity's claims), `brief <q>`, `import-backlog` |
+| `lab` | `check`, `export [root] [--format tree\|page\|pages]`, `config`, `set --value name=value`, `schema`, `whoami` (with an identity's claims), `brief <q>` (ends with what you file there), `import-backlog` |
 
-They are MCP tools too: `grove_rec_add`, `grove_q_ls`, … (`slop app tools`).
+They are MCP tools too: `grove_rec_add_result`, `grove_q_ls`, … (`slop app tools`). `slop help grove` is the agent's guide.
+
+Work is filed as an attempt (what was done: `rec add attempt <q> --phase reported`) and a result (what was found: `rec add result <q> --outcome …`). A refusal prints its fix under the message. `rec add` files what it is given and warns on stderr when it will not count as asked: a review whose author is not independent of the result's (below), a decision that adopting would refuse; a result with no attempt on its question gets a note. `lab check` lists the decisions adopting would refuse and why; `q show <q>` says whether the question has an independent current review (`independent_review`) and, when it is flagged `decision-waiting`, whether each waiting decision can be adopted (`waiting`). A `--value` (or `--claims`, `--metrics`) whose value has a comma keeps it: `--value "notes=a, b"`.
 
 ## Who may do what
 
@@ -68,7 +72,7 @@ Nobody but a person adopts, adds directions, changes the vocabulary or imports.
 
 slop never reads claims: they are whatever their maker wrote. So Grove checks the chain: each link that carries Grove claims must narrow the one before it: a lower role (a coordinator hands out the four roles below it; the others hand out nothing), questions inside its parent's (a subtree only if the parent has one, the whole lab only if the parent has it). A delegate that fails may only read, and `lab whoami` says why (`invalid`).
 
-A decision resolves a question only on a current result and a current supporting review (`supports` or `reproduced`) by someone independent of the result's author: not the same delegate, not one minted from the author's delegate (directly or below), and not one minted under the delegate that minted the author (the same coordinator's team, or the same person's delegate). A review by the author's coordinator itself counts, and so does a person's review.
+Adopting needs a person, in the lab's page (unless the lab sets `adopters=people`), with admin on the lab; the refusal lists every one the caller lacks, and `lab schema` marks adopt `person: true, session: true`. A decision resolves a question only on a current result and a current supporting review (`supports` or `reproduced`) by someone independent of the result's author: not the same delegate, not one minted from the author's delegate (directly or below), and not one minted under the delegate that minted the author (the same coordinator's team, or the same person's delegate). A review by the author's coordinator itself counts, and so does a person's review.
 
 **What a delegate is.** An identity's delegate is real containment, enforced by slop on every door: minted with `--store lab-cw --level interact`, it holds at most `interact` on the lab and nothing on any other store of its person; it reads and writes only what that level lets it (here, every Grove write goes through the actor, which applies the role); it cannot mint delegates unless made with `--canDelegate`, and then only narrower ones that die with it; it ends when it expires or when it or any delegate above it is revoked (`slop delegate rm`). What it cannot be stopped from is anything its limits still allow: an `interact` delegate on the lab may file what its role allows under its questions as fast as it likes, and read the whole lab. Its claims are not containment: they are Grove's reading of who it is, checked by Grove, not by slop.
 

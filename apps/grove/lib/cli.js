@@ -18,4 +18,13 @@ const rrow = r => ({
   status: r.withdrawn ? 'withdrawn' : r.superseded_by ? 'superseded by ' + r.superseded_by : 'current', title: r.title,
 });
 
-module.exports = { app, run, clean, qrow, rrow, kv: grove.kv };
+// say prints what the lab said about a record it filed: warnings (it will
+// not count as asked: an un-independent review, a decision adopting would
+// refuse) and notes (what is usually filed with it). stderr, so --format
+// output stays the record.
+function say(r) {
+  for (const w of (r && r.warnings) || []) console.warn('warning: ' + w);
+  for (const n of (r && r.notes) || []) console.warn('note: ' + n);
+}
+
+module.exports = { app, run, say, clean, qrow, rrow, kv: grove.kv };

@@ -156,6 +156,15 @@ function parse(text, opts) {
   for (const r of index) { byId[r.id] = Object.assign({ id: r.id, title: r.title, status: r.status, size: r.size }, items[r.id] ? { item: items[r.id] } : {}); ids.push(r.id); }
   for (const id of order) if (!byId[id]) { const it = items[id]; byId[id] = { id, title: it.heading, status: it.headingStatus || 'idea', size: sizeOf(it.headingStatus), item: it }; ids.push(id); }
   const known = new Set(ids);
+  // an item whose index row and section heading name different states: the
+  // index wins; the import says so (round g-1 P-10)
+  const disagree = [];
+  for (const r of index) {
+    const it = items[r.id];
+    if (it && it.headingStatus && stateOf(it.headingStatus) !== stateOf(r.status)) {
+      disagree.push({ id: r.id, index: r.status, heading: it.headingStatus, used: `index: ${stateOf(r.status)}` });
+    }
+  }
 
   // the plan
   const steps = [];
@@ -183,7 +192,8 @@ function parse(text, opts) {
     const qs = [...new Set((d.text.match(/\b[A-Z][A-Za-z]?[0-9]+[a-z]?\b/g) || []).filter(t => known.has(t)))];
     add('direction.add', { id: 'dir-' + slug(d.title), person: d.person, date: d.date, title: d.title, quote: d.quote, account: d.account, questions: qs });
   }
-  return { title, root, steps, counts: { questions: ids.length + sections.length + 1, links: links.length, directions: directions.length, settled: ids.filter(id => stateOf(byId[id].status) === 'done').length } };
+  return { title, root, steps, disagree, counts: { questions: ids.length + sections.length + 1, items: ids.length, sections: sections.length, root: 1,
+    links: links.length, directions: directions.length, settled: ids.filter(id => stateOf(byId[id].status) === 'done').length } };
 }
 
 module.exports = { parse, stateOf, STATES, FIELDS };

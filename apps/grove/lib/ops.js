@@ -27,7 +27,7 @@ read('records', { question: 'string?', kind: 'string?', by: 'string?', all: 'boo
 read('record.get', { id: 'string' }, (t, a) => R.records(t.L, { all: true }).find(r => r.id === a.id) || R.unknown('record', a.id, t.L.rorder.slice(-16)), 'One record, current or not.');
 read('links', { origin: 'string?', verb: 'string?', target: 'string?' }, (t, a) => R.links(t.L, a), 'Links between questions.');
 read('directions', {}, t => Object.values(t.L.directions).map(clone), 'Who pointed the work where.');
-read('brief', { question: 'string' }, (t, a) => R.brief(t.L, a.question), 'The Markdown brief an agent is given for a question.');
+read('brief', { question: 'string' }, (t, a) => R.brief(t.L, a.question, t.who), 'The Markdown brief an agent is given for a question, ending with how the caller files its work there.');
 read('lab.check', {}, t => R.check(t.L), 'What breaks the invariants: errors and warnings.');
 read('lab.export', { format: 'string?', root: 'string?' }, (t, a) => R.exportText(t.L, a, t.meta), 'The lab or a subtree as Markdown: format tree (default), page or pages.');
 
@@ -47,7 +47,7 @@ op('adopt', { level: 'admin', person: 'adopt', args: { question: 'string', decis
 const IMPORT_STEPS = ['config.set', 'question.put', 'record.add', 'link.add', 'direction.add'];
 
 function schema() {
-  return { version: 1, ops: ops.map(d => ({ name: d.name, doc: d.doc, level: d.level, read: !!d.read, person: d.person === true, args: d.args === 'record' ? 'see rules.recordAdd' : d.args })), roles: clone(R.ROLE) };
+  return { version: 1, ops: ops.map(d => ({ name: d.name, doc: d.doc, level: d.level, read: !!d.read, person: !!d.person, session: d.person === 'adopt', args: d.args === 'record' ? 'see rules.recordAdd' : d.args })), roles: clone(R.ROLE) };
 }
 
 // ------------------------------------------------------------------ who is calling
@@ -117,7 +117,25 @@ function publicWho(w) {
   return o;
 }
 
+// adoptNeeds: what adopting asks of the caller that it lacks, all of it
+// (round g-1 P-4: the refusal named the first only). Empty: it may.
+function adoptNeeds(who, level, L) {
+  const lacks = [];
+  if (who.kind === 'identity') lacks.push(`a person: you are ${who.label}, a ${who.role} identity (by its delegate's Grove claims)`);
+  else if (who.kind !== 'person') lacks.push(`a person: you are ${who.label}, ${who.kind === 'store' ? 'the store' : 'not signed in'}`);
+  if (!who.session && L.config.adopters !== 'people') lacks.push(`in the lab's page: you are calling ${who.token ? 'with a delegate (' + who.token + ')' : 'from outside a session'}, and this lab adopts from sessions only`);
+  if ((RANKS[level] || 0) < RANKS.admin) lacks.push(`admin on the lab: you have ${level || 'no level'}`);
+  return lacks;
+}
+
 function authorize(def, who, level, L) {
+  if (def.person === 'adopt') {
+    const lacks = adoptNeeds(who, level, L);
+    if (lacks.length) fail('permission_denied', `adopt needs ${lacks.join('; ')}`, { lacks,
+      fix: who.kind === 'person' && L.config.adopters !== 'people' ? 'adopt in the workbench (the lab\'s page), or an admin sets adopters=people (lab set --value adopters=people) to allow your own delegate'
+        : 'record a decision (rec add decision …) and ask a person who is an admin of the lab to adopt it in the lab\'s page' });
+    return;
+  }
   if (def.read) { if (who.kind === 'store') fail('permission_denied', `${def.name} is not for the store`); return; }
   if (who.kind === 'guest' || who.kind === 'store') fail('permission_denied', `${def.name} writes; sign in`, { fix: 'slop auth login (a person), or slop auth pair <code> with the code a person in the lab gave you' });
   if ((RANKS[level] || 0) < RANKS[def.level]) fail('permission_denied', `${def.name} needs ${def.level}; ${who.label} has ${level || 'no level'}`, { fix: `ask an admin of the lab for ${def.level} (slop grant …), or a delegate with it` });
@@ -125,9 +143,6 @@ function authorize(def, who, level, L) {
     if (who.invalid) fail('permission_denied', `${who.label}'s Grove claims do not hold: ${who.invalid}`, { fix: "mint it again with claims inside its parent's: slop delegate new … --claims grove='{…}'" });
     if (def.person) fail('permission_denied', `${def.name} is for a person; ${who.label} is a ${who.role} (by its delegate's Grove claims)`, def.name === 'adopt' ? { fix: 'record a decision and ask the person to adopt it in the workbench' } : undefined);
     if (!R.ROLE[who.role].ops.includes(def.name)) fail('permission_denied', `the role '${who.role}' may not run ${def.name}`, { fix: `the role ${who.role} runs: ${R.ROLE[who.role].ops.join(', ')}` });
-  }
-  if (def.person === 'adopt' && !who.session && L.config.adopters !== 'people') {
-    fail('permission_denied', 'adopt is for a person in the page: this lab adopts from sessions only', { fix: 'adopt in the workbench, or set config adopters: people to allow your own delegate' });
   }
 }
 
@@ -190,6 +205,10 @@ function runPlan(t, def, a, level) {
   return { out, counts };
 }
 
+// stateMoves: what an import does to existing questions' states: moved
+// (forward) and kept (the backlog would move them backwards, or unsettle them).
+const stateMoves = t => ({ moved: t.moved || [], kept: t.kept || [] });
+
 // ------------------------------------------------------------------ pairing an agent
 // pairSpec is what a person in the page asks slop to pair (the actor's
 // pair action, through use('agents')): an agent with Grove claims, on this
@@ -241,9 +260,10 @@ function dispatch(env, ctx, name, args) {
     for (const q of qs) if (t.L.q[q]) { const f = R.flags(t.L, q); if (f.length) flags[q] = f; }
     const res = { dry: true, steps: out.length, counts, writes: t.list().length, flags, check: R.check(t.L).filter(p => p.level === 'error') };
     if (def.name === 'apply') res.results = out;
+    else Object.assign(res, stateMoves(t));
     return res;
   }
   env.commit(ctx, t);
-  return def.name === 'apply' ? { results: out, writes: t.list().length } : { steps: out.length, counts, writes: t.list().length };
+  return def.name === 'apply' ? { results: out, writes: t.list().length } : Object.assign({ steps: out.length, counts, writes: t.list().length }, stateMoves(t));
 }
 module.exports = { ops, byName, schema, identify, dispatch, authorize, checkArgs, pairSpec };

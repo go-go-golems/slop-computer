@@ -144,7 +144,18 @@ function node(L, id) {
   const recs = L.rorder.map(k => L.records[k]).filter(r => r.question === id);
   const count = {};
   for (const r of recs) if (isCurrent(L, r)) count[r.kind] = (count[r.kind] || 0) + 1;
-  return Object.assign(clone(q), { flags: flags(L, id), path: path(L, id), children: children(L, id), links, directions: dirs, records: count });
+  const f = flags(L, id);
+  const out = Object.assign(clone(q), { flags: f, path: path(L, id), children: children(L, id), links, directions: dirs, records: count });
+  if (q.state !== L.config.group) out.independent_review = independentReview(L, id);
+  // decision-waiting: say whether a person could adopt each waiting decision
+  if (f.includes('decision-waiting')) out.waiting = waiting(L, id).map(d => { const p = adoptProblems(L, d); return `${d.id} (${d.action}): ${p.length ? 'cannot be adopted: ' + p.join('; ') : 'a person can adopt it in the lab\'s page'}`; });
+  return out;
+}
+// waiting: the current decisions on a question newer than the adopted one.
+function waiting(L, id) {
+  const q = L.q[id];
+  const ad = q && q.adopted && L.records[q.adopted.decision];
+  return L.rorder.map(k => L.records[k]).filter(r => r.question === id && r.kind === 'decision' && isCurrent(L, r) && r.id !== (ad && ad.id) && r.seq > (ad ? ad.seq : -1));
 }
 
 function find(L, f) {
@@ -184,8 +195,9 @@ function links(L, f) {
   return Object.values(L.links).filter(l => Object.entries(f).every(([k, v]) => v === undefined || v === null || v === '' || l[k] === v)).map(clone);
 }
 
-// brief: the Markdown an agent is given for a question (the prototype's).
-function brief(L, id) {
+// brief: the Markdown an agent is given for a question (the prototype's),
+// ending with how the caller files its work there (round g-1 P-9).
+function brief(L, id, who) {
   const n = node(L, id);
   const out = [`## ${n.id} · ${n.title}  (${n.state})`, `Path: ${n.path.join(' › ')}`];
   if (n.summary) out.push(n.summary);
@@ -196,7 +208,28 @@ function brief(L, id) {
   if (ds.length) out.push('### Direction\n' + ds.map(d => `- ${d.person}${d.date ? ', ' + d.date : ''}: ${d.quote ? '“' + d.quote + '”' : d.title}`).join('\n'));
   const dead = records(L, { question: id }).filter(r => r.outcome === 'dead_end' || r.phase === 'abandoned');
   out.push('### Already tried, do not repeat\n' + (dead.length ? dead.map(r => `- ${r.title} (${r.id})`).join('\n') : '- (none recorded)'));
+  if (who) out.push('### Filing your work\n' + filing(L, id, who));
   return out.join('\n\n');
+}
+
+// filing: what the caller files on a question, by its role (the brief's end).
+function filing(L, id, who) {
+  const role = who.kind === 'identity' ? who.role : who.kind;
+  const results = records(L, { question: id, kind: 'result' });
+  const work = [
+    `- What you did: \`rec add attempt ${id} --title '…' --phase reported\` (started while you work, abandoned if you stop).`,
+    `- What you found: \`rec add result ${id} --title '…' --outcome <${L.config.outcomes.join('|')}>\`, with --source (path#anchor or repo@commit:path) and a short --body.`,
+  ];
+  const review = [
+    `- A review: \`rec add review ${id} --target <result> --verdict <${L.config.verdicts.join('|')}> --title '…'\`${results.length ? ` (current results: ${results.map(r => r.id).join(', ')})` : ''}.`,
+    `- It counts for adopting only if ${INDEPENDENT.replace(/^a review counts for adopting a result only if /, '')}. rec add warns when it would not; q show ${id} says whether ${id} has one.`,
+  ];
+  const decide = `- A decision is a proposal: \`rec add decision ${id} --action resolve --basis <result>,<review> --title '…'\`; a person adopts it in the lab's page.`;
+  const disclose = who.kind === 'identity' ? [`- Your records carry your delegate's disclosure (${who.disclose ? [who.disclose.provider, who.disclose.name].filter(Boolean).join(' ') : 'ai_use none'}); lab whoami shows it.`] : [];
+  if (role === 'guest' || role === 'store' || who.invalid) return '- You may read this lab, not file in it (lab whoami says why).';
+  if (role === 'review' || role === 'evaluator') return review.concat(disclose).join('\n');
+  if (role === 'research' || role === 'implementation') return work.concat(disclose, ['- Reviews come from a review identity or a person; decisions from a coordinator or a person.']).join('\n');
+  return work.concat(review, [decide], disclose).join('\n');
 }
 
 // check: what breaks the invariants (design 8.4), for direct edits and imports.
@@ -221,6 +254,11 @@ function check(L) {
     if (r.ai_use === 'used' && !(r.tools || []).length) add('error', id, 'ai_use is used but no tools are disclosed');
     if (r.kind === 'review' && r.target !== r.question && !(L.records[r.target] && L.records[r.target].question === r.question)) add('error', id, `review target ${r.target} is not on ${r.question}`);
     if (r.kind === 'decision') for (const b of r.basis || []) if (!L.records[b]) add('error', id, `basis ${b} is missing`);
+  }
+  // decisions waiting on a question that adopting would refuse
+  for (const k of L.order) for (const d of waiting(L, k)) {
+    const p = adoptProblems(L, d);
+    if (p.length) add('warning', d.id, `decision ${d.id} on ${k} cannot be adopted: ${p.join('; ')}`, ADOPT_FIX);
   }
   return P;
 }
@@ -300,6 +338,52 @@ function dependence(A, V) {
   return null;
 }
 
+// INDEPENDENT is the rule dependence applies, in words: what a warning,
+// lab check, q show and the adopt refusal cite.
+const INDEPENDENT = 'a review counts for adopting a result only if its author is independent of the result\'s: not the same contributor, not minted from it, and not minted under the delegate that minted it (an ancestor\'s review counts)';
+const SUPPORTS = ['supports', 'reproduced'];
+
+// reviewProblem: why the current review V would not count for adopting
+// anything, or null (round g-1 P-2: the rule ran only inside adopt).
+function reviewProblem(L, V) {
+  if (!SUPPORTS.includes(V.verdict)) return null;   // a challenge is not a basis; nothing to warn
+  const A = L.records[V.target];
+  if (!A) return null;                               // a review of the question itself
+  if (A.kind !== 'result') return `${V.id} reviews ${A.id}, ${A.kind === 'attempt' ? 'an attempt' : 'a ' + A.kind}: only a review of a result counts for adopting`;
+  if (!isCurrent(L, A)) return `${A.id} is no longer current (${L.withdrawn[A.id] ? 'withdrawn' : 'superseded by ' + L.succ[A.id]}): review the current version`;
+  return dependence(A, V);
+}
+
+// adoptProblems: why decision d could not be adopted on its question, as a
+// list (empty: a person in the page can adopt it). adopt refuses with all of
+// them; lab check, q show and rec add decision report them first.
+function adoptProblems(L, d) {
+  const P = [];
+  if (!isCurrent(L, d)) P.push(L.withdrawn[d.id] ? `${d.id} is withdrawn` : `${d.id} is superseded by ${L.succ[d.id]}`);
+  if (d.action !== 'resolve' || d.imported) return P;
+  const basis = (d.basis || []).map(b => L.records[b]);
+  const results = basis.filter(r => r && r.kind === 'result' && r.question === d.question && isCurrent(L, r));
+  if (!results.length) { P.push(`${d.id} cites no current result on ${d.question}`); return P; }
+  const reviews = basis.filter(v => v && v.kind === 'review' && SUPPORTS.includes(v.verdict) && isCurrent(L, v) && results.some(x => x.id === v.target));
+  if (!reviews.length) { P.push(`${d.id} cites no current supporting review (supports or reproduced) of the result${results.length > 1 ? 's' : ''} it cites (${results.map(r => r.id).join(', ')})`); return P; }
+  const why = reviews.map(v => dependence(L.records[v.target], v));
+  if (why.every(Boolean)) P.push(...why);
+  return P;
+}
+
+// independentReview: the question's current supporting reviews of its
+// current results, and whether one of them is independent (q show).
+function independentReview(L, id) {
+  const recs = L.rorder.map(k => L.records[k]).filter(r => r.question === id && isCurrent(L, r));
+  const results = recs.filter(r => r.kind === 'result');
+  if (!results.length) return 'no: no current result yet';
+  const reviews = recs.filter(v => v.kind === 'review' && SUPPORTS.includes(v.verdict) && results.some(r => r.id === v.target));
+  if (!reviews.length) return `no: no supporting review of ${results.map(r => r.id).join(', ')} yet`;
+  const ok = reviews.find(v => !dependence(L.records[v.target], v));
+  if (ok) return `yes: ${ok.id} (${ok.verdict} ${ok.target})`;
+  return 'no: ' + reviews.map(v => dependence(L.records[v.target], v)).join('; ');
+}
+
 // covers: is question q inside an identity's scope?
 function covers(L, scope, q) {
   if (!scope || !(scope.questions || []).length) return true;
@@ -359,11 +443,32 @@ function questionPut(t, a) {
     return clone(nq);
   }
   delete fields.at;
-  // an import updates a question's fields; it does not unsettle it
-  if (t.imp && q.adopted && fields.state !== undefined && fields.state !== L.config.settled) delete fields.state;
+  // an import updates a question's fields; it does not unsettle it, nor
+  // move it backwards (round g-1 P-8): see forward
+  if (t.imp && fields.state !== undefined && fields.state !== q.state) {
+    if (q.adopted) { if (fields.state !== L.config.settled) delete fields.state; }   // settled stay settled
+    else if (!forward(L, q.state, fields.state)) {
+      (t.kept = t.kept || []).push({ id, state: q.state, backlog: fields.state });
+      delete fields.state;
+    } else (t.moved = t.moved || []).push({ id, from: q.state, to: fields.state });
+  }
   Object.assign(q, clone(fields));
   t.put('q/' + id, q);
   return clone(q);
+}
+
+// forward: is state b later than a in the lab's states? config.states lists
+// a lab's states in the order work moves through them (a backlog's: idea,
+// prep, decision, ready, queued, running, done); that order is the state
+// machine an import follows: it moves an unsettled question only forward,
+// so a question an agent set to running stays running when the backlog
+// still says queued. Settling is not forward: only a decision settles. A
+// state the order does not have (removed from config) may move anywhere.
+function forward(L, a, b) {
+  const order = Object.keys(L.config.states);
+  const i = order.indexOf(a), j = order.indexOf(b);
+  if (b === L.config.settled) return false;
+  return i < 0 || j > i;
 }
 
 function contributor(who, roles) {
@@ -437,6 +542,7 @@ function recordAdd(t, a) {
   if (a.supersedes) r.supersedes = a.supersedes;
   L.records[r.id] = r; L.rorder.push(r.id);
   t.put('records/' + r.id, r);
+  const said = t.imp ? { warnings: [], notes: [] } : recordWarnings(L, r);
   // an imported decision settles its question (design 14.1)
   if (kind === 'decision' && r.imported) {
     const q = L.q[qid];
@@ -444,7 +550,29 @@ function recordAdd(t, a) {
     q.state = r.action === 'resolve' ? L.config.settled : L.config.reopened;
     t.put('q/' + qid, q);
   }
-  return recordView(L, r);
+  const view = recordView(L, r);
+  if (said.warnings.length) view.warnings = said.warnings;
+  if (said.notes.length) view.notes = said.notes;
+  return view;
+}
+
+// recordWarnings: what a record filed as asked will not do (warnings, round
+// g-1 P-2), and what is usually filed with it (notes, P-9). The record is
+// filed; the caller is told now, not at adoption.
+function recordWarnings(L, r) {
+  const W = [], N = [];
+  if (r.kind === 'review') {
+    const p = reviewProblem(L, r);
+    if (p) W.push(`this review will not count for adopting ${r.target}: ${p} (independence: ${INDEPENDENT})`);
+  }
+  if (r.kind === 'decision') {
+    const p = adoptProblems(L, r);
+    if (p.length) W.push(`this decision cannot be adopted as it stands: ${p.join('; ')} (independence: ${INDEPENDENT})`);
+  }
+  if (r.kind === 'result' && !L.rorder.some(k => L.records[k].kind === 'attempt' && L.records[k].question === r.question)) {
+    N.push(`no attempt is filed on ${r.question}: work is filed as an attempt (what was done: rec add attempt ${r.question} --title … --phase reported) and a result (what was found)`);
+  }
+  return { warnings: W, notes: N };
 }
 
 function ownOr(t, r) {
@@ -518,6 +646,8 @@ function directionAdd(t, a) {
   return clone(d);
 }
 
+const ADOPT_FIX = `cite a current result and a supporting review of it by an independent contributor (${INDEPENDENT.replace(/^a review counts for adopting a result only if its author is independent of the result's: /, '')}); then a person adopts it in the lab's page`;
+
 // adopt: the one way to settle a question (design 9.7). The caller checks
 // that who may adopt at all; this checks the decision.
 function adopt(t, a) {
@@ -526,22 +656,8 @@ function adopt(t, a) {
   const d = current(L, a.decision);
   if (d.kind !== 'decision' || d.question !== q.id) fail('invalid_argument', `${a.decision} is not a decision on ${q.id}`, { fix: `rec ls ${q.id} --kind decision lists its decisions` });
   if (L.withdrawn[d.id]) fail('conflict', `${d.id} is withdrawn`, { fix: 'record a new decision' });
-  if (d.action === 'resolve') {
-    const basis = (d.basis || []).map(b => L.records[b]);
-    const results = basis.filter(r => r && r.kind === 'result' && r.question === q.id && isCurrent(L, r));
-    if (!results.length) fail('invalid_argument', `decision ${d.id} cites no current result on ${q.id}`, { fix: 'a resolve cites a current result and a supporting review of it' });
-    const reasons = [];
-    const ok = basis.some(v => {
-      if (!v || v.kind !== 'review' || !['supports', 'reproduced'].includes(v.verdict) || !isCurrent(L, v)) return false;
-      const r = results.find(x => x.id === v.target);
-      if (!r) return false;
-      const why = dependence(r, v);
-      if (why) reasons.push(why);
-      return !why;
-    });
-    if (!ok) fail('invalid_argument', `decision ${d.id} cannot resolve ${q.id}: ${reasons.length ? reasons.join('; ') : 'its basis has no current supporting review of a current result it cites'}`,
-      { fix: 'cite a current result and a supporting review of it by an independent contributor (not its author, not minted from its author, and not minted under the delegate that minted its author)' });
-  }
+  const problems = adoptProblems(L, d);
+  if (problems.length) fail('invalid_argument', `decision ${d.id} cannot resolve ${q.id}: ${problems.join('; ')}`, { fix: ADOPT_FIX, problems });
   q.adopted = { decision: d.id, by: t.who.id, at: t.now };
   q.state = d.action === 'resolve' ? L.config.settled : L.config.reopened;
   t.put('q/' + q.id, q);
@@ -551,5 +667,6 @@ function adopt(t, a) {
 module.exports = {
   fail, near, unknown, clone, DEFAULT_CONFIG, KINDS, ROLES, ROLE, RANK, ID,
   empty, load, flags, node, find, records, links, brief, check, page, exportText, current, isCurrent, covers, dependence,
+  reviewProblem, adoptProblems, independentReview, INDEPENDENT, forward,
   tx, setConfig, questionPut, recordAdd, recordCorrect, recordWithdraw, linkAdd, linkRm, directionAdd, adopt,
 };

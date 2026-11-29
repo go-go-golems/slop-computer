@@ -20,10 +20,10 @@ __verb__('add', { parents: ['q'], short: 'Add a question', fields: {
   summary: { help: 'What would settle it' }, next: { help: 'The next step' }, source: { help: 'Where it comes from' },
 } });
 
-function set(id, value) { return cli.qrow(cli.run(a => a.question(id, cli.kv(value) || {}))); }
+function set(id, value) { return cli.qrow(cli.run(a => a.question(id, cli.kv(value, 'value') || {}))); }
 __verb__('set', { parents: ['q'], short: 'Change fields of a question', fields: {
   id: { argument: true, help: 'The question' },
-  value: { type: 'stringList', required: true, help: 'field=value, repeated: state=ready, next=…' },
+  value: { type: 'stringList', required: true, help: 'field=value, repeated: --value state=ready --value "notes=a, b" (a comma inside a value is kept). Fields: lab config' },
 } });
 
 function tree(root) { return cli.run(a => a.export(cli.clean({ format: 'tree', root }))); }

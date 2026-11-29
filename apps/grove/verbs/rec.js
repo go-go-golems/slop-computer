@@ -1,32 +1,75 @@
-// Records, append-only: slop grove <lab> rec <verb>.
+// Records, append-only: slop grove <lab> rec <verb>. Filing is one verb per
+// kind (rec add result <question> …), so each kind's --help shows only its
+// fields (round g-1 P-6: the union of every kind's flags misled agents).
 const cli = require('../lib/cli.js');
 
-function add(kind, question, title, outcome, verdict, target, revision, action, basis, phase, source, body, claims, metrics) {
-  return cli.rrow(cli.run(a => a.record(kind, question, cli.clean({ title, outcome, verdict, target, revision, action, basis, phase, source, body, claims: cli.kv(claims), metrics: cli.kv(metrics) }))));
-}
-__verb__('add', { parents: ['rec'], short: 'File an attempt, result, review, decision or question record', fields: {
-  kind: { argument: true, type: 'choice', choices: ['attempt', 'result', 'review', 'decision', 'question'], help: 'The kind of record' },
-  question: { argument: true, help: 'The question (for a question record: its parent)' },
+// Each kind's verb lists the common fields (question, title, source, body,
+// claims) itself: __verb__ metadata is a literal.
+const file = (kind, question, fields) => { const r = cli.run(a => a.record(kind, question, cli.clean(fields))); cli.say(r); return cli.rrow(r); };
+
+function attempt(question, title, phase, source, body, claims) { return file('attempt', question, { title, phase, source, body, claims: cli.kv(claims, 'claims') }); }
+__verb__('attempt', { parents: ['rec', 'add'], short: 'File an attempt: what was done (then a result: what was found)', fields: {
+  question: { argument: true, help: 'The question it is on' },
   title: { required: true, help: 'One line: what was found or done' },
-  outcome: { help: 'A result: proof, counterexample, computation, implementation, design, partial or dead_end' },
-  verdict: { help: 'A review: supports, reproduced or challenged' },
-  target: { help: 'A review: the record it judges' },
-  revision: { help: 'A review of the question itself: the revision it judged' },
-  action: { help: 'A decision: resolve or reopen' },
-  basis: { type: 'stringList', help: 'A decision: the records it rests on' },
-  phase: { help: 'An attempt: started, reported or abandoned' },
-  source: { help: 'path#anchor, or repo@commit:path' },
+  source: { help: 'Where it is shown: path#anchor, or repo@commit:path' },
   body: { help: 'Markdown; keep it short and link the report' },
-  claims: { type: 'stringList', help: 'name=value, e.g. exact=true' },
-  metrics: { type: 'stringList', help: 'name=value, e.g. geomean=1.86 (evaluators)' },
+  claims: { type: 'stringList', help: 'name=value, repeated: --claims exact=true --claims gpu=GB10' },
+  phase: { type: 'choice', choices: ['started', 'reported', 'abandoned'], help: 'started (doing it), reported (done; its result follows) or abandoned (an abandoned attempt shows in the brief as tried)' },
+} });
+
+function result(question, title, outcome, source, body, claims) { return file('result', question, { title, outcome, source, body, claims: cli.kv(claims, 'claims') }); }
+__verb__('result', { parents: ['rec', 'add'], short: 'File a result: what was found (file the attempt that did it too)', fields: {
+  question: { argument: true, help: 'The question it is on' },
+  title: { required: true, help: 'One line: what was found or done' },
+  source: { help: 'Where it is shown: path#anchor, or repo@commit:path' },
+  body: { help: 'Markdown; keep it short and link the report' },
+  claims: { type: 'stringList', help: 'name=value, repeated: --claims exact=true --claims gpu=GB10' },
+  outcome: { required: true, help: "What kind of result: proof, counterexample, computation, implementation, design, partial or dead_end (the lab's outcomes: lab config)" },
+} });
+
+function review(question, title, target, verdict, revision, metrics, source, body, claims) { return file('review', question, { title, target, verdict, revision, metrics: cli.kv(metrics, 'metrics'), source, body, claims: cli.kv(claims, 'claims') }); }
+__verb__('review', { parents: ['rec', 'add'], short: 'File a review of a record (it counts for adopting only if its author is independent of the result\'s)', fields: {
+  question: { argument: true, help: 'The question it is on' },
+  title: { required: true, help: 'One line: what was found or done' },
+  source: { help: 'Where it is shown: path#anchor, or repo@commit:path' },
+  body: { help: 'Markdown; keep it short and link the report' },
+  claims: { type: 'stringList', help: 'name=value, repeated: --claims exact=true --claims gpu=GB10' },
+  target: { required: true, help: 'The record it judges (a result, for adoption), or the question itself with --revision' },
+  verdict: { required: true, help: 'supports, reproduced or challenged' },
+  revision: { help: 'A review of the question itself: the revision it judged' },
+  metrics: { type: 'stringList', help: 'name=value, repeated (geomean=1.86); evaluators' },
+} });
+
+function decision(question, title, action, basis, source, body, claims) { return file('decision', question, { title, action, basis, source, body, claims: cli.kv(claims, 'claims') }); }
+__verb__('decision', { parents: ['rec', 'add'], short: 'File a decision (a proposal: a person adopts it in the lab\'s page)', fields: {
+  question: { argument: true, help: 'The question it is on' },
+  title: { required: true, help: 'One line: what was found or done' },
+  source: { help: 'Where it is shown: path#anchor, or repo@commit:path' },
+  body: { help: 'Markdown; keep it short and link the report' },
+  claims: { type: 'stringList', help: 'name=value, repeated: --claims exact=true --claims gpu=GB10' },
+  action: { type: 'choice', choices: ['resolve', 'reopen'], required: true, help: 'resolve (settles the question once adopted) or reopen' },
+  basis: { type: 'stringList', help: 'The records it rests on: a resolve cites a current result and an independent supporting review of it' },
+} });
+
+function question(question, title, id, summary, source, body, claims) { return file('question', question, { title, id, summary, source, body, claims: cli.kv(claims, 'claims') }); }
+__verb__('question', { parents: ['rec', 'add'], short: 'File a question record: a new question under this one', fields: {
+  title: { required: true, help: 'One line: what was found or done' },
+  source: { help: 'Where it is shown: path#anchor, or repo@commit:path' },
+  body: { help: 'Markdown; keep it short and link the report' },
+  claims: { type: 'stringList', help: 'name=value, repeated: --claims exact=true --claims gpu=GB10' },
+  question: { argument: true, help: 'Its parent question' },
+  id: { help: 'The new question\'s id (default Q0001, …)' },
+  summary: { help: 'What would settle it' },
 } });
 
 function correct(id, title, body, source, outcome, verdict, claims) {
-  return cli.rrow(cli.run(a => a.correct(id, cli.clean({ title, body, source, outcome, verdict, claims: cli.kv(claims) }))));
+  const r = cli.run(a => a.correct(id, cli.clean({ title, body, source, outcome, verdict, claims: cli.kv(claims, 'claims') })));
+  cli.say(r);
+  return cli.rrow(r);
 }
 __verb__('correct', { parents: ['rec'], short: 'File a correction that supersedes a record', fields: {
   id: { argument: true, help: 'The record' }, title: { help: 'New title' }, body: { help: 'New body' }, source: { help: 'New source' },
-  outcome: { help: 'New outcome' }, verdict: { help: 'New verdict' }, claims: { type: 'stringList', help: 'name=value' },
+  outcome: { help: 'New outcome (a result)' }, verdict: { help: 'New verdict (a review)' }, claims: { type: 'stringList', help: 'name=value' },
 } });
 
 function withdraw(id, why) { return cli.rrow(cli.run(a => a.withdraw(id, why))); }
@@ -34,7 +77,7 @@ __verb__('withdraw', { parents: ['rec'], short: 'Withdraw a record, saying why',
 
 function ls(question, kind, by, all, last) { return cli.run(a => a.records(cli.clean({ question, kind, by, all, last })).map(cli.rrow)); }
 __verb__('ls', { parents: ['rec'], short: 'List current records (--all: superseded and withdrawn too)', fields: {
-  question: { help: 'Only on this question' }, kind: { help: 'Only this kind' }, by: { help: 'Only by this contributor id' },
+  question: { argument: true, default: '', help: 'Only on this question' }, kind: { help: 'Only this kind: attempt, result, review, decision or question' }, by: { help: 'Only by this contributor id' },
   all: { type: 'bool', help: 'Include superseded and withdrawn records' }, last: { type: 'int', help: 'Only the last n' },
 } });
 
