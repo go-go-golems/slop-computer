@@ -389,13 +389,18 @@ func (m *Manager) turnPermit(ctx context.Context, a *Actor, ev *event) (access.P
 	return d.Permit.Labelled(ev.via, a.key), nil
 }
 
-// withLLM adds what the payer may spend on the LLM this month.
-func (m *Manager) withLLM(ctx context.Context, v *Visitor) {
+// withLLM adds what the payer may spend on the LLM this month, cut to
+// what the caller's chain has left when one of its delegates has a budget
+// with less (Source is then that delegate's id).
+func (m *Manager) withLLM(ctx context.Context, v *Visitor, links []string) {
 	if v.Payer == "" {
 		v.LLM = &llm.LLM{}
 		return
 	}
 	l := m.K.Ledger.LLMFor(ctx, v.Payer, v.Audience)
+	if left, link, ok := m.K.Ledger.LinksLeft(ctx, links); ok && l.Allowed && (l.Remaining == nil || left < *l.Remaining) {
+		l.Remaining, l.Source = &left, link
+	}
 	v.LLM = &l
 }
 
@@ -430,7 +435,7 @@ func (m *Manager) VisitorOf(ctx context.Context, p access.Principal, storeID str
 		v.Payer = p.ID() // a store pays for its own model calls
 	} // a visitor without an id is never charged
 	v.Cause = p.Cause()
-	m.withLLM(ctx, &v)
+	m.withLLM(ctx, &v, p.Budgets())
 	return v
 }
 

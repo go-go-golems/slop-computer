@@ -89,6 +89,24 @@ func (d *Ledger) CheckLinks(ctx context.Context, links []string) error {
 	return err
 }
 
+// LinksLeft is what the chain's budgeted delegates (links) have left
+// after their spent and open holds: the least of them and its id, or ok
+// false when none of them has a budget. Nothing is held: this is for
+// showing (ctx.visitor.llm), not for charging.
+func (d *Ledger) LinksLeft(ctx context.Context, links []string) (left int64, link string, ok bool) {
+	for _, id := range links {
+		var budget, spent, reserved int64
+		if err := d.QueryRowContext(ctx, `SELECT budget, spent, reserved FROM delegates WHERE id = ?`, id).Scan(&budget, &spent, &reserved); err != nil || budget < 0 {
+			continue
+		}
+		avail := max(0, budget-spent-reserved)
+		if !ok || avail < left {
+			left, link, ok = avail, id, true
+		}
+	}
+	return left, link, ok
+}
+
 // HoldTTL is how long a hold may stay open before ExpireHolds charges it
 // in full (the provider may have billed a round whose outcome is unknown).
 const HoldTTL = 10 * time.Minute

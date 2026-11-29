@@ -7,8 +7,11 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
 
-// VisibleStores lists what p owns or holds a grant on.
+// VisibleStores lists what p owns or holds a grant on, within its chain's
+// stores: a delegate limited to some stores holds nothing on the others,
+// so it does not see them listed either (SLOP3-028 slice F).
 func (k *Kernel) VisibleStores(ctx context.Context, p access.Principal) ([]sysdb.StoreRow, error) {
+	lim := p.Limits()
 	aud := k.Access.AudienceOf(ctx, p)
 	subjects := []string{}
 	if id := p.ID(); id != "" {
@@ -28,7 +31,9 @@ func (k *Kernel) VisibleStores(ctx context.Context, p access.Principal) ([]sysdb
 		}
 		for _, r := range owned {
 			seen[r.ID] = true
-			out = append(out, r)
+			if lim.Allows(r.ID) {
+				out = append(out, r)
+			}
 		}
 	}
 	granted, err := k.Registry.StoresGranted(ctx, subjects)
@@ -36,7 +41,8 @@ func (k *Kernel) VisibleStores(ctx context.Context, p access.Principal) ([]sysdb
 		return nil, err
 	}
 	for _, r := range granted {
-		if !seen[r.ID] {
+		if !seen[r.ID] && lim.Allows(r.ID) {
+			seen[r.ID] = true
 			out = append(out, r)
 		}
 	}

@@ -330,3 +330,42 @@ func TestPeopleAndAgentsPage(t *testing.T) {
 		t.Fatalf("revoking Bob's delegate: %d %s", st, loc)
 	}
 }
+
+// Slice E's leftovers: ctx.visitor.llm shows what the caller's chain has
+// left when a delegate's budget is lower than the person's month, and a
+// delegate limited to some stores lists only those (store.ls).
+func TestVisitorLLMAndStoresOfAChain(t *testing.T) {
+	h := newHarness(t)
+	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+	bea := h.tokenFor("bea@example.com")
+	beaID := personID(t, h, "bea@example.com")
+	h.call(admin, "llm.set", map[string]any{"subject": beaID, "value": "on", "budget": 100000})
+	h.call(admin, "store.new", map[string]any{"id": "w"})
+	h.call(admin, "grant.set", map[string]any{"store": "w", "subject": beaID, "level": "view"})
+	h.call(bea, "store.new", map[string]any{"id": "elsewhere"})
+	h.push(admin, map[string]any{"store": "w", "files": files(map[string]string{
+		"app.json": `{"title":"W","actor":"actor.js"}`,
+		"actor.js": `defineActor({ actions: { llm: { requires: 'view', run(ctx) { return ctx.visitor.llm; } } } });`})})
+	llmOf := func(tok string) map[string]any {
+		t.Helper()
+		return h.call(tok, "actor.call", map[string]any{"store": "w", "action": "llm"}).(map[string]any)
+	}
+	if l := llmOf(bea); l["remaining"] != 100000.0 || l["source"] != beaID {
+		t.Fatalf("the person's own: %v", l)
+	}
+	capped := h.call(bea, "delegate.new", map[string]any{"name": "capped", "store": "w", "budget": 70}).(map[string]any)
+	if l := llmOf(capped["secret"].(string)); l["remaining"] != 70.0 || l["source"] != capped["info"].(map[string]any)["id"] || l["budget"] != 100000.0 {
+		t.Fatalf("a delegate with a lower budget: %v", l)
+	}
+	// store.ls from the delegate limited to w: w only (Bea owns elsewhere too).
+	var ids []string
+	for _, r := range h.call(capped["secret"].(string), "store.ls", nil).([]any) {
+		ids = append(ids, r.(map[string]any)["id"].(string))
+	}
+	if strings.Join(ids, ",") != "w" {
+		t.Fatalf("store.ls for a delegate limited to w: %v", ids)
+	}
+	if n := len(h.call(bea, "store.ls", nil).([]any)); n != 2 {
+		t.Fatalf("store.ls for Bea's own: %d stores", n)
+	}
+}

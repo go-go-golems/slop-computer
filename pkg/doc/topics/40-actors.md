@@ -264,7 +264,7 @@ Every handler gets `ctx` as its first argument.
 
 | Field | Meaning |
 | --- | --- |
-| `ctx.visitor` | Who the event acts for: `{id, name, audience, level, guest, subscribed, llm, cause, claims, via}`. `level` is their level on this store (`view`…`owner`, or `""`); `audience` is `guest`, `member`, `subscriber`, `admin`, or `store`. `name` is empty unless the app declares `user` with the `profile` scope. `llm` is their LLM access (`allowed`, `remaining`, `used`, `source`). `claims` is what the caller's delegate claims for this app, or `null` (below). `via` is how they came in (below). |
+| `ctx.visitor` | Who the event acts for: `{id, name, audience, level, guest, subscribed, llm, cause, claims, via}`. `level` is their level on this store (`view`…`owner`, or `""`); `audience` is `guest`, `member`, `subscriber`, `admin`, or `store`. `name` is empty unless the app declares `user` with the `profile` scope. `llm` is their LLM access (`allowed`, `remaining`, `used`, `source`); when the caller's delegate chain has a `--budget` with less left than the person's month, `remaining` is the chain's and `source` the delegate's id. `claims` is what the caller's delegate claims for this app, or `null` (below). `via` is how they came in (below). |
 | `ctx.principal` | The same object as `ctx.visitor`. |
 | `ctx.store` | `{id, type}` of this store. |
 | `ctx.app` | `{id, version}`: the app store and the snapshot running. |

@@ -28,7 +28,7 @@ interface Visitor {
   level: string;
   guest: boolean;
   subscribed: boolean;
-  /** What their language-model budget allows, when they have one. */
+  /** What their language-model budget allows, when they have one: remaining is cut to what the caller's delegate chain has left when a delegate's budget is lower (source is then that delegate's id). */
   llm?: { allowed: boolean; budget?: number; used: number; remaining: number | null; source?: string };
   /** When the store acts as itself (a reactor, another store's call made {as: 'self'}): the id of who made it act. Provenance, not authority. */
   cause?: string;
