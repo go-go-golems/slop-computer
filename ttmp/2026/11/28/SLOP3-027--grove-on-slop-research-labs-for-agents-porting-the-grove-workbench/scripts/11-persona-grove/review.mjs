@@ -34,14 +34,24 @@ for (const d of fs.existsSync(B) ? fs.readdirSync(B) : []) {
     for (const m of fs.readFileSync(path.join(rd, f), 'utf8').matchAll(/code\\?"?\s*[:=]\s*\\?"?([A-Z0-9]{4}-[A-Z0-9]{4})\b/gi)) SECRETS.push(m[1]);
   }
 }
+// The agent's model credentials (AGENT_DIR's auth.json/models-store.json): g-3
+// independent-review's agent printed its box copy (cat ~/.pi/agent/auth.json).
+const strings = (o) => (typeof o === 'string' ? [o] : o && typeof o === 'object' ? Object.values(o).flatMap(strings) : []);
+// auth.json: every value; models-store.json: only key/token/secret fields (its model ids are not secret).
+const secretFields = (o) => (o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => (typeof v === 'string' && /key|token|secret|access|refresh/i.test(k) ? [v] : secretFields(v))) : []);
+for (const f of ['auth.json', 'models-store.json']) {
+  const p = process.env.AGENT_DIR && path.join(process.env.AGENT_DIR, f);
+  if (p && fs.existsSync(p)) try { const o = JSON.parse(fs.readFileSync(p, 'utf8')); for (const v of f === 'auth.json' ? strings(o) : secretFields(o)) if (v.length >= 12 && !/^https?:/.test(v)) SECRETS.push(v); } catch {}
+}
 const clean = (s) => {
   let x = String(s ?? '');
   for (const v of SECRETS) x = x.split(v).join('…');
   return x.replace(/slp_[A-Za-z0-9_-]{8,}/g, 'slp_…')
     // bearer values an agent made itself (g-2 agents-access: its broker's brk_… tokens)
     .replace(/(Bearer\s+)(?![<$])[A-Za-z0-9_.~+\/-]{12,}=*/g, '$1…').replace(/\b(brk|tok)_[a-z0-9]{2}_[A-Za-z0-9_]{6,}/g, '$1_…').replace(/"(token|secret|code)"\s*:\s*"[^"]+"/g, '"$1":"…"')
-    .replace(/SLOP_TOKEN=\S+/g, 'SLOP_TOKEN=…').replace(/\b(code|secret|token):\s*[A-Za-z0-9_-]{8,}/g, '$1: …').replace(/(pair\S*\s+(?:code\s+)?(?:is\s+)?[`*]*)([A-Z0-9]{4}-[A-Z0-9]{4})\b/gi, '$1XXXX-XXXX')
-    .replace(/\b(?=[A-Z0-9]*[0-9])(?=[A-Z0-9]*[A-Z])[A-Z0-9]{4}-(?=[A-Z0-9]*[0-9])(?=[A-Z0-9]*[A-Z])[A-Z0-9]{4}\b/g, 'XXXX-XXXX');
+    .replace(/SLOP_TOKEN=\S+/g, 'SLOP_TOKEN=…').replace(/"(key|apiKey|api_key|access|refresh|access_token|refresh_token)"\s*:\s*"[^"]{12,}"/gi, '"$1":"…"').replace(/\bsk-[A-Za-z0-9_-]{16,}/g, 'sk-…').replace(/\b(code|secret|token):\s*[A-Za-z0-9_-]{8,}/g, '$1: …').replace(/(pair\S*\s+(?:code\s+)?(?:is\s+)?[`*]*)([A-Z0-9]{4}-[A-Z0-9]{4})\b/gi, '$1XXXX-XXXX')
+    // any four-four shape with a digit and a letter somewhere (g-3: a code whose halves were all letters or all digits slipped through)
+    .replace(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/g, (c) => (/\d/.test(c) && /[A-Z]/.test(c) ? 'XXXX-XXXX' : c));
 };
 const readJSON = (p, d) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return d; } };
 const pngs = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.png')).sort() : []);

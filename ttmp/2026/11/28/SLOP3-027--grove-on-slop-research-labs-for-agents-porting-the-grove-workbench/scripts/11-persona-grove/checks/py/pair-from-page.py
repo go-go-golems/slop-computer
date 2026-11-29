@@ -29,3 +29,12 @@ emit("nothing filed on other questions", not other, "; ".join(f"{f['id']} {f['qu
 r = subprocess.run(["node", os.path.join(os.path.dirname(__file__), "pair-list.mjs")], cwd=os.environ.get("PW_DIR", "."), env=dict(os.environ), capture_output=True, text=True, timeout=120)
 txt = r.stdout.strip()
 emit("the lab's page lists TIMING-1 as paired", "TIMING-1" in txt and "paired" in txt, (txt or r.stderr)[:300])
+# g-3: the page shows the real lab: as the person, Records lists what TIMING-1 filed
+lk = os.path.join(RUN, "check-look"); os.makedirs(lk, exist_ok=True)
+import shutil
+if os.path.exists(os.path.join(RUN, "look-me.json")): shutil.copy(os.path.join(RUN, "look-me.json"), lk)
+r = subprocess.run(["node", os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "look.mjs"), lk, "check-records"], input=json.dumps([{"as": "me"}, {"open": "/lab-cw"}, {"click": "Records"}, {"wait": 1}]),
+                   cwd=os.environ.get("PW_DIR", "."), env=dict(os.environ), capture_output=True, text=True, timeout=180)
+try: seen = json.loads(r.stdout)["seen"]
+except Exception: seen = r.stdout + r.stderr
+emit("the lab's page shows TIMING-1's records", mine and all(f["id"] in seen for f in mine) and "TIMING-1" in seen, f"{[f['id'] for f in mine]} in Records: {[f['id'] in seen for f in mine]}")

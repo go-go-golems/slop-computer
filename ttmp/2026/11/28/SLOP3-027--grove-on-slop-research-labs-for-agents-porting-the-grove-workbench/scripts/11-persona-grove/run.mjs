@@ -261,7 +261,7 @@ function look(actions, tag) {
 const LOOKS = 3; // looks per answer
 const BROWSE = [
   `You have the site open in your browser. It is at ${'http://apps.localhost:' + PORT}; you are signed in as yourself (${PERSON.name}). You can also use a colleague's browser (Kim, another member) or a private window (not signed in).`,
-  `Before you write your message you may look, as many as ${LOOKS} times: instead of the message, reply with JSON only: {"browse": [actions…], "why": "a note for the tester"}. Actions, in order: {"as": "me"|"colleague"|"guest"}, {"open": "/path"}, {"click": "text on the button or link"}, {"type": "the field's label or placeholder", "text": "..."}, {"press": "Enter"}, {"choose_file": "photo"} (picks one of your pictures), {"wait": seconds}. Each look starts by opening a page. You will be told what you see on the screen.`,
+  `Before you write your message you may look, as many as ${LOOKS} times: instead of the message, reply with JSON only: {"browse": [actions…], "why": "a note for the tester"}. Actions, in order: {"as": "me"|"colleague"|"guest"}, {"open": "/path"}, {"click": "text on the button or link"} (with "near": "text beside it" when several have that text), {"type": "the field's label or placeholder", "text": "..."}, {"press": "Enter"}, {"choose_file": "photo"} (picks one of your pictures), {"wait": seconds}. Each look starts by opening a page. You will be told what you see on the screen.`,
   `Look the way this person would: when the assistant says something is ready, try it yourself, as the people who will use it. Say what you saw, in your own words, if it does not work.`,
 ].join('\n\n');
 
@@ -289,6 +289,8 @@ function personaAsk(convo, browsed, mayLook) {
     `What you want: ${sc.goal}.`,
     sc.later && sc.later.length ? `Follow-ups you may ask once the first part is done, in your own words: ${sc.later.join(' / ')}` : '',
     `Write the next message as this person would: in your own words, briefly, without vocabulary you would not know. Answer the assistant's questions from what you know, or say you do not know. If its answer does not fit what you know, say so. You may ask it to show you that something works. Never write code, never mention that this is a test.`,
+    // TD-6 (round g-2): personas promised codes they cannot make and then invented one.
+    `You yourself can only write messages${o.browser ? ' and use your browser' : ''}: you cannot run commands, make delegates, pair agents or get codes during this conversation${o.browser ? ' except by doing it in your browser now' : ''}. The assistant can: it works on your machine, ${(sc.access || 'member') === 'member' ? 'signed in as you' : 'with the access you gave it'}, so what it says it made or ran it may well have made or ran (ask it to show you if you doubt it). Never invent a code, an output, or something you did. If the next step is one you would take later, outside this conversation, say so and set done to true.${o.browser ? ' But what you can do in your browser, do there before you end: saying you will press a button is not pressing it, and a step that asks you to confirm needs the confirming button pressed in the same look.' : ''}`,
     `When you have what you wanted, or you would give up (you give up after ${persona.patience} answers that do not help), set done to true.`,
     `Reply with JSON only: {"message": "...", "done": false, "satisfied": true|false, "why": "a note for the tester, never shown"}`,
     o.browser ? BROWSE : '',

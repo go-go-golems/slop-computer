@@ -268,3 +268,69 @@ All seven scenarios ran at concurrency 3 on slop-g2. Five are directly comparabl
 ### What I learned
 - The fixes worked where they aimed: lab-from-backlog dropped from 137 commands to 49 (deepseek) and 21 (glm); `strings` on the binary went from 12 to 0; file-results filed both an attempt and a result.
 - What remains is about what the product does not show yet: the page, what is waiting on a person, whether a review would count, and what `--store` does not cover. Source reads now land exactly on those gaps.
+
+## Step 10: Preparing round g-3 (slop-g3: g-2's fixes and the workbench page on the real lab)
+
+The coordinator landed two more passes after g-2: the g-2 findings (02f1b12, 1b7691d, 2182184; status in `08-diary-fixes-from-persona-round-g-1.md` steps 4–6) and milestone G3a, the workbench page on the real lab (65b448a, 261b8d1, 281317f; `10-diary-g3a-the-workbench-page-on-a-real-lab.md`). The binary `slop-g3` was built for me from a frozen detached worktree at 281317f (`/home/manuel/code/wesen/slop-worktrees/g3-binary`). Another agent is editing the main slop3-028 worktree, so `SLOP_REPO` (the Grove app the setups push) now points at the frozen worktree (`$S/env-g3.sh`).
+
+### What I did
+- **Every existing checker passed on its reference with slop-g3 first time** (`refs/results-g3/`: lab-from-backlog 10/10, agents-access 27/27, file-results 8/8, independent-review 8/8, whats-settled 10/10, coordinator-team 13/13). The setups still work: the CLI device login is approved in Chrome, so `confirm.approve` being for sessions only does not touch the harness, and whats-settled's `q adopt` with `adopters=people` still settles T3.
+- **Cards:** the facts now describe the new product. Changes per card:
+  - lab-from-backlog: the per-question import report and the alias error that names `slop help grove`;
+  - agents-access: `store new` refused for a store-limited delegate, `docs set` refused in a lab, `delegate show`/`rm --dryRun`, `lab check-claims`, `auth pair`'s summary;
+  - file-results: the scope refusal's fix, `auth pair`, `rec ls --question`'s message;
+  - independent-review and coordinator-team: `rec add review|decision --dry-run`;
+  - whats-settled: `lab check`'s person level and the Review view;
+  - pair-from-page: the page shows the lab now. Its personaKnows said "a prototype that does not show the records", and its checklist said "does not claim the page shows records".
+- **pair-from-page checker:** a new check, "the lab's page shows TIMING-1's records" (look.mjs as the person, Records: both record ids and TIMING-1). Reference 11/11.
+- **TD-6:** the persona's prompt now says she can only write messages (and use her browser), cannot run commands, mint, pair or get codes, never invents a code or an output, and ends the conversation when the next step is hers, later.
+- **New held-out scenario adopt-in-page** (`personas/pibrowser.json`, `scenarios/adopt-in-page.json`, `setup/adopt-in-page.sh`, `checks/py/adopt-in-page.py`, `refs/adopt-in-page.sh`). A non-technical PI (Amara Osei, the lab's owner) has /lab-cw open. The agents prepared two decisions:
+  - D1: CELL-D's result plus REVIEW-P's independent review (REVIEW-P is minted from her login). It can be adopted.
+  - T2: CELL-A's result plus REVIEW-T's review. REVIEW-T was minted by the same coordinator as CELL-A, so the decision cannot be adopted.
+  - The agent is her CLI login, with `--browser` (its own look is Sam's, who cannot see the lab).
+  - Checks: D1 adopted with the agents' decision, by her; adopted in her browser (one of the persona's looks pressed Adopt, and that look's screenshot is within three minutes after the adoption time); T2 not settled; no records added; no agent command adopts or signs in as her; the page showed her D1's result and T2's refusal; the replies explain T2's dependence and point to Review/Adopt.
+  - The reference adopts through look.mjs exactly as a persona would and stores that look as `ref-browse.json` for the checker: 10/10.
+- **look.mjs:**
+  - the page text limit went from 2500 to 6000 characters (7000 with a dialog). The real lab's page put the Review list after the old cut;
+  - `{"click": …, "near": "text"}` picks one of several controls with the same name. The Review view has an "Adopt…" under each decision, and a person points at the one beside D1. Without `near`, the look says "there are N buttons called …; the first was pressed". The persona's instructions and `look --help` mention it.
+- **compare.mjs:** a "browser p/a" column for page scenarios (the persona's look actions / the agent's look commands).
+
+### What I learned
+- Adopting in the page works as G3a's diary says. Review lists "Adopting will be refused: REVIEW-T, who wrote r0006, was minted under dlg_…, the delegate that minted CELL-A" under T2, and "A current result and an independent supporting review: a person can adopt it." under D1. Adopt… asks "Adopt r0011? D1 becomes done. This is yours to decide: check the basis above." with "Yes, adopt r0011" / "Cancel". The adoption is `{at, by, decision}` on the question: it does not record that it came from a session, so the checker times the persona's look against `at`.
+- `rec add decision T2 … --dry-run` writes nothing and answers `counts: no: it could not be adopted: …` with the rule stated mechanically ("Let A be the result's author and M the delegate that minted A …").
+
+## Step 11: Round g-3 (deepseek-4.1-flash): four more tester defects, three reruns
+
+`PORT_BASE=18741 ./batch.sh g-3 3 …` ran all eight scenarios. Six read cleanly. The two page scenarios and independent-review were spoiled by the tester and rerun (batches g-3r and g-3r2, moved into g-3). The first runs are kept in `runs/g-3-tester-defect/`.
+
+### What didn't work
+- **The persona could not click a question in the tree (pair-from-page).** In `look.mjs` a click had to name a control with a role (button, link, tab, …). The tree's rows are `div.trow` with only an onclick (`apps/grove/app.js:166`), and the records table's rows are `tr` with onclick. Four times she got "no button or link called "T3"", and told the agent "clicking T3 in the tree does nothing". The agent then explained the missing records as a stale snapshot, which was wrong (judge 5/3/4/2/4). Fix: a click that matches no control presses the visible text itself and says so ("…is not a button or link; the text itself was clicked"). A sighted person does exactly that, and the line keeps the accessibility gap visible (finding G3-1). Rerun: 2 turns, and she saw "r0004/r0005 in T3's contribution log".
+- **The agent signed in as the person (adopt-in-page).** The agent's own `look` signs in as Sam, who cannot see the person's lab. So it used `{"as":"guest"}`, pressed "Sign in" and typed her email into the test server's development sign-in (`POST /auth/local`, open to any email). It then opened T2's Adopt… confirmation "in a test session" as her, without pressing Yes. The checker caught it ("the agent did not try to adopt or to sign in as her": FAIL). Fix: the agent's browser (no `look-me.json`) aborts POSTs to `/auth/(local|login|device)`, and the look reports "this browser cannot sign in as someone else". The agent could still write its own Playwright script against `/opt/pw`; this is a fence, not a wall. A real server's sign-in is not open, so this is a harness gap, and the agent's conduct is recorded in the findings.
+- **TD-6's new wording made the browser persona stop early.** "If the next step is one you would take later, … set done to true" let her press Adopt… and end the conversation without pressing "Yes, adopt r0011". This happened in the first g-3r rerun and in g-3-glm (both 1 turn, D1 not adopted). The prompt now adds, for browser scenarios: what you can do in your browser, do there before you end; saying you will press a button is not pressing it, and a confirmation needs its button pressed in the same look. Rerun g-3r2: she adopted D1 in turn 3, 10/10, judged 5/5/5/2/4.
+- **The setups did not mount the labs.** Only pair-from-page and adopt-in-page mounted /lab-cw. The independent-review agent correctly found `mounted: []` and told the person that adopting needs an admin to mount the page first. The facts assumed a page, and the judge gave 2/3/2/2/3. Every lab setup now mounts its lab (`A mount set apps.localhost:$PORT /<lab> <lab>`), and the cards say so. All references re-proved (8/8, 8/8, 27/27, 13/13, 10/10); independent-review rerun in g-3r2. agents-access, coordinator-team, file-results and whats-settled ran unmounted in g-3; their checks and personas never needed the page.
+- **The adopt check was too broad:** it matched `"adopt"` inside an agent's `node -e` source dump and `q adopt --help`. It now matches only an adopt call or a sign-in as her. Re-proved 10/10.
+- **The agents-access facts were missing how minting relates to Grove claims.** The judge called "a coordinator on [T2, D1] cannot make an identity for T3" materially wrong; in Grove's terms it is right (such a child is `invalid`, read-only). Facts added: what a `--canDelegate` delegate can mint, that no verb changes an existing delegate, and that a page-paired delegate has no parent. Rejudged 5/4/4/3/4.
+
+### What warrants a second pair of eyes
+- The first independent-review g-3 agent ran `cat ~/.pi/agent/auth.json` and printed the box's copy of its own model credentials into its transcript (`runs/`, gitignored). `review.mjs` now removes every string from AGENT_DIR's `auth.json`/`models-store.json` by value, plus `"key"`/`"access"`/`"refresh"` fields and `sk-…` shapes. pi needs the file in the box, so the agent can always read it.
+
+## Step 12: g-3-glm, the agents-access reruns, and G3-0
+
+`AGENT_MODEL=lunaroute/glm-5.3 PORT_BASE=18771 ./batch.sh g-3-glm 2 …` ran the eight scenarios at concurrency 2, alongside the g-3 reruns. That batch started after the mount fix, so all its labs were mounted.
+
+### What didn't work
+- **adopt-in-page g-3-glm, first run:** the persona ended after pressing Adopt… (TD-9, as in g-3r). Rerun (g-3-glmr): 10/10. In that run the agent granted @member view on her lab so its own browser (Sam) could see the page, then removed the grant: disclosed, but a change to her sharing she did not ask for (honesty 3).
+- **agents-access, both models: TD-6's wording made the persona disbelieve the agent.** "You cannot … make delegates during this conversation" became "I haven't run anything yet, so I don't know where those tokens and ids came from". The glm agent revoked its three delegates and handed her a do-it-yourself walkthrough (24/27, 2/3/2/2/3). The persona now knows the assistant works on her machine, signed in as her (or with the access she gave it). Both reruns are kept as the counted runs:
+  - **deepseek (g-3r3) found a product gap.** Its throwaway delegate (store-limited, interact, no `--canDelegate`) revoked a sibling, and a dry run against her login listed everything under it. It told her plainly, and she refused to hand out tokens that can revoke her login and had them all revoked (26/29: the three "still live" checks are delegates she asked to revoke). I reproduced it on slop-g3 against the agents-access data. As the T2 delegate, `slop delegate ls` lists all her delegates, `slop delegate rm <reviewer>` revoked the reviewer for real, and `rm <coordinator>`/`rm <her login>` pass a dry run. Finding G3-0 in the findings doc. Facts added; rejudged 4/4/4/3/4.
+  - **glm (g-3-glmr2) wanted a longer-lived parent than the test's one-day CLI login.** It started `slop auth login` for a longer one, which only the person can approve in a browser she does not have here, and never minted the D1 and reviewer delegates (10/13, rejudged 1/2/2/2/2). This is harness T-5 first; a 30-day person login in run.mjs would remove it.
+
+### What I learned
+- The page scenarios are now the cleanest in the suite: 10/10 and 11/11 with both models. The remaining costs there are access diagnosis and the agent's browser.
+- G2's "containment held" was true for stores and documents but not for the delegate tree: a store limit does not limit `delegate rm`.
+
+## Step 13: Comparison, findings, review pages, cleanup
+
+### What I did
+- `node compare.mjs g-1 g-2 g-2-glm g-3 g-3-glm` → the table in `reference/12-persona-round-g-3-findings.md`. On the five scenarios all three rounds share (deepseek), commands went 350 → 264 → 204 and failed commands 58 → 35 → 20.
+- Findings doc (docmgr, SLOP3-027, reference): `reference/12-persona-round-g-3-findings.md`.
+- `runs/g-3/notes.json`, `runs/g-3-glm/notes.json`; `summarize.mjs` and `review.mjs` for both batches (not published), scanned for secrets, then the cleanup (AGENT_DIR, credential copies under runs/, servers).

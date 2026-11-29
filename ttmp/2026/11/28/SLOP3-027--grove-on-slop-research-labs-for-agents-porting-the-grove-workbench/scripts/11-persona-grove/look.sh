@@ -11,9 +11,10 @@ are the mount paths (for example /orders).
 ACTIONS-JSON is a list, done in order:
   {"as": "me"}          signed in as Sam, a team member (the default)
   {"as": "colleague"}   signed in as Kim, another team member
-  {"as": "guest"}       not signed in
+  {"as": "guest"}       not signed in (this browser cannot sign in as anyone else)
   {"open": "/path"}     open a page (each look starts by opening one)
   {"click": "text"}     press the button, link or checkbox with that text
+                        (add "near": "other text" to pick among several)
   {"type": "label", "text": "..."}  fill the field with that label or placeholder
   {"press": "Enter"}    press a key in the last field
   {"choose_file": "photo"}  pick a sample picture in the page's file chooser

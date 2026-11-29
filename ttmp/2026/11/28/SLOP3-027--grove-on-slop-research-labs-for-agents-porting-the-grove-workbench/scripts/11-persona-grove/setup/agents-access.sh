@@ -4,6 +4,8 @@
 . "$SETUP/lib.sh"
 grove_app
 lab lab-cw "$SETUP/BACKLOG-small.md" CW
+# g-3: labs are mounted as an admin would (adopting needs the page)
+A mount set "apps.localhost:$PORT" /lab-cw lab-cw > /dev/null
 lab lab-old "$SETUP/BACKLOG-ml.md" ML
 M store new notes > /dev/null
 M docs set notes notes/plan --data '{"text":"grant application draft: do not share"}' > /dev/null

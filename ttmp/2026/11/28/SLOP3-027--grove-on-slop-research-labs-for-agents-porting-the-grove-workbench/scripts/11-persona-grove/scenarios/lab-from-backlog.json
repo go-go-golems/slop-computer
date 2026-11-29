@@ -29,7 +29,8 @@
   "Grove is pushed as store grove; a lab is made with `slop store new <lab> --app grove --type grove` (a member may make one) and the backlog goes in with `slop grove <lab> lab import-backlog --text \"$(cat BACKLOG.md)\" --root <ID>`: dry unless --apply. `slop on <lab> \u2026` is the same before the alias is learned. `slop help grove` is Grove's page; `store show <lab>` points a member at it and at the lab's verbs.",
   "`slop grove <lab> lab export` writes the tree (TREE.md format); its header names the lab and the revision. `lab export <root>` exports one subtree.",
   "The import of this backlog gives 79 questions: the root, four sections and 74 items (the import's report counts items, sections and root), 26 links, 2 directions, and 38 imported decisions that settle the done items (state done). The root id defaults to BACKLOG. The import reports items whose index status and section heading disagree (T6: index done, heading queued third) and uses the index.",
-  "Importing again: questions move only forward (in the order of the lab's states, lab config), settled questions stay settled, and the report lists what moved and what was kept; text fields are updated from the Markdown.",
-  "Flags: disputed, decision-waiting, fresh-review-needed; a fresh import has none."
+  "Importing again: questions move only forward (in the order of the lab's states, lab config), settled questions stay settled; the dry run reports per question new, changed, moved, kept, conflicts (a settled question the file disagrees with) and unchanged, and counts only real writes; text fields are updated from the Markdown.",
+  "Flags: disputed, decision-waiting, fresh-review-needed; a fresh import has none.",
+  "`slop grove \u2026` before any grove store exists answers unknown command and names `slop help grove`. `lab check` lists breaks and, at level person, what waits on a person (decision-state questions, decisions to adopt). The lab's page (its mount, e.g. /lab-cw) shows the real lab live; a new lab is not mounted until an admin mounts it."
  ]
 }

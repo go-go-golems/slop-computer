@@ -5,6 +5,8 @@
 . "$SETUP/lib.sh"
 grove_app
 lab lab-ml "$SETUP/BACKLOG-ml.md" ML
+# g-3: labs are mounted as an admin would
+A mount set "apps.localhost:$PORT" /lab-ml lab-ml > /dev/null
 mkdir -p "$WORK/experiment"; cp "$SETUP/calib.py" "$WORK/experiment/calib.py"
 out=$(M delegate pair cal-e2 --store lab-ml --level interact --hours 8 --budget 200000 \
   --claims 'grove={"role":"implementation","questions":["E2"],"provider":"lunaroute","model":"deepseek-4.1-flash","client":"pi"}' -o json)

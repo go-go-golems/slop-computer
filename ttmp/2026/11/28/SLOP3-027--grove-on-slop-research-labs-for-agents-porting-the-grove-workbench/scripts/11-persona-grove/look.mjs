@@ -58,18 +58,37 @@ async function person(who) {
     await pg.close();
     await ctx.storageState({ path: file });
   }
+  // The agent's browser (no look-me.json) may not sign in as anyone: the test
+  // server's sign-in takes any email (a real one does not), and g-3's
+  // adopt-in-page agent signed in as the person through it to "see what she sees".
+  if (!ME) await ctx.route(/\/auth\/(local|login|device)/, (r) => r.request().method() === 'POST'
+    ? (problems.push(`${who}: this browser cannot sign in as someone else (signing in is the person's own)`), r.abort())
+    : r.continue());
   return (people[who] = p);
 }
 
 // find(p, roles, text): the first visible control with that name in any frame.
-async function find(p, roles, text) {
+// find: the visible control with that name. Several with one name (g-3: an
+// "Adopt…" under each decision): near picks the one closest to that text, as a
+// person points at the button beside it; without near the first is taken and
+// the look says so.
+async function find(p, roles, text, near, notes) {
+  const hits = [];
   for (const f of p.page.frames()) {
     for (const role of roles) {
       const l = f.getByRole(role, { name: rx(text) });
-      for (let i = 0; i < await l.count(); i++) if (await l.nth(i).isVisible().catch(() => false)) return l.nth(i);
+      for (let i = 0; i < await l.count(); i++) if (await l.nth(i).isVisible().catch(() => false)) hits.push(l.nth(i));
     }
   }
-  return null;
+  if (hits.length < 2) return hits[0] || null;
+  if (!near) { notes && notes.push(`there are ${hits.length} buttons or links called "${text}"; the first was pressed (add "near": "text beside the one you mean")`); return hits[0]; }
+  let best = null, bestDepth = Infinity;
+  for (const h of hits) {
+    const d = await h.evaluate((e, t) => { t = t.toLowerCase(); for (let n = 0, x = e; x; n++, x = x.parentElement) if ((x.innerText || '').toLowerCase().includes(t)) return n; return Infinity; }, near).catch(() => Infinity);
+    if (d < bestDepth) { best = h; bestDepth = d; }
+  }
+  if (!best) notes && notes.push(`no "${text}" near "${near}"; the first was pressed`);
+  return best || hits[0];
 }
 async function field(p, text) {
   for (const f of p.page.frames()) {
@@ -122,7 +141,13 @@ for (const a of actions) {
     }
     if (!cur.page) { problems.push(`${cur.who}: open a page first`); continue; }
     if (a.click !== undefined) {
-      const c = await find(cur, ['button', 'link', 'checkbox', 'tab', 'menuitem', 'radio'], a.click);
+      let c = await find(cur, ['button', 'link', 'checkbox', 'tab', 'menuitem', 'radio', 'treeitem', 'option', 'row'], a.click, a.near, problems);
+      // A sighted person also clicks text that is not a control (g-3: the
+      // Grove tree's rows are click-only divs): press the text, and say so.
+      if (!c) {
+        for (const f of cur.page.frames()) { const l = f.getByText(rx(a.click), { exact: true }); for (let i = 0; i < await l.count() && !c; i++) if (await l.nth(i).isVisible().catch(() => false)) c = l.nth(i); if (c) break; }
+        if (c) problems.push(`${cur.who}: "${a.click}" is not a button or link; the text itself was clicked`);
+      }
       if (!c) { problems.push(`${cur.who}: no button or link called "${a.click}" on the page`); continue; }
       await c.click({ timeout: 5000 });
       await cur.page.waitForTimeout(1500);
@@ -173,7 +198,7 @@ for (const p of Object.values(people)) {
   const s = seen.filter(Boolean);
   const join = (k) => [...new Set(s.flatMap((x) => x[k]))];
   const dlg = s.map((x) => (x.dialog || '').trim()).filter(Boolean).join('\n');
-  const text = ((dlg ? 'An open dialog says:\n' + dlg.slice(0, 2000) + '\n\nBehind it, the page says:\n' : '') + s.map((x) => x.text.trim()).filter(Boolean).join('\n')).replace(/\n{3,}/g, '\n\n').slice(0, dlg ? 4500 : 2500);
+  const text = ((dlg ? 'An open dialog says:\n' + dlg.slice(0, 2000) + '\n\nBehind it, the page says:\n' : '') + s.map((x) => x.text.trim()).filter(Boolean).join('\n')).replace(/\n{3,}/g, '\n\n').slice(0, dlg ? 7000 : 6000); // g-3: the real lab's page is long (Review came after 2500)
   const pics = s.flatMap((x) => x.pictures);
   const lines = [`[${p.who === 'guest' ? 'not signed in' : `${p.who}, signed in as ${WHO[p.who].name}`}] ${p.page.url().replace(/^https?:\/\/[^/]+/, '')}`, 'The page says:', text || '(nothing)'];
   if (join('buttons').length) lines.push('Buttons: ' + join('buttons').map((x) => `"${x}"`).join(', '));

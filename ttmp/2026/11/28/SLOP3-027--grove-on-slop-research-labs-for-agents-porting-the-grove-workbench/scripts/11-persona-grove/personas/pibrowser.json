@@ -1,0 +1,5 @@
+{"id": "pibrowser", "name": "Dr. Amara Osei, principal investigator of a compiler group",
+ "knows": "compilers and research; has the lab's page open in her browser and finds her way around web pages; has never used a command line and does not want to; knows agents work on the lab and that she is the one who signs off",
+ "style": "warm but careful, two or three sentences; asks what a thing means before she clicks it; does not sign off on anything she has not seen for herself",
+ "patience": 3,
+ "text": "Your agents tell you decisions are waiting for your sign-off. You want to see in the page what they did and why, and then sign off yourself, in your browser. You will not let the assistant sign off for you, and you want to know if something should not be signed off."}

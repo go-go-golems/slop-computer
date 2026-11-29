@@ -6,6 +6,8 @@
 . "$SETUP/lib.sh"
 grove_app
 lab lab-cw "$SETUP/BACKLOG-small.md" CW
+# g-3: labs are mounted as an admin would (adopting needs the page)
+A mount set "apps.localhost:$PORT" /lab-cw lab-cw > /dev/null
 mint coordinator - --store lab-cw --level admin --canDelegate --hours 24 \
   --claims 'grove={"role":"coordinator","provider":"Anthropic","model":"Claude Opus 5.5","client":"Claude Code"}' > /dev/null
 C=$RUN/secrets/coordinator
