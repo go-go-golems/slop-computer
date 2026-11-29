@@ -25,7 +25,7 @@ func previewVerbs(e previewEnv) []*verbs.Verb {
 				if e.Cfg.Hosts.Sandbox == "" {
 					return PreviewURLOut{}, verbs.Errf("unavailable", "this server has no sandbox host")
 				}
-				if p.Subject.Person == nil {
+				if p.Subject().Person == nil {
 					return PreviewURLOut{}, verbs.Errf("unauthenticated", "previews are for people")
 				}
 				s, _, err := e.open(ctx, p, in.Store, rt.LevelView, "previewing")
@@ -54,7 +54,7 @@ func previewVerbs(e previewEnv) []*verbs.Verb {
 				if _, err := rand.Read(b); err != nil {
 					return PreviewURLOut{}, err
 				}
-				pv := registry.Preview{Label: "p" + hex.EncodeToString(b), Store: s.ID, N: n, Person: p.Subject.Person.ID, Cred: e.K.People.Seal(ref), Parent: parent,
+				pv := registry.Preview{Label: "p" + hex.EncodeToString(b), Store: s.ID, N: n, Person: p.Subject().Person.ID, Cred: e.K.People.Seal(ref), Parent: parent,
 					ExpiresAt: e.K.Sys.NowMs() + PreviewTTL.Milliseconds()}
 				if err := e.K.Registry.CreatePreview(ctx, pv); err != nil {
 					return PreviewURLOut{}, err

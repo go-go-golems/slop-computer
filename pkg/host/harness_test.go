@@ -22,7 +22,6 @@ import (
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
-	"github.com/go-go-golems/slop-computer/pkg/commands"
 	"github.com/go-go-golems/slop-computer/pkg/config"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
 	"github.com/go-go-golems/slop-computer/pkg/ids"
@@ -61,12 +60,12 @@ func newHarnessWith(t *testing.T, change func(*config.Config)) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sys.Close() })
-	k, err := kernel.New(cfg, sys)
+	env, err := Open(cfg, sys)
 	if err != nil {
 		t.Fatal(err)
 	}
+	k := env.K
 	t.Cleanup(k.Close)
-	env := &commands.Env{Cfg: cfg, K: k, A: actor.New(k)}
 	srv, err := Build(context.Background(), cfg, sys, env)
 	if err != nil {
 		t.Fatal(err)

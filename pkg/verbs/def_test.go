@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
@@ -75,8 +76,8 @@ func TestTable(t *testing.T) {
 		Args: []Arg{{Name: "path", Type: "string", Pos: 1, Required: true}, {Name: "n", Type: "int"}},
 		Run:  func(Req, Args) (any, error) { return "ok", nil }})
 	rp := sysdb.Person{ID: "usr_r", Kind: "user", Role: sysdb.RoleMember}
-	reader, err := access.PersonPrincipal(rp, "").Narrow(access.Delegate{ID: "dlg_r", Name: "r", Subject: access.PersonSubject(rp),
-		Limits: access.ScopeLimits([]string{"read"}, 0)})
+	reader, err := accesstest.Person(rp, "").Narrow(accesstest.Delegate(access.DelegateRecord{ID: "dlg_r", Name: "r", Subject: access.PersonSubject(rp),
+		Limits: access.ScopeLimits([]string{"read"}, 0)}))
 	if err != nil {
 		t.Fatal(err)
 	}

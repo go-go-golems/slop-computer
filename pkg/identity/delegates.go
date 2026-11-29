@@ -125,9 +125,10 @@ func (r DelegateRow) Limits() access.Limits {
 	return l
 }
 
-// Delegate is the row as a chain link for subj (the row's subject).
-func (r DelegateRow) Delegate(subj access.Subject) access.Delegate {
-	d := access.Delegate{ID: r.ID, Parent: r.Parent, Name: r.Name, IssuedBy: r.IssuedBy, Subject: subj,
+// record is the row as a stored delegate of subj (the row's subject),
+// for the credentials minter.
+func (r DelegateRow) record(subj access.Subject) access.DelegateRecord {
+	d := access.DelegateRecord{ID: r.ID, Parent: r.Parent, Name: r.Name, IssuedBy: r.IssuedBy, Subject: subj,
 		Holder: access.Holder{Kind: access.HolderKind(r.Holder), Ref: r.holderRef}, Limits: r.Limits(), Created: r.CreatedAt}
 	if len(r.Claims) > 0 {
 		d.Claims = map[string]json.RawMessage{}
@@ -220,21 +221,21 @@ func (d *Accounts) Delegates(ctx context.Context, subject string) ([]DelegateRow
 // delegates (members and admins) mint, admin power is for platform admins
 // and must expire within MaxAdminDays.
 func (d *Accounts) Mint(ctx context.Context, from access.Principal, spec DelegateSpec) (DelegateRow, string, error) {
-	person := from.Subject.Person
-	if from.Subject.Kind != access.SubjectPerson || person == nil || person.Kind != "user" {
+	person := from.Subject().Person
+	if from.Subject().Kind != access.SubjectPerson || person == nil || person.Kind != "user" {
 		return DelegateRow{}, "", refuse("permission_denied", "only signed-in people make delegates")
 	}
 	if ScopesForRole(person.Role) == nil {
 		return DelegateRow{}, "", refuse("permission_denied", "this account cannot create delegates")
 	}
 	var parent string
-	switch from.Cred.Kind {
+	switch from.Cred().Kind {
 	case access.CredSession:
 	case access.CredDelegate:
 		if !from.Limits().CanDelegate {
 			return DelegateRow{}, "", refuse("permission_denied", "this delegate cannot make delegates: it was made without canDelegate")
 		}
-		parent = from.Cred.Delegate
+		parent = from.Cred().Delegate
 	default:
 		return DelegateRow{}, "", refuse("permission_denied", "only a session or a delegate makes delegates")
 	}
@@ -295,8 +296,11 @@ func (d *Accounts) Mint(ctx context.Context, from access.Principal, spec Delegat
 		lim.Expires = e
 	}
 	secret := ids.Secret("slp_")
-	dl := access.Delegate{ID: ids.New("dlg_", 12), Parent: parent, Name: name, IssuedBy: from.ID(), Subject: from.Subject,
-		Holder: access.Holder{Kind: access.HolderBearer, Ref: ids.Hash(secret)}, Limits: lim, Claims: spec.Claims, Created: now}
+	dl, err := d.mint.Delegate(access.DelegateRecord{ID: ids.New("dlg_", 12), Parent: parent, Name: name, IssuedBy: from.ID(), Subject: from.Subject(),
+		Holder: access.Holder{Kind: access.HolderBearer, Ref: ids.Hash(secret)}, Limits: lim, Claims: spec.Claims, Created: now})
+	if err != nil {
+		return DelegateRow{}, "", err
+	}
 	if _, err := from.Narrow(dl); err != nil {
 		return DelegateRow{}, "", refuse("permission_denied", "a delegate cannot be wider than the credential that makes it")
 	}
@@ -309,21 +313,21 @@ func (d *Accounts) Mint(ctx context.Context, from access.Principal, spec Delegat
 	if lim.Expires != 0 {
 		exp = &lim.Expires
 	}
-	err := d.Tx(ctx, func(tx *sql.Tx) error {
+	err = d.Tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO delegates (id, parent, subject, issued_by, holder_kind, holder_ref, name, stores,
 			max_level, effects, admin, can_delegate, budget, claims, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			dl.ID, sysdb.NullStr(parent), from.ID(), dl.IssuedBy, string(access.HolderBearer), dl.Holder.Ref, name, stores,
+			dl.ID(), sysdb.NullStr(parent), from.ID(), dl.IssuedBy(), string(access.HolderBearer), dl.Holder().Ref, name, stores,
 			lim.MaxLevel.String(), string(lim.Effects), lim.Admin, lim.CanDelegate, lim.Budget, claims, now, sysdb.NullInt(exp)); err != nil {
 			return err
 		}
-		_, err := sysdb.Log(ctx, tx, now, from.ID(), from.ViaLabel(), "delegate "+dl.ID+" ("+name+") created",
-			sysdb.Change{Kind: "delegate", Key: dl.ID, Op: "create", After: describe(lim, parent)})
+		_, err := sysdb.Log(ctx, tx, now, from.ID(), from.ViaLabel(), "delegate "+dl.ID()+" ("+name+") created",
+			sysdb.Change{Kind: "delegate", Key: dl.ID(), Op: "create", After: describe(lim, parent)})
 		return err
 	})
 	if err != nil {
 		return DelegateRow{}, "", err
 	}
-	row, err := d.Delegate(ctx, dl.ID)
+	row, err := d.Delegate(ctx, dl.ID())
 	return row, secret, err
 }
 
@@ -457,7 +461,11 @@ func (d *Accounts) chainOf(ctx context.Context, last DelegateRow) (access.Princi
 	subj := access.PersonSubject(person)
 	chain := make([]access.Delegate, 0, len(rows))
 	for i := len(rows) - 1; i >= 0; i-- {
-		chain = append(chain, rows[i].Delegate(subj))
+		dl, err := d.mint.Delegate(rows[i].record(subj))
+		if err != nil {
+			return access.Principal{}, err
+		}
+		chain = append(chain, dl)
 	}
-	return access.Principal{Subject: subj, Cred: access.Cred{Kind: access.CredDelegate, Delegate: last.ID}, Chain: chain}, nil
+	return d.mint.Root(subj, access.Cred{Kind: access.CredDelegate, Delegate: last.ID}, chain, "")
 }

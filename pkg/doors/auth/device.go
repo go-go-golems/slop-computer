@@ -118,7 +118,7 @@ func (s *Door) devicePage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			data["Problem"] = "That code is unknown or expired."
 		} else {
-			allowed := identity.ScopesForRole(p.Subject.Person.Role)
+			allowed := identity.ScopesForRole(p.Subject().Person.Role)
 			checked := map[string]bool{}
 			for _, sc := range dc.Scopes {
 				checked[sc] = true
@@ -132,7 +132,7 @@ func (s *Door) devicePage(w http.ResponseWriter, r *http.Request) {
 			if checked[sysdb.ScopeAdmin] && (days < 1 || days > identity.MaxAdminDays) {
 				days = identity.MaxAdminDays
 			}
-			data["Code"], data["Name"], data["Who"] = dc.UserCode, dc.Name, p.Subject.Person.Name+" ("+p.Subject.Person.Role+")"
+			data["Code"], data["Name"], data["Who"] = dc.UserCode, dc.Name, p.Subject().Person.Name+" ("+p.Subject().Person.Role+")"
 			data["Allowed"], data["Checked"], data["Days"] = allowed, checked, days
 		}
 	}
@@ -162,7 +162,7 @@ func (s *Door) deviceDecide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	days, _ := strconv.Atoi(r.PostForm.Get("days"))
-	scopes, err := identity.CheckScopes(p.Subject.Person.Role, r.PostForm["scope"])
+	scopes, err := identity.CheckScopes(p.Subject().Person.Role, r.PostForm["scope"])
 	if err != nil {
 		http.Redirect(w, r, back+"&problem="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return

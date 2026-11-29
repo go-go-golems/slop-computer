@@ -139,25 +139,46 @@ func (a *Actor) Principal() access.Principal { return a.turn().ev.root().princip
 // grants to store:<id>. It is the one way actor-side Go code acts as the
 // app (alarms, reactors, setup, store calls made {as: 'self'}), and it
 // carries its cause: who made it act (provenance, never authority).
-func (a *Actor) Self() access.Principal { return selfOf(a.st.ID, a.Principal()) }
+func (a *Actor) Self() access.Principal { return a.m.selfOf(a.st.ID, a.Principal()) }
+
+// Trusted is p, the event's principal on its way through module, admitted
+// as an admin by a live trust row when p is this store acting as itself
+// (nobody behind the event: SLOP3-028 §10.5 switch #4, until trust
+// delegates replace it). A store that called this one as itself does not
+// borrow this app's trust, and without a current row p is unchanged.
+func (a *Actor) Trusted(p access.Principal, module string) access.Principal {
+	if p.Kind() != access.SubjectStore || p.Subject().Store() != a.st.ID || !a.m.K.Gov.Trusted(context.Background(), a.App(), module) {
+		return p
+	}
+	q, err := a.m.mint.Trust(p)
+	if err != nil {
+		a.throw(fail("internal", "%v", err))
+	}
+	return q
+}
 
 // selfOf is store id acting as itself because of p: p's own cause when p
 // is already the store (a reactor's Self keeps what woke it).
-func selfOf(id string, p access.Principal) access.Principal {
-	if p.Subject.Kind == access.SubjectStore && p.Subject.Store() == id {
-		return selfPrincipal(id, p.Cause)
+func (m *Manager) selfOf(id string, p access.Principal) access.Principal {
+	if p.Kind() == access.SubjectStore && p.Subject().Store() == id {
+		return m.selfPrincipal(id, p.Cause())
 	}
-	return selfPrincipal(id, p.ID())
+	return m.selfPrincipal(id, p.ID())
 }
 
 // selfPrincipal is store id acting as itself because of cause ("" for
-// nobody: an alarm, setup).
-func selfPrincipal(id, cause string) access.Principal {
-	p := access.StorePrincipal(id, "actor")
-	if cause != "store:"+id {
-		p.Cause = cause
+// nobody: an alarm, setup): a root of the apps minter, which only the
+// actor runtime holds (SLOP3-028 §10.5: a.Self() is the one way an
+// actor's code acts as the app).
+func (m *Manager) selfPrincipal(id, cause string) access.Principal {
+	if cause == "store:"+id {
+		cause = ""
 	}
-	return p
+	p, err := m.mint.Root(access.StoreSubject(id), access.Cred{Kind: access.CredStore}, nil, cause)
+	if err != nil {
+		panic("actor: " + err.Error()) // only a zero minter refuses a store root
+	}
+	return p.Via("actor")
 }
 
 // Throw raises an error with a code in JavaScript.
@@ -653,8 +674,7 @@ func (a *Actor) viaBinding(b registry.Binding, self bool) access.Principal {
 	if l, ok := rt.ParseLevel(b.Level); ok && b.Prefix != "" {
 		lim.MaxLevel = l
 	}
-	link := access.Delegate{Name: a.st.ID + " via " + b.Alias, IssuedBy: "store:" + a.st.ID, Subject: p.Subject,
-		Holder: access.Holder{Kind: access.HolderStore, Ref: a.st.ID}, Limits: lim.Meet(p.Limits())}
+	link := access.Link(a.st.ID+" via "+b.Alias, "store:"+a.st.ID, access.Holder{Kind: access.HolderStore, Ref: a.st.ID}, lim.Meet(p.Limits()))
 	q, err := p.Narrow(link)
 	if err != nil {
 		a.throw(fail("permission_denied", "%v", err))

@@ -49,7 +49,7 @@ func (s *Door) apiCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.PathValue("verb")
-	if hv := r.Header.Get("X-Slop-Via"); hv == "cli" && p.Cred.Kind == access.CredDelegate {
+	if hv := r.Header.Get("X-Slop-Via"); hv == "cli" && p.Cred().Kind == access.CredDelegate {
 		p = p.Via("cli")
 	}
 	args := verbs.Args{}

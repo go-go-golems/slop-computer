@@ -83,7 +83,7 @@ func (s *Door) redeemLink(ctx context.Context, storeID, token string, p access.P
 // claimable is what the guest a person signed in over left behind. With
 // nothing left, the offer is settled at once.
 func (s *Door) claimable(r *http.Request, p access.Principal, sess *identity.Session) map[string]int {
-	if !p.Subject.IsUser() || sess == nil || sess.FromGuest == "" {
+	if !p.Subject().IsUser() || sess == nil || sess.FromGuest == "" {
 		return nil
 	}
 	ctx := r.Context()
@@ -122,7 +122,7 @@ func (s *Door) siteClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	p, sess := s.sitePrincipal(r)
-	if !p.Subject.IsUser() || sess == nil || sess.FromGuest == "" {
+	if !p.Subject().IsUser() || sess == nil || sess.FromGuest == "" {
 		httpx.Fail(w, 404, "not_found", "there is nothing to keep")
 		return
 	}

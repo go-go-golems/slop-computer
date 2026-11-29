@@ -32,6 +32,9 @@ import (
 type Manager struct {
 	K *kernel.Kernel
 
+	// mint is the apps minter: the store acting as itself (Self).
+	mint access.Minter
+
 	mu      sync.Mutex
 	actors  map[string]*Actor
 	inboxes map[string]*inbox // store → its queue of events (inbox.go)
@@ -93,8 +96,10 @@ func (m *Manager) turnLimit() time.Duration {
 
 // New makes the actor manager and hooks it into the kernel (activation,
 // commits for reactors).
-func New(k *kernel.Kernel) *Manager {
-	m := &Manager{K: k, actors: map[string]*Actor{}, inboxes: map[string]*inbox{}, broken: map[string]string{}, files: map[string]map[string][]byte{}, logs: map[string][]LogLine{}}
+// apps is the apps minter, for the store's own principal (Self): only the
+// host has minters to give.
+func New(k *kernel.Kernel, apps access.Minter) *Manager {
+	m := &Manager{K: k, mint: apps, actors: map[string]*Actor{}, inboxes: map[string]*inbox{}, broken: map[string]string{}, files: map[string]map[string][]byte{}, logs: map[string][]LogLine{}}
 	k.Activate = m.activate
 	k.OnActivated = m.onActivated
 	k.OnDeleted = m.Restart // a deleted store's actor holds its closed connection
@@ -357,7 +362,7 @@ func (m *Manager) onActivated(id string, r kernel.Running) {
 // data, in the group @store for policy, and pays for its own model calls;
 // it never borrows its owner.
 func (m *Manager) selfEvent(ctx context.Context, id, cause string, ev *event) *event {
-	ev.principal = selfPrincipal(id, cause)
+	ev.principal = m.selfPrincipal(id, cause)
 	ev.visitor = m.VisitorOf(ctx, ev.principal, id)
 	return ev
 }
@@ -400,15 +405,15 @@ func (m *Manager) withLLM(ctx context.Context, v *Visitor) {
 func (m *Manager) VisitorOf(ctx context.Context, p access.Principal, storeID string) Visitor {
 	v := Visitor{ID: p.ID(), Audience: string(access.AudGuest), Guest: true}
 	v.CameWith(p)
-	if p.Subject.Kind == access.SubjectStore {
-		v.Name, v.Guest = p.Subject.Store(), false
+	if p.Subject().Kind == access.SubjectStore {
+		v.Name, v.Guest = p.Subject().Store(), false
 	}
-	if p.Subject.Person != nil {
-		v.Name = p.Subject.Person.Name
+	if p.Subject().Person != nil {
+		v.Name = p.Subject().Person.Name
 		if v.Name == "" {
-			v.Name, _, _ = strings.Cut(p.Subject.Person.Email, "@")
+			v.Name, _, _ = strings.Cut(p.Subject().Person.Email, "@")
 		}
-		v.Guest = p.Subject.Person.Kind == "guest"
+		v.Guest = p.Subject().Person.Kind == "guest"
 	}
 	if row, err := m.K.Registry.StoreByID(ctx, storeID); err == nil {
 		d := m.K.Access.Level(ctx, p, row)
@@ -419,12 +424,12 @@ func (m *Manager) VisitorOf(ctx context.Context, p access.Principal, storeID str
 		v.Level = ""
 	}
 	switch {
-	case p.Subject.Person != nil:
-		v.Payer = p.Subject.Person.ID
-	case p.Subject.Kind == access.SubjectStore:
+	case p.Subject().Person != nil:
+		v.Payer = p.Subject().Person.ID
+	case p.Subject().Kind == access.SubjectStore:
 		v.Payer = p.ID() // a store pays for its own model calls
 	} // a visitor without an id is never charged
-	v.Cause = p.Cause
+	v.Cause = p.Cause()
 	m.withLLM(ctx, &v)
 	return v
 }
@@ -443,13 +448,13 @@ func credOf(p access.Principal) string {
 	switch {
 	case p.ID() == "":
 		return "anonymous"
-	case p.Subject.Kind == access.SubjectStore:
+	case p.Subject().Kind == access.SubjectStore:
 		return "store" // a store acting as itself, through a binding's link or not
-	case p.Cred.Kind == access.CredDelegate || len(p.Chain) > 0:
+	case p.Cred().Kind == access.CredDelegate || len(p.Chain()) > 0:
 		return "token" // a delegate, or a person narrowed by a transient link
-	case p.Subject.Kind == access.SubjectSystem:
+	case p.Subject().Kind == access.SubjectSystem:
 		return "system"
-	case p.Subject.Person == nil:
+	case p.Subject().Person == nil:
 		return "anonymous"
 	}
 	return "session"
@@ -771,7 +776,7 @@ func (m *Manager) Serve(ctx context.Context, a *Actor, route Route, req Req, p a
 	}
 	res := toRes(v)
 	if res.Asset != nil {
-		res.Asset.by = selfOf(a.st.ID, p)
+		res.Asset.by = m.selfOf(a.st.ID, p)
 	}
 	return res, nil
 }

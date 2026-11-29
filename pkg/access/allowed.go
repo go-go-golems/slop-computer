@@ -44,6 +44,8 @@ func (c *Checker) allowed(ctx context.Context, p Principal, v VerbSpec, st *sysd
 		return d
 	}
 	switch {
+	case p.Nobody():
+		return deny("nobody (no credential) may call %s", v.Name)
 	case !v.Effect.Within(lim.Effects):
 		switch {
 		case lim.Effects.rank() == 0:
@@ -53,7 +55,7 @@ func (c *Checker) allowed(ctx context.Context, p Principal, v VerbSpec, st *sysd
 		}
 		return deny("this token lacks the %s scope", v.Effect)
 	case v.Admin && aud != AudAdmin:
-		if p.Subject.Person != nil && p.Subject.Person.Role == sysdb.RoleAdmin {
+		if p.subject.Person != nil && p.subject.Person.Role == sysdb.RoleAdmin {
 			return deny("%s needs a token with the admin scope", v.Name)
 		}
 		return deny("%s is for admins", v.Name)

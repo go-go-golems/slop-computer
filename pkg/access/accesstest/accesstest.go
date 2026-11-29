@@ -46,21 +46,72 @@ func (d dir) Person(_ context.Context, id string) (sysdb.Person, error) {
 
 func (dir) NowMs() int64 { return 0 }
 
+// Minters is a fresh set of minters, as the host makes one per server:
+// for tests that build identity, the actor runtime or the kernel
+// themselves, and for principals a test needs (Person, Anonymous).
+func Minters() (credentials, apps, kernel access.Minter) { return access.NewMinters() }
+
+var cred, apps, kern = access.NewMinters()
+
+// Person is person acting as themselves through door, as a session does
+// (no session row: it resumes nothing).
+func Person(person sysdb.Person, door string) access.Principal {
+	p, err := cred.Root(access.PersonSubject(person), access.Cred{Kind: access.CredSession}, nil, "")
+	if err != nil {
+		panic(err)
+	}
+	return p.Via(door)
+}
+
+// Anonymous is a visitor who presented no credential.
+func Anonymous() access.Principal {
+	p, err := cred.Root(access.Subject{}, access.Cred{}, nil, "")
+	if err != nil {
+		panic(err)
+	}
+	return p
+}
+
+// Store is store id acting as itself.
+func Store(id string) access.Principal {
+	p, err := apps.Root(access.StoreSubject(id), access.Cred{Kind: access.CredStore}, nil, "")
+	if err != nil {
+		panic(err)
+	}
+	return p
+}
+
+// System is the kernel.
+func System() access.Principal {
+	p, err := kern.Root(access.SystemSubject, access.Cred{Kind: access.CredSystem}, nil, "")
+	if err != nil {
+		panic(err)
+	}
+	return p
+}
+
+// Delegate is a stored delegate (as identity loads one).
+func Delegate(r access.DelegateRecord) access.Delegate {
+	d, err := cred.Delegate(r)
+	if err != nil {
+		panic(err)
+	}
+	return d
+}
+
 // Permit is a write permit for store, decided for who at level: "system"
 // is the kernel (owner, with the code right); anyone else is a person,
 // an admin when code is true (so with the code right, and at least admin
 // on the store) and a member otherwise. Its log via is "test".
 func Permit(store, who string, level rt.Level, code bool) access.Permit {
 	d := dir{store: store, who: who, level: level}
-	var p access.Principal
-	if who == "system" {
-		p = access.Principal{Subject: access.SystemSubject, Cred: access.Cred{Kind: access.CredSystem}}
-	} else {
+	p := System()
+	if who != "system" {
 		d.person = sysdb.Person{ID: who, Kind: "user", Name: who, Role: sysdb.RoleMember}
 		if code {
 			d.person.Role = sysdb.RoleAdmin
 		}
-		p = access.PersonPrincipal(d.person, "test")
+		p = Person(d.person, "test")
 	}
 	dec, err := (&access.Checker{Dir: d}).Decide(context.Background(), p, access.Op{Store: store, Effect: access.EffectWrite})
 	if err != nil || !dec.OK {

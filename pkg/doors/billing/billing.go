@@ -61,7 +61,7 @@ button.quiet{background:#fff;color:#1a1a1a}.err{color:#e2001a}</style>
 // Checkout (?checkout=) asks for a refresh, which beats the webhook.
 func (s *Door) subscribePage(w http.ResponseWriter, r *http.Request) {
 	p, sess, _ := s.Web.Principal(r)
-	if !p.IsSession() || !p.Subject.IsUser() {
+	if !p.IsSession() || !p.Subject().IsUser() {
 		http.Redirect(w, r, "/auth/login?return=/subscribe", http.StatusSeeOther)
 		return
 	}
@@ -88,13 +88,13 @@ func (s *Door) subscribePage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Door) billingPerson(p access.Principal) stripe.Person {
-	return stripe.Person{ID: p.ID(), Email: p.Subject.Person.Email, Name: p.Subject.Person.Name}
+	return stripe.Person{ID: p.ID(), Email: p.Subject().Person.Email, Name: p.Subject().Person.Name}
 }
 
 // billingForm checks a signed-in user's form post with its CSRF token.
 func (s *Door) billingForm(w http.ResponseWriter, r *http.Request) (access.Principal, bool) {
 	p, sess, _ := s.Web.Principal(r)
-	if s.Service == nil || !p.IsSession() || !p.Subject.IsUser() {
+	if s.Service == nil || !p.IsSession() || !p.Subject().IsUser() {
 		http.Redirect(w, r, "/subscribe", http.StatusSeeOther)
 		return access.Principal{}, false
 	}

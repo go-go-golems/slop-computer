@@ -62,16 +62,22 @@ type Kernel struct {
 }
 
 // New makes a kernel over the data directory in cfg.
-func New(cfg *config.Config, sys *sysdb.DB) (*Kernel, error) {
+// credentials is the credentials minter, which identity holds; kernel the
+// kernel's own, for its system root. Only the host has minters to give.
+func New(cfg *config.Config, sys *sysdb.DB, credentials, kernel access.Minter) (*Kernel, error) {
 	b, err := blobs.Open(filepath.Join(cfg.Data, "blobs"))
 	if err != nil {
 		return nil, err
 	}
-	k := &Kernel{Cfg: cfg, Sys: sys, People: identity.NewAccounts(sys), Registry: registry.NewRegistry(sys),
+	k := &Kernel{Cfg: cfg, Sys: sys, People: identity.NewAccounts(sys, credentials), Registry: registry.NewRegistry(sys),
 		Ledger: llm.NewLedger(sys), Gov: policy.NewGovernance(sys), Book: billing.NewBook(sys), Blobs: b,
 		open: map[string]*store.Store{}, subs: map[int]func(*store.Commit){}}
 	k.Access = &access.Checker{Dir: directory{k}}
-	k.system = access.Principal{Subject: access.SystemSubject, Cred: access.Cred{Kind: access.CredSystem}, Door: "kernel"}
+	system, err := kernel.Root(access.SystemSubject, access.Cred{Kind: access.CredSystem}, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	k.system = system.Via("kernel")
 	k.Access.Subscribed = func(ctx context.Context, person string) bool { return k.Standing(ctx, person).Allowed }
 	return k, nil
 }

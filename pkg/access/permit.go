@@ -49,7 +49,7 @@ func (pm Permit) Principal() Principal { return pm.p }
 func (pm Permit) ID() string { return pm.p.ID() }
 
 // Cause is who made a store act as itself, for the log.
-func (pm Permit) Cause() string { return pm.p.Cause }
+func (pm Permit) Cause() string { return pm.p.cause }
 
 // Level is the level decided (capped by Cap), for slop_level().
 func (pm Permit) Level() rt.Level { return pm.level }

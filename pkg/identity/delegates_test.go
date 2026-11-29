@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
 	"github.com/go-go-golems/slop-computer/pkg/ids"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
@@ -20,6 +21,9 @@ import (
 
 const host = "slop.test"
 
+// testCred is the credentials minter the tests' Accounts mint with.
+var testCred, _, _ = accesstest.Minters()
+
 func accounts(t *testing.T) (*identity.Accounts, *sysdb.DB) {
 	t.Helper()
 	db, err := sysdb.Open(context.Background(), filepath.Join(t.TempDir(), "system.db"))
@@ -27,7 +31,7 @@ func accounts(t *testing.T) (*identity.Accounts, *sysdb.DB) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	return identity.NewAccounts(db), db
+	return identity.NewAccounts(db, testCred), db
 }
 
 func person(t *testing.T, a *identity.Accounts, email string, admin bool) sysdb.Person {
@@ -80,13 +84,13 @@ func TestAuthenticate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, secret := mint(t, a, access.PersonPrincipal(ada, ""), identity.DelegateSpec{Lifetime: identity.Day})
+	_, secret := mint(t, a, accesstest.Person(ada, ""), identity.DelegateSpec{Lifetime: identity.Day})
 
 	if p, s, err := a.Authenticate(ctx, presented("", "")); err != nil || s != nil || p.ID() != "" {
 		t.Fatalf("nothing: %v %v %v", p, s, err)
 	}
 	p, s, err := a.Authenticate(ctx, presented("", cookie))
-	if err != nil || s == nil || !p.IsSession() || p.ID() != ada.ID || p.Cred.SessionID != s.ID || len(p.Chain) != 0 {
+	if err != nil || s == nil || !p.IsSession() || p.ID() != ada.ID || p.Cred().SessionID != s.ID || len(p.Chain()) != 0 {
 		t.Fatalf("cookie: %+v %v %v", p, s, err)
 	}
 	if p, s, err := a.Authenticate(ctx, presented("", "ses_stale")); err != nil || s != nil || p.ID() != "" {
@@ -98,7 +102,7 @@ func TestAuthenticate(t *testing.T) {
 		t.Fatalf("a session on another host: %v", p)
 	}
 	p, s, err = a.Authenticate(ctx, presented(secret, cookie))
-	if err != nil || s != nil || p.Cred.Kind != access.CredDelegate || len(p.Chain) != 1 || p.Chain[0].ID != p.Cred.Delegate || p.Subject.Person == nil {
+	if err != nil || s != nil || p.Cred().Kind != access.CredDelegate || len(p.Chain()) != 1 || p.Chain()[0].ID() != p.Cred().Delegate || p.Subject().Person == nil {
 		t.Fatalf("bearer: %+v %v %v", p, s, err)
 	}
 	if p, s, err := a.Authenticate(ctx, presented("slp_bad", cookie)); !errors.Is(err, identity.ErrUnauthenticated) || s != nil || p.ID() != "" {
@@ -126,7 +130,7 @@ func TestMint(t *testing.T) {
 	a, db := accounts(t)
 	ada := person(t, a, "ada@example.com", false)
 	boss := person(t, a, "boss@example.com", true)
-	sess := access.PersonPrincipal(ada, "")
+	sess := accesstest.Person(ada, "")
 	refused := func(from access.Principal, spec identity.DelegateSpec, code, msg string) {
 		t.Helper()
 		if spec.Name == "" {
@@ -156,8 +160,8 @@ func TestMint(t *testing.T) {
 		t.Fatalf("child: %+v (root %+v)", child, root)
 	}
 	cp, err := auth(t, a, childSecret)
-	if err != nil || len(cp.Chain) != 2 || cp.Chain[0].ID != root.ID || cp.Chain[1].ID != child.ID {
-		t.Fatalf("child's chain: %+v %v", cp.Chain, err)
+	if err != nil || len(cp.Chain()) != 2 || cp.Chain()[0].ID() != root.ID || cp.Chain()[1].ID() != child.ID {
+		t.Fatalf("child's chain: %+v %v", cp.Chain(), err)
 	}
 	if l := cp.Limits(); l.MaxLevel != rt.LevelInteract || len(l.Stores) != 1 || l.Effects != access.EffectRead {
 		t.Fatalf("child's limits: %+v", l)
@@ -174,14 +178,14 @@ func TestMint(t *testing.T) {
 	}
 	// Who may make delegates, and admin power.
 	pat, _, _ := a.SignInUser(ctx, "pat@example.com", "", "", nil, false) // pending
-	refused(access.PersonPrincipal(pat, ""), identity.DelegateSpec{Limits: write}, "permission_denied", "cannot create delegates")
+	refused(accesstest.Person(pat, ""), identity.DelegateSpec{Limits: write}, "permission_denied", "cannot create delegates")
 	guest, _ := a.CreateGuest(ctx, "10.0.0.1")
-	refused(access.PersonPrincipal(guest, ""), identity.DelegateSpec{Limits: write}, "permission_denied", "only signed-in people")
-	refused(access.StorePrincipal("lab", ""), identity.DelegateSpec{Limits: write}, "permission_denied", "only signed-in people")
+	refused(accesstest.Person(guest, ""), identity.DelegateSpec{Limits: write}, "permission_denied", "only signed-in people")
+	refused(accesstest.Store("lab"), identity.DelegateSpec{Limits: write}, "permission_denied", "only signed-in people")
 	adminPower := write
 	adminPower.Admin = true
 	refused(sess, identity.DelegateSpec{Limits: adminPower, Lifetime: identity.Day}, "permission_denied", "platform admins")
-	bossSess := access.PersonPrincipal(boss, "")
+	bossSess := accesstest.Person(boss, "")
 	refused(bossSess, identity.DelegateSpec{Limits: adminPower}, "invalid_argument", "within 90 days")
 	refused(bossSess, identity.DelegateSpec{Limits: adminPower, Lifetime: 91 * identity.Day}, "invalid_argument", "within 90 days")
 	mint(t, a, bossSess, identity.DelegateSpec{Limits: adminPower, Lifetime: 90 * identity.Day})
@@ -209,7 +213,7 @@ func TestRevokeCascades(t *testing.T) {
 	a, db := accounts(t)
 	ada := person(t, a, "ada@example.com", false)
 	bob := person(t, a, "bob@example.com", false)
-	sess := access.PersonPrincipal(ada, "")
+	sess := accesstest.Person(ada, "")
 	can := access.Limits{MaxLevel: rt.LevelOwner, Effects: access.EffectWrite, Budget: -1, CanDelegate: true}
 	root, rootSecret := mint(t, a, sess, identity.DelegateSpec{Limits: can})
 	rp, _ := auth(t, a, rootSecret)
@@ -218,7 +222,7 @@ func TestRevokeCascades(t *testing.T) {
 	leaf, leafSecret := mint(t, a, mp, identity.DelegateSpec{})
 	_, sibSecret := mint(t, a, rp, identity.DelegateSpec{})
 
-	if _, err := a.Revoke(ctx, access.PersonPrincipal(bob, ""), mid.ID); err == nil {
+	if _, err := a.Revoke(ctx, accesstest.Person(bob, ""), mid.ID); err == nil {
 		t.Fatal("bob revoked ada's delegate")
 	}
 	got, err := a.Revoke(ctx, sess, mid.ID)
@@ -309,7 +313,7 @@ func TestTokensMigrateToDelegates(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a := identity.NewAccounts(db)
+	a := identity.NewAccounts(db, testCred)
 	check := func(secret, id string, effects access.Effect, admin bool) access.Principal {
 		t.Helper()
 		p, err := auth(t, a, secret)
@@ -317,15 +321,15 @@ func TestTokensMigrateToDelegates(t *testing.T) {
 			t.Fatalf("%s: %v", id, err)
 		}
 		l := p.Limits()
-		if p.Cred.Delegate != id || p.ID() != "usr_ada" || len(p.Chain) != 1 || l.Effects != effects || l.Admin != admin ||
+		if p.Cred().Delegate != id || p.ID() != "usr_ada" || len(p.Chain()) != 1 || l.Effects != effects || l.Admin != admin ||
 			l.Stores != nil || l.MaxLevel != rt.LevelOwner || !l.CanDelegate {
 			t.Fatalf("%s: %+v limits %+v", id, p, l)
 		}
 		return p
 	}
 	p := check(rw, "tok_rw", access.EffectWrite, false)
-	if p.Limits().Expires != now+3600_000 || p.Chain[0].Name != "laptop" || p.Chain[0].IssuedBy != "usr_ada" {
-		t.Fatalf("tok_rw: %+v", p.Chain[0])
+	if p.Limits().Expires != now+3600_000 || p.Chain()[0].Name() != "laptop" || p.Chain()[0].IssuedBy() != "usr_ada" {
+		t.Fatalf("tok_rw: %+v", p.Chain()[0])
 	}
 	check(ro, "tok_ro", access.EffectRead, false)
 	check(gov, "tok_gov", access.EffectGovern, true)
@@ -364,8 +368,15 @@ func TestResume(t *testing.T) {
 		}
 	}
 
-	if p, err := resume(access.Ref{}); err != nil || p.ID() != "" {
-		t.Fatalf("nobody: %v %v", p, err)
+	// An anonymous visitor's ref resumes an anonymous visitor; the zero Ref
+	// (nobody's: nobody has none) resumes nothing.
+	anonRef, ok := a.Anonymous().Ref()
+	if p, err := resume(anonRef); !ok || err != nil || p.ID() != "" || p.Nobody() {
+		t.Fatalf("anonymous: %v %v %v", p, ok, err)
+	}
+	ended("the zero ref", access.Ref{})
+	if _, ok := (access.Principal{}).Ref(); ok {
+		t.Error("nobody has a ref")
 	}
 
 	cookie, _, err := a.CreateSession(ctx, ada.ID, host, "")
@@ -374,14 +385,16 @@ func TestResume(t *testing.T) {
 	}
 	sess, _, _ := a.Authenticate(ctx, presented("", cookie))
 	ref, ok := sess.Ref()
-	if !ok || ref.Kind != access.CredSession || ref.SessionID == "" {
+	if !ok || ref.Kind() != access.CredSession || ref.SessionID() == "" {
 		t.Fatalf("a session's ref: %v %v", ref, ok)
 	}
-	if p, err := resume(ref); err != nil || p.ID() != ada.ID || !p.IsSession() || p.Cred.SessionID != ref.SessionID {
+	if p, err := resume(ref); err != nil || p.ID() != ada.ID || !p.IsSession() || p.Cred().SessionID != ref.SessionID() {
 		t.Fatalf("a live session: %v %v", p, err)
 	}
-	other := ref
-	other.Subject = bob.ID
+	other, err := testCred.Ref(bob.ID, ref.Kind(), ref.SessionID(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ended("a session of someone else", other)
 	if err := a.DeleteSession(ctx, cookie); err != nil {
 		t.Fatal(err)
@@ -395,15 +408,17 @@ func TestResume(t *testing.T) {
 	child, childSecret := mint(t, a, parent, identity.DelegateSpec{})
 	cp, _ := auth(t, a, childSecret)
 	cref, ok := cp.Ref()
-	if !ok || cref.Kind != access.CredDelegate || len(cref.Chain) != 2 || cref.Chain[0] != root.ID || cref.Chain[1] != child.ID {
+	if !ok || cref.Kind() != access.CredDelegate || len(cref.Chain()) != 2 || cref.Chain()[0] != root.ID || cref.Chain()[1] != child.ID {
 		t.Fatalf("a delegate's ref: %v %v", cref, ok)
 	}
 	p, err := resume(cref)
-	if err != nil || p.ID() != ada.ID || p.Cred.Delegate != child.ID || len(p.Chain) != 2 || p.Limits().CanDelegate {
+	if err != nil || p.ID() != ada.ID || p.Cred().Delegate != child.ID || len(p.Chain()) != 2 || p.Limits().CanDelegate {
 		t.Fatalf("a live delegate: %+v %v", p, err)
 	}
-	short := cref
-	short.Chain = cref.Chain[1:]
+	short, err := testCred.Ref(cref.ID(), cref.Kind(), "", cref.Chain()[1:])
+	if err != nil {
+		t.Fatal(err)
+	}
 	ended("a chain that is not the delegate's", short)
 	if _, err := a.Revoke(ctx, sess, root.ID); err != nil {
 		t.Fatal(err)
@@ -411,7 +426,7 @@ func TestResume(t *testing.T) {
 	ended("a delegate whose root was revoked", cref)
 
 	// A transient link has no row: such a principal has no ref.
-	link := access.Delegate{Name: "s via c", Subject: sess.Subject, Limits: access.NoLimits}
+	link := access.Link("s via c", "", access.Holder{}, access.NoLimits)
 	if q, err := sess.Narrow(link); err != nil {
 		t.Fatal(err)
 	} else if _, ok := q.Ref(); ok {
@@ -444,8 +459,8 @@ func TestAs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q.ID() != bea.ID || q.Cause != ada.ID || q.Limits().Effects != access.EffectRead || q.IsSession() || q.Limits().CanDelegate {
-		t.Fatalf("as bea: id %s, cause %s, limits %+v, session %v", q.ID(), q.Cause, q.Limits(), q.IsSession())
+	if q.ID() != bea.ID || q.Cause() != ada.ID || q.Limits().Effects != access.EffectRead || q.IsSession() || q.Limits().CanDelegate {
+		t.Fatalf("as bea: id %s, cause %s, limits %+v, session %v", q.ID(), q.Cause(), q.Limits(), q.IsSession())
 	}
 	if _, ok := q.Ref(); ok {
 		t.Error("a call as someone else can be kept as a ref")
@@ -453,8 +468,8 @@ func TestAs(t *testing.T) {
 	if w, err := a.As(ctx, admin, bea.ID, true); err != nil || w.Limits().Effects != access.EffectWrite {
 		t.Fatalf("as bea --write: %v %+v", err, w.Limits())
 	}
-	if anon, err := a.As(ctx, admin, "anonymous", false); err != nil || anon.ID() != "" || anon.Cause != ada.ID || anon.Limits().Effects != access.EffectRead {
-		t.Fatalf("as anonymous: %v %s %+v", err, anon.Cause, anon.Limits())
+	if anon, err := a.As(ctx, admin, "anonymous", false); err != nil || anon.ID() != "" || anon.Cause() != ada.ID || anon.Limits().Effects != access.EffectRead {
+		t.Fatalf("as anonymous: %v %s %+v", err, anon.Cause(), anon.Limits())
 	}
 	// Not an admin; an admin's delegate without admin power.
 	beaCookie, _, _ := a.CreateSession(ctx, bea.ID, host, "")

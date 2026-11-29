@@ -26,7 +26,7 @@ type sealedRef struct {
 // §10.4). The key is not stored, so a sealed ref ends with the process,
 // as a page view does.
 func (d *Accounts) Seal(r access.Ref) string {
-	b, _ := json.Marshal(sealedRef{Subject: r.Subject, Kind: r.Kind, SessionID: r.SessionID, Chain: r.Chain})
+	b, _ := json.Marshal(sealedRef{Subject: r.ID(), Kind: r.Kind(), SessionID: r.SessionID(), Chain: r.Chain()})
 	body := base64.RawURLEncoding.EncodeToString(b)
 	return body + "." + base64.RawURLEncoding.EncodeToString(d.mac(body))
 }
@@ -44,7 +44,11 @@ func (d *Accounts) ResumeSealed(ctx context.Context, sealed string) (access.Prin
 	if err != nil || json.Unmarshal(raw, &sr) != nil {
 		return access.Principal{}, ErrUnauthenticated
 	}
-	return d.Resume(ctx, access.Ref{Subject: sr.Subject, Kind: sr.Kind, SessionID: sr.SessionID, Chain: sr.Chain})
+	ref, err := d.mint.Ref(sr.Subject, sr.Kind, sr.SessionID, sr.Chain)
+	if err != nil {
+		return access.Principal{}, err
+	}
+	return d.Resume(ctx, ref)
 }
 
 func (d *Accounts) mac(body string) []byte {

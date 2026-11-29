@@ -34,19 +34,37 @@ func (d *Accounts) Authenticate(ctx context.Context, c Presented) (access.Princi
 		return p, nil, err
 	}
 	if c.Cookie == "" {
-		return access.Principal{}, nil, nil
+		return d.Anonymous(), nil, nil
 	}
 	sess, err := d.SessionBySecret(ctx, c.Cookie, c.Host)
 	if err != nil {
-		return access.Principal{}, nil, nil
+		return d.Anonymous(), nil, nil
 	}
 	person, err := d.Person(ctx, sess.Person)
 	if err != nil || person.Role == sysdb.RoleDisabled {
-		return access.Principal{}, nil, nil
+		return d.Anonymous(), nil, nil
 	}
-	p := access.PersonPrincipal(person, "")
-	p.Cred.SessionID = sess.ID
+	p, err := d.session(person, sess.ID)
+	if err != nil {
+		return access.Principal{}, nil, err
+	}
 	return p, &sess, nil
+}
+
+// Anonymous is a visitor who presented no credential (what @guest is
+// given): a root of the credentials minter, unlike the zero principal,
+// which is nobody.
+func (d *Accounts) Anonymous() access.Principal {
+	p, err := d.mint.Root(access.Subject{}, access.Cred{}, nil, "")
+	if err != nil {
+		panic("identity: " + err.Error()) // only a zero minter refuses this
+	}
+	return p
+}
+
+// session is person in a browser, by the session row id.
+func (d *Accounts) session(person sysdb.Person, id string) (access.Principal, error) {
+	return d.mint.Root(access.PersonSubject(person), access.Cred{Kind: access.CredSession, SessionID: id}, nil, "")
 }
 
 // Resume is the principal ref refers to, loaded again from the rows it
@@ -57,15 +75,18 @@ func (d *Accounts) Authenticate(ctx context.Context, c Presented) (access.Princi
 // (signed out, revoked, expired). Nothing can widen, since the limits come
 // from the rows. A ref of nobody is nobody. The principal has no door.
 func (d *Accounts) Resume(ctx context.Context, ref access.Ref) (access.Principal, error) {
-	switch ref.Kind {
+	if !ref.Valid() {
+		return access.Principal{}, ErrUnauthenticated
+	}
+	switch ref.Kind() {
 	case access.CredNone:
-		if ref.Subject == "" {
-			return access.Principal{}, nil
+		if ref.ID() == "" {
+			return d.Anonymous(), nil
 		}
 	case access.CredSession:
 		var person string
-		err := d.QueryRowContext(ctx, `SELECT person FROM sessions WHERE id_hash = ? AND expires_at > ?`, ref.SessionID, d.NowMs()).Scan(&person)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && person != ref.Subject) {
+		err := d.QueryRowContext(ctx, `SELECT person FROM sessions WHERE id_hash = ? AND expires_at > ?`, ref.SessionID(), d.NowMs()).Scan(&person)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && person != ref.ID()) {
 			return access.Principal{}, ErrUnauthenticated
 		}
 		if err != nil {
@@ -78,14 +99,13 @@ func (d *Accounts) Resume(ctx context.Context, ref access.Ref) (access.Principal
 		if err != nil {
 			return access.Principal{}, err
 		}
-		p := access.PersonPrincipal(pp, "")
-		p.Cred.SessionID = ref.SessionID
-		return p, nil
+		return d.session(pp, ref.SessionID())
 	case access.CredDelegate:
-		if len(ref.Chain) == 0 {
+		ids := ref.Chain()
+		if len(ids) == 0 {
 			break
 		}
-		last, err := d.Delegate(ctx, ref.Chain[len(ref.Chain)-1])
+		last, err := d.Delegate(ctx, ids[len(ids)-1])
 		if errors.Is(err, sysdb.ErrNotFound) {
 			return access.Principal{}, ErrUnauthenticated
 		}
@@ -96,11 +116,12 @@ func (d *Accounts) Resume(ctx context.Context, ref access.Ref) (access.Principal
 		if err != nil {
 			return access.Principal{}, err
 		}
-		if p.ID() != ref.Subject || len(p.Chain) != len(ref.Chain) {
+		chain := p.Chain()
+		if p.ID() != ref.ID() || len(chain) != len(ids) {
 			return access.Principal{}, ErrUnauthenticated
 		}
-		for i, l := range p.Chain {
-			if l.ID != ref.Chain[i] {
+		for i, l := range chain {
+			if l.ID() != ids[i] {
 				return access.Principal{}, ErrUnauthenticated
 			}
 		}

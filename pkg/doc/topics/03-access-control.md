@@ -481,13 +481,14 @@ see them from the CLI.
 To prove it, run the action as a guest. A platform admin's
 `slop call <store> <action> '<json>' --as anonymous` runs it as a fresh
 signed-out visitor, with the store's guest level and the guest audience,
-and returns what a stranger's page would get:
+and returns what a stranger's page would get (`--write` lets it write as
+them; without it the call is read-only):
 
 ```text
-$ slop call guestbook sign '{"text":"hello"}' --as anonymous
+$ slop call guestbook sign '{"text":"hello"}' --as anonymous --write
 id: emwvinpup
 $ slop grant rm guestbook @guest
-$ slop call guestbook sign '{"text":"hello"}' --as anonymous
+$ slop call guestbook sign '{"text":"hello"}' --as anonymous --write
 error: not_found: guestbook has no action "sign"
 ```
 
@@ -497,7 +498,10 @@ With no level the action is hidden (`not_found`), as the store is; with
 that person's level, audience and LLM access, writes what it writes in
 their name (`ctx.visitor.id`), and charges a model call to them. The call
 records the admin who made it (`via: cli (as bob@example.com, by usr_…)`).
-A group is not a person (`--as @member` fails): name one of its people. A page's direct `db`
+Without `--write` a call `--as` someone may only read: an action that
+writes fails (`permission_denied`) and writes nothing. With it, the store's
+log names the person as principal and the admin as its cause. A group is
+not a person (`--as @member` fails): name one of its people. A page's direct `db`
 writes are not actions: `explain can <store> --path p --op write --subject
 anonymous` is the check for those.
 ## Troubleshooting

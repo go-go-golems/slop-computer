@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
 	"github.com/go-go-golems/slop-computer/pkg/apps"
 )
@@ -128,7 +128,7 @@ defineActor({
 		"index.html": "<!doctype html><title>busy</title>",
 	})})
 	h.call(admin, "actor.call", map[string]any{"store": "busy", "action": "ping"}) // build the actor
-	self := access.StorePrincipal("busy", "test")
+	self := accesstest.Store("busy").Via("test")
 	owner := actor.Visitor{ID: "store:busy", Level: "owner"}
 	// spin holds the turn for a while (the test clock does not move, so it
 	// counts instead of waiting)
@@ -185,7 +185,7 @@ defineActor({
 });`,
 		"index.html": "<!doctype html><title>line</title>",
 	})})
-	self := access.StorePrincipal("line", "test")
+	self := accesstest.Store("line").Via("test")
 	owner := actor.Visitor{ID: "store:line", Level: "owner"}
 	call := func(action string, args map[string]any) (any, error) {
 		return h.srv.Env.A.Call(context.Background(), "line", action, args, self, owner, "test")
@@ -234,7 +234,7 @@ defineActor({
 });`,
 		"index.html": "<!doctype html><title>maker</title>",
 	})})
-	self := access.StorePrincipal("maker", "test")
+	self := accesstest.Store("maker").Via("test")
 	owner := actor.Visitor{ID: "store:maker", Level: "owner"}
 	call := func(action string, args map[string]any) (any, error) {
 		return h.srv.Env.A.Call(context.Background(), "maker", action, args, self, owner, "test")

@@ -48,8 +48,8 @@ func Verbs(d Deps) []*verbs.Verb {
 				aud = string(d.Access.AudienceOf(r, r.Principal))
 			}
 			payer := ""
-			if r.Principal.Subject.Person != nil {
-				payer = r.Principal.Subject.Person.ID
+			if r.Principal.Subject().Person != nil {
+				payer = r.Principal.Subject().Person.ID
 			}
 			l, err := sp.Check(r, payer, aud)
 			if err != nil {

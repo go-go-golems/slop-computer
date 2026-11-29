@@ -132,7 +132,7 @@ func billingVerbs(e billingEnv) []*verbs.Verb {
 				if e.Billing() == nil {
 					return BillingCheckoutOut{}, verbs.Errf("unavailable", "this server has no Stripe; ask an admin for a comp")
 				}
-				if !p.Subject.IsUser() {
+				if !p.Subject().IsUser() {
 					return BillingCheckoutOut{}, verbs.Errf("permission_denied", "sign in to subscribe")
 				}
 				price := in.Price
@@ -142,7 +142,7 @@ func billingVerbs(e billingEnv) []*verbs.Verb {
 				if !e.K.Policy().AcceptedPrices[price] {
 					return BillingCheckoutOut{}, verbs.Errf("invalid_argument", "unknown price %q", price)
 				}
-				u, err := e.Billing().Checkout(ctx, stripe.Person{ID: p.ID(), Email: p.Subject.Person.Email, Name: p.Subject.Person.Name}, price,
+				u, err := e.Billing().Checkout(ctx, stripe.Person{ID: p.ID(), Email: p.Subject().Person.Email, Name: p.Subject().Person.Name}, price,
 					e.K.Policy().AcceptedPrices, e.Cfg.MainURL()+"/subscribe")
 				if errors.Is(err, stripe.ErrSubscriptionOpen) {
 					return BillingCheckoutOut{}, verbs.Errf("conflict", "you already have a subscription: use billing.portal")
@@ -159,10 +159,10 @@ func billingVerbs(e billingEnv) []*verbs.Verb {
 				if e.Billing() == nil {
 					return BillingPortalOut{}, verbs.Errf("unavailable", "this server has no Stripe")
 				}
-				if p.Subject.Person == nil {
+				if p.Subject().Person == nil {
 					return BillingPortalOut{}, verbs.Errf("permission_denied", "sign in first")
 				}
-				u, err := e.Billing().Portal(ctx, stripe.Person{ID: p.ID(), Email: p.Subject.Person.Email, Name: p.Subject.Person.Name}, e.Cfg.MainURL()+"/subscribe")
+				u, err := e.Billing().Portal(ctx, stripe.Person{ID: p.ID(), Email: p.Subject().Person.Email, Name: p.Subject().Person.Name}, e.Cfg.MainURL()+"/subscribe")
 				if errors.Is(err, stripe.ErrNoCustomer) {
 					return BillingPortalOut{}, verbs.Errf("not_found", "no billing account yet")
 				}

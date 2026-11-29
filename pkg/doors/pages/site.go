@@ -71,7 +71,7 @@ func (s *Door) serveStatic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/_s/") {
-		s.serveStoreFile(w, r, access.Principal{})
+		s.serveStoreFile(w, r, s.People.Anonymous())
 		return
 	}
 	ctx := r.Context()
@@ -85,7 +85,7 @@ func (s *Door) serveStatic(w http.ResponseWriter, r *http.Request) {
 		notFound(w)
 		return
 	}
-	if s.serveActorRoute(w, r, res, access.Principal{}) {
+	if s.serveActorRoute(w, r, res, s.People.Anonymous()) {
 		return
 	}
 	as, err := s.K.Store(ctx, res.run.App)

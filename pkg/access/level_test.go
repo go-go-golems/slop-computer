@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
 	"github.com/go-go-golems/slop-computer/pkg/registry"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
@@ -27,7 +28,8 @@ func TestLevelNeverAboveCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	people, reg := identity.NewAccounts(d), registry.NewRegistry(d)
+	cred, _, _ := accesstest.Minters()
+	people, reg := identity.NewAccounts(d, cred), registry.NewRegistry(d)
 	c := &access.Checker{Dir: dir{reg, people}}
 	admin, _, err := people.SignInUser(ctx, "root@example.com", "", "sub-root", []string{"root@example.com"}, true)
 	if err != nil {
@@ -66,7 +68,7 @@ func TestLevelNeverAboveCap(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		pr := access.PersonPrincipal(p, "")
+		pr := accesstest.Person(p, "")
 		tok := tokens[r.Intn(len(tokens))]
 		if tok != nil {
 			pr = tokenPrincipal(p, "tok_t", "t", tok, 0, 0, "")

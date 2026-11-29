@@ -178,8 +178,8 @@ func (s *Door) openView(ctx context.Context, p access.Principal, storeID, parent
 		caps, _ = rt.ParseManifest(nil, nil)
 	}
 	name := ""
-	if p.Subject.Person != nil {
-		name = p.Subject.Person.Name
+	if p.Subject().Person != nil {
+		name = p.Subject().Person.Name
 	}
 	pol := map[string]bool{}
 	for _, c := range policy.PolicyCaps {

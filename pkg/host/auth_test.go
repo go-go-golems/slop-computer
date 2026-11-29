@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/config"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
 )
@@ -137,7 +138,7 @@ func TestSignupRoles(t *testing.T) {
 		t.Fatalf("second sign-in made a new person")
 	}
 	// Disabling revokes delegates.
-	tk, _, err := h.k.People.Mint(ctx, access.PersonPrincipal(m, "test"), identity.DelegateSpec{Name: "x",
+	tk, _, err := h.k.People.Mint(ctx, accesstest.Person(m, "test"), identity.DelegateSpec{Name: "x",
 		Limits: access.ScopeLimits([]string{"read"}, 0), Lifetime: identity.Day})
 	if err != nil {
 		t.Fatal(err)

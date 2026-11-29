@@ -27,34 +27,29 @@ var ErrNotAdmin = errors.New("only platform admins act as someone else")
 //
 // A person who is gone or disabled is sysdb.ErrNotFound.
 func (d *Accounts) As(ctx context.Context, admin access.Principal, person string, write bool) (access.Principal, error) {
-	if admin.Subject.Kind != access.SubjectPerson || !admin.IsAdmin() {
+	if admin.Kind() != access.SubjectPerson || !admin.IsAdmin() {
 		return access.Principal{}, ErrNotAdmin
 	}
-	q := access.Principal{}
+	q, err := d.mint.Root(access.Subject{}, access.Cred{}, nil, admin.ID())
 	if person != "anonymous" {
-		var err error
-		if q, err = d.personAs(ctx, person); err != nil {
-			return access.Principal{}, err
-		}
+		q, err = d.personAs(ctx, person, admin.ID())
+	}
+	if err != nil {
+		return access.Principal{}, err
 	}
 	lim := access.NoLimits
 	lim.Effects, lim.CanDelegate = access.EffectRead, false
 	if write {
 		lim.Effects = access.EffectWrite
 	}
-	q, err := q.Narrow(access.Delegate{Name: "as " + person + " by " + admin.ID(), IssuedBy: admin.ID(), Subject: q.Subject,
-		Holder: access.Holder{Kind: access.HolderAdmin, Ref: admin.ID()}, Limits: lim})
-	if err != nil {
-		return access.Principal{}, err
-	}
-	q.Cause = admin.ID()
-	return q, nil
+	return q.Narrow(access.Link("as "+person+" by "+admin.ID(), admin.ID(), access.Holder{Kind: access.HolderAdmin, Ref: admin.ID()}, lim))
 }
 
 // personAs is the person with id (usr_…) or email acting as themselves,
-// with no credential of their own: only As may make one, behind its
-// checks. A disabled account is refused as Authenticate refuses it.
-func (d *Accounts) personAs(ctx context.Context, who string) (access.Principal, error) {
+// with no credential of their own, because of cause: only As may make
+// one, behind its checks. A disabled account is refused as Authenticate
+// refuses it.
+func (d *Accounts) personAs(ctx context.Context, who, cause string) (access.Principal, error) {
 	var p sysdb.Person
 	var err error
 	if strings.Contains(who, "@") {
@@ -68,5 +63,5 @@ func (d *Accounts) personAs(ctx context.Context, who string) (access.Principal, 
 	if err != nil {
 		return access.Principal{}, err
 	}
-	return access.PersonPrincipal(p, ""), nil
+	return d.mint.Root(access.PersonSubject(p), access.Cred{Kind: access.CredSession}, nil, cause)
 }

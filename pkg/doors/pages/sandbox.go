@@ -16,7 +16,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/apps"
 	capagent "github.com/go-go-golems/slop-computer/pkg/doors/pages/agent"
 	"github.com/go-go-golems/slop-computer/pkg/store"
@@ -122,7 +121,7 @@ func (s *Door) serveSandbox(w http.ResponseWriter, r *http.Request) {
 		serveAsset(w, r)
 		return
 	case strings.HasPrefix(p, "/_s/"):
-		s.serveStoreFile(w, r, access.Principal{})
+		s.serveStoreFile(w, r, s.People.Anonymous())
 		return
 	case strings.HasPrefix(p, "/_blob/"):
 		s.serveAssetBlob(w, r, storeID, strings.TrimPrefix(p, "/_blob/"))

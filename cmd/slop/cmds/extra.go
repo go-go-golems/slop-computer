@@ -231,6 +231,7 @@ func evalCmd() *cobra.Command {
 // callCmd is actor.call with the arguments as one JSON value.
 func callCmd() *cobra.Command {
 	var as, jsonArgs string
+	var write bool
 	cmd := &cobra.Command{
 		Use:   "call <store> <action> [json]",
 		Short: "Call an action of a store's actor; its arguments as a JSON object (third argument or --json)",
@@ -239,6 +240,9 @@ func callCmd() *cobra.Command {
 			in := map[string]any{"store": args[0], "action": args[1]}
 			if as != "" {
 				in["as"] = as
+			}
+			if write {
+				in["write"] = true
 			}
 			raw := jsonArgs
 			if len(args) == 3 {
@@ -265,7 +269,8 @@ func callCmd() *cobra.Command {
 			return printOut(res)
 		},
 	}
-	cmd.Flags().StringVar(&as, "as", "", "anonymous, or a person (usr_… or email): run the action as them, with their level and audience (platform admins)")
+	cmd.Flags().StringVar(&as, "as", "", "anonymous, or a person (usr_… or email): run the action as them, with their level and audience (platform admins); read-only unless --write")
+	cmd.Flags().BoolVar(&write, "write", false, "with --as: let the action write as them (the log names you as the cause)")
 	// Every other command takes --json for its arguments; here they are the action's.
 	cmd.Flags().StringVar(&jsonArgs, "json", "", "the action's arguments as a JSON object (same as the third argument)")
 	return cmd

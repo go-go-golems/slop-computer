@@ -93,13 +93,16 @@ type Checker struct {
 // token without the admin scope), so that neither the admin-only verbs nor
 // the @admin source apply to it.
 func (c *Checker) AudienceOf(ctx context.Context, p Principal) Audience {
-	switch p.Subject.Kind {
+	if p.Nobody() {
+		return AudNone
+	}
+	switch p.subject.Kind {
 	case SubjectNone:
 		return AudGuest
 	case SubjectSystem:
 		return AudAdmin
 	case SubjectStore:
-		if p.Trusted {
+		if p.trusted {
 			// A store admitted by a live trust row (an admin trusted its
 			// app with a module): it acts with admin's reads through that
 			// module.
@@ -107,7 +110,7 @@ func (c *Checker) AudienceOf(ctx context.Context, p Principal) Audience {
 		}
 		return AudStore
 	}
-	person := p.Subject.Person
+	person := p.subject.Person
 	if person == nil || person.Kind == "guest" {
 		return AudGuest
 	}
@@ -133,7 +136,7 @@ func (c *Checker) AudienceOf(ctx context.Context, p Principal) Audience {
 
 // Matches reports whether a grant subject names this principal.
 func Matches(subject string, p Principal, aud Audience) bool {
-	if p.Subject.Kind == SubjectStore {
+	if p.subject.Kind == SubjectStore {
 		// A store's actor holds only the grants made to store:<id>:
 		// cross-store access is always explicit.
 		return subject == p.ID()
@@ -182,6 +185,10 @@ func (c *Checker) Level(ctx context.Context, p Principal, st sysdb.StoreRow) Dec
 // up).
 func (c *Checker) level(ctx context.Context, p Principal, st sysdb.StoreRow, withLinks bool) Decision {
 	d := Decision{Audience: c.AudienceOf(ctx, p)}
+	if p.Nobody() {
+		d.Trace = append(d.Trace, "nobody (no credential) holds nothing")
+		return d
+	}
 	who := p.ID()
 	if who == "" {
 		who = "an anonymous visitor"
@@ -193,15 +200,15 @@ func (c *Checker) level(ctx context.Context, p Principal, st sysdb.StoreRow, wit
 		src = max(src, l)
 	}
 	switch {
-	case p.Subject.Kind == SubjectSystem:
+	case p.subject.Kind == SubjectSystem:
 		from(rt.LevelOwner, "the kernel itself")
-	case p.Subject.Kind == SubjectStore && p.Subject.Store() == st.ID:
+	case p.subject.Kind == SubjectStore && p.subject.Store() == st.ID:
 		from(rt.LevelOwner, "a store on itself")
 	}
 	if st.Owner != "" && st.Owner == p.ID() {
 		from(rt.LevelOwner, "owner of "+st.ID)
 	}
-	if d.Audience.In(GroupAdmin) && p.Subject.Kind != SubjectSystem {
+	if d.Audience.In(GroupAdmin) && p.subject.Kind != SubjectSystem {
 		from(rt.LevelAdmin, "admins are admin on every store")
 	}
 	grants, err := c.Dir.Grants(ctx, st.ID)
@@ -235,27 +242,27 @@ func (c *Checker) level(ctx context.Context, p Principal, st sysdb.StoreRow, wit
 		d.Trace = append(d.Trace, fmt.Sprintf("ceiling: %s (%s)", why, ceil))
 	}
 	now := int64(0)
-	if len(p.Chain) > 0 {
+	if len(p.chain) > 0 {
 		now = c.Dir.NowMs()
 	}
-	for _, dl := range p.Chain {
-		name := dl.Name
+	for _, dl := range p.chain {
+		name := dl.name
 		if name == "" {
-			name = dl.ID
+			name = dl.id
 		}
 		switch {
 		case !dl.Live(now):
 			ceil = rt.LevelNone
 			d.Trace = append(d.Trace, fmt.Sprintf("ceiling: delegate %s has ended (none)", name))
-		case !dl.Limits.Allows(st.ID):
+		case !dl.limits.Allows(st.ID):
 			ceil = rt.LevelNone
 			d.Trace = append(d.Trace, fmt.Sprintf("ceiling: delegate %s is not for %s (none)", name, st.ID))
-		case dl.Limits.MaxLevel == rt.LevelNone:
+		case dl.limits.MaxLevel == rt.LevelNone:
 			ceil = rt.LevelNone
 			d.Trace = append(d.Trace, fmt.Sprintf("ceiling: delegate %s holds nothing, a token without scopes (none)", name))
 		default:
-			ceil = min(ceil, dl.Limits.MaxLevel)
-			d.Trace = append(d.Trace, fmt.Sprintf("ceiling: delegate %s holds at most %s", name, dl.Limits.MaxLevel))
+			ceil = min(ceil, dl.limits.MaxLevel)
+			d.Trace = append(d.Trace, fmt.Sprintf("ceiling: delegate %s holds at most %s", name, dl.limits.MaxLevel))
 		}
 	}
 	d.Level = min(src, ceil)
@@ -265,7 +272,7 @@ func (c *Checker) level(ctx context.Context, p Principal, st sysdb.StoreRow, wit
 // audienceCap is the ceiling a principal's audience puts on every source.
 func audienceCap(p Principal, aud Audience) (rt.Level, string) {
 	switch {
-	case p.Subject.Kind == SubjectSystem || p.Subject.Kind == SubjectStore:
+	case p.subject.Kind == SubjectSystem || p.subject.Kind == SubjectStore:
 		return rt.LevelOwner, "no ceiling"
 	case aud == AudNone:
 		return rt.LevelNone, "a disabled account holds no level"

@@ -137,5 +137,5 @@ func (s *Door) sessionInfo(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, 200, map[string]any{"signedIn": false, "login": "/auth/login"})
 		return
 	}
-	httpx.JSON(w, 200, map[string]any{"signedIn": true, "person": p.Subject.Person, "csrf": sess.CSRF})
+	httpx.JSON(w, 200, map[string]any{"signedIn": true, "person": p.Subject().Person, "csrf": sess.CSRF})
 }

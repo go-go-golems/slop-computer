@@ -76,21 +76,22 @@ func (s *Door) parseState(v string) (string, string, bool) {
 
 // sitePrincipal is whoever this browser is on this live host
 // (identity.Authenticate with the site cookie, through the door page): a
-// user, a guest, or nobody. A bearer secret is not read here (only API
-// mounts with the apiToken middleware read one). The cookie names the
-// person only on safe requests or on requests from this host's own pages:
-// an unsafe request from another origin acts as nobody (an app's sandbox
-// origin is same-site, so SameSite cookies alone would let its pages post
-// as the person). A guest's session is renewed while they visit.
+// user, a guest, or an anonymous visitor. A bearer secret is not read here
+// (only API mounts with the apiToken middleware read one). The cookie names
+// the person only on safe requests or on requests from this host's own
+// pages: an unsafe request from another origin acts as an anonymous visitor
+// (an app's sandbox origin is same-site, so SameSite cookies alone would let
+// its pages post as the person). A guest's session is renewed while they
+// visit.
 func (s *Door) sitePrincipal(r *http.Request) (access.Principal, *identity.Session) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && s.crossOrigin(r) {
-		return access.Principal{}, nil
+		return s.People.Anonymous().Via("page"), nil
 	}
 	p, sess, err := s.People.Authenticate(r.Context(), web.Presented(r, false, s.siteCookie()))
 	if err != nil || sess == nil {
-		return access.Principal{}, nil
+		return s.People.Anonymous().Via("page"), nil
 	}
-	if p.Subject.IsGuest() {
+	if p.Subject().IsGuest() {
 		s.People.SeeGuest(r.Context(), *sess)
 	}
 	return p.Via("page"), sess
@@ -227,10 +228,10 @@ func (s *Door) siteMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind := "user"
-	if p.Subject.IsGuest() {
+	if p.Subject().IsGuest() {
 		kind = "guest"
 	}
-	out := map[string]any{"kind": kind, "id": p.ID(), "name": displayName(p.Subject.Person), "role": p.Subject.Person.Role,
+	out := map[string]any{"kind": kind, "id": p.ID(), "name": displayName(p.Subject().Person), "role": p.Subject().Person.Role,
 		"audience": s.K.Access.AudienceOf(r.Context(), p)}
 	if c := s.claimable(r, p, sess); c != nil {
 		out["claim"] = c
@@ -304,7 +305,7 @@ func (s *Door) siteOpenView(w http.ResponseWriter, r *http.Request) {
 	v, err := s.openView(ctx, p, res.store, s.Cfg.Origin(r.Host))
 	if err != nil {
 		var f *rtFail
-		if errors.As(err, &f) && f.Code == "not_granted" && p.Subject.IsGuest() {
+		if errors.As(err, &f) && f.Code == "not_granted" && p.Subject().IsGuest() {
 			httpx.Fail(w, 401, "unauthenticated", "sign in to open this")
 			return
 		}
@@ -355,7 +356,7 @@ func siteReturn(p string) string {
 func (s *Door) siteLogin(w http.ResponseWriter, r *http.Request) {
 	state := ids.Secret("st_")
 	guest := ""
-	if p, _ := s.sitePrincipal(r); p.Subject.IsGuest() {
+	if p, _ := s.sitePrincipal(r); p.Subject().IsGuest() {
 		guest = p.ID()
 	}
 	s.setSiteCookie(w, s.siteStateCookie(), s.stateValue(state, guest), 600)
@@ -375,7 +376,7 @@ func (s *Door) handoff(w http.ResponseWriter, r *http.Request) {
 	// Only a signed-in person's session hands off: a delegate carried to
 	// a live host as a session cookie would shed its limits.
 	p, _, _ := s.Web.Principal(r)
-	if !p.IsSession() || !p.Subject.IsUser() {
+	if !p.IsSession() || !p.Subject().IsUser() {
 		http.Redirect(w, r, "/auth/login?return="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 		return
 	}
@@ -419,7 +420,7 @@ func (s *Door) siteLogout(w http.ResponseWriter, r *http.Request) {
 		ended := ids.Hash(c.Value)
 		for _, v := range s.rt.views.Where(func(v *rt.View) bool {
 			ref, ok := v.Cred.(access.Ref)
-			return ok && ref.Kind == access.CredSession && ref.SessionID == ended
+			return ok && ref.Kind() == access.CredSession && ref.SessionID() == ended
 		}) {
 			s.rt.views.CloseFor(v, true, "its session was signed out")
 		}
@@ -440,7 +441,7 @@ func (s *Door) siteCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	p, _ := s.sitePrincipal(r)
-	if !p.Subject.IsUser() {
+	if !p.Subject().IsUser() {
 		httpx.Fail(w, 401, "unauthenticated", "sign in to create one")
 		return
 	}
@@ -718,7 +719,7 @@ func (s *Door) serveShell(w http.ResponseWriter, r *http.Request) {
 // answer this dialog.
 func (s *Door) siteConfirm(w http.ResponseWriter, r *http.Request, id string) {
 	p, _ := s.sitePrincipal(r)
-	if p.Subject.Person == nil {
+	if p.Subject().Person == nil {
 		httpx.Fail(w, 404, "not_found", "no such confirmation")
 		return
 	}

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
@@ -160,15 +161,15 @@ func TestNarrowNeverWidens(t *testing.T) {
 		}
 		c := &access.Checker{Dir: dir}
 
-		p := access.PersonPrincipal(person, "test")
+		p := accesstest.Person(person, "test")
 		for n := r.Intn(3); n > 0; n-- {
-			d := access.Delegate{ID: fmt.Sprintf("dlg_%d_%d", i, n), Subject: p.Subject, Limits: within(r, p.Limits())}
+			d := accesstest.Delegate(access.DelegateRecord{ID: fmt.Sprintf("dlg_%d_%d", i, n), Subject: p.Subject(), Limits: within(r, p.Limits())})
 			var err error
 			if p, err = p.Narrow(d); err != nil {
 				t.Fatalf("case %d: a delegate within the limits was refused: %v", i, err)
 			}
 		}
-		d := access.Delegate{Name: "leaf", Subject: p.Subject, Limits: within(r, p.Limits())}
+		d := access.Link("leaf", "", access.Holder{}, within(r, p.Limits()))
 		q, err := p.Narrow(d)
 		if err != nil {
 			t.Fatalf("case %d: %v", i, err)
@@ -195,10 +196,10 @@ func TestNarrowNeverWidens(t *testing.T) {
 		// A delegate that is not within the limits, or for someone else, is
 		// refused.
 		wide := randLimits(r)
-		if _, err := p.Narrow(access.Delegate{Subject: p.Subject, Limits: wide}); (err == nil) != wide.Within(p.Limits()) {
+		if _, err := p.Narrow(access.Link("wide", "", access.Holder{}, wide)); (err == nil) != wide.Within(p.Limits()) {
 			t.Fatalf("case %d: Narrow(%+v) under %+v: %v", i, wide, p.Limits(), err)
 		}
-		if _, err := p.Narrow(access.Delegate{Subject: access.StoreSubject("s0"), Limits: within(r, p.Limits())}); err == nil {
+		if _, err := p.Narrow(accesstest.Delegate(access.DelegateRecord{ID: "dlg_s0", Subject: access.StoreSubject("s0"), Limits: within(r, p.Limits())})); err == nil {
 			t.Fatalf("case %d: a delegate for another subject was accepted", i)
 		}
 	}
@@ -224,7 +225,7 @@ func TestAdminTokenWithoutTheAdminScopeIsAMember(t *testing.T) {
 		level  rt.Level
 		reason string
 	}{
-		{"session", access.PersonPrincipal(ada, "office"), true, rt.LevelAdmin, ""},
+		{"session", accesstest.Person(ada, "office"), true, rt.LevelAdmin, ""},
 		{"read,write,admin token", tokenPrincipal(ada, "tok_a", "a", []string{"read", "write", "admin"}, 0, 0, "cli"), true, rt.LevelAdmin, ""},
 		{"read,write token", tokenPrincipal(ada, "tok_w", "w", []string{"read", "write"}, 0, 0, "cli"), false, rt.LevelNone, "needs a token with the admin scope"},
 		{"read token", tokenPrincipal(ada, "tok_r", "r", []string{"read"}, 0, 0, "cli"), false, rt.LevelNone, "needs a token with the admin scope"},
@@ -257,9 +258,9 @@ func TestChainCeilings(t *testing.T) {
 	dir := &memDir{stores: map[string]sysdb.StoreRow{"lab": {ID: "lab", Owner: "usr_ada"}, "home": {ID: "home", Owner: "usr_ada"}},
 		people: map[string]sysdb.Person{ada.ID: ada}, now: 1000}
 	c := &access.Checker{Dir: dir}
-	base := access.PersonPrincipal(ada, "cli")
+	base := accesstest.Person(ada, "cli")
 	narrow := func(l access.Limits) access.Principal {
-		p, err := base.Narrow(access.Delegate{ID: "dlg_x", Name: "cell", Subject: base.Subject, Limits: l})
+		p, err := base.Narrow(accesstest.Delegate(access.DelegateRecord{ID: "dlg_x", Name: "cell", Subject: base.Subject(), Limits: l}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -297,9 +298,9 @@ func TestChainCeilings(t *testing.T) {
 // tokenPrincipal is person acting through a root delegate whose limits
 // are those the scope words ask for (as a migrated token's are).
 func tokenPrincipal(person sysdb.Person, id, name string, scopes []string, created, expires int64, door string) access.Principal {
-	d := access.Delegate{ID: id, Name: name, IssuedBy: person.ID, Subject: access.PersonSubject(person),
-		Holder: access.Holder{Kind: access.HolderBearer}, Limits: access.ScopeLimits(scopes, expires), Created: created}
-	p, err := access.PersonPrincipal(person, door).Narrow(d)
+	d := accesstest.Delegate(access.DelegateRecord{ID: id, Name: name, IssuedBy: person.ID, Subject: access.PersonSubject(person),
+		Holder: access.Holder{Kind: access.HolderBearer}, Limits: access.ScopeLimits(scopes, expires), Created: created})
+	p, err := accesstest.Person(person, door).Narrow(d)
 	if err != nil {
 		panic(err)
 	}
@@ -320,20 +321,20 @@ func TestDecide(t *testing.T) {
 	if (access.Permit{}).For("s") || (access.Permit{}).For("") || (access.Permit{}).Writes() || (access.Permit{}).Code() {
 		t.Fatal("the zero permit permits something")
 	}
-	d, err := c.Decide(ctx, access.PersonPrincipal(mia, "cli"), access.Op{Store: "s", Need: rt.LevelView, Effect: access.EffectWrite})
+	d, err := c.Decide(ctx, accesstest.Person(mia, "cli"), access.Op{Store: "s", Need: rt.LevelView, Effect: access.EffectWrite})
 	if err != nil || !d.OK || !d.Permit.For("s") || d.Permit.For("t") || d.Permit.Level() != rt.LevelInteract || !d.Permit.Writes() || d.Permit.Code() || d.Permit.ID() != mia.ID {
 		t.Fatalf("mia writes s: %v %+v", err, d)
 	}
 	if d.Permit.Cap(rt.LevelView).Level() != rt.LevelView || d.Permit.Cap(rt.LevelOwner).Level() != rt.LevelInteract {
 		t.Error("Cap raised or did not lower the level")
 	}
-	if d, _ := c.Decide(ctx, access.PersonPrincipal(mia, "cli"), access.Op{Store: "s", Need: rt.LevelAdmin, Effect: access.EffectWrite}); d.OK || d.Permit.For("s") {
+	if d, _ := c.Decide(ctx, accesstest.Person(mia, "cli"), access.Op{Store: "s", Need: rt.LevelAdmin, Effect: access.EffectWrite}); d.OK || d.Permit.For("s") {
 		t.Errorf("mia at admin: %+v", d)
 	}
-	if d, _ := c.Decide(ctx, access.PersonPrincipal(mia, "cli"), access.Op{Store: "nope"}); d.OK || d.Code != "not_found" {
+	if d, _ := c.Decide(ctx, accesstest.Person(mia, "cli"), access.Op{Store: "nope"}); d.OK || d.Code != "not_found" {
 		t.Errorf("no store: %+v", d)
 	}
-	if d, _ := c.Decide(ctx, access.PersonPrincipal(ada, "cli"), access.Op{Store: "s", Effect: access.EffectRead}); !d.OK || !d.Permit.Code() || d.Permit.Writes() {
+	if d, _ := c.Decide(ctx, accesstest.Person(ada, "cli"), access.Op{Store: "s", Effect: access.EffectRead}); !d.OK || !d.Permit.Code() || d.Permit.Writes() {
 		t.Errorf("an admin's read permit: %+v (code right, no write)", d)
 	}
 	// A read-only delegate gets no write permit at all.

@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/actor"
 	"github.com/go-go-golems/slop-computer/pkg/billing"
 	"github.com/go-go-golems/slop-computer/pkg/billing/stripe"
 	"github.com/go-go-golems/slop-computer/pkg/commands"
@@ -29,6 +31,7 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/httpx"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
 	"github.com/go-go-golems/slop-computer/pkg/ids"
+	"github.com/go-go-golems/slop-computer/pkg/kernel"
 	"github.com/go-go-golems/slop-computer/pkg/llm"
 	"github.com/go-go-golems/slop-computer/pkg/llm/gepp"
 	"github.com/go-go-golems/slop-computer/pkg/policy"
@@ -108,13 +111,29 @@ func (s *Server) setupLLM(ctx context.Context) error {
 	return nil
 }
 
+// Open makes what a server runs on over system.db: the kernel, the actor
+// runtime and the commands' Env. It is where the server's roots come from
+// (SLOP3-028 §10.5): the one call of access.NewMinters, whose credentials
+// minter goes to identity (through the kernel), the apps minter to the
+// actor runtime (Self) and the kernel's to the kernel. internal/archtest
+// checks that nothing else calls it.
+func Open(cfg *config.Config, sys *sysdb.DB) (*commands.Env, error) {
+	credentials, apps, kern := access.NewMinters()
+	k, err := kernel.New(cfg, sys, credentials, kern)
+	if err != nil {
+		return nil, err
+	}
+	return &commands.Env{Cfg: cfg, K: k, A: actor.New(k, apps)}, nil
+}
+
 // New builds a server.
 func New(cfg *config.Config, sys *sysdb.DB, env *commands.Env) *Server {
 	s := &Server{Cfg: cfg, Sys: sys, Env: env, main: http.NewServeMux(), Verbs: verbs.NewTable()}
 	if env != nil && env.K != nil {
 		s.People, s.Registry, s.Ledger, s.Gov, s.Book = env.K.People, env.K.Registry, env.K.Ledger, env.K.Gov, env.K.Book
 	} else if sys != nil {
-		s.People, s.Registry, s.Ledger, s.Gov, s.Book = identity.NewAccounts(sys), registry.NewRegistry(sys), llm.NewLedger(sys), policy.NewGovernance(sys), billing.NewBook(sys)
+		credentials, _, _ := access.NewMinters() // no kernel, no actors: only people
+		s.People, s.Registry, s.Ledger, s.Gov, s.Book = identity.NewAccounts(sys, credentials), registry.NewRegistry(sys), llm.NewLedger(sys), policy.NewGovernance(sys), billing.NewBook(sys)
 	}
 	s.web = &web.Sessions{Cfg: cfg, People: s.People}
 	s.auth = &authdoor.Door{Cfg: cfg, Web: s.web, People: s.People}

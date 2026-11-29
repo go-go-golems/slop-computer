@@ -212,7 +212,10 @@ error: not_found: t1 has no action "nope"
 a platform admin adds `--as anonymous` to run it as a signed-out visitor
 (`ctx.visitor.guest` true, the store's guest level), or `--as <usr_…|email>`
 to run it as that person, which is how to test what a stranger or a member
-gets (`slop help access-control`).
+gets (`slop help access-control`). A call `--as` someone is read-only: an
+action that writes fails `permission_denied` and writes nothing, unless
+`--write` is added; the log then names the person and, as its cause, the
+admin.
 
 ## Actions
 

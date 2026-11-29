@@ -16,14 +16,14 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 			Run: func(req verbs.Req, in WhoamiIn) (WhoamiOut, error) {
 				p := req.Principal
 				out := WhoamiOut{Kind: kindOf(p), ID: p.ID(), Via: p.ViaLabel()}
-				if p.Subject.Person != nil {
-					out.Person = p.Subject.Person
+				if p.Subject().Person != nil {
+					out.Person = p.Subject().Person
 				}
 				if id, _ := p.Token(); id != "" {
 					out.Delegate = ptr[string](id)
 					chain := []string{}
-					for _, d := range p.Chain {
-						chain = append(chain, d.ID)
+					for _, d := range p.Chain() {
+						chain = append(chain, d.ID())
 					}
 					out.Chain = chain
 					out.Limits = limitsOut(p.Limits())
@@ -187,13 +187,13 @@ type DelegateRmOut struct {
 // kindOf is whoami's kind: user, guest, delegate, store or system.
 func kindOf(p access.Principal) string {
 	switch {
-	case p.Cred.Kind == access.CredDelegate:
+	case p.Cred().Kind == access.CredDelegate:
 		return "delegate"
-	case p.Subject.Kind == access.SubjectStore:
+	case p.Subject().Kind == access.SubjectStore:
 		return "store"
-	case p.Subject.Kind == access.SubjectSystem:
+	case p.Subject().Kind == access.SubjectSystem:
 		return "system"
-	case p.Subject.IsUser():
+	case p.Subject().IsUser():
 		return "user"
 	}
 	return "guest"

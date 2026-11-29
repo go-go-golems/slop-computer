@@ -249,7 +249,7 @@ func (d *Docs) Write(ctx context.Context, v *rt.View, tgt rt.Target, in WriteIn)
 		return 0, err
 	}
 	p := d.regPrincipal(ctx, v)
-	if p.Subject.Person == nil {
+	if p.Subject().Person == nil {
 		return 0, errf("permission_denied", "only a signed-in person changes the registry")
 	}
 	if in.IfVersion != nil {
@@ -263,7 +263,7 @@ func (d *Docs) Write(ctx context.Context, v *rt.View, tgt rt.Target, in WriteIn)
 		ve := verbs.AsError(err)
 		return 0, errf(ve.Code, "%s", ve.Message)
 	}
-	if c, ok := d.Confirm.Check(p.Subject.Person.ID, v.ID, v.App, v.App, w.verb, w.args); !ok {
+	if c, ok := d.Confirm.Check(p.Subject().Person.ID, v.ID, v.App, v.App, w.verb, w.args); !ok {
 		return 0, &Error{Code: "confirmation_required", Message: v.App + " asks to " + c.Summary, Confirm: c.ID}
 	}
 	if _, err := d.Verbs.Call(ctx, p, w.verb, w.args); err != nil {

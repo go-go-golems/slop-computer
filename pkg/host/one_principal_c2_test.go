@@ -6,8 +6,13 @@ package host
 // only with a permit for themselves; the zero principal is nobody.
 
 import (
+	"context"
 	"strings"
 	"testing"
+
+	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/rt"
+	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
 
 // A preview resumes the credential that asked for it: a delegate's preview
@@ -111,4 +116,59 @@ func TestSelfCallCappedByBinding(t *testing.T) {
 	if got := level(); got != "view" {
 		t.Fatalf("as self through a binding at view: level %v, want view", got)
 	}
+}
+
+// The zero principal is nobody: it holds nothing on any store (not even
+// what @guest is given), passes no verb of the table and gets no permit.
+// An anonymous visitor, identity's root for "no credential", is not
+// nobody: it holds the @guest grant.
+func TestZeroPrincipalIsNobody(t *testing.T) {
+	h := newHarness(t)
+	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+	h.call(admin, "store.new", map[string]any{"id": "pub"})
+	h.call(admin, "grant.set", map[string]any{"store": "pub", "subject": "@guest", "level": "view"})
+	ctx := context.Background()
+	row, err := h.k.Registry.StoreByID(ctx, "pub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var nobody access.Principal
+	if d := h.k.Access.Level(ctx, nobody, row); d.Level != rt.LevelNone {
+		t.Errorf("nobody's level on a public store: %s %v", d.Level, d.Trace)
+	}
+	if d := h.k.Access.Level(ctx, h.k.People.Anonymous(), row); d.Level != rt.LevelView {
+		t.Errorf("an anonymous visitor's level on a public store: %s %v", d.Level, d.Trace)
+	}
+	if d, err := h.k.Access.Decide(ctx, nobody, access.Op{Store: "pub"}); err != nil || d.OK || d.Permit.For("pub") {
+		t.Errorf("nobody decided: %+v %v", d, err)
+	}
+	if _, err := h.k.Permit(ctx, nobody, "pub"); err == nil {
+		t.Error("the kernel gave nobody a permit")
+	}
+	for _, v := range h.srv.Verbs.All() {
+		args := verbs.Args{"store": "pub", "id": "pub"}
+		for _, a := range v.Args {
+			if _, ok := args[a.Name]; !ok {
+				args[a.Name] = "x"
+			}
+		}
+		if err := h.srv.Verbs.Check(ctx, nobody, v.Name, args); err == nil || !strings.Contains(err.Error(), "nobody") {
+			t.Errorf("nobody may call %s: %v", v.Name, err)
+		}
+		if _, err := h.srv.Verbs.Call(ctx, nobody, v.Name, args); err == nil {
+			t.Errorf("nobody called %s", v.Name)
+		}
+	}
+	if !h.srv.Verbs.Callable(ctx, h.k.People.Anonymous(), mustVerb(t, h, "whoami")) {
+		t.Error("an anonymous visitor may not call whoami")
+	}
+}
+
+func mustVerb(t *testing.T, h *harness, name string) *verbs.Verb {
+	t.Helper()
+	v, ok := h.srv.Verbs.Get(name)
+	if !ok {
+		t.Fatalf("no verb %s", name)
+	}
+	return v
 }

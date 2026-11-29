@@ -223,10 +223,10 @@ func (e appVerbsEnv) runVerb(ctx context.Context, p access.Principal, in AppVerb
 		return AppVerbOut{}, verbs.Errf("not_found", "%s has no verb %q", o.App, in.Verb)
 	}
 	inner := p // the door the verb was reached by; verb when it had none
-	if inner.Door == "" {
+	if inner.Door() == "" {
 		inner = inner.Via("verb")
 	}
-	b := appverbs.Board{ID: in.Store, Type: o.Type, App: o.App, Via: inner.Door}
+	b := appverbs.Board{ID: in.Store, Type: o.Type, App: o.App, Via: inner.Door()}
 	if o.Title != "" {
 		b.Title = e.title(ctx, inner, in.Store, o.Title)
 	}

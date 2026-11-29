@@ -150,7 +150,7 @@ func (s *Door) callVerb(a *actor.Actor, module string, f modFunc, args map[strin
 	}
 	p := s.bridge(a, module, name, v.Effect)
 	confirm := f.Confirm || v.Effect == access.EffectGovern // the verb says, or the module function
-	if confirm && p.Subject.Person == nil {
+	if confirm && p.Subject().Person == nil {
 		a.Throw("permission_denied", name+" asks a person to confirm, and nobody is behind this call")
 	}
 	if confirm {
@@ -162,7 +162,7 @@ func (s *Door) callVerb(a *actor.Actor, module string, f modFunc, args map[strin
 		if m := a.Manifest(); m != nil && m.Title != "" {
 			title = m.Title
 		}
-		c, ok := s.Confirm.Check(p.Subject.Person.ID, a.Visitor().View, a.App(), title, name, args)
+		c, ok := s.Confirm.Check(p.Subject().Person.ID, a.Visitor().View, a.App(), title, name, args)
 		if !ok {
 			a.ThrowError(&actor.Error{Code: "confirmation_required", Message: title + " asks to " + c.Summary, Confirm: c.ID})
 		}
@@ -205,11 +205,11 @@ func (s *Door) bridge(a *actor.Actor, module, op string, effect access.Effect) a
 	switch {
 	case p.ID() == "":
 		a.Throw("permission_denied", "no person to act as")
-	case p.Subject.Kind == access.SubjectStore && module != "platform":
+	case p.Subject().Kind == access.SubjectStore && module != "platform":
 		if effect != access.EffectRead {
 			a.Throw("permission_denied", "a module write needs a person; reactors, alarms and other stores may only read")
 		}
-		p.Trusted = p.Subject.Store() == a.Store().ID
+		p = a.Trusted(p, module)
 	}
 	return p
 }

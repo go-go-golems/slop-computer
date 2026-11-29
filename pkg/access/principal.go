@@ -43,6 +43,16 @@ func StoreSubject(id string) Subject { return Subject{Kind: SubjectStore, ID: "s
 // SystemSubject is the kernel.
 var SystemSubject = Subject{Kind: SubjectSystem, ID: "system"}
 
+// clone is s with its own copy of the person, so that no caller can
+// change a principal's person (its role) through a Subject it was given.
+func (s Subject) clone() Subject {
+	if s.Person != nil {
+		p := *s.Person
+		s.Person = &p
+	}
+	return s
+}
+
 // Store is the store's id for a store subject, "" for any other.
 func (s Subject) Store() string {
 	if s.Kind != SubjectStore {
@@ -96,19 +106,79 @@ type Holder struct {
 
 // Delegate is a ceiling held by someone: its holder may act as its
 // subject, within its limits (SLOP3-028 §7.3). A personal token is a chain
-// of one.
+// of one. Its fields are unexported: a stored delegate (one with an id,
+// which a principal's credential and the log name) comes only from the
+// credentials Minter, which identity holds; a transient link (no id: a
+// binding's, an admin's --as) from Link. Either can only narrow (Narrow).
 type Delegate struct {
+	id, parent, name, issuedBy string
+	subject                    Subject
+	holder                     Holder
+	limits                     Limits
+	claims                     map[string]json.RawMessage // by app id; never read by slop's decisions
+	created, revoked           int64                      // ms; revoked 0 while live
+}
+
+// DelegateRecord is a stored delegate as identity loads it, for
+// Minter.Delegate.
+type DelegateRecord struct {
 	ID, Parent, Name, IssuedBy string
 	Subject                    Subject
 	Holder                     Holder
 	Limits                     Limits
-	Claims                     map[string]json.RawMessage // by app id; never read by slop's decisions
-	Created, Revoked           int64                      // ms; Revoked 0 while live
+	Claims                     map[string]json.RawMessage
+	Created, Revoked           int64
 }
+
+// Link is a transient link: a delegate with no id and no row, held by h
+// and issued by issuedBy, for whichever principal it narrows (Narrow gives
+// it that principal's subject). It ends with what it was made for.
+func Link(name, issuedBy string, h Holder, l Limits) Delegate {
+	return Delegate{name: name, issuedBy: issuedBy, holder: h, limits: l.clone()}
+}
+
+// ID is the delegate's id ("" for a transient link).
+func (d Delegate) ID() string { return d.id }
+
+// Parent is the delegate it was minted from ("" for a root delegate).
+func (d Delegate) Parent() string { return d.parent }
+
+// Name is the delegate's name.
+func (d Delegate) Name() string { return d.name }
+
+// IssuedBy is who made it.
+func (d Delegate) IssuedBy() string { return d.issuedBy }
+
+// Subject is whose authority it carries.
+func (d Delegate) Subject() Subject { return d.subject.clone() }
+
+// Holder is who may present it.
+func (d Delegate) Holder() Holder { return d.holder }
+
+// Limits is its own ceiling (a chain's is the meet of its links).
+func (d Delegate) Limits() Limits { return d.limits.clone() }
+
+// Claims is what apps attached to it, by app id (a copy).
+func (d Delegate) Claims() map[string]json.RawMessage {
+	if d.claims == nil {
+		return nil
+	}
+	out := make(map[string]json.RawMessage, len(d.claims))
+	for k, v := range d.claims {
+		out[k] = slices.Clone(v)
+	}
+	return out
+}
+
+// Created is when it was minted (ms).
+func (d Delegate) Created() int64 { return d.created }
+
+// Revoked is when it was revoked (ms; 0 while live).
+func (d Delegate) Revoked() int64 { return d.revoked }
 
 // Live reports a delegate that is neither revoked nor expired at now (ms).
 func (d Delegate) Live(now int64) bool {
-	return d.Revoked == 0 && (d.Limits.Expires == 0 || now < d.Limits.Expires)
+	return d.revoked == 0 && (d.limits.Expires == 0 || now < d.limits.Expires)
 }
 
 // Effect is what an operation does, ordered for limits: none < read <
@@ -235,6 +305,14 @@ func (a Limits) Allows(store string) bool {
 	return a.Stores == nil || slices.Contains(a.Stores, store)
 }
 
+// clone is l with its own stores slice.
+func (a Limits) clone() Limits {
+	if a.Stores != nil {
+		a.Stores = slices.Clone(a.Stores)
+	}
+	return a
+}
+
 func sortedSet(s []string) []string {
 	out := slices.Clone(s)
 	slices.Sort(out)
@@ -262,147 +340,217 @@ func ScopeLimits(scopes []string, expires int64) Limits {
 	return l
 }
 
-// Principal is whoever acts on a request or a turn (SLOP3-028 §8.1): a
-// subject, the credential it presented, the chain of delegates that
+// Principal is whoever acts on a request or a turn (SLOP3-028 §8.1, §10.2):
+// a subject, the credential it presented, the chain of delegates that
 // narrowed it (root first; empty for a session), and how it travelled.
+//
+// It is opaque: no exported field, no exported constructor. Every principal
+// is a root that a Minter made (a credential, the app itself, the kernel),
+// or a derivation of one by Narrow, Through or Via, none of which adds
+// authority. The zero value is nobody: it holds nothing on any store and
+// passes no verb (an anonymous visitor is a root, identity's Anonymous).
 // It is a value: copies are cheap and a derivation never changes the
-// original. The zero value is nobody, a visitor without an id.
+// original; what the accessors return are copies.
 type Principal struct {
-	Subject Subject
-	Cred    Cred
-	Chain   []Delegate
-	Door    string   // how the request came in: cli, http, mcp, page, office, actor, …; never a permission
-	Steps   []string // derivations after the door: eval, app:<app>, …
-	// Trusted marks a store principal admitted by a live trust row (an
+	subject Subject
+	cred    Cred
+	chain   []Delegate
+	door    string   // how the request came in: cli, http, mcp, page, office, actor, …; never a permission
+	steps   []string // derivations after the door: eval, app:<app>, …
+	// trusted marks a store principal admitted by a live trust row (an
 	// admin trusted its app with the module it is calling through): set
-	// only by the module bridge, never from a request.
-	Trusted bool
-	// Cause is, for a store acting as itself (the actor runtime's Self),
-	// the id of the principal whose event made it act ("" for alarms and
-	// setup): provenance for logs and callees, never authority.
-	Cause string
+	// only by the app Minter's Trust, for the actor runtime's module
+	// bridge, never from a request.
+	trusted bool
+	// cause is, for a store acting as itself (the actor runtime's Self),
+	// the id of the principal whose event made it act, and for an admin's
+	// identity.As the admin: provenance for logs and callees, never
+	// authority.
+	cause string
+	root  bool // a Minter made it, or what it derives from; false: nobody
 }
+
+// Subject is whose authority p acts with (a copy).
+func (p Principal) Subject() Subject { return p.subject.clone() }
+
+// Kind is the subject's kind.
+func (p Principal) Kind() SubjectKind { return p.subject.Kind }
+
+// Person is the subject's person (a copy), when the subject is one.
+func (p Principal) Person() (sysdb.Person, bool) {
+	if p.subject.Person == nil {
+		return sysdb.Person{}, false
+	}
+	return *p.subject.Person, true
+}
+
+// Cred is what p presented.
+func (p Principal) Cred() Cred { return p.cred }
+
+// Chain is p's delegates, root first (a copy).
+func (p Principal) Chain() []Delegate { return slices.Clone(p.chain) }
+
+// Door is how the request came in.
+func (p Principal) Door() string { return p.door }
+
+// Steps are the derivations after the door (a copy).
+func (p Principal) Steps() []string { return slices.Clone(p.steps) }
+
+// Cause is who made p act: a store's Self names the event's principal, an
+// admin's identity.As the admin. Provenance, never authority.
+func (p Principal) Cause() string { return p.cause }
+
+// Nobody reports the zero principal: no credential and no authority. An
+// anonymous visitor is not nobody (it holds what @guest is given).
+func (p Principal) Nobody() bool { return !p.root }
 
 // Ref refers to the credential a principal was authenticated with, for
 // what outlives a request (a page view keeps one): identity.Resume loads
 // exactly those rows again on each use. A ref of a credential that ended
 // (signed out, revoked, expired) resumes to an error, and a ref never
-// widens: its limits come from the rows, not from the ref.
+// widens: its limits come from the rows, not from the ref. Its fields are
+// unexported: a ref comes from Principal.Ref, or from the credentials
+// Minter (identity unsealing one it sealed), so no code can name someone's
+// session or delegates by their ids. The zero Ref resumes nothing.
 type Ref struct {
-	Subject   string   // the subject's id
-	Kind      CredKind // none, session or delegate
-	SessionID string   // a session's row
-	Chain     []string // a delegate's chain of ids, root first
+	ok        bool
+	subject   string   // the subject's id
+	kind      CredKind // none, session or delegate
+	sessionID string   // a session's row
+	chain     []string // a delegate's chain of ids, root first
 }
 
 // ID is the subject's id.
-func (r Ref) ID() string { return r.Subject }
+func (r Ref) ID() string { return r.subject }
+
+// Kind is the credential's kind (none for an anonymous visitor).
+func (r Ref) Kind() CredKind { return r.kind }
+
+// SessionID is a session's row.
+func (r Ref) SessionID() string { return r.sessionID }
+
+// Chain is a delegate chain's ids, root first (a copy).
+func (r Ref) Chain() []string { return slices.Clone(r.chain) }
+
+// Valid reports a ref that Principal.Ref or a Minter made.
+func (r Ref) Valid() bool { return r.ok }
 
 // Ref is p's credential as a Ref, or false when p cannot be resumed from
-// rows: a store or the kernel acting, or a chain with a transient link
-// (one that has no row).
+// rows: nobody, a store or the kernel acting, or a chain with a transient
+// link (one that has no row).
 func (p Principal) Ref() (Ref, bool) {
-	r := Ref{Subject: p.ID(), Kind: p.Cred.Kind}
+	if p.Nobody() {
+		return Ref{}, false
+	}
+	r := Ref{ok: true, subject: p.ID(), kind: p.cred.Kind}
 	switch {
-	case p.ID() == "":
-		return Ref{}, true
-	case p.Cred.Kind == CredSession && len(p.Chain) == 0 && p.Cred.SessionID != "":
-		r.SessionID = p.Cred.SessionID
+	case p.ID() == "" && len(p.chain) == 0:
+		return Ref{ok: true}, true
+	case p.cred.Kind == CredSession && len(p.chain) == 0 && p.cred.SessionID != "":
+		r.sessionID = p.cred.SessionID
 		return r, true
-	case p.Cred.Kind == CredDelegate && len(p.Chain) > 0:
-		for _, d := range p.Chain {
-			if d.ID == "" {
+	case p.cred.Kind == CredDelegate && len(p.chain) > 0:
+		for _, d := range p.chain {
+			if d.id == "" {
 				return Ref{}, false
 			}
-			r.Chain = append(r.Chain, d.ID)
+			r.chain = append(r.chain, d.id)
 		}
 		return r, true
 	}
 	return Ref{}, false
 }
 
-// PersonPrincipal is a person acting as themselves (a session's principal)
-// through door: a user, or a guest when the account is a guest's. It does
-// not refuse a disabled account (its audience is none, so it holds
-// nothing); code that authenticates someone refuses one before acting.
-func PersonPrincipal(p sysdb.Person, door string) Principal { return personRoot(p, door) }
-
-// StorePrincipal is a store acting as itself.
-func StorePrincipal(id, door string) Principal { return storeRoot(id, door) }
-
-// personRoot is a person acting as themselves, as their session does.
+// personRoot is a person acting as themselves, as their session does
+// (for what-ifs and the dead-link check inside this package; outside it a
+// person's root comes from the credentials Minter).
 func personRoot(p sysdb.Person, door string) Principal {
-	return Principal{Subject: PersonSubject(p), Cred: Cred{Kind: CredSession}, Door: door}
+	return Principal{subject: PersonSubject(p), cred: Cred{Kind: CredSession}, door: door, root: true}
 }
 
 // storeRoot is a store acting as itself.
 func storeRoot(id, door string) Principal {
-	return Principal{Subject: StoreSubject(id), Cred: Cred{Kind: CredStore}, Door: door}
+	return Principal{subject: StoreSubject(id), cred: Cred{Kind: CredStore}, door: door, root: true}
 }
 
 // anonymousRoot is a visitor who presented no credential.
-func anonymousRoot() Principal { return Principal{} }
+func anonymousRoot() Principal { return Principal{root: true} }
+
+// nothing is what nobody's limits are: no store, no level, no effect.
+var nothing = Limits{Stores: []string{}, MaxLevel: rt.LevelNone, Effects: EffectNone}
 
 // ID is what logs and slop_principal() record: the person (a delegate acts
-// as its person), store:<id> for stores, "system", "" for nobody.
-func (p Principal) ID() string { return p.Subject.ID }
+// as its person), store:<id> for stores, "system", "" for nobody and for
+// an anonymous visitor.
+func (p Principal) ID() string { return p.subject.ID }
 
-// Limits is the meet over the chain: NoLimits without one.
+// Limits is the meet over the chain: NoLimits without one, nothing for
+// nobody.
 func (p Principal) Limits() Limits {
+	if p.Nobody() {
+		return nothing.clone()
+	}
 	l := NoLimits
-	for _, d := range p.Chain {
-		l = l.Meet(d.Limits)
+	for _, d := range p.chain {
+		l = l.Meet(d.limits)
 	}
 	return l
 }
 
 // IsSession reports a person in a browser: a session not narrowed by a
 // transient link (a store calling another on their behalf).
-func (p Principal) IsSession() bool { return p.Cred.Kind == CredSession && len(p.Chain) == 0 }
+func (p Principal) IsSession() bool { return p.cred.Kind == CredSession && len(p.chain) == 0 }
 
 // Token is the credential's delegate id and that delegate's name, or ""
 // when the credential is not a delegate. Transient links after it (a
 // store passing the call on) do not rename it.
 func (p Principal) Token() (id, name string) {
-	if p.Cred.Kind != CredDelegate {
+	if p.cred.Kind != CredDelegate {
 		return "", ""
 	}
-	for _, d := range p.Chain {
-		if d.ID == p.Cred.Delegate {
-			name = d.Name
+	for _, d := range p.chain {
+		if d.id == p.cred.Delegate {
+			name = d.name
 		}
 	}
-	return p.Cred.Delegate, name
+	return p.cred.Delegate, name
 }
 
 // Via is a copy of p that came in through door.
 func (p Principal) Via(door string) Principal {
-	p.Door = door
+	p.door = door
 	return p
 }
 
 // Through is a copy of p with step appended to its steps: the same
 // authority, labelled with how it travelled.
 func (p Principal) Through(step string) Principal {
-	p.Steps = append(slices.Clone(p.Steps), step)
+	p.steps = append(slices.Clone(p.steps), step)
 	return p
 }
 
 // ErrWiden is Narrow's refusal.
 var ErrWiden = errors.New("a delegate cannot widen its principal")
 
-// Narrow is p with d appended to its chain: d must be for p's subject and
-// within p's limits, so the result never holds more than p.
+// Narrow is p with d appended to its chain: d must be for p's subject (a
+// transient link takes it) and within p's limits, so the result never
+// holds more than p. Nobody stays nobody.
 func (p Principal) Narrow(d Delegate) (Principal, error) {
-	if d.Subject.Kind != p.Subject.Kind || d.Subject.ID != p.Subject.ID {
+	if p.Nobody() {
+		return p, errors.New("nobody cannot be narrowed")
+	}
+	if d.id == "" {
+		d.subject = p.subject
+	}
+	if d.subject.Kind != p.subject.Kind || d.subject.ID != p.subject.ID {
 		return p, errors.New("a delegate must be for its principal's subject")
 	}
-	if !d.Limits.Within(p.Limits()) {
+	if !d.limits.Within(p.Limits()) {
 		return p, ErrWiden
 	}
-	p.Chain = append(slices.Clone(p.Chain), d)
-	if d.ID != "" {
-		p.Cred = Cred{Kind: CredDelegate, Delegate: d.ID}
+	p.chain = append(slices.Clone(p.chain), d)
+	if d.id != "" {
+		p.cred = Cred{Kind: CredDelegate, Delegate: d.id}
 	}
 	return p, nil
 }
@@ -410,13 +558,15 @@ func (p Principal) Narrow(d Delegate) (Principal, error) {
 // IsAdmin reports someone acting as an admin: the kernel, an admin whose
 // chain (if any) allows admin power, or a store admitted by a trust row.
 func (p Principal) IsAdmin() bool {
-	switch p.Subject.Kind {
-	case SubjectSystem:
+	switch {
+	case p.Nobody():
+		return false
+	case p.subject.Kind == SubjectSystem:
 		return true
-	case SubjectStore:
-		return p.Trusted
-	case SubjectPerson:
-		return p.Subject.Person != nil && p.Subject.Person.Role == sysdb.RoleAdmin && p.Limits().Admin
+	case p.subject.Kind == SubjectStore:
+		return p.trusted
+	case p.subject.Kind == SubjectPerson:
+		return p.subject.Person != nil && p.subject.Person.Role == sysdb.RoleAdmin && p.Limits().Admin
 	}
 	return false
 }
@@ -424,9 +574,9 @@ func (p Principal) IsAdmin() bool {
 // ViaLabel is the log's via column: the last step (eval, app:<app>) or
 // else the door, plus the delegate's id when the credential is one.
 func (p Principal) ViaLabel() string {
-	v := p.Door
-	if n := len(p.Steps); n > 0 {
-		v = p.Steps[n-1]
+	v := p.door
+	if n := len(p.steps); n > 0 {
+		v = p.steps[n-1]
 	}
 	if v == "" {
 		v = "http"

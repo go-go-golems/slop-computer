@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
@@ -13,7 +13,7 @@ import (
 // and Call checks it before Run.
 func TestEveryVerbDeclaresAnAction(t *testing.T) {
 	counts := map[authz.Action]int{}
-	member := access.PersonPrincipal(sysdb.Person{ID: "usr_m", Kind: "user", Role: sysdb.RoleMember}, "")
+	member := accesstest.Person(sysdb.Person{ID: "usr_m", Kind: "user", Role: sysdb.RoleMember}, "")
 	for _, v := range listed().All() {
 		spec, ok := authz.Of(v.Action)
 		if !ok {
