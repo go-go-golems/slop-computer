@@ -247,7 +247,7 @@ run; verbs it already called have taken effect (nothing is rolled back).
 | --- | --- | --- |
 | Time | 60 s | `unavailable: eval timed out`, also for code stuck inside one builtin (a regular expression that backtracks) |
 | Memory | 512 MiB | `resource_exhausted: eval exceeded its memory limit (512 MiB)` |
-| Verb calls | 1000 per program | the call throws `quota_exceeded: an eval makes at most 1000 verb calls` |
+| Verb calls | 1000 per program | the call throws `quota_exceeded: an eval makes at most 1000 verb calls`; a call refused for its arguments (not JSON, or over 16 MiB) is not sent and does not count |
 | Program size | 256 KiB | `invalid_argument: a program is at most 256 KiB` |
 | Result, one verb's answer | 16 MiB each | `invalid_argument: eval produced a value larger than 16 MiB`; a verb whose answer is larger throws `invalid_argument` in the program |
 | Logs | 1000 lines, 1 MiB | later lines are dropped |

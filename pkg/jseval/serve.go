@@ -69,13 +69,17 @@ func runJob(rd *Reader, w *Writer, job *Msg) (done *Msg, fatal error) {
 	lim := *job.Limits
 	vm := New()
 	logs := &sentLines{w: w, job: job.Job, lines: Lines{MaxLines: lim.Logs, MaxBytes: lim.LogBytes}}
+	// n is the calls sent to the server: the sequence it checks (call n+1
+	// follows call n) and the count lim.Calls bounds, as the server counts
+	// the calls it receives. A call refused here, before it is sent
+	// (quota, arguments that are not JSON or too large), takes no number
+	// and does not count; the program may catch it and call again.
 	n := 0
 	call := func(verb string, args map[string]any) (any, *verbs.Error) {
 		if fatal != nil {
 			return nil, verbs.Errf("internal", "the worker lost the server")
 		}
-		n++
-		if lim.Calls > 0 && n > lim.Calls {
+		if lim.Calls > 0 && n >= lim.Calls {
 			return nil, verbs.Errf("quota_exceeded", "an eval makes at most %d verb calls", lim.Calls)
 		}
 		a, err := json.Marshal(args)
@@ -85,6 +89,7 @@ func runJob(rd *Reader, w *Writer, job *Msg) (done *Msg, fatal error) {
 		if len(a) > lim.ValueBytes {
 			return nil, verbs.Errf("invalid_argument", "%s: arguments larger than %s", verb, mib(lim.ValueBytes))
 		}
+		n++
 		if err := w.Send(&Msg{T: MsgCall, Job: job.Job, N: n, Verb: verb, Args: a}); err != nil {
 			fatal = err
 			vm.Interrupt("the worker lost the server")

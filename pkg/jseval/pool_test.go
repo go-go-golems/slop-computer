@@ -499,3 +499,29 @@ func TestKilledWorkerIsReaped(t *testing.T) {
 		closes(t, p, before)
 	})
 }
+
+// TestRefusedCallKeepsTheSequence: a call the worker refuses before
+// sending it (arguments that are not JSON, or too large) neither takes a
+// call number nor counts toward MaxCalls, so the program can catch it and
+// go on calling.
+func TestRefusedCallKeepsTheSequence(t *testing.T) {
+	p := testPool(t, "1", func(c *Config) { c.MaxCalls = 3; c.MaxMessage = 1 << 20 })
+	src := `const codes = [];
+const tryCall = (a) => { try { return slop.whoami(a).id } catch (e) { codes.push(e.code) } };
+tryCall({n: NaN});
+tryCall({big: 'x'.repeat(2 << 20)});
+const ids = [tryCall({x: 1}), tryCall({x: 2}), tryCall({x: 3})];
+tryCall({x: 4});
+return [codes, ids]`
+	res, err := p.Run(context.Background(), Job{Source: src, Verbs: whoamiVerbs}, answer)
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	got, _ := json.Marshal(res.(map[string]any)["result"])
+	if string(got) != `[["invalid_argument","invalid_argument","quota_exceeded"],["usr_1","usr_1","usr_1"]]` {
+		t.Fatalf("result = %s", got)
+	}
+	if s := p.Stats(); s.Killed != 0 || s.Idle != 1 {
+		t.Fatalf("stats = %+v", s)
+	}
+}
