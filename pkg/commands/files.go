@@ -36,7 +36,7 @@ func (e filesEnv) noSnapshot(ctx context.Context, p access.Principal, id, at str
 			return verbs.Errf("not_found", "no snapshot or ref %s: %s has no code of its own, it runs the app %s (slop pull %s <dir>)", at, id, st.App, st.App)
 		}
 		return &verbs.Error{Code: "not_found", Message: fmt.Sprintf("no snapshot or ref %s: %s has no code of its own, it runs the app %s, whose store you cannot read", at, id, st.App),
-			Extra: map[string]any{"fix": "slop store show " + id + " says how to use it; slop app verbs " + id + " is its verbs' source, slop on " + id + " --help its verbs"}}
+			Extra: map[string]any{"fix": "slop store show " + id + " says how to use it; slop on " + id + " --help lists its verbs"}}
 	}
 	return verbs.Errf("not_found", "no snapshot or ref %s", at)
 }

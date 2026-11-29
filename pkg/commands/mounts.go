@@ -509,15 +509,19 @@ func (e mountEnv) appUse(ctx context.Context, id string) appUseOf {
 	if a := r.Manifest.Slop.Verbs.Alias; a != "" {
 		cmd = "slop " + a + " " + id
 	}
-	u := appUseOf{how: ": its verbs are " + cmd + " --help, their source slop app verbs " + id,
-		next: []string{cmd + " --help (the app's verbs, run as you)", "slop app verbs " + id + " (the verbs' source)"}}
+	// the verbs' help and the guide answer how to use it; the source is
+	// last, for changing the app, not for using it (round g-4 G4-7: agents
+	// read the source because store show offered it first)
+	u := appUseOf{how: ": its verbs are " + cmd + " --help", next: []string{cmd + " --help (the app's verbs, run as you)"}}
 	for _, slug := range []string{r.Manifest.Slop.Verbs.Alias, r.App} {
 		if slug != "" && doc.Has(slug) {
 			u.how += "; slop help " + slug + " explains it"
-			u.next = append(u.next, "slop help "+slug+" (the app's guide)")
+			u.next = append(u.next, "slop help "+slug+" (the app's guide: what each verb and the page do)")
 			break
 		}
 	}
+	u.how += "; its source (to change the app, not to use it): slop app verbs " + id
+	u.next = append(u.next, "slop app verbs "+id+" (the verbs' source: to change the app, not to use it)")
 	return u
 }
 
@@ -648,7 +652,7 @@ func (e mountEnv) show(ctx context.Context, p access.Principal, id string) (map[
 		// not_found)
 		if runs := e.storesRunning(ctx, p, id); len(runs) > 0 {
 			return nil, &verbs.Error{Code: "not_found", Message: fmt.Sprintf("%s is the app store of %s, which your stores run (%s); you cannot read the app store itself", id, id, strings.Join(runs, ", ")),
-				Extra: map[string]any{"fix": "slop store show " + runs[0] + " says how to use it: its verbs (slop on " + runs[0] + " --help), their source (slop app verbs " + runs[0] + ") and its guide"}}
+				Extra: map[string]any{"fix": "slop store show " + runs[0] + " says how to use it: its verbs (slop on " + runs[0] + " --help) and its guide"}}
 		}
 		return nil, err
 	}

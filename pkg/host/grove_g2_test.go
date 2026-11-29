@@ -133,7 +133,7 @@ func TestRoundG2SlopCLI(t *testing.T) {
 	h, ada := groveLab(t)
 	cl := &clientCall{h, ada}
 	if _, msg := cl.call("files.ls", map[string]any{"store": "lab-cw", "at": "main"}); strings.Contains(msg, "slop pull grove") ||
-		!strings.Contains(msg, "it runs the app grove, whose store you cannot read") || !strings.Contains(msg, "\n  fix: slop store show lab-cw says how to use it; slop app verbs lab-cw") {
+		!strings.Contains(msg, "it runs the app grove, whose store you cannot read") || !strings.Contains(msg, "\n  fix: slop store show lab-cw says how to use it; slop on lab-cw --help lists its verbs") {
 		t.Errorf("slop pull lab-cw for a member: %s", msg)
 	}
 	out := h.call(ada, "delegate.new", map[string]any{"name": "coordinator", "store": "lab-cw", "level": "interact", "hours": 24, "canDelegate": true,
@@ -427,5 +427,24 @@ func TestRoundG4GroveCLI(t *testing.T) {
 	}
 	if _, msg := cliOn(t, h, ada, "lab-cw", "direction", "show", "D-NONE"); !strings.Contains(msg, "not_found: no direction D-NONE") || !strings.Contains(msg, "fix: direction ls lists them (") || !strings.Contains(msg, "D-ADA)") {
 		t.Errorf("direction show of none: %s", msg)
+	}
+}
+
+// Round g-4 G4-7, G4-11: a filed review that will not count says so in the
+// row (stdout), not only on stderr; q set's and import-backlog's help say
+// what they change and write.
+func TestRoundG4GroveHelp(t *testing.T) {
+	h, ada := groveLab(t)
+	r, _ := cliOn(t, h, ada, "lab-cw", "rec", "add", "result", "T2", "--title", "x", "--outcome", "computation", "--output", "json")
+	rid := between(r, `"id": "`, `"`)
+	out, _, msg := cliOn3(t, h, ada, "lab-cw", "rec", "add", "review", "T2", "--title", "mine", "--target", rid, "--verdict", "supports", "--output", "json")
+	if msg != "" || !strings.Contains(out, `"warning": "this review will not count for adopting `+rid) {
+		t.Errorf("a review that will not count, on stdout: %s %s", msg, out)
+	}
+	if help, _ := cliOn(t, h, ada, "lab-cw", "q", "set", "--help"); !strings.Contains(help, "any of lab config's states but the settled one: only adopting settles") {
+		t.Errorf("q set --help: %s", help)
+	}
+	if help, _ := cliOn(t, h, ada, "lab-cw", "lab", "import-backlog", "--help"); !strings.Contains(help, "an imported decision for each done item (imported_decision, not adopted)") {
+		t.Errorf("lab import-backlog --help: %s", help)
 	}
 }

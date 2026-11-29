@@ -21,7 +21,7 @@ __verb__('add', { parents: ['q'], short: 'Add a question', fields: {
 } });
 
 function set(id, value) { return cli.qrow(cli.run(a => a.question(id, cli.kv(value, 'value') || {}))); }
-__verb__('set', { parents: ['q'], short: 'Change fields of a question', fields: {
+__verb__('set', { parents: ['q'], short: "Change fields of a question: parent (no loops), title, state (any of lab config's states but the settled one: only adopting settles), summary, next, source, issue and the lab's own fields (lab config). Not adopted, flags or records. Interact on the lab; an identity only on its questions", fields: {
   id: { argument: true, help: 'The question' },
   value: { type: 'stringList', required: true, help: 'field=value, repeated: --value state=ready --value "notes=a, b" (a comma inside a value is kept). Fields: lab config' },
 } });

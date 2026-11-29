@@ -48,7 +48,7 @@ function importBacklog(text, root, apply) {
     return Object.assign({ parsed: p.counts, disagree: p.disagree }, res);
   });
 }
-__verb__('importBacklog', { name: 'import-backlog', parents: ['lab'], short: "Import a BACKLOG.md (dry unless --apply): --text \"$(cat BACKLOG.md)\". Again: questions move only forward, settled stay settled", fields: {
+__verb__('importBacklog', { name: 'import-backlog', parents: ['lab'], short: "Import a BACKLOG.md (dry unless --apply): --text \"$(cat BACKLOG.md)\". It writes the lab's vocabulary (states idea…done, fields), a root question, one track question per section, one question per item (state from the index, fields from its text), an imported decision for each done item (imported_decision, not adopted), links from 'Depends on' lines and directions from the directions section; again: questions move only forward, settled stay settled", fields: {
   text: { required: true, help: "The backlog's Markdown (verbs read no files: pass \"$(cat BACKLOG.md)\")" },
   root: { default: 'BACKLOG', help: 'The id of the root question' },
   apply: { type: 'bool', help: 'Write it (without: report what would be written)' },

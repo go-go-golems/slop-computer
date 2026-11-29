@@ -294,11 +294,16 @@ func TestStoreShowForAMember(t *testing.T) {
 	if strings.Contains(code, "slop pull grove") || !strings.Contains(code, "which you cannot read") || !strings.Contains(code, "slop grove lab-cw --help") || !strings.Contains(code, "slop app verbs lab-cw") {
 		t.Errorf("store show lab-cw's app code for a member: %q", code)
 	}
+	// round g-4 G4-7: the verbs' help, then the guide, and the source last,
+	// as the way to change the app, not to use it
 	next := asJSON(show["next"])
-	for _, want := range []string{"slop grove lab-cw --help (the app's verbs, run as you)", "slop app verbs lab-cw", "slop help grove"} {
-		if !strings.Contains(next, want) {
-			t.Errorf("store show lab-cw's next has no %q: %s", want, next)
+	at := -1
+	for _, want := range []string{"slop grove lab-cw --help (the app's verbs, run as you)", "slop help grove (the app's guide", "slop app verbs lab-cw (the verbs' source: to change the app, not to use it)"} {
+		i := strings.Index(next, want)
+		if i < 0 || i < at {
+			t.Errorf("store show lab-cw's next has no %q after the ones before: %s", want, next)
 		}
+		at = i
 	}
 	// the admin, who can read grove, is told where its code is
 	admin := h.tokenFor("admin@example.com", "read", "write", "admin")

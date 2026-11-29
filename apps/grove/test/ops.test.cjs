@@ -678,3 +678,15 @@ test('imported settlements are not adopted (round g-4)', () => {
   assert.equal(again.imported_decision.decision, n.imported_decision.decision);
   assert.ok(me.check().every(x => x.level !== 'error'), 'a legacy import checks clean');
 });
+
+// Round g-4 G4-11: the brief of a question outside an identity's claims
+// says it may read it, not file on it; G4-8: the rule's words match
+// dependence (siblings under the minter, not everything under a root).
+test('a brief outside the caller\'s questions says so (round g-4)', () => {
+  const L = seeded();
+  L.me.question('T7', { parent: 'T', title: 'Autotuning' });
+  const cell = mint(L, 'dlg_g4cell', { grove: Object.assign({ role: 'research', questions: ['T6'] }, astra) });
+  assert.match(cell.brief('T7'), /- You may read T7, not file on it: it is outside dlg_g4cell's questions \(T6\)\. To file there, ask the person who paired or minted you/);
+  assert.doesNotMatch(cell.brief('T6'), /not file on it/);
+  assert.match(R.INDEPENDENT, /not minted from the delegate that minted the author \(its siblings and everything below them\); the minter itself, its ancestors, the person and other branches count, and sharing an ancestor above the minter does not matter/);
+});

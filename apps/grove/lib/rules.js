@@ -282,6 +282,9 @@ function filing(L, id, who) {
   const decide = `- A decision is a proposal: \`rec add decision ${id} --action resolve --basis <result>,<review> --title '…'\`; a person adopts it in the lab's page.`;
   const disclose = who.kind === 'identity' ? [`- Your records carry your delegate's disclosure (${who.disclose ? [who.disclose.provider, who.disclose.name].filter(Boolean).join(' ') : 'ai_use none'}); lab whoami shows it.`] : [];
   if (role === 'guest' || role === 'store' || who.invalid) return '- You may read this lab, not file in it (lab whoami says why).';
+  // round g-4 G4-11: a brief for a question outside the caller's claims
+  // read like one it could work on
+  if (who.kind === 'identity' && !covers(L, who.scope, id)) return `- You may read ${id}, not file on it: it is outside ${who.label}'s questions (${(who.scope.questions || []).join(', ')}${who.scope.subtree ? ' and everything under them' : ''}). To file there, ${beyondScope(who, id)}.`;
   if (role === 'review' || role === 'evaluator') return review.concat(disclose).join('\n');
   if (role === 'research' || role === 'implementation') return work.concat(disclose, ['- Reviews come from a review identity or a person; decisions from a coordinator or a person.']).join('\n');
   return work.concat(review, [decide], disclose).join('\n');
@@ -402,7 +405,10 @@ function dependence(A, V) {
 
 // INDEPENDENT is the rule dependence applies, in words: what a warning,
 // lab check, q show and the adopt refusal cite.
-const INDEPENDENT = 'a review counts for adopting a result only if its author is independent of the result\'s: not the same contributor, not minted from it, and not minted under the delegate that minted it (an ancestor\'s review counts); a review the assistant in the lab\'s page filed never counts';
+// round g-4 G4-8: "minted under the delegate that minted it: the same
+// coordinator's team, or the same person's delegate" read as excluding
+// everyone under a shared root; this says exactly what dependence checks.
+const INDEPENDENT = 'a review counts for adopting a result only if its author is independent of the result\'s: not the same contributor, not minted from the result\'s author (at any depth), and not minted from the delegate that minted the author (its siblings and everything below them); the minter itself, its ancestors, the person and other branches count, and sharing an ancestor above the minter does not matter; a review the assistant in the lab\'s page filed never counts';
 const SUPPORTS = ['supports', 'reproduced'];
 // INDEPENDENT_RULE: the same rule, mechanically (round g-2 G2-4: both
 // models misread "minted under the delegate that minted the author").

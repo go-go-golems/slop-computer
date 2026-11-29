@@ -169,18 +169,27 @@ A review judges a record: `rec add review T2 --target r0004 --verdict
 reproduced --title '…'` (verdicts: supports, reproduced, challenged). For
 adoption, what counts is a current **supporting** review (supports or
 reproduced) of a current **result**, by someone **independent** of the
-result's author:
+result's author. **Does V's review count for A's result?** Ask in order;
+the first "yes" means it does not count:
 
-- not the same contributor;
-- not a delegate minted from the author (directly or below);
-- not a delegate minted under the delegate that minted the author: the same
-  coordinator's team, or the same person's delegate. A review by the
-  author's coordinator itself, or by a person, counts;
-- not filed by the assistant in the lab's page: its records name the
-  person with the role `assistant`, and its review is the assistant's work,
-  not the person's own check, so it never counts. The person reviews
-  themselves (the Question view's review form), or an independent agent
-  does.
+1. Did the assistant in the lab's page file it? Its records name the person
+   with the role `assistant`; its review is the assistant's work, not the
+   person's check. The person reviews themselves (the Question view's review
+   form), or an independent agent does.
+2. Is V the same contributor as A?
+3. Was V minted from A, at any depth? (For a person's own result: the
+   person's delegates.)
+4. Let M be the delegate that minted A (A's parent: a coordinator, or the
+   person's login when A was minted from it; there is none when a person
+   filed the result or A was minted from the person's browser session). Was
+   V minted from M, at any depth? Then V is A's sibling or below one.
+
+Otherwise the review counts: M itself, M's ancestors, the person, and
+delegates on other branches. Sharing an ancestor **above** M does not
+matter: with `team → coordinator → worker` and `team → reviewer`, the
+worker's M is the coordinator, which is not in the reviewer's chain, so the
+reviewer counts. But a worker and a reviewer both minted straight from the
+same login share M (the login), so that reviewer does not count.
 
 **The rule, mechanically.** Let A be the result's author and M the delegate
 that minted A (A's parent). A supporting review by V does not count if V is
@@ -251,6 +260,30 @@ This is deliberate: a settled question is the lab's claim that something is
 known, and the person who made the lab answers for it. `lab schema` marks
 adopt `person: true, session: true`.
 
+## What the person sees and presses when she adopts
+
+Adopting is the person's, in the lab's page (her browser session, with admin
+on the lab); an agent cannot, and neither can the page's assistant. In the
+page:
+
+1. The **Review** view lists each waiting decision with its basis (the
+   result and the review it cites) and either `Adopting will be refused: …`
+   (no button) or `A current result and an independent supporting review: a
+   person can adopt it` with **Adopt r0012 (T2)…**. A `lab:adopt` link (from
+   the assistant's answer, or **review it** on a question's page) opens the
+   same place.
+2. **Adopt…** asks: `Adopt r0012 on T2? "…": T2 becomes done. This is yours
+   to decide: check the basis above.` with **Yes, adopt r0012 on T2** and
+   **Cancel**.
+3. **Yes** adopts as her: the question's `adopted` becomes `{decision, by,
+   at}`, its state the lab's settled state (a `resolve`) or reopened state (a
+   `reopen`), and `decision-waiting` clears. No record is filed; the
+   adoption shows in Events. A refusal shows the actor's message and fix.
+
+From the CLI, `q adopt` works only when the lab allows people's own
+delegates (`lab set --value adopters=people`); `lab whoami`'s `adopt` says
+whether you can.
+
 ## Export
 
 `lab export` writes the lab as Markdown: `--format tree` (the default, a
@@ -271,6 +304,22 @@ slop store new lab-cw --app grove --type grove
 slop grove lab-cw lab import-backlog --text "$(cat BACKLOG.md)" --root CW           # dry: what it would write
 slop grove lab-cw lab import-backlog --text "$(cat BACKLOG.md)" --root CW --apply
 ```
+
+**What it writes.** Dry by default: run it without `--apply` first and read
+the answer. With `--apply` it writes, in one turn:
+
+- the lab's vocabulary (`config`): the backlog states `idea`, `prep`,
+  `decision`, `ready`, `queued`, `running`, `done`, the group state `track`,
+  and the backlog's fields (what you see in `lab config`);
+- a root question (`--root`), one `track` question per section, and one
+  question per item, with its state from the index and its fields from the
+  item's text;
+- for each item the backlog marks done, an imported decision record that
+  settles it (`imported_decision`, not `adopted`: the backlog's word);
+- links from the items' "Depends on" lines, and the directions section's
+  entries as directions.
+
+It files no results, reviews or attempts, and adopts nothing.
 
 Verbs read no files, so the backlog goes in as text. The answer's `parsed`
 counts `questions` as the items plus the sections plus the root (`items`,
@@ -387,10 +436,25 @@ will review each other's work should not come from the same parent delegate
 (see the independence rule): mint a reviewer from a different delegate of
 yours, or have a person review.
 
+A delegate limits what its secret can do through slop, not what a process
+running as the person's OS user can read (her login, her files): to keep an
+agent off her machine, run it as another user or in a container with only
+the delegate's secret (`slop help access-control`).
+
 A delegate cannot be changed in place: to narrow one, revoke it (`slop
 delegate rm <id>`; `--dryRun` lists the ones made from it, which end with it)
 and pair or make it again. A delegate sees and revokes only itself and the
 delegates made from it; the person's login sees all of theirs.
+
+## What `q set` may change
+
+`q set T2 --value state=ready --value "next=measure on the GB10"` changes a
+question's fields: `parent` (not under itself), `title`, `state` (any state
+in `lab config` but the settled one: only adopting settles), `summary`,
+`next`, `source`, `issue`, and the lab's own fields (`lab config`'s
+`fields`). It cannot change `adopted`, `imported_decision`, flags or
+records. It needs interact on the lab; an identity changes only questions
+its claims cover.
 
 ## Common refusals and what to do
 

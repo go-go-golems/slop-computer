@@ -346,7 +346,8 @@ func Explain(err error) string {
 		var word string
 		if _, err := fmt.Sscanf(msg, "unknown command %q", &word); err == nil && word != "" && doc.Has(word) {
 			return msg + "\n\n" + word + " is an app: slop help " + word + " explains it, and how to make a store that runs it.\n" +
-				"Its verbs run on one of its stores: slop " + word + " <store> … (slop on <store> … works too)."
+				"Its verbs run on one of its stores: slop " + word + " <store> … (slop on <store> … works too).\n" +
+				"No store of yours runs it yet? Make one: slop store new <name> --app " + word + " (slop app ls lists the apps this server has)."
 		}
 		return msg + "\n\nIf this is an app's alias, name a store after it (`slop pb <board> …`): the CLI asks\n" +
 			"the server which app that store runs. `slop on <store> …` works without an alias.\n" +

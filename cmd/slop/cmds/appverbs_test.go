@@ -130,7 +130,7 @@ func TestPairedSummaryAndAppPage(t *testing.T) {
 	root.SetArgs([]string{"grove", "--help"})
 	root.SetOut(&strings.Builder{})
 	root.SetErr(&strings.Builder{})
-	if err := root.Execute(); err == nil || !strings.Contains(Explain(err), "grove is an app: slop help grove explains it") {
+	if err := root.Execute(); err == nil || !strings.Contains(Explain(err), "grove is an app: slop help grove explains it") || !strings.Contains(Explain(err), "Make one: slop store new <name> --app grove") {
 		t.Errorf("slop grove --help with no lab: %v", err)
 	}
 }

@@ -160,6 +160,17 @@ store (a grant, a policy, a mount) to look at a page. If the person needs to
 see a page, the agent asks them to open it. `delegate new` (its `conduct`)
 and `auth pair` say so.
 
+**A delegate limits a secret, not a process.** A delegate limits what its
+secret can do through slop's API (stores, level, effects, expiry). It does
+not limit what a process running as the same operating-system user can do:
+such a process can read the person's own login (`~/.config/slop/`,
+`SLOP_CREDENTIALS`), her files and her SSH keys, and act as her. Isolating
+an agent from the person's machine is the person's job, outside slop: run
+the agent as another OS user, or in a container or VM, given only the
+delegate's secret (for example, a user `agent-t2` whose home holds just the
+file `slop delegate new … --secretFile` wrote, with `SLOP_TOKEN` read from
+it, and no access to the person's home).
+
 **Secrets and codes never go through a chat.** Never paste a delegate's
 secret or a pairing code into a chat, a brief, an issue or a file others
 read, and never show one to the person in a reply. Hand it to the agent by an

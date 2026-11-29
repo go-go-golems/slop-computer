@@ -5,7 +5,9 @@ const cli = require('../lib/cli.js');
 
 // Each kind's verb lists the common fields (question, title, source, body,
 // claims) itself: __verb__ metadata is a literal.
-const file = (kind, question, fields) => { const r = cli.run(a => a.record(kind, question, cli.clean(fields))); cli.say(r); return cli.rrow(r); };
+// the row carries the lab's warnings too (round g-4 G4-11: a review that
+// will not count was said only on stderr)
+const file = (kind, question, fields) => { const r = cli.run(a => a.record(kind, question, cli.clean(fields))); cli.say(r); return Object.assign(cli.rrow(r), (r.warnings || []).length ? { warning: r.warnings.join('; ') } : {}); };
 // check: --dry-run, what the lab would file and, for a review or a decision,
 // whether it would count; nothing is written (round g-3 G3-9: every kind
 // has it, and the answer says nothing was filed: would_be read as an id)
