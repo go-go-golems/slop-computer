@@ -137,3 +137,47 @@ docmgr doctor flagged three topics missing from the vocabulary (`slop`, `eval`, 
 
 ### Technical details
 - Remote: /ai/2026/11/29/SLOP3-029/SLOP3-029 eval in worker processes intern guide.pdf
+
+## Step 3: Implementation started on its own branch
+
+The user asked to implement P1w. I created `task/slop3-029-eval-workers` in a separate worktree (`/home/manuel/code/wesen/slop-worktrees/slop3-029`), stacked on PR #60's branch at `5230bc4`, because the current `eval` (effect `program`, the opaque principal) lives there and not on `main`. One implementing agent builds phases 1-6 from the guide and keeps its own diary (`reference/02-diary-implementing-the-eval-workers.md`); I review each result and rerun the suite before pushing.
+
+### Prompt Context
+**User prompt (verbatim):** "implement, commit at appropriate intervals and keep a detailed diary as you work (using the diary format from the skill)"
+
+**Assistant interpretation:** Build phases 1-6 of the guide, with tests, measurements and a live check; commit per phase; detailed diaries.
+
+**Inferred user intent:** Close the live `eval` memory/CPU exposure for real, not only on paper.
+
+**Commit (code):** N/A yet
+
+### What I did
+- `git worktree add -b task/slop3-029-eval-workers /home/manuel/code/wesen/slop-worktrees/slop3-029 task/slop3-028-one-principal`.
+- Briefed the implementing agent with the guide as the specification, the safety rules for memory on this machine, and the requirement to show each safety test fails without its mechanism.
+
+### Why
+- A separate worktree keeps the user's checkout on `main` untouched; stacking on PR #60 avoids re-applying SLOP3-028's changes to `eval`.
+
+### What worked
+- N/A yet
+
+### What didn't work
+- N/A yet
+
+### What I learned
+- N/A
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- Whether P1w should become its own PR against PR #60's branch or pile onto #60; decided when the work is done.
+
+### What should be done in the future
+- Review, verify, push, PR.
+
+### Code review instructions
+- N/A yet
+
+### Technical details
+- Base: `5230bc4` (task/slop3-028-one-principal).
