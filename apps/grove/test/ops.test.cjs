@@ -242,3 +242,27 @@ test('the model reloads after a write from outside the actor', () => {
   L.write('q/T6', q);
   assert.equal(L.me.node('T6').title, 'edited directly');
 });
+
+test('pairing: a person in the page asks slop for an agent with Grove claims', () => {
+  const L = seeded();
+  const ctx = who => ({ visitor: who, now: Date.now(), rev: 0 });
+  const spec = ops.pairSpec(L.env, ctx(session), { name: 'CELL-A', role: 'research', questions: ['T6'], ...astra, hours: 8 });
+  assert.deepEqual(spec, { name: 'CELL-A', level: 'interact', effects: 'write', hours: 8,
+    claims: { role: 'research', questions: ['T6'], provider: 'OpenAI', model: 'gpt-6.2-astra', client: 'Codex CLI', effort: 'medium' } });
+  // what slop then stores under grove, read back as the agent's identity
+  DELEGATES.dlg_paired = { name: 'CELL-A', grove: spec.claims };
+  const who = L.as(asDelegate('dlg_paired')).whoami();
+  assert.equal(who.kind, 'identity');
+  assert.equal(who.role, 'research');
+  assert.deepEqual(who.questions, ['T6']);
+  // only a person in a session; claims Grove would refuse are refused here
+  code(() => ops.pairSpec(L.env, ctx(myDelegate), { name: 'x', role: 'research', ...astra }), 'permission_denied');
+  code(() => ops.pairSpec(L.env, ctx(guest), { name: 'x', role: 'research', ...astra }), 'permission_denied');
+  code(() => ops.pairSpec(L.env, ctx(session), { name: 'x', role: 'coordinator', ...astra }), 'invalid_argument');
+  code(() => ops.pairSpec(L.env, ctx(session), { name: 'x', role: 'research' }), 'invalid_argument');          // no model disclosed
+  code(() => ops.pairSpec(L.env, ctx(session), { name: 'x', role: 'reseach', ...astra }), 'invalid_argument');  // a typo
+  code(() => ops.pairSpec(L.env, ctx(session), { name: 'x', role: 'research', questions: ['T9'], ...astra }), 'not_found');
+  code(() => ops.pairSpec(L.env, ctx(session), { name: 'x', role: 'research', stores: ['elsewhere'], ...astra }), 'invalid_argument');
+  // an evaluator discloses no model
+  assert.deepEqual(ops.pairSpec(L.env, ctx(session), { name: 'judge', role: 'evaluator' }).claims, { role: 'evaluator' });
+});

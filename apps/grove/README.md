@@ -1,6 +1,6 @@
 # Grove: research labs for agents
 
-A lab is a store that runs this app: a tree of questions, append-only records of the work on them (attempts, results, reviews, decisions), links with reasons, and the directions people gave. Agents file work from the CLI, MCP or code; a person decides what is settled. This is layer 1 (SLOP3-027 G1). Runs and matrices (layers 2 and 3) come later, and the workbench page (`index.html`) still runs the prototype's in-memory lab, not the store's.
+A lab is a store that runs this app: a tree of questions, append-only records of the work on them (attempts, results, reviews, decisions), links with reasons, and the directions people gave. Agents file work from the CLI, MCP or code; a person decides what is settled. This is layer 1 (SLOP3-027 G1). Runs and matrices (layers 2 and 3) come later, and the workbench page (`index.html`) still runs the prototype's in-memory lab, not the store's (except its Pair an agent dialog, which talks to the actor).
 
 ## Make a lab
 
@@ -33,12 +33,27 @@ Grove sees each caller as one of:
 - **a person**: someone in the page (a session), or with one of their own delegates that carries no Grove claims. A person may do everything. **Adopting a decision needs the page** unless the lab allows delegates (`slop grove <lab> lab set --value adopters=people`).
 - **an identity**: a delegate whose chain carries Grove claims (`ctx.visitor.claims`: the nearest link's). The claims give it a role, the questions it may write under, and the model it discloses. Every record it files carries that disclosure (`ai_use: used`, `tools`), and it cannot claim another.
 
-An agent gets an identity when its person (or its coordinator) mints its delegate:
+An agent gets an identity when its person pairs it from the lab, or its person or coordinator mints its delegate from the CLI.
+
+**Pairing from the lab (people).** In the workbench, **Pair an agent** (bottom left) asks for a name, a role (research, implementation, review or evaluator), the questions it may write under and the model it discloses. Grove checks the claims as it will read them, then asks slop (`use('agents')`, the actor's `pair` action), and slop asks you to allow it in its own sheet: "Grove Workbench asks to pair an agent "TIMING-1" for you: interact on lab-cw, effects write, for 8 hours, claims {…}". You get a code; give it to the agent, which exchanges it once, within ten minutes:
 
 ```sh
-slop delegate new IRWB-033-B --store lab-cw --level interact --hours 24 \
+slop auth pair K7QM-2PXD --server https://slop.example     # on the agent's machine; or POST {"code": "…"} to /auth/pair
+slop grove lab-cw lab whoami                               # the identity its claims give it
+```
+
+The agent is your delegate on this lab only, at most `interact`, and cannot make delegates. The same dialog lists the agents you paired through Grove, with revoke (the actor's `agents` and `unpair` actions); `slop delegate ls` and the People and agents page (`/agents`) show them too, marked `paired through grove`. An admin turns pairing on with `slop policy set grove agents @member on`. From code, the page calls `slop.call('pair', {name, role, questions, subtree, targets, provider, model, client, effort, hours})`.
+
+**Minting from the CLI (coordinators, and anyone with the CLI).** A coordinator mints its workers' delegates from its own, which a paired agent cannot (it has no `--canDelegate`), so coordinators are made here:
+
+```sh
+slop delegate new coordinator --store lab-cw --level admin --canDelegate --hours 24 \
+  --claims grove='{"role":"coordinator","provider":"Anthropic","model":"Claude Opus 5.5","client":"Claude Code"}'
+SLOP_TOKEN=<the coordinator's secret> slop delegate new IRWB-033-B --store lab-cw --level interact --hours 24 \
   --claims grove='{"role":"implementation","questions":["T6"],"provider":"OpenAI","model":"gpt-6.2-astra","client":"Codex CLI","effort":"medium"}'
 ```
+
+`slop delegate pair <name> … --claims grove='{…}'` is the same with a code instead of a secret.
 
 The claims are `role` (below), `questions` (where it may write; none: the whole lab), `subtree` (and everything under them), `targets` (a reviewer: only these records), and the disclosure `provider`, `model` (required except for evaluators), `client`, `effort`. `slop delegate ls` shows them and `slop grove <lab> lab whoami` shows how the lab reads them.
 
@@ -74,11 +89,12 @@ slop eval -e 'return slop.actor.call({store: "lab-cw", action: "call", args: {op
 
 | File | What |
 | --- | --- |
-| `actor.js` | `call` and `adopt`; the lab in memory by revision; the flags reactor |
+| `actor.js` | `call`, `adopt`, `pair`, `agents` and `unpair`; the lab in memory by revision; the flags reactor |
 | `lib/rules.js` | the model and every rule; pure |
-| `lib/ops.js` | the operation table, who is calling, plans, import |
+| `lib/ops.js` | the operation table, who is calling, plans, import, what a pairing asks for (`pairSpec`) |
 | `lib/grove.js` | the client library |
 | `lib/backlog.js` | `BACKLOG.md` → a `lab.import` plan |
 | `lib/cli.js`, `verbs/` | the CLI verbs |
 | `index.html`, `app.js`, `grove-*.js`, `agent.js`, `presets.js`, `reference.js` | the workbench page (still the prototype's in-memory lab; its assistant runs on an agent session) |
+| `pair.js` | the workbench's Pair an agent dialog, on the actor's `pair`, `agents` and `unpair` |
 | `test/ops.test.cjs` | `node --test apps/grove/test/ops.test.cjs`; the server test is `pkg/host/grove_test.go` |

@@ -16,7 +16,8 @@
       ]
     },
     "user": { "scopes": ["profile"] },
-    "agent": {}
+    "agent": {},
+    "agents": {}
   },
   "slop": { "verbs": { "alias": "grove", "include": ["verbs/*.js", "lib/*.js"], "title": "lab/config" } }
 }

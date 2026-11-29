@@ -188,6 +188,32 @@ function runPlan(t, def, a, level) {
   return { out, counts };
 }
 
+// ------------------------------------------------------------------ pairing an agent
+// pairSpec is what a person in the page asks slop to pair (the actor's
+// pair action, through use('agents')): an agent with Grove claims, on this
+// lab at interact. Its role is any but coordinator: a coordinator mints
+// its workers, which needs a delegate made with --canDelegate, so it is
+// made from the CLI (slop delegate new … --canDelegate --claims grove=…).
+// The claims are checked as identify will read them.
+const PAIR_ARGS = { name: 'string', role: 'string', questions: 'array?', subtree: 'bool?', targets: 'array?', provider: 'string?', model: 'string?',
+  client: 'string?', effort: 'string?', hours: 'number?' };
+function pairSpec(env, ctx, a) {
+  const L = env.lab(ctx);
+  const who = identify(ctx, L);
+  if (who.kind !== 'person' || !who.session) {
+    fail('permission_denied', 'pairing an agent is for a person in the page', { fix: "open the lab in the browser; from the CLI: slop delegate pair … or slop delegate new … --claims grove='{…}'" });
+  }
+  checkArgs({ name: 'pair', args: PAIR_ARGS }, a);
+  if (a.role === 'coordinator') fail('invalid_argument', 'a coordinator mints its workers, which a paired agent cannot', { fix: "slop delegate new <name> --store <lab> --canDelegate --claims grove='{\"role\":\"coordinator\",…}'" });
+  for (const q of a.questions || []) if (!L.q[q]) unknown('question', q, Object.keys(L.q));
+  for (const r of a.targets || []) if (!L.records[r]) unknown('record', r, L.rorder.slice(-16));
+  const claims = clean({ role: a.role, questions: (a.questions || []).length ? a.questions : undefined, subtree: a.subtree || undefined,
+    targets: (a.targets || []).length ? a.targets : undefined, provider: a.provider, model: a.model, client: a.client, effort: a.effort });
+  const problem = claimsProblem(claims);
+  if (problem) fail('invalid_argument', problem);
+  return { name: a.name, level: 'interact', effects: 'write', hours: a.hours || 24, claims };
+}
+
 // dispatch runs one operation for ctx's caller against env's lab. env:
 // lab(ctx) → model; commit(ctx, tx) writes a transaction; meta(ctx) for exports.
 function dispatch(env, ctx, name, args) {
@@ -218,4 +244,4 @@ function dispatch(env, ctx, name, args) {
   env.commit(ctx, t);
   return def.name === 'apply' ? { results: out, writes: t.list().length } : { steps: out.length, counts, writes: t.list().length };
 }
-module.exports = { ops, byName, schema, identify, dispatch, authorize, checkArgs };
+module.exports = { ops, byName, schema, identify, dispatch, authorize, checkArgs, pairSpec };

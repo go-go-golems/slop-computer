@@ -20,6 +20,7 @@ func TestGroveLayerOne(t *testing.T) {
 	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
 	h.call(admin, "store.new", map[string]any{"id": "grove"})
 	h.push(admin, map[string]any{"store": "grove", "files": appDir(t, "grove")})
+	h.call(admin, "policy.set", map[string]any{"app": "grove", "capability": "agents", "audience": "@member", "value": "on"})
 	ada := h.tokenFor("ada@example.com")
 	h.call(ada, "store.new", map[string]any{"id": "lab-cw", "type": "grove", "app": "grove"})
 	verb := func(tok, path string, values map[string]any) any {
@@ -134,6 +135,41 @@ func TestGroveLayerOne(t *testing.T) {
 		t.Fatalf("adopting on a teammate's review: %v", out)
 	}
 
+	// Ada pairs an agent from the page (SLOP3-028 slice F): a research cell
+	// on T3, the model disclosed. slop asks her to allow it, then answers
+	// with a code; the agent exchanges it and files a result as that
+	// identity. From a delegate the action is refused.
+	pairArgs := map[string]any{"name": "TIMING-1", "role": "research", "questions": []any{"T3"}, "provider": "Anthropic", "model": "Claude Opus 5.5",
+		"client": "Claude Code", "hours": 8}
+	e := rpc(s, v, "slop.call", map[string]any{"action": "pair", "args": pairArgs})["error"].(map[string]any)
+	if e["code"] != "confirmation_required" || !strings.Contains(e["message"].(string), `Grove Workbench asks to pair an agent "TIMING-1" for you: interact on lab-cw`) {
+		t.Fatalf("pairing from the page: %v", e)
+	}
+	if r, _ := s.do("POST", live, "/_site/confirm/"+e["confirm"].(string), map[string]any{}, nil); r.StatusCode != 200 {
+		t.Fatalf("allowing the pairing: %d", r.StatusCode)
+	}
+	pr := rpc(s, v, "slop.call", map[string]any{"action": "pair", "args": pairArgs})["result"].(map[string]any)
+	if pr["how"] != "slop auth pair "+pr["code"].(string) || asJSON(pr["claims"]) != `{"client":"Claude Code","model":"Claude Opus 5.5","provider":"Anthropic","questions":["T3"],"role":"research"}` {
+		t.Fatalf("the pairing: %v", pr)
+	}
+	st, tok := pairExchange(t, h, pr["code"].(string))
+	if st != 200 {
+		t.Fatalf("exchanging the code: %d %v", st, tok)
+	}
+	paired := tok["token"].(string)
+	if who := verb(paired, "lab whoami", map[string]any{}).(map[string]any); who["kind"] != "identity" || who["role"] != "research" || who["id"] != pr["id"] {
+		t.Fatalf("the paired agent's whoami: %v", who)
+	}
+	timing := verb(paired, "rec add", map[string]any{"kind": "result", "question": "T3", "title": "a timing protocol with warm-up and five repeats", "outcome": "design"}).(map[string]any)
+	if timing["by"] != "TIMING-1" || timing["ai"] != "used" {
+		t.Fatalf("the paired agent's result: %v", timing)
+	}
+	failVerb(paired, "rec add", map[string]any{"kind": "result", "question": "T2", "title": "elsewhere", "outcome": "design"}, "permission_denied")
+	h.fail(ada, "actor.call", map[string]any{"store": "lab-cw", "action": "pair", "args": pairArgs}, "permission_denied")
+	if ls := rpc(s, v, "slop.call", map[string]any{"action": "agents"})["result"].([]any); len(ls) != 1 || ls[0].(map[string]any)["id"] != pr["id"] {
+		t.Fatalf("Ada's agents in Grove: %v", ls)
+	}
+
 	// A reviewer minted from another of Ada's delegates reproduces it; the
 	// person decides.
 	other := h.tokenFor("ada@example.com")
@@ -144,7 +180,7 @@ func TestGroveLayerOne(t *testing.T) {
 
 	// Only a person in the page adopts: not the cell, not the person's own delegate.
 	failVerb(agent, "q adopt", map[string]any{"question": "T2", "decision": dec["id"]}, "permission_denied")
-	e := failVerb(ada, "q adopt", map[string]any{"question": "T2", "decision": dec["id"]}, "permission_denied")
+	e = failVerb(ada, "q adopt", map[string]any{"question": "T2", "decision": dec["id"]}, "permission_denied")
 	if !strings.Contains(asJSON(e), "sessions only") {
 		t.Fatalf("adopt from a delegate: %v", e)
 	}

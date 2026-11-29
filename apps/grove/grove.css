@@ -338,3 +338,17 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .dropzone { position: fixed; z-index: 60; pointer-events: none; background: var(--live-wash); border: 1.5px solid var(--live); border-radius: var(--r); }
 .dropzone.bar { background: var(--live); border: 0; border-radius: 2px; }
 .dragghost { position: fixed; left: 0; top: 0; z-index: 61; pointer-events: none; background: var(--ink); color: var(--bg); font-size: var(--fs-s); font-weight: 600; padding: 4px 9px; border-radius: var(--r); white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+
+/* pairing an agent (pair.js) */
+.pair-open { position: fixed; left: 12px; bottom: 12px; z-index: 20; }
+.pair-dlg { border: 1px solid var(--hair); border-radius: var(--r); background: var(--bg); color: var(--ink); width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; padding: 18px 20px; }
+.pair-dlg::backdrop { background: rgba(0,0,0,.25); }
+.pair-dlg h2 { font-size: var(--fs-l); margin: 0 0 6px; } .pair-dlg h3 { font-size: var(--fs-m); margin: 16px 0 6px; }
+.pair-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.pair-f { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-xs); color: var(--ink-2); }
+.pair-f input, .pair-f select { border: 1px solid var(--hair); border-radius: var(--r); padding: 4px 6px; background: var(--bg); color: var(--ink); font-size: var(--fs-s); }
+.pair-acts { grid-column: 1 / -1; display: flex; gap: 8px; }
+.pair-code { border: 2px solid var(--ink); border-radius: var(--r); padding: 8px 12px; margin-top: 12px; }
+.pair-code b.mono { font-size: var(--fs-l); letter-spacing: 2px; }
+.pair-list table { border-collapse: collapse; width: 100%; } .pair-list th, .pair-list td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+@media (max-width: 520px) { .pair-form { grid-template-columns: 1fr; } }

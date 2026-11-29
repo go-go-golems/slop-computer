@@ -1,8 +1,11 @@
-// Grove's actor (SLOP3-027 G1, design section 9). Two actions:
+// Grove's actor (SLOP3-027 G1, design section 9). Its actions:
 //   call  {op, args}       any operation of lib/ops.js, checked there for the
 //                           caller (person, identity by its delegate's
 //                           Grove claims, or guest);
-//   adopt {question, decision}  the one way a question settles.
+//   adopt {question, decision}  the one way a question settles;
+//   pair  {name, role, questions, …, model}  a person in the page pairs an
+//                           agent with Grove claims (use('agents'), SLOP3-028);
+//   agents, unpair {id}    the agents this person paired through Grove.
 // The lab lives in documents (lab/config, q/, records/, withdrawals/, links/,
 // directions/); app.json makes them writable only through this
 // actor. flags/ is derived: a reactor keeps it current.
@@ -54,6 +57,14 @@ function reflag(ctx, commit) {
   if (wrote && model === L) model.rev = ctx.rev + 1;   // flags are not in the model: it stays current
 }
 
+// agents is use('agents'): null unless this server's admin lets Grove pair
+// agents (the agents policy cell).
+function agents() {
+  const ag = use('agents');
+  if (!ag) R.fail('unavailable', 'this server does not let Grove pair agents', { fix: 'an admin: slop policy set grove agents @member on' });
+  return ag;
+}
+
 defineActor({
   setup(ctx) {
     if (!get('lab/config')) db.doc('lab/config').set(Object.assign(R.clone(R.DEFAULT_CONFIG), { title: ctx.store.id }));
@@ -72,6 +83,16 @@ defineActor({
       requires: 'admin',
       run(ctx, a) { return ops.dispatch(env, ctx, 'adopt', { question: a && a.question, decision: a && a.decision }); },
     },
+    pair: {
+      requires: 'interact',
+      run(ctx, a) {
+        const spec = ops.pairSpec(env, ctx, a || {});
+        const r = agents().pair(spec);   // slop asks the person to allow it, then pairs once
+        return { id: r.id, name: r.name, code: r.code, codeExpiresAt: r.codeExpiresAt, expiresAt: r.expiresAt, claims: r.claims, how: `slop auth pair ${r.code}` };
+      },
+    },
+    agents: { requires: 'view', run() { return agents().ls(); } },
+    unpair: { requires: 'view', run(ctx, a) { return agents().revoke(a && a.id); } },
   },
   on: {
     'doc:q/*'(ctx, c) { reflag(ctx, c); },
