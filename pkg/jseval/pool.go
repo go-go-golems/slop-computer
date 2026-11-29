@@ -494,8 +494,9 @@ func (p *Pool) broadcast() {
 	p.free = make(chan struct{})
 }
 
-// exited is called once per worker when its process has exited.
-func (p *Pool) exited(w *worker) {
+// exited is called once per worker when its process has exited, before
+// w.exited closes; it reports whether the pool is closed (no refill).
+func (p *Pool) exited(w *worker) (closed bool) {
 	p.mu.Lock()
 	p.n--
 	delete(p.all, w)
@@ -506,12 +507,10 @@ func (p *Pool) exited(w *worker) {
 		}
 	}
 	p.broadcast()
-	closed := p.closed
+	closed = p.closed
 	p.mu.Unlock()
 	_ = os.RemoveAll(w.dir)
-	if !closed {
-		p.refill()
-	}
+	return closed
 }
 
 // WorkerEnv is the whole environment a worker starts with (§7.1): nothing
@@ -571,8 +570,14 @@ func (p *Pool) start() (*worker, error) {
 		_ = cmd.Wait()
 		_ = outR.Close()
 		_ = inW.Close()
+		// The pool's books first, so that whoever waits on exited (Close,
+		// ended) sees the worker gone; the replacement is started after,
+		// so that wait does not include a process start.
+		closed := p.exited(w)
 		close(w.exited)
-		p.exited(w)
+		if !closed {
+			p.refill()
+		}
 	}()
 	return w, nil
 }
