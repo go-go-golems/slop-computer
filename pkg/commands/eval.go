@@ -82,7 +82,7 @@ func runEval(ctx context.Context, e evalEnv, p access.Principal, source string, 
 				}
 				args = m
 			}
-			// By effect, not scope: app.verb has the read scope but may write.
+			// Each step by its effect: a program (app.verb) may write.
 			if readOnly && v.Effect != access.EffectRead {
 				throw(vm, verbs.Errf("permission_denied", "%s may write, and this program is read-only", v.Name))
 			}
