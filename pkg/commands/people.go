@@ -135,7 +135,7 @@ type DelegateLsIn struct {
 // DelegateNewIn is delegate.new's input.
 type DelegateNewIn struct {
 	Name        string     `json:"name" slop:"pos=1"`
-	Store       verbs.List `json:"store,omitempty" jsonschema_description:"the stores it may act on, comma-separated (default: the calling delegate's, or any)"`
+	Store       verbs.List `json:"store,omitempty" jsonschema_description:"the stores it may act on, comma-separated (default: the calling delegate's, or any). With a list it makes no new store, mount or policy; inside the stores it does what its level and each app's db rules allow"`
 	Level       string     `json:"level,omitempty" jsonschema_description:"the most it holds on a store: view, interact, admin or owner (default: the calling delegate's, or owner)"`
 	Effects     string     `json:"effects,omitempty" jsonschema_description:"the most it may do: read, write or govern (default: write, or less if the calling delegate has less)"`
 	Admin       bool       `json:"admin,omitempty" jsonschema_description:"may use your admin power (platform admins; must expire within 90 days)"`

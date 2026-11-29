@@ -286,7 +286,7 @@ func (t *Table) Call(ctx context.Context, p access.Principal, name string, a Arg
 // floor.
 func (v *Verb) Spec() access.VerbSpec {
 	spec, _ := authz.Of(v.Action)
-	return access.VerbSpec{Name: v.Name, Effect: v.Effect, Store: spec.Store, Level: spec.Level, Admin: spec.Admin}
+	return access.VerbSpec{Name: v.Name, Effect: v.Effect, Store: spec.Store, Level: spec.Level, Admin: spec.Admin, Outside: spec.Outside}
 }
 
 // store is the store a verb's action is on ("" when Run finds it).
@@ -330,7 +330,11 @@ func (t *Table) gate(ctx context.Context, p access.Principal, v *Verb) error {
 		return Errf("internal", "%s declares no action", v.Name)
 	}
 	if d := t.Access.Allowed(ctx, p, v.Spec(), nil); !d.OK {
-		return Errf(d.Code, "%s", d.Trace[len(d.Trace)-1])
+		e := Errf(d.Code, "%s", d.Trace[len(d.Trace)-1])
+		if d.Fix != "" {
+			e.Extra = map[string]any{"fix": d.Fix}
+		}
+		return e
 	}
 	return nil
 }

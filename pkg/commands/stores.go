@@ -79,6 +79,9 @@ func storeVerbs(e kernelEnv) []*verbs.Verb {
 					}
 				}
 				row, _, err := e.K.CreateStore(ctx, p, kernel.NewStore{ID: in.ID, Type: typ, App: in.App})
+				if errors.Is(err, kernel.ErrStoresLimited) {
+					return sysdb.StoreRow{}, storesLimited(p, "store.new")
+				}
 				if errors.Is(err, registry.ErrExists) {
 					return sysdb.StoreRow{}, verbs.Errf("conflict", "store %s exists", in.ID)
 				}

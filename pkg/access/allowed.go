@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
@@ -17,7 +18,14 @@ type VerbSpec struct {
 	Store  bool     // the action is on one store
 	Level  rt.Level // the least level there
 	Admin  bool     // the caller must be an admin
+	// Outside: it writes outside every existing store (authz.Spec.Outside),
+	// which a chain limited to some stores may not.
+	Outside bool
 }
+
+// OutsideFix is what a credential limited to some stores is told when it
+// tries to create a store or change the platform.
+const OutsideFix = "a delegate limited to stores (--store) acts only on them: a store is made, mounted or the platform changed from a person's session (the browser) or a delegate without a store list (slop auth login)"
 
 // On is the verb's Op on store id, for Decide.
 func (v VerbSpec) On(id string) Op {
@@ -54,6 +62,9 @@ func (c *Checker) allowed(ctx context.Context, p Principal, v VerbSpec, st *sysd
 			return deny("%s needs a token with the write and admin scopes", v.Name)
 		}
 		return deny("this token lacks the %s scope", v.Effect)
+	case v.Outside && v.Effect != EffectRead && v.Effect != EffectProgram && lim.Stores != nil:
+		d.Fix = OutsideFix
+		return deny("%s acts outside the stores this delegate is limited to (%s)", v.Name, strings.Join(lim.Stores, ", "))
 	case v.Admin && aud != AudAdmin:
 		if p.subject.Person != nil && p.subject.Person.Role == sysdb.RoleAdmin {
 			return deny("%s needs a token with the admin scope", v.Name)

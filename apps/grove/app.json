@@ -6,6 +6,7 @@
   "capabilities": {
     "db": {
       "rules": [
+        { "path": "", "read": "view", "write": "self" },
         { "path": "lab", "read": "view", "write": "self" },
         { "path": "q", "read": "view", "write": "self" },
         { "path": "records", "read": "view", "write": "self" },

@@ -166,8 +166,18 @@ func (k *Kernel) SetStoreType(ctx context.Context, p access.Principal, id, typ s
 	return row, err
 }
 
+// ErrStoresLimited: the caller's chain is limited to some stores, so it
+// makes no new one (access.OutsideFix says what may).
+var ErrStoresLimited = errors.New("a delegate limited to some stores makes no new store")
+
 // CreateStore registers and creates a store.
 func (k *Kernel) CreateStore(ctx context.Context, p access.Principal, n NewStore) (sysdb.StoreRow, *store.Store, error) {
+	// A credential limited to some stores makes none (round g-2 G2-10): a
+	// new store would be the person's, outside the list. Every way to a
+	// new store (store.new, import.folder, a mount's create) comes here.
+	if p.Limits().Stores != nil {
+		return sysdb.StoreRow{}, nil, ErrStoresLimited
+	}
 	if n.ID == "" {
 		n.ID = ids.Slug("s-", 8)
 	}

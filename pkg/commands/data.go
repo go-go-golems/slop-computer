@@ -95,6 +95,9 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 					return ImportFolderOut{}, &verbs.Error{Code: "missing_blobs", Message: "send these blobs", Extra: map[string]any{"missing": missing}}
 				}
 				row, s, err := e.K.CreateStore(ctx, p, kernel.NewStore{ID: in.Store, Type: b.Meta["type"], App: b.Meta["app"]})
+				if errors.Is(err, kernel.ErrStoresLimited) {
+					return ImportFolderOut{}, storesLimited(p, "import.folder")
+				}
 				if errors.Is(err, registry.ErrExists) {
 					return ImportFolderOut{}, verbs.Errf("conflict", "store %s exists", in.Store)
 				}

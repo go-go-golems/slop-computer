@@ -44,6 +44,11 @@ type Spec struct {
 	Store bool     // the action is on one store
 	Level rt.Level // the least level there
 	Admin bool     // the caller must be an admin
+	// Outside: the action makes or changes something outside every
+	// existing store (a new store, a mount, policy, people). A credential
+	// limited to some stores may not write it (SLOP3-027 round g-2 G2-10;
+	// the plan's open question 1: a delegate creates no stores).
+	Outside bool
 }
 
 // Specs is the table of actions.
@@ -60,10 +65,10 @@ var Specs = map[Action]Spec{
 	CodePush:   {Store: true, Level: rt.LevelAdmin, Admin: true},
 	StoreRoot:  {Store: true, Level: rt.LevelAdmin, Admin: true},
 
-	StoreCreate:   {},
+	StoreCreate:   {Outside: true},
 	Account:       {},
 	Platform:      {},
-	PlatformAdmin: {Admin: true},
+	PlatformAdmin: {Admin: true, Outside: true},
 	Program:       {},
 }
 

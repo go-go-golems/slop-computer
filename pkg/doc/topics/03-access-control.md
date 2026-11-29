@@ -140,7 +140,16 @@ login, for instance) is its **child**: it needs that delegate to have
 `can delegate` (the CLI login has it), its limits must fit inside the
 parent's (asking for more is refused; unspecified limits are the parent's),
 it expires no later than the parent, and **revoking the parent revokes the
-child**. One made in the browser's session is a root. When the parent ends
+child**. One made in the browser's session is a root.
+
+**What `--store` covers.** A delegate with a store list acts only on those
+stores: elsewhere it holds no level, and it makes no new store (`store new`,
+`import folder`, a mount's create), mounts nothing and changes no platform
+setting, even with admin power (`permission_denied: store.new acts outside the
+stores this delegate is limited to (lab-cw)`). Inside its stores it writes
+what its level and each app's db rules allow: an app that wants only its
+actor to write (Grove) says so in its rules. Stores are made from a person's
+session or a delegate without a store list. When the parent ends
 before the lifetime you asked for, the answer says so in `note`: `expires
 2026-11-30T04:10Z, not in 14 days as asked: capped by dlg_… (slop CLI on
 build-box), which expires then`. To give agents a parent that outlives a CLI

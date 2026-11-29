@@ -152,6 +152,7 @@ type Decision struct {
 	Level    rt.Level `json:"-"`
 	Audience Audience `json:"audience"`
 	Trace    []string `json:"trace"`
+	Fix      string   `json:"fix,omitempty"` // what to do instead, when the refusal has one
 	// Permit is the proof Decide made, when it was Decide that decided and
 	// the decision is OK; the zero permit otherwise.
 	Permit Permit `json:"-"`

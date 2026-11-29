@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/go-go-golems/slop-computer/pkg/appverbs"
@@ -202,4 +203,12 @@ func listOf(v any) ([]any, bool) {
 		}
 	}
 	return nil, false
+}
+
+// storesLimited is a store creation refused to a credential limited to
+// some stores (kernel.ErrStoresLimited), with what may create one.
+func storesLimited(p access.Principal, verb string) error {
+	return &verbs.Error{Code: "permission_denied",
+		Message: fmt.Sprintf("%s makes a new store, outside the stores this delegate is limited to (%s)", verb, strings.Join(p.Limits().Stores, ", ")),
+		Extra:   map[string]any{"fix": access.OutsideFix}}
 }
