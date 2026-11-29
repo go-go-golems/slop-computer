@@ -383,3 +383,9 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 @media (max-width: 520px) { .gform { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .labtitle .pcode { display: none; } }
 @media (max-width: 640px) { .pills { display: none; } .you .pill span, .you .chip { display: none; } .labtitle .ptitle { max-width: 170px; } .brand { padding-right: 6px; } }
+
+/* rows and graph nodes are controls (round g-3 G3-1): show the keyboard's focus */
+.trow:focus-visible, .rt .linkbtn:focus-visible, svg.graph .n:focus-visible { outline: 2px solid var(--live); outline-offset: -2px; }
+svg.graph .n:focus { outline: none; }
+svg.graph .n:focus-visible rect:first-child { stroke: var(--live); stroke-width: 2; }
+.rt .linkbtn { font-size: inherit; color: inherit; }

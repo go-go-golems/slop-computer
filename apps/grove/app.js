@@ -31,6 +31,18 @@ const segc = (labels, on, init = 0) => {
   const set = i => { cur = i; btns.forEach((b, j) => b.classList.toggle('on', j === i)); };
   el.append(...btns); return { el, set, get: () => cur };
 };
+// pressable: a row or a graph node that is a control (round g-3 G3-1: tree,
+// record and graph rows were click-only): focusable, named, Enter and Space
+// press it. The element keeps its own role semantics where it has them.
+const pressable = (fn, label, extra) => Object.assign({ role: 'button', tabindex: '0', 'aria-label': label, onclick: fn,
+  onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } } }, extra || {});
+// keepFocus: re-render body with build(), and give focus back to the control
+// that had it (by its data-key), since a press re-renders the list.
+function keepFocus(body, build) {
+  const k = document.activeElement && body.contains(document.activeElement) ? document.activeElement.getAttribute('data-key') : null;
+  build();
+  if (k) { const n = body.querySelector(`[data-key="${CSS.escape(k)}"]`); if (n) n.focus(); }
+}
 const tog = (label, on, init) => { const b = h('button', { class: 'tog' + (init ? ' on' : ''), type: 'button' }, label); b.onclick = () => { b.classList.toggle('on'); on(b.classList.contains('on')); }; return b; };
 const markOf = state => {
   const c = Lab.S.config;
@@ -161,11 +173,12 @@ const VIEWS = {
         return true;
       });
       const nrec = {}; for (const r of S.records) if (Lab.current(r) && r.kind !== 'question') nrec[r.question] = (nrec[r.question] || 0) + 1;
-      body.replaceChildren(...rows.map(([k, d]) => {
+      keepFocus(body, () => body.replaceChildren(...rows.map(([k, d]) => {
         const q = S.questions[k]; const fl = Lab.flags(k);
-        return h('div', { class: 'trow' + (App.sel.q === k ? ' sel' : '') + (App.hl.has(k) ? ' hl' : ''), style: { paddingLeft: (12 + d * 16) + 'px' }, onclick: () => App.select(k), title: `${k} · ${q.state}` },
+        return h('div', Object.assign({ class: 'trow' + (App.sel.q === k ? ' sel' : '') + (App.hl.has(k) ? ' hl' : ''), style: { paddingLeft: (12 + d * 16) + 'px' }, title: `${k} · ${q.state}`, 'data-key': k },
+          pressable(() => App.select(k), `${k} ${q.title}, ${q.state}${fl.length ? ', ' + fl.join(', ') : ''}`, App.sel.q === k ? { 'aria-current': 'true' } : null)),
           stateMark(q.state, { markOf }), h('span', { class: 'qid' }, k), h('span', { class: 'tt' }, q.title), fl.map(flagChip), nrec[k] ? h('span', { class: 'n' }, nrec[k]) : null);
-      }));
+      })));
       if (!rows.length) body.append(h('p', { class: 'empty padded' }, 'No question matches.'));
       const settled = S.order.filter(k => S.questions[k].state === c.settled).length;
       lbl.textContent = `${S.order.length} questions · ${settled} ${c.settled}`;
@@ -205,7 +218,7 @@ const VIEWS = {
       if (briefFor === id && brief) doc.append(h('pre', { class: 'src', style: { whiteSpace: 'pre-wrap' } }, brief));
       if (who.writes) {
         doc.append(h('div', { class: 'actions writes' }, h('span', { class: 'note' }, 'write:'),
-          ['attempt', 'result', 'review', 'decision'].map(k => h('button', { class: 'btn sm' + (open && open.key === 'rec-' + k + id ? ' on' : ''), onclick: opener('rec-' + k, (qq, close) => recordForm(qq, k, close)) }, k)),
+          ['attempt', 'result', 'review', 'decision'].map(k => h('button', { class: 'btn sm' + (open && open.key === 'rec-' + k + id ? ' on' : ''), 'aria-label': `File ${k === 'attempt' ? 'an' : 'a'} ${k} on ${id}`, onclick: opener('rec-' + k, (qq, close) => recordForm(qq, k, close)) }, '+ ' + k)),
           h('button', { class: 'btn sm', onclick: opener('q', (qq, close) => questionForm(qq, close)) }, 'sub-question'),
           h('button', { class: 'btn sm', onclick: opener('link', (qq, close) => linkForm(qq, close)) }, 'link'),
           who.person ? h('button', { class: 'btn sm', onclick: opener('dir', (qq, close) => directionForm(qq, close)) }, 'direction') : null));
@@ -221,7 +234,7 @@ const VIEWS = {
         doc.append(h('h2', null, 'Contribution log'));
         doc.append(h('div', { class: 'tablewrap' }, h('table', { class: 'rt' }, h('thead', null, h('tr', null, ['record', 'when', 'kind', 'title', 'result', 'by'].map(x => h('th', null, x)))),
           h('tbody', null, rs.map(r => h('tr', { class: 'click' + (r.superseded_by || r.withdrawn ? ' dimrow' : r.verdict === 'challenged' ? ' badrow' : ''), onclick: () => { App.select(r.id); } },
-            h('td', { class: 'mono' }, r.id), h('td', { class: 'mono' }, Lab.when(r.at)), h('td', null, r.kind), h('td', { class: 't' }, r.title, r.superseded_by ? h('span', { class: 'note' }, ` → ${r.superseded_by}`) : null, r.withdrawn ? h('span', { class: 'note' }, ' (withdrawn)') : null),
+            h('td', { class: 'mono' }, h('button', { class: 'linkbtn mono', type: 'button', 'aria-label': `${r.id} ${r.kind}: ${r.title}`, onclick: e => { e.stopPropagation(); App.select(r.id); } }, r.id)), h('td', { class: 'mono' }, Lab.when(r.at)), h('td', null, r.kind), h('td', { class: 't' }, r.title, r.superseded_by ? h('span', { class: 'note' }, ` → ${r.superseded_by}`) : null, r.withdrawn ? h('span', { class: 'note' }, ' (withdrawn)') : null),
             h('td', null, r.outcome || r.verdict || r.action || r.phase || ''), h('td', null, byText(r))))))));
       } else doc.append(h('p', { class: 'note' }, 'No records on it yet.'));
       const ws2 = local.widgets().filter(w => w.anchor === id); if (ws2.length) { doc.append(h('h2', null, 'Widgets about it')); ws2.forEach(w => doc.append(widgetCard(w))); }
@@ -255,8 +268,9 @@ const VIEWS = {
       for (const k of S.order) {
         const q = S.questions[k], p = pos[k]; if (!p) continue; const fl = Lab.flags(k);
         const cls = 'n' + (q.state === S.config.settled ? ' settled' : '') + (fl.includes('disputed') || fl.includes('fresh-review-needed') ? ' bad' : '') + (App.hl.has(k) ? ' hl' : '') + (App.sel.q === k ? ' sel' : '');
-        const gg = svg('g', { class: cls, transform: `translate(${X(p.d)},${Y(p.y)})` });
+        const gg = svg('g', { class: cls, transform: `translate(${X(p.d)},${Y(p.y)})`, role: 'button', tabindex: '0', 'aria-label': `${k} ${q.title}, ${q.state}`, 'data-key': k });
         gg.addEventListener('click', () => App.select(k));
+        gg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); App.select(k); } });
         gg.append(svg('rect', { width: nw, height: 22, rx: 4 }), svg('title', null, `${k} · ${q.title} · ${q.state}`));
         const m = markOf(q.state);
         gg.append(svg('rect', { x: 7, y: 6.5, width: 9, height: 9, rx: 2, style: `fill:${m === 'filled' ? 'var(--ink)' : m === 'live' ? 'var(--live-wash)' : 'var(--bg)'};stroke:${m === 'live' ? 'var(--live)' : 'var(--ink-2)'}${m === 'dotted' ? ';stroke-dasharray:1.5 1.5' : ''}` }));
@@ -265,7 +279,7 @@ const VIEWS = {
         if (titles) { const max = Math.floor((nw - 30 - k.length * 6.3) / 5.9); const t = q.title.length > max ? q.title.slice(0, Math.max(0, max - 1)) + '…' : q.title; gg.append(svg('text', { x: 28 + k.length * 6.3, y: 15 }, t)); }
         g.append(gg);
       }
-      const st = [body.scrollTop, body.scrollLeft]; body.replaceChildren(g); [body.scrollTop, body.scrollLeft] = st;
+      const st = [body.scrollTop, body.scrollLeft]; keepFocus(body, () => body.replaceChildren(g)); [body.scrollTop, body.scrollLeft] = st;
     }
     App.graphReveal = () => { const n = body.querySelector('.n.sel'); if (!n) return; const b = body.getBoundingClientRect(), r = n.getBoundingClientRect(); if (r.top < b.top || r.bottom > b.bottom) body.scrollTop += r.top - b.top - b.height / 2; if (r.left < b.left || r.right > b.right) body.scrollLeft += r.right - b.right + 40; };
     return { update: up };
@@ -281,12 +295,13 @@ const VIEWS = {
       lbl.textContent = `${rs.length} shown · newest first · never edited, only superseded`;
       const rows = [];
       for (const r of rs) {
-        rows.push(h('tr', { class: 'click' + (App.sel.rec === r.id ? ' sel' : '') + (r.superseded_by || r.withdrawn ? ' dimrow' : r.verdict === 'challenged' ? ' badrow' : ''), onclick: () => { App.sel.rec = App.sel.rec === r.id ? null : r.id; saveSel(); up(); } },
-          h('td', { class: 'mono' }, r.id), h('td', { class: 'mono' }, Lab.when(r.at)), h('td', null, r.kind), h('td', null, h('span', { class: 'qid' }, r.question)), h('td', { class: 't' }, r.title), h('td', null, r.outcome || r.verdict || r.action || r.phase || ''), h('td', null, byText(r))));
+        const pick = () => { App.sel.rec = App.sel.rec === r.id ? null : r.id; saveSel(); up(); };
+        rows.push(h('tr', { class: 'click' + (App.sel.rec === r.id ? ' sel' : '') + (r.superseded_by || r.withdrawn ? ' dimrow' : r.verdict === 'challenged' ? ' badrow' : ''), onclick: pick },
+          h('td', { class: 'mono' }, h('button', { class: 'linkbtn mono', type: 'button', 'data-key': r.id, 'aria-expanded': App.sel.rec === r.id ? 'true' : 'false', 'aria-label': `${r.id} ${r.kind} on ${r.question}: ${r.title}`, onclick: e => { e.stopPropagation(); pick(); } }, r.id)), h('td', { class: 'mono' }, Lab.when(r.at)), h('td', null, r.kind), h('td', null, h('span', { class: 'qid' }, r.question)), h('td', { class: 't' }, r.title), h('td', null, r.outcome || r.verdict || r.action || r.phase || ''), h('td', null, byText(r))));
         if (App.sel.rec === r.id) rows.push(h('tr', null, h('td', { colspan: 7, style: { padding: 0 } }, recordDetail(r))));
       }
       const st = body.scrollTop;
-      body.replaceChildren(rs.length ? h('div', { class: 'pad' }, h('table', { class: 'rt' }, h('thead', null, h('tr', null, ['id', 'when', 'kind', 'question', 'title', 'result', 'by'].map(x => h('th', null, x)))), h('tbody', null, rows))) : h('p', { class: 'empty padded' }, 'No records match. Agents file them from the CLI (slop grove <lab> rec add …) or MCP; you file them from a question\'s page.'));
+      keepFocus(body, () => body.replaceChildren(rs.length ? h('div', { class: 'pad' }, h('table', { class: 'rt' }, h('thead', null, h('tr', null, ['id', 'when', 'kind', 'question', 'title', 'result', 'by'].map(x => h('th', null, x)))), h('tbody', null, rows))) : h('p', { class: 'empty padded' }, 'No records match. Agents file them from the CLI (slop grove <lab> rec add …) or MCP; you file them from a question\'s page.')));
       body.scrollTop = st;
     }
     App.filters = App.filters || {}; App.filters.records = t => { f.value = t; text = t.toLowerCase(); up(); };
@@ -319,9 +334,11 @@ const VIEWS = {
             h('div', { class: 'note' }, `${d.id} · ${d.action} · by ${byText(d)} · ${Lab.when(d.at)}`),
             h('ul', { class: 'wlist' }, basis.map(b => h('li', null, rlink(b.id), ` ${b.kind}${b.outcome ? ' (' + b.outcome + ')' : b.verdict ? ' (' + b.verdict + ' ' + b.target + ')' : ''} · ${b.title} · by ${byText(b)}${Lab.current(b) ? '' : ' · not current'}`))),
             w.problems.length ? h('div', { class: 'ok-line bad' }, 'Adopting will be refused: ' + w.problems.join('; ')) : d.action === 'resolve' ? h('div', { class: 'ok-line' }, 'A current result and an independent supporting review: a person can adopt it.') : null,
-            asking ? h('div', { class: 'confirm' }, h('p', null, h('b', null, `Adopt ${d.id}?`), ` ${k} becomes ${d.action === 'resolve' ? S.config.settled : S.config.reopened}. This is yours to decide: check the basis above.`),
-              h('div', { class: 'actions' }, h('button', { class: 'btn primary sm', onclick: () => adopt(k, d.id) }, `Yes, adopt ${d.id}`), h('button', { class: 'btn sm', onclick: () => { confirm = null; up(); } }, 'Cancel')))
-              : who.person ? h('div', { class: 'actions' }, h('button', { class: 'btn primary sm', disabled: res && res.pending ? true : null, onclick: () => { confirm = { q: k, d: d.id }; up(); } }, 'Adopt…'), h('button', { class: 'btn sm', onclick: () => App.select(k, { focus: true }) }, 'Open the question')) : null,
+            // a decision adopting would refuse offers no Adopt (round g-3
+            // G3-2); each control names its decision and question
+            asking ? h('div', { class: 'confirm' }, h('p', { tabindex: '-1', 'data-focus': 'confirm' }, h('b', null, `Adopt ${d.id} on ${k}?`), ` “${d.title}”: ${k} becomes ${d.action === 'resolve' ? S.config.settled : S.config.reopened}. This is yours to decide: check the basis above.`),
+              h('div', { class: 'actions' }, h('button', { class: 'btn primary sm', onclick: () => adopt(k, d.id) }, `Yes, adopt ${d.id} on ${k}`), h('button', { class: 'btn sm', 'aria-label': `Cancel adopting ${d.id}`, onclick: () => { confirm = null; up(); } }, 'Cancel')))
+              : who.person ? h('div', { class: 'actions' }, w.problems.length ? null : h('button', { class: 'btn primary sm', disabled: res && res.pending ? true : null, onclick: () => { confirm = { q: k, d: d.id }; up(); } }, `Adopt ${d.id} (${k})…`), h('button', { class: 'btn sm', 'aria-label': `Open ${k}`, onclick: () => App.select(k, { focus: true }) }, 'Open the question')) : null,
             res && res.err ? refusalEl(res.err) : res && res.ok ? h('p', { class: 'ok' }, res.ok) : null));
         }
         if (fl.includes('disputed')) {
@@ -336,8 +353,14 @@ const VIEWS = {
         items.unshift(h('div', { class: 'qitem bad' }, h('h3', null, 'Nothing to adopt'), h('p', { class: 'note' }, d ? `${confirm.d} is not a decision waiting on ${confirm.q}.` : `There is no record ${confirm.d}.`), h('div', { class: 'actions' }, h('button', { class: 'btn sm', onclick: () => { confirm = null; up(); } }, 'OK'))));
       }
       const st = body.scrollTop;
+      const hadFocus = body.contains(document.activeElement);
       body.replaceChildren(...(items.length ? items : [h('p', { class: 'empty padded' }, 'Nothing waits for you. Decisions appear here when an agent, a coordinator or you file one.')]));
       body.scrollTop = st;
+      // keyboard users land in the confirmation, or back on the panel's
+      // first control after it closes (round g-3 G3-1)
+      const ask = body.querySelector('[data-focus="confirm"]');
+      if (ask) ask.focus();
+      else if (hadFocus) { const first = body.querySelector('button, a[href]'); if (first) first.focus(); }
     }
     return { update: up };
   } },
@@ -502,6 +525,14 @@ function tileEl(t) {
   drawStrip(t); showActive(t);
   return el;
 }
+// badgeWords: a tab's count in words, its description (G3-4: "Review 2"
+// was the tab's name, and three controls were called Review)
+function badgeWords(v) {
+  const S = GroveLab.S; if (!S) return null;
+  if (v === 'review') { const n = waitingCount(); return n ? `${n} need your attention` : null; }
+  if (v === 'widgets') { const n = local.widgets().length; return n ? `${n} pinned` : null; }
+  return null;
+}
 function badge(v) {
   const S = GroveLab.S; if (!S) return null;
   if (v === 'review') { const n = waitingCount(); return n ? h('span', { class: 'count bad' }, n) : null; }
@@ -512,7 +543,7 @@ function drawStrip(t) {
   const grip = h('button', { class: 'grip', title: 'Drag to move this tile: onto another tile’s middle to merge, onto an edge to split', 'aria-label': 'Move this tile' });
   grip.addEventListener('pointerdown', e => startDrag(e, { tile: t }, t.views.map(v => VIEWS[v].title).join(' · ') || 'Empty tile'));
   const tabs = h('div', { class: 'dtabs', role: 'tablist' }, t.views.map(v => h('div', { class: 'dtab' + (t.active === v ? ' on' : ''), onpointerdown: e => { if (e.pointerType !== 'touch' && !e.target.closest('.x')) startDrag(e, { view: v }, VIEWS[v].title); } },
-    h('button', { class: 'lbl', role: 'tab', title: VIEWS[v].about, onclick: () => { t.active = v; drawStrip(t); showActive(t); saveLayout(); } }, VIEWS[v].title, badge(v)),
+    h('button', { class: 'lbl', role: 'tab', 'aria-selected': t.active === v ? 'true' : 'false', 'aria-label': VIEWS[v].title, 'aria-description': badgeWords(v) || null, title: VIEWS[v].about, onclick: () => { t.active = v; drawStrip(t); showActive(t); saveLayout(); } }, VIEWS[v].title, badge(v)),
     h('button', { class: 'x', title: 'Close ' + VIEWS[v].title, onclick: () => closeView(t, v) }, '×'))));
   const plus = h('button', { class: 'plus', title: 'Open a view in this tile', onclick: e => { e.stopPropagation(); openMenu(plus, menuViews(t), true); } }, '+');
   t.strip.replaceChildren(grip, tabs, h('span', { class: 'sp' }), plus);
@@ -773,7 +804,7 @@ function updateHeader() {
   const waiting = waitingCount();
   H.pills.replaceChildren(
     h('button', { class: 'pill', title: 'Questions; settled ones have an adopted decision', onclick: () => App.focus('tree') }, h('b', null, S.order.length), h('span', null, `questions · ${settled} ${S.config.settled}`)),
-    h('button', { class: 'pill' + (waiting ? ' bad' : ''), title: 'Questions that wait for a person', onclick: () => App.focus('review') }, h('b', null, waiting), h('span', null, 'for review')));
+    h('button', { class: 'pill' + (waiting ? ' bad' : ''), title: 'Questions with a waiting decision, a dispute or a review to renew: Review lists them', 'aria-label': `${waiting} need your attention`, onclick: () => App.focus('review') }, h('b', null, waiting), h('span', null, 'need your attention')));
   const w = S.who;
   H.you.replaceChildren(h('button', { class: 'pill', title: `adopt: ${w.adopt}`, onclick: () => App.focus('people') }, h('b', null, w.label || w.id), h('span', null, w.level || 'guest'), w.adoptable ? h('span', { class: 'chip ink' }, 'can adopt') : w.writes ? null : h('span', { class: 'chip' }, 'read only')));
 }

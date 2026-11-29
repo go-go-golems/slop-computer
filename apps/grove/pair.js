@@ -52,13 +52,15 @@
       let rows = [];
       try { rows = await slop.call('agents', {}); } catch (e) { list.replaceChildren(el('p', { class: 'bad' }, e.message)); return; }
       if (!rows.length) { list.replaceChildren(el('p', { class: 'dim' }, 'None yet.')); return; }
-      list.replaceChildren(el('table', {}, el('tr', {}, ['Name', 'Role', 'Questions', 'State', ''].map(t => el('th', {}, t))),
+      list.replaceChildren(el('table', {}, el('tr', {}, ['Name', 'Role', 'Questions', 'Discloses', 'State', ''].map(t => el('th', {}, t))),
         rows.map(r => el('tr', { class: r.live ? '' : 'dim' },
           el('td', {}, r.name, el('br'), el('span', { class: 'mono dim' }, r.id)),
           el('td', {}, (r.claims && r.claims.role) || ''),
           el('td', {}, ((r.claims && r.claims.questions) || ['the whole lab']).join(', ')),
+          // the model its records disclose (round g-3 G3-3)
+          el('td', {}, r.claims && r.claims.model ? [r.claims.provider, r.claims.model].filter(Boolean).join(' ') + (r.claims.client ? ` (${r.claims.client}${r.claims.effort ? ', ' + r.claims.effort : ''})` : '') : 'no model (ai_use none)'),
           el('td', {}, r.revokedAt ? 'revoked' : !r.live ? 'ended' : r.holder === 'pairing' ? 'code until ' + when(r.codeExpiresAt) : 'paired, until ' + when(r.expiresAt)),
-          el('td', {}, r.live ? el('button', { class: 'btn sm danger', type: 'button', on: { click: async () => {
+          el('td', {}, r.live ? el('button', { class: 'btn sm danger', type: 'button', 'aria-label': `Revoke ${r.name}`, on: { click: async () => {
             try { await slop.call('unpair', { id: r.id }); } catch (e) { out.replaceChildren(el('p', { class: 'bad' }, e.message)); }
             refresh();
           } } }, 'Revoke') : null)))));
