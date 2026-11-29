@@ -121,7 +121,9 @@ func TestModuleCatalog(t *testing.T) {
 	}
 
 	// A stored configuration that no longer decodes fails closed.
-	if err := h.k.Gov.TrustModule(context.Background(), "system", "test", "cat", "database", `{"gone":true}`); err != nil {
+	h.call(admin, "app.trust", map[string]any{"app": "cat", "module": "database", "config": map[string]any{}})
+	if _, err := h.sys.ExecContext(context.Background(), `UPDATE delegates SET module_config = '{"gone":true}'
+		WHERE holder_kind = 'app' AND holder_ref = 'cat' AND module = 'database' AND revoked_at IS NULL`); err != nil {
 		t.Fatal(err)
 	}
 	h.a.Restart("cat")

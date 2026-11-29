@@ -51,7 +51,7 @@ type Manager struct {
 	Policy func(app, capability, audience string) bool
 	Secret func(ctx context.Context, app, name string) (string, error)
 	Paths  Paths                                                       // the db paths outside the store (aliases, _stores); nil: the store's own only
-	Grant  func(ctx context.Context, app, module string) (Grant, bool) // app.trust: an app's grant of a catalog module
+	Grant  func(ctx context.Context, app, module string) (Grant, bool) // app.trust: an app's trust delegate for a catalog module (identity)
 	// Around, when set, wraps every entry into an actor's VM (op is
 	// "load", "setup" or "turn <kind>"); run does the work and must be
 	// called once. For tests and measurements; set it before actors start.

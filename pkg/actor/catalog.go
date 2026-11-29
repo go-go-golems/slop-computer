@@ -78,7 +78,7 @@ type Setup struct {
 	Config any // *T for the module's Config T, the grant's or the zero value
 }
 
-// Grant is an app's grant of a module, as governance stores it.
+// Grant is an app's grant of a module, as its trust delegate says.
 type Grant struct {
 	Config json.RawMessage
 	// Current is false once the admin who made the grant is no longer an

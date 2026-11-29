@@ -357,11 +357,6 @@ type Principal struct {
 	chain   []Delegate
 	door    string   // how the request came in: cli, http, mcp, page, office, actor, …; never a permission
 	steps   []string // derivations after the door: eval, app:<app>, …
-	// trusted marks a store principal admitted by a live trust row (an
-	// admin trusted its app with the module it is calling through): set
-	// only by the app Minter's Trust, for the actor runtime's module
-	// bridge, never from a request.
-	trusted bool
 	// cause is, for a store acting as itself (the actor runtime's Self),
 	// the id of the principal whose event made it act, and for an admin's
 	// identity.As the admin: provenance for logs and callees, never
@@ -555,16 +550,15 @@ func (p Principal) Narrow(d Delegate) (Principal, error) {
 	return p, nil
 }
 
-// IsAdmin reports someone acting as an admin: the kernel, an admin whose
-// chain (if any) allows admin power, or a store admitted by a trust row.
+// IsAdmin reports someone acting as an admin: the kernel, or an admin
+// whose chain (if any) allows admin power (a trust delegate is such a
+// chain: its app acts as the admin who trusted it).
 func (p Principal) IsAdmin() bool {
 	switch {
 	case p.Nobody():
 		return false
 	case p.subject.Kind == SubjectSystem:
 		return true
-	case p.subject.Kind == SubjectStore:
-		return p.trusted
 	case p.subject.Kind == SubjectPerson:
 		return p.subject.Person != nil && p.subject.Person.Role == sysdb.RoleAdmin && p.Limits().Admin
 	}

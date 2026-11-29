@@ -103,12 +103,6 @@ func (c *Checker) AudienceOf(ctx context.Context, p Principal) Audience {
 	case SubjectSystem:
 		return AudAdmin
 	case SubjectStore:
-		if p.trusted {
-			// A store admitted by a live trust row (an admin trusted its
-			// app with a module): it acts with admin's reads through that
-			// module.
-			return AudAdmin
-		}
 		return AudStore
 	}
 	person := p.subject.Person

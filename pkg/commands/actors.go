@@ -16,7 +16,6 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/apptypes"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
-	"github.com/go-go-golems/slop-computer/pkg/policy"
 	"github.com/go-go-golems/slop-computer/pkg/registry"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/store"
@@ -144,8 +143,8 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				if err != nil {
 					return AppTrustOut{}, verbs.Errf("invalid_argument", "%v", err)
 				}
-				if err := e.K.Gov.TrustModule(ctx, p.ID(), p.ViaLabel(), app, mod.Name, config); err != nil {
-					return AppTrustOut{}, err
+				if _, err := e.K.People.Trust(ctx, p, app, mod.Name, config); err != nil {
+					return AppTrustOut{}, mintErr(err)
 				}
 				e.A.RestartApp(app) // use() is evaluated at start
 				return AppTrustOut{App: app, Module: mod.Name, Trusted: true, Config: json.RawMessage(config)}, nil
@@ -155,7 +154,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				ctx := req.Context
 				p := req.Principal
 				app, mod := in.App, in.Module
-				err := e.K.Gov.UntrustModule(ctx, p.ID(), p.ViaLabel(), app, mod)
+				err := e.K.People.Untrust(ctx, p, app, mod)
 				if errors.Is(err, sysdb.ErrNotFound) {
 					return AppUntrustOut{}, verbs.Errf("not_found", "%s is not trusted with %s", app, mod)
 				}
@@ -212,7 +211,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 					}
 					reg = append(reg, row)
 				}
-				trust, err := e.K.Gov.AppModules(ctx, in.App)
+				trust, err := e.K.People.AppModules(ctx, in.App)
 				if err != nil {
 					return AppModulesOut{}, err
 				}
@@ -572,11 +571,11 @@ type BindRmOut struct {
 
 // AppModulesOut is app.modules's result.
 type AppModulesOut struct {
-	App      *string            `json:"app,omitempty"`
-	Declared *[]string          `json:"declared,omitempty"`
-	Calls    *map[string]int64  `json:"calls,omitempty"` // module calls since the process started (one app)
-	Modules  []map[string]any   `json:"modules"`
-	Trusted  []policy.AppModule `json:"trusted"`
+	App      *string                `json:"app,omitempty"`
+	Declared *[]string              `json:"declared,omitempty"`
+	Calls    *map[string]int64      `json:"calls,omitempty"` // module calls since the process started (one app)
+	Modules  []map[string]any       `json:"modules"`
+	Trusted  []identity.ModuleTrust `json:"trusted"`
 }
 
 func strconvQuote(s string) string { return strconv.Quote(s) }

@@ -141,20 +141,17 @@ func (a *Actor) Principal() access.Principal { return a.turn().ev.root().princip
 // carries its cause: who made it act (provenance, never authority).
 func (a *Actor) Self() access.Principal { return a.m.selfOf(a.st.ID, a.Principal()) }
 
-// Trusted is p, the event's principal on its way through module, admitted
-// as an admin by a live trust row when p is this store acting as itself
-// (nobody behind the event: SLOP3-028 §10.5 switch #4, until trust
-// delegates replace it). A store that called this one as itself does not
-// borrow this app's trust, and without a current row p is unchanged.
-func (a *Actor) Trusted(p access.Principal, module string) access.Principal {
-	if p.Kind() != access.SubjectStore || p.Subject().Store() != a.st.ID || !a.m.K.Gov.Trusted(context.Background(), a.App(), module) {
-		return p
-	}
-	q, err := a.m.mint.Trust(p)
+// UsingTrust is a.Self() acting with its app's trust delegate for module
+// (SLOP3-028 §10.5 switch #4): the admin who trusted the app, read-only,
+// with this store as the cause. Identity makes it, after checking the
+// delegate is current (not revoked, its admin still an admin); otherwise
+// it throws permission_denied.
+func (a *Actor) UsingTrust(module string) access.Principal {
+	p, err := a.m.K.People.UseTrust(context.Background(), a.Self(), a.App(), module)
 	if err != nil {
-		a.throw(fail("internal", "%v", err))
+		a.throw(fail("permission_denied", "%s is no longer trusted with %s", a.App(), module))
 	}
-	return q
+	return p
 }
 
 // selfOf is store id acting as itself because of p: p's own cause when p

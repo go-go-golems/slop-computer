@@ -419,6 +419,21 @@ slop app untrust shelf database
 Trusting an app is giving its code admin-like reach through that module;
 trust only apps you control. Trust restarts the app's actors.
 
+A trust is a **trust delegate**: a delegate of the admin who ran
+`app trust`, held by the app (holder `app`), for that module (`module` in
+`slop delegate ls`), with effects `read`, admin power, and at most `admin`
+on any store. It does two things:
+
+- It is the module's gate and configuration. It is current while it is not
+  revoked and its admin is still an admin; `app untrust` revokes it, and
+  demoting the admin makes it lapse at once, without a restart (a default
+  module's configuration keeps restricting it while it stands).
+- With a person behind an event, `system` and `workshop` call verbs as that
+  person. With nobody behind it (an alarm, a reactor, setup), they act as
+  the trusting admin through the trust delegate, so they may only read
+  (both modules, `workshop` included), and the log names the admin and the
+  delegate. A store that calls the app as itself does not borrow its trust.
+
 ## explain can: the whole decision, as a trace
 
 `slop explain can <store> [level]` answers "does this caller hold this

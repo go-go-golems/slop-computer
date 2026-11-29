@@ -107,15 +107,3 @@ func (m Minter) Ref(subject string, kind CredKind, sessionID string, chain []str
 	}
 	return Ref{ok: true, subject: subject, kind: kind, sessionID: sessionID, chain: slices.Clone(chain)}, nil
 }
-
-// Trust is p, a store acting as itself, admitted as an admin by a live
-// trust row (an admin trusted its app with the module it calls through):
-// only the apps minter, for the actor runtime's module bridge, which
-// checks the row first. Phase 5 replaces this with a trust delegate.
-func (m Minter) Trust(p Principal) (Principal, error) {
-	if m.kind != mintApps || p.Nobody() || p.subject.Kind != SubjectStore {
-		return p, fmt.Errorf("%w: trust is the apps minter's, for a store", ErrWrongMinter)
-	}
-	p.trusted = true
-	return p, nil
-}

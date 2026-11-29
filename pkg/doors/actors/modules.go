@@ -44,10 +44,10 @@ type modFunc struct {
 }
 
 // Install puts the door's Go modules (system, workshop) and use('platform')
-// in the actor manager, with trust read from governance.
+// in the actor manager, with trust read from the apps' trust delegates.
 func (s *Door) Install(m *actor.Manager) {
 	m.Grant = func(ctx context.Context, app, module string) (actor.Grant, bool) {
-		g, ok := s.Gov.ModuleGrant(ctx, app, module)
+		g, ok := s.People.ModuleTrust(ctx, app, module)
 		return actor.Grant{Config: json.RawMessage(g.Config), Current: g.Current}, ok
 	}
 	m.Provide("room", s.roomModule)
@@ -178,8 +178,8 @@ func (s *Door) callVerb(a *actor.Actor, module string, f modFunc, args map[strin
 
 // bridge is the one way use('system'), use('workshop') and use('platform')
 // act (SLOP3-028 §9.3). It checks the module's gate once: a current trust
-// row for system and workshop (it ends when withdrawn, or when the admin
-// who made it is no longer one, without waiting for a restart); for
+// delegate for system and workshop (it ends when revoked, or when the
+// admin who made it is no longer one, without waiting for a restart); for
 // platform, op listed in app.json slop.platform and the policy cell on.
 // Then it is the event's principal, as the request authenticated it
 // (chain, credential and door included), marked as going through the app:
@@ -187,9 +187,10 @@ func (s *Door) callVerb(a *actor.Actor, module string, f modFunc, args map[strin
 // stays within its delegate's limits here too.
 //
 // With nobody behind the event (an alarm, a reactor, setup) the principal
-// is the store itself. Through a trusted module it may only read, and the
-// trust row admits it as an admin (Principal.Trusted), but only for its
-// own events: a store that called this one as itself does not borrow this
+// is the store itself. Through a trusted module it may only read, and it
+// reads as the app's trust delegate (a.Self() using it: the trusting
+// admin, read-only, SLOP3-028 §10.5 switch #4), but only for its own
+// events: a store that called this one as itself does not borrow this
 // app's trust. Through platform it holds only what was granted to
 // store:<id>, and may write with that (SLOP3-007).
 func (s *Door) bridge(a *actor.Actor, module, op string, effect access.Effect) access.Principal {
@@ -198,10 +199,10 @@ func (s *Door) bridge(a *actor.Actor, module, op string, effect access.Effect) a
 		if !slices.Contains(a.Manifest().Slop.Platform, op) {
 			a.Throw("permission_denied", op+" is not in app.json slop.platform")
 		}
-	} else if !s.Gov.Trusted(context.Background(), a.App(), module) {
+	} else if !s.People.Trusted(context.Background(), a.App(), module) {
 		a.Throw("permission_denied", a.App()+" is no longer trusted with "+module)
 	}
-	p := a.Principal().Through("app:" + a.App())
+	p := a.Principal()
 	switch {
 	case p.ID() == "":
 		a.Throw("permission_denied", "no person to act as")
@@ -209,7 +210,9 @@ func (s *Door) bridge(a *actor.Actor, module, op string, effect access.Effect) a
 		if effect != access.EffectRead {
 			a.Throw("permission_denied", "a module write needs a person; reactors, alarms and other stores may only read")
 		}
-		p = a.Trusted(p, module)
+		if p.Subject().Store() == a.Store().ID {
+			p = a.UsingTrust(module)
+		}
 	}
-	return p
+	return p.Through("app:" + a.App())
 }

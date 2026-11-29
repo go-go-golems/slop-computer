@@ -106,7 +106,10 @@ type DelegateRow struct {
 	LastUsedAt  *int64         `json:"lastUsedAt,omitempty"`
 	RevokedAt   *int64         `json:"revokedAt,omitempty"`
 	Depth       int            `json:"depth,omitempty"` // in a tree listing: 0 for a root
-	holderRef   string
+	// Module is the Go module a trust delegate is for (holder app); ""
+	// for every other delegate.
+	Module    string `json:"module,omitempty"`
+	holderRef string
 }
 
 // Live reports a delegate neither revoked nor expired at now (ms).
@@ -144,14 +147,14 @@ func (r DelegateRow) record(subj access.Subject) access.DelegateRecord {
 }
 
 const delegateCols = `id, coalesce(parent, ''), subject, issued_by, holder_kind, coalesce(holder_ref, ''), name, stores,
-	max_level, effects, admin, can_delegate, budget, spent, claims, created_at, expires_at, last_used_at, revoked_at`
+	max_level, effects, admin, can_delegate, budget, spent, claims, created_at, expires_at, last_used_at, revoked_at, coalesce(module, '')`
 
 func scanDelegate(row interface{ Scan(...any) error }) (DelegateRow, error) {
 	var r DelegateRow
 	var stores, claims sql.NullString
 	var exp, used, rev sql.NullInt64
 	err := row.Scan(&r.ID, &r.Parent, &r.Subject, &r.IssuedBy, &r.Holder, &r.holderRef, &r.Name, &stores,
-		&r.MaxLevel, &r.Effects, &r.Admin, &r.CanDelegate, &r.Budget, &r.Spent, &claims, &r.CreatedAt, &exp, &used, &rev)
+		&r.MaxLevel, &r.Effects, &r.Admin, &r.CanDelegate, &r.Budget, &r.Spent, &claims, &r.CreatedAt, &exp, &used, &rev, &r.Module)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, sysdb.ErrNotFound
 	}
@@ -450,7 +453,9 @@ func (d *Accounts) chainOf(ctx context.Context, last DelegateRow) (access.Princi
 		rows = append(rows, cur)
 	}
 	for _, r := range rows {
-		if !r.Live(now) || r.Subject != last.Subject {
+		// A delegate held by an app is used only through UseTrust, which
+		// checks its subject is still an admin: never resumed as a chain.
+		if !r.Live(now) || r.Subject != last.Subject || r.Holder == string(access.HolderApp) {
 			return access.Principal{}, ErrUnauthenticated
 		}
 	}

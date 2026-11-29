@@ -14,16 +14,18 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	caproom "github.com/go-go-golems/slop-computer/pkg/caps/room"
 	"github.com/go-go-golems/slop-computer/pkg/doors/web"
+	"github.com/go-go-golems/slop-computer/pkg/identity"
 	"github.com/go-go-golems/slop-computer/pkg/llm"
-	"github.com/go-go-golems/slop-computer/pkg/policy"
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
 
 // Door builds the modules.
 type Door struct {
-	Web   *web.Sessions
-	Gov   *policy.Governance
-	Verbs *verbs.Table
+	Web *web.Sessions
+	// People holds the trust delegates: an app's gate and configuration
+	// for a module, and its authority through one with nobody behind.
+	People *identity.Accounts
+	Verbs  *verbs.Table
 	// Confirm is the book of governance changes waiting for a person.
 	Confirm *verbs.Confirmations
 	// Ledger meters sampling; Rooms is the room capability over the page
