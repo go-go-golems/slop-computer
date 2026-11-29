@@ -1,0 +1,23 @@
+package zzdemo
+
+import (
+	"context"
+
+	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/identity"
+	"github.com/go-go-golems/slop-computer/pkg/store"
+	"github.com/go-go-golems/slop-computer/pkg/verbs"
+)
+
+// The three lines of the textbook's chapter 7.1, against the real
+// packages, and two more for this slice: a hand-made permit and a what-if
+// handed to the dispatcher.
+func bridge(ctx context.Context, a *identity.Accounts, t *verbs.Table, s *store.Store, payer string) {
+	_ = access.Principal{subject: access.Subject{ID: payer}} // build one by hand
+	_, _ = a.personAs(ctx, payer, "")                       // rebuild one from an id
+	var p access.Principal                                  // allowed: the zero value, nobody
+	p.trusted = true                                        // patch authority on afterwards
+	_ = access.Permit{store: s.ID}                          // a permit nobody decided
+	w := access.ImagineAnonymous()
+	_, _ = t.Call(ctx, w, "docs.set", nil) // a what-if acting
+}
