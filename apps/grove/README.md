@@ -34,8 +34,8 @@ Work is filed as an attempt (what was done: `rec add attempt <q> --phase reporte
 
 Grove sees each caller as one of:
 
-- **a person**: someone in the page (a session), or with one of their own delegates that carries no Grove claims. A person may do everything. **Adopting a decision needs the page** unless the lab allows delegates (`slop grove <lab> lab set --value adopters=people`).
-- **an identity**: a delegate whose chain carries Grove claims (`ctx.visitor.claims`: the nearest link's). The claims give it a role, the questions it may write under, and the model it discloses. Every record it files carries that disclosure (`ai_use: used`, `tools`), and it cannot claim another.
+- **a person**: someone in the page (a session), or with one of their own delegates whose chain has no Grove claims at any link. A person may do everything. **Adopting a decision needs the page** unless the lab allows delegates (`slop grove <lab> lab set --value adopters=people`).
+- **an identity**: a delegate whose chain has Grove claims at some link (`ctx.visitor.via.delegate.claimed`; `ctx.visitor.claims` is the nearest such link's). A link whose Grove claims are not claims (null, a list, a string, `{}`: slop refuses them at mint, but a delegate made before it did may carry them) makes an identity that may only read, never its person. The claims give it a role, the questions it may write under, and the model it discloses. Every record it files carries that disclosure (`ai_use: used`, `tools`), and it cannot claim another.
 
 An agent gets an identity when its person pairs it from the lab, or its person or coordinator mints its delegate from the CLI.
 

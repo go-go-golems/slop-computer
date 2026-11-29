@@ -3,6 +3,7 @@ package identity_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -195,6 +196,12 @@ func TestMint(t *testing.T) {
 	noStores := write
 	noStores.Stores = []string{}
 	refused(sess, identity.DelegateSpec{Limits: noStores}, "invalid_argument", "at least one store")
+	// An app's claims are a JSON object: null, a list or a scalar would
+	// read as no claims to an app that asks whether there are any.
+	for raw, shape := range map[string]string{`null`: "null", `[]`: "a list", `"coordinator"`: "a string", `0`: "a number", `false`: "a boolean"} {
+		refused(sess, identity.DelegateSpec{Limits: write, Claims: map[string]json.RawMessage{"grove": json.RawMessage(raw)}}, "invalid_argument", "the claims for grove are "+shape+", not a JSON object")
+	}
+	mint(t, a, sess, identity.DelegateSpec{Limits: write, Claims: map[string]json.RawMessage{"grove": json.RawMessage(`{}`)}})
 
 	// The mint is in the platform log with who made it and how.
 	var via, summary string

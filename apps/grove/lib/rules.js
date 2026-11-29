@@ -590,7 +590,20 @@ function questionPut(t, a) {
       { fix: who.kind === 'person' ? `record a decision with a result and an independent review as its basis, then adopt it in the workbench` : `record a decision and ask the person to adopt it` });
   }
   if (fields.parent) { qOr(L, fields.parent, 'parent question'); if (fields.parent === id || under(L, fields.parent, id)) fail('invalid_argument', `${id} cannot be under ${fields.parent}: that is a loop`, { fix: `${fields.parent} is ${id} or under it: pick a parent outside ${id}` }); }
-  if (who.kind === 'identity' && !covers(L, who.scope, fields.parent || (q && q.parent) || id) && !covers(L, who.scope, id)) fail('permission_denied', `${id} is outside ${who.label}'s questions (${(who.scope.questions || []).join(', ')})`, { fix: beyondScope(who, id) });
+  // an identity writes inside its questions: a new question where it is
+  // put (under one of them, or one of them); an existing one where it is
+  // now (one of them, or under one), and moved only to under one of them
+  if (who.kind === 'identity') {
+    const outside = k => fail('permission_denied', `${k} is outside ${who.label}'s questions (${(who.scope.questions || []).join(', ')}${who.scope.subtree ? ' and everything under them' : ''})`, { fix: beyondScope(who, k) });
+    if (!q) { if (!covers(L, who.scope, fields.parent || id) && !covers(L, who.scope, id)) outside(id); }
+    else {
+      if (!covers(L, who.scope, id) && !(q.parent && covers(L, who.scope, q.parent))) outside(id);
+      if ('parent' in fields && fields.parent !== q.parent && !covers(L, who.scope, fields.parent)) {
+        if (fields.parent) outside(fields.parent);
+        fail('permission_denied', `${who.label} cannot move ${id} to the lab's top level: its questions are ${who.scope.questions.join(', ')}`, { fix: `give ${id} a parent among them, or a person moves it` });
+      }
+    }
+  }
   if (!q) {
     if (!fields.title) fail('invalid_argument', `new question ${id} needs a title`, { fix: `q add ${id} --parent … --title '…'` });
     const nq = Object.assign({ id, parent: null, title: '', state: L.config.initial }, clone(fields), { n: bump(t, 'questions'), at: t.imp && fields.at ? fields.at : t.now, by: who.id }, who.agent ? { assistant: true } : {});
@@ -821,6 +834,7 @@ function linkAdd(t, a) {
 function linkRm(t, a) {
   const key = linkKey(a.origin, a.verb, a.target);
   if (!t.L.links[key]) fail('not_found', `no link ${a.origin} ${a.verb} ${a.target}`, { fix: `link ls --origin ${a.origin} lists its links` });
+  if (t.who.kind === 'identity' && !covers(t.L, t.who.scope, a.origin)) fail('permission_denied', `${a.origin} is outside ${t.who.label}'s questions (${(t.who.scope.questions || []).join(', ')}): a link starts from one of them`, { fix: beyondScope(t.who, a.origin) });
   delete t.L.links[key];
   t.del('links/' + key);
   return { removed: key };

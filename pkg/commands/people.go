@@ -184,7 +184,7 @@ type DelegateNewIn struct {
 	CanDelegate bool       `json:"canDelegate,omitempty" jsonschema_description:"may make delegates of its own"`
 	Hours       *int64     `json:"hours,omitempty" jsonschema_description:"lifetime in hours (instead of --days)"`
 	Days        *int64     `json:"days,omitempty" jsonschema_description:"lifetime in days (default 30); 0 = no expiry (not with --admin)"`
-	Claims      Claims     `json:"claims,omitempty" jsonschema_description:"facts for apps, keyed by app id: app='{json}' or a JSON object; slop itself never reads them"`
+	Claims      Claims     `json:"claims,omitempty" jsonschema_description:"facts for apps, keyed by app id: app='{json}' or a JSON object; each app's claims are a JSON object, which slop itself never reads"`
 	Budget      *int64     `json:"budget,omitempty" jsonschema_description:"a cap on the model tokens slop meters for this delegate (input and output, through slop's own LLM capability: an app's sample or agent), its children's included; not the agent's own provider account or spend, which slop does not see; -1 = no cap of its own (default: the calling delegate's, or none)"`
 }
 

@@ -49,8 +49,8 @@ which `slop whoami` (slop's answer) does not give.
 
 | Kind | Who | May |
 | --- | --- | --- |
-| `person` | a person in the lab's page, or one of their delegates **without** Grove claims (their CLI login) | everything their level on the lab allows; adopting needs the page (below) |
-| `identity` | a delegate whose chain carries Grove claims: an agent a person paired from the lab, or one a coordinator minted | what its `role` allows, under its `questions` |
+| `person` | a person in the lab's page, or one of their delegates whose chain has **no** Grove claims at any link (their CLI login) | everything their level on the lab allows; adopting needs the page (below) |
+| `identity` | a delegate whose chain has Grove claims at some link: an agent a person paired from the lab, or one a coordinator minted | what its `role` allows, under its `questions` |
 | `guest` | not signed in | read, if the lab is shared that way |
 
 An identity's claims are a JSON object with the fields `role`, `questions`
@@ -58,8 +58,12 @@ An identity's claims are a JSON object with the fields `role`, `questions`
 below those questions), `targets` (a reviewer: only these records) and the
 model it discloses: `provider`, `model` (required except for evaluators),
 `client`, `effort`. `lab whoami` prints them, with `invalid` when a link of
-the chain claims more than its parent may hand out (such an identity may only
-read), and `adopt`: whether you can adopt here, and if not what you lack.
+the chain claims more than its parent may hand out, or has Grove claims that
+are not such an object (such an identity may only read; it is never its
+person), and `adopt`: whether you can adopt here, and if not what you lack.
+An identity changes a question only where the question is now (one of its
+questions, or under one) and moves it only to under one of them; it removes
+a link only from one of its questions, as it adds one.
 
 The shape of the claims for each role (give them to `slop delegate new
 <name> --store <lab> --level interact --claims grove='…'`; a coordinator also
@@ -80,7 +84,8 @@ Before you mint, `slop grove <lab> lab check-claims '<json>'` checks the
 claims as the lab will read them, under your own (a coordinator's workers
 must have a lower role and questions inside its own): `ok: true` with how the
 lab reads them and the mint command, or the problems. slop itself never reads
-claims, so `delegate new` accepts claims Grove will refuse; check them here.
+claims (it only refuses claims that are not a JSON object), so `delegate new`
+accepts claims Grove will refuse; check them here.
 
 | Role | Files |
 | --- | --- |

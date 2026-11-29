@@ -122,7 +122,8 @@ ceiling: a delegate never holds more than its person.
 
 `--claims app='{json}'` stores facts for one app: its actor sees them as
 `ctx.visitor.claims` (the nearest link of the chain with claims for it), and
-no other app sees them. slop itself never reads them, so a child's claims are
+no other app sees them. They are a JSON object (null, a list or a scalar is
+refused). slop itself never reads them, so a child's claims are
 whatever its maker wrote: an app that gives them meaning checks that each link
 narrows the one before (`slop help actors`, `ctx.visitor.via.delegate`).
 

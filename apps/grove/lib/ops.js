@@ -81,10 +81,13 @@ function snapshot(t, a) {
 }
 
 // ------------------------------------------------------------------ who is calling
-// identify: a person (in a session, or with one of their delegates that
-// carries no Grove claims), an identity (a delegate whose chain carries
-// Grove claims: ctx.visitor.claims, the nearest link's), the store itself,
-// or a guest.
+// identify: a person (in a session, or with one of their delegates whose
+// chain carries no Grove claims at all), an identity (a delegate whose
+// chain carries Grove claims at some link: via.delegate.claimed), the
+// store itself, or a guest. A link whose Grove claims are not claims
+// (null, a list, a string, {}) makes an identity that may only read,
+// never a person: what decides is that the link has them, not what they
+// are.
 function identify(ctx, L) {
   const v = ctx.visitor || {};
   const via = v.via || { door: '', kind: 'none' };
@@ -95,7 +98,7 @@ function identify(ctx, L) {
   const agent = !!via.agent;
   const door = via.door + (dlg ? ':' + dlg.id : '') + (agent ? ':assistant' : '');
   if (via.kind === 'delegate') {
-    if (dlg && v.claims) return Object.assign(identity(v, dlg, door, L), agent ? { agent } : {});
+    if (dlg && dlg.claimed.some(Boolean)) return Object.assign(identity(v, dlg, door, L), agent ? { agent } : {});
     return { kind: 'person', id: v.id, label: v.name || v.id, role: 'person', person: v.id, token: dlg && dlg.id, session: false, agent, lineage: [v.id], via: door };
   }
   if (via.kind === 'session' && v.id && !v.guest) return { kind: 'person', id: v.id, label: v.name || v.id, role: 'person', person: v.id, token: null, session: true, agent, lineage: [v.id], via: door };
@@ -104,13 +107,14 @@ function identify(ctx, L) {
 }
 
 // identity is the caller as its delegate's Grove claims describe it. The
-// claims are whatever their maker wrote (slop never reads them), so each
-// link that carries them must narrow the one before, as registering an
+// claims are whatever their maker wrote (slop only keeps them an object,
+// and not for delegates made before it did), so each link that carries
+// them must be claims and narrow the one before, as registering an
 // identity did: a lower role, inside its questions. A delegate that fails
 // is an identity that may only read (invalid says why).
 function identity(v, dlg, door, L) {
   const scopeOf = c => ({ questions: c.questions || [], subtree: !!c.subtree, targets: c.targets || [] });
-  const links = (dlg.claims || []).map((c, i) => ({ id: dlg.chain[i], c })).filter(x => x.c);
+  const links = dlg.chain.map((id, i) => ({ id, c: dlg.claims[i], has: !!dlg.claimed[i] })).filter(x => x.has);
   let invalid = null;
   for (let i = 0; i < links.length && !invalid; i++) {
     invalid = claimsProblem(links[i].c);
@@ -122,7 +126,10 @@ function identity(v, dlg, door, L) {
     else if ((up.questions || []).length && !(c.questions || []).length) invalid = `${links[i].id} claims the whole lab; its parent's claims cover only ${up.questions.join(', ')}`;
     else for (const q of c.questions || []) if (!R.covers(L, scopeOf(up), q)) { invalid = `${links[i].id} claims ${q}, outside its parent's questions`; break; }
   }
-  const c = v.claims && typeof v.claims === 'object' && !Array.isArray(v.claims) ? v.claims : {};
+  // the nearest claimed link's claims (ctx.visitor.claims); {} when they
+  // are not claims, and then invalid already says why
+  const near = links[links.length - 1].c;
+  const c = near && typeof near === 'object' && !Array.isArray(near) ? near : {};
   const disclose = c.model ? clean({ provider: c.provider, name: c.model, client: c.client, effort: c.effort }) : null;
   const parent = dlg.parent || null;
   // coordinator: the nearest link above this one that carries Grove claims
