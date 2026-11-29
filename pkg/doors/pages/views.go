@@ -58,8 +58,12 @@ func newRT(key []byte) *rtState {
 	return &rtState{views: rt.NewRegistry(), key: key, leases: map[string]lease{}}
 }
 
-// rtFail is a protocol error with a code the runtime understands.
-type rtFail struct{ Code, Message, Confirm string }
+// rtFail is a protocol error with a code the runtime understands. Extra
+// carries an actor's details (a Grove refusal's fix) to the page.
+type rtFail struct {
+	Code, Message, Confirm string
+	Extra                  map[string]any
+}
 
 func (e *rtFail) Error() string { return e.Code + ": " + e.Message }
 
@@ -664,9 +668,12 @@ func (s *Door) viewRPC(w http.ResponseWriter, r *http.Request) {
 			log.Printf("rpc %s: %v", in.Method, err)
 			f = &rtFail{Code: "unavailable", Message: "the call failed"}
 		}
-		e := map[string]string{"code": f.Code, "message": f.Message}
+		e := map[string]any{"code": f.Code, "message": f.Message}
 		if f.Confirm != "" {
 			e["confirm"] = f.Confirm
+		}
+		if len(f.Extra) > 0 {
+			e["extra"] = f.Extra
 		}
 		httpx.JSON(w, 200, map[string]any{"error": e})
 		return

@@ -77,7 +77,9 @@ const r2 = await slop.actions.bump({ by: 1 });  // the same
   rejects `permission_denied` (`bump needs interact; you have view`). An
   action that declares no `requires` needs `admin`.
 - `ctx.fail(code, message)` in the action rejects the call with that code
-  and message; any other exception rejects `actor_error`.
+  and message; an error thrown with a `code` and an `extra` object (a
+  refusal's `fix`, say) reaches the page as `e.code` and `e.extra`; any
+  other exception rejects `actor_error`.
 - A resend after a dropped connection gets the first result; the action
   does not run twice.
 - The same action is `slop call <store> <action> '<json>'` on the command

@@ -1,4 +1,4 @@
-/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:ff195744ce9942c1581db8d4a37cdfb2e65aa445a5a0c8b8fcd7b0b8d7c9f2eb */
+/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:d52e84005dba2f36974bb6dfa0f5de06f39167597ab9a9c06a720835ffb93d03 */
 // window.claude: claude.use(name) resolves a capability's namespace, or null.
 // claude.use<Actions>("slop") types the actor's actions by the app's contract.
 declare module "slop:page/limits" {

@@ -45,7 +45,7 @@ func (s *Door) resumeView(ctx context.Context, v *rt.View) (access.Principal, er
 func actorFail(err error) error {
 	var ae *actor.Error
 	if errors.As(err, &ae) {
-		return &rtFail{Code: ae.Code, Message: ae.Message, Confirm: ae.Confirm}
+		return &rtFail{Code: ae.Code, Message: ae.Message, Confirm: ae.Confirm, Extra: ae.Extra}
 	}
 	return err
 }
