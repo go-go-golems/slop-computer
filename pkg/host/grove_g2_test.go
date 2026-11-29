@@ -2,7 +2,10 @@ package host
 
 import (
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -312,4 +315,65 @@ func TestRoundG3GroveCLI(t *testing.T) {
 			t.Errorf("%v: %s", args, msg)
 		}
 	}
+}
+
+// deviceLogin is a CLI login for email as slop auth login makes it: the
+// device flow, approved in a browser session.
+func deviceLogin(t *testing.T, h *harness, email string) string {
+	t.Helper()
+	b := h.browser()
+	b.signIn(email)
+	start := readJSON(t, b.do("POST", "/auth/device", h.cfg.Hosts.Main, strings.NewReader(`{"name":"cli","days":30}`), nil))
+	code, _ := start["userCode"].(string)
+	r := b.do("GET", "/device?code="+code, h.cfg.Hosts.Main, nil, nil)
+	page, _ := io.ReadAll(r.Body)
+	r.Body.Close()
+	m := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindSubmatch(page)
+	if m == nil {
+		t.Fatalf("no csrf in the approval page: %s", page)
+	}
+	form := url.Values{"csrf": {string(m[1])}, "code": {code}, "scope": {"read", "write"}, "days": {"30"}, "decision": {"approve"}}
+	b.do("POST", "/device", h.cfg.Hosts.Main, strings.NewReader(form.Encode()), map[string]string{"Content-Type": "application/x-www-form-urlencoded"}).Body.Close()
+	tok, _ := readJSON(t, b.do("POST", "/auth/device/token", h.cfg.Hosts.Main, strings.NewReader(`{"deviceCode":"`+start["deviceCode"].(string)+`"}`), nil))["token"].(string)
+	if tok == "" {
+		t.Fatal("no token from the device login")
+	}
+	return tok
+}
+
+// A login is marked by the device login, not recognised by its limits: a
+// root delegate a session made with no store list and canDelegate (here at
+// view) sees and revokes only itself; the device login sees and revokes
+// every delegate of its person.
+func TestOnlyADeviceLoginReachesItsSiblings(t *testing.T) {
+	h := newHarness(t)
+	login := deviceLogin(t, h, "ada@example.com")
+	b := h.browser()
+	b.signIn("ada@example.com")
+	mint := func(name string) (string, string) {
+		st, out := b.verb("delegate.new", map[string]any{"name": name, "level": "view", "effects": "read", "canDelegate": true, "hours": 24})
+		res, _ := out["result"].(map[string]any)
+		info, _ := res["info"].(map[string]any)
+		if st != 200 || info == nil || info["stores"] != nil || info["canDelegate"] != true || info["parent"] != nil {
+			t.Fatalf("delegate new from the session (%d): %v", st, out)
+		}
+		if info["login"] == true {
+			t.Fatalf("a session-minted delegate is marked a login: %v", info)
+		}
+		return info["id"].(string), res["secret"].(string)
+	}
+	lookID, lookSecret := mint("looks like a login")
+	otherID, _ := mint("sibling")
+	look, other := struct{ ID string }{lookID}, struct{ ID string }{otherID}
+	if ls := asJSON(h.call(lookSecret, "delegate.ls", nil)); strings.Contains(ls, other.ID) || !strings.Contains(ls, look.ID) {
+		t.Errorf("the look-alike lists: %s", ls)
+	}
+	h.fail(lookSecret, "delegate.rm", map[string]any{"id": other.ID}, "permission_denied")
+	h.fail(lookSecret, "delegate.rm", map[string]any{"id": other.ID, "dryRun": true}, "permission_denied")
+	h.fail(lookSecret, "delegate.show", map[string]any{"id": other.ID}, "permission_denied")
+	if ls := asJSON(h.call(login, "delegate.ls", nil)); !strings.Contains(ls, other.ID) || !strings.Contains(ls, look.ID) || !strings.Contains(ls, `"login":true`) {
+		t.Errorf("the device login lists: %s", ls)
+	}
+	h.call(login, "delegate.rm", map[string]any{"id": other.ID})
+	h.call(login, "delegate.rm", map[string]any{"id": look.ID})
 }

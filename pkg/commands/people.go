@@ -216,8 +216,13 @@ type DelegateShowOut struct {
 // them for a session or an admin, else the caller's delegate and the ones
 // made from it (round g-3 G3-0).
 func reachable(p access.Principal, rows []identity.DelegateRow) []identity.DelegateRow {
-	if p.IsAdmin() || p.Cred().Kind != access.CredDelegate || identity.IsLogin(p) {
+	if p.IsAdmin() || p.Cred().Kind != access.CredDelegate {
 		return rows
+	}
+	for _, r := range rows {
+		if r.ID == p.Cred().Delegate && identity.IsLogin(r) {
+			return rows
+		}
 	}
 	parent := map[string]string{}
 	for _, r := range rows {

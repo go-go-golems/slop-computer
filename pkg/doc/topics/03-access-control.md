@@ -148,8 +148,10 @@ and revokes only itself and the delegates made from it (`delegate ls`,
 reviewer, its coordinator or the person's login, nor read their claims
 (`permission_denied: … a delegate revokes only itself and its own
 descendants`). The person sees and revokes all of hers from the People and
-agents page (a session); her CLI login sees what was made from it. Platform
-admins keep `--all`. `delegate ls` shows each one's `state` (live, pairing,
+agents page (a session) or her CLI login. A login is the delegate `slop auth
+login` made (marked `login` in `delegate ls`); a delegate made by hand with
+the same limits (no store list, `--canDelegate`) is not one and sees only its
+own subtree. Platform admins keep `--all`. `delegate ls` shows each one's `state` (live, pairing,
 revoked, expired); `--live` hides the ended ones.
 
 **An agent acts only as its delegate.** It does not sign in as the person

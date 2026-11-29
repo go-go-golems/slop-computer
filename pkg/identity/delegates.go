@@ -87,6 +87,9 @@ type DelegateSpec struct {
 	// actor), recorded with it; "" when minted directly. Only the actor
 	// door sets it.
 	App string
+	// login marks the person's CLI login; only the device login sets it
+	// (ApproveDevice), so no verb can ask for it.
+	login bool
 }
 
 // DelegateRow is a delegate as stored and listed (never with its secret).
@@ -121,7 +124,10 @@ type DelegateRow struct {
 	// State is live, revoked, expired or pairing (waiting for its code),
 	// set when it is listed (round g-3 G3-13: a table of delegates showed
 	// revoked ones as if live).
-	State     string `json:"state,omitempty"`
+	State string `json:"state,omitempty"`
+	// Login is a person's CLI login (made by the device login: slop auth
+	// login): it sees and revokes all of its person's delegates.
+	Login     bool `json:"login,omitempty"`
 	holderRef string
 }
 
@@ -174,7 +180,7 @@ func (r DelegateRow) record(subj access.Subject) access.DelegateRecord {
 
 const delegateCols = `id, coalesce(parent, ''), subject, issued_by, holder_kind, coalesce(holder_ref, ''), name, stores,
 	max_level, effects, admin, can_delegate, budget, spent, claims, created_at, expires_at, last_used_at, revoked_at, coalesce(module, ''),
-	coalesce(app, ''), pair_expires_at`
+	coalesce(app, ''), pair_expires_at, login`
 
 func scanDelegate(row interface{ Scan(...any) error }) (DelegateRow, error) {
 	var r DelegateRow
@@ -182,7 +188,7 @@ func scanDelegate(row interface{ Scan(...any) error }) (DelegateRow, error) {
 	var exp, used, rev, pair sql.NullInt64
 	err := row.Scan(&r.ID, &r.Parent, &r.Subject, &r.IssuedBy, &r.Holder, &r.holderRef, &r.Name, &stores,
 		&r.MaxLevel, &r.Effects, &r.Admin, &r.CanDelegate, &r.Budget, &r.Spent, &claims, &r.CreatedAt, &exp, &used, &rev, &r.Module,
-		&r.App, &pair)
+		&r.App, &pair, &r.Login)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, sysdb.ErrNotFound
 	}
@@ -370,11 +376,11 @@ func (d *Accounts) mintHeld(ctx context.Context, from access.Principal, spec Del
 	}
 	err = d.Tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO delegates (id, parent, subject, issued_by, holder_kind, holder_ref, name, stores,
-			max_level, effects, admin, can_delegate, budget, claims, created_at, expires_at, pair_expires_at, app)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			max_level, effects, admin, can_delegate, budget, claims, created_at, expires_at, pair_expires_at, app, login)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			dl.ID(), sysdb.NullStr(parent), from.ID(), dl.IssuedBy(), string(holder), dl.Holder().Ref, name, stores,
 			lim.MaxLevel.String(), string(lim.Effects), lim.Admin, lim.CanDelegate, lim.Budget, claims, now, sysdb.NullInt(exp),
-			pairExp, sysdb.NullStr(spec.App)); err != nil {
+			pairExp, sysdb.NullStr(spec.App), spec.login && parent == ""); err != nil {
 			return err
 		}
 		what := "delegate " + dl.ID() + " (" + name + ") created"
@@ -478,20 +484,10 @@ func (d *Accounts) Revoke(ctx context.Context, by access.Principal, id string) (
 	return out, err
 }
 
-// IsLogin reports whether p is a person's login: a root delegate (no
-// parent) limited to no stores that may make delegates, as slop auth login
-// makes. It stands for the person in what a delegate may see and revoke
-// (G3-0: "revoking anything else needs the person, a session or her CLI
-// login"); an agent's delegate has a parent, a store list or no
-// canDelegate.
-func IsLogin(p access.Principal) bool {
-	ch := p.Chain()
-	if p.Cred().Kind != access.CredDelegate || len(ch) != 1 || ch[0].Parent() != "" {
-		return false
-	}
-	l := ch[0].Limits()
-	return l.Stores == nil && l.CanDelegate
-}
+// IsLogin reports whether r is a person's CLI login: marked by the device
+// login that made it, never recognised by its limits (a hand-made root
+// delegate with no store list and canDelegate is not one).
+func IsLogin(r DelegateRow) bool { return r.Login && r.Parent == "" }
 
 // OutsideSubtreeFix is what a delegate is told when it reaches for a
 // delegate outside its own subtree (SLOP3-027 round g-3 G3-0).
@@ -503,10 +499,15 @@ const OutsideSubtreeFix = "the person revokes it, from the People and agents pag
 // admin reach every delegate of theirs; any other delegate reaches only
 // itself and the delegates made from it, at any depth.
 func (d *Accounts) Reaches(ctx context.Context, by access.Principal, row DelegateRow) (bool, error) {
-	if by.IsAdmin() || by.Cred().Kind != access.CredDelegate || IsLogin(by) {
+	if by.IsAdmin() || by.Cred().Kind != access.CredDelegate {
 		return true, nil
 	}
 	self := by.Cred().Delegate
+	if me, err := d.Delegate(ctx, self); err != nil {
+		return false, err
+	} else if IsLogin(me) {
+		return true, nil
+	}
 	for cur, n := row, 0; n < maxChain+1; n++ {
 		if cur.ID == self {
 			return true, nil

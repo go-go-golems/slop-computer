@@ -77,7 +77,7 @@ func (d *Accounts) ApproveDevice(ctx context.Context, code string, from access.P
 	}
 	lim := access.ScopeLimits(scopes, 0)
 	lim.CanDelegate = true
-	row, secret, err := d.Mint(ctx, from, DelegateSpec{Name: dc.Name, Limits: lim, Lifetime: time.Duration(days) * Day})
+	row, secret, err := d.Mint(ctx, from, DelegateSpec{Name: dc.Name, Limits: lim, Lifetime: time.Duration(days) * Day, login: true})
 	if err != nil {
 		return err
 	}

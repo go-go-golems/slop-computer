@@ -172,8 +172,8 @@ func (h *harness) tokenFor(email string, scopes ...string) string {
 		h.t.Fatalf("tokenFor %s: no scopes", email)
 	}
 	secret, now := ids.Secret("slp_"), h.sys.NowMs()
-	if _, err := h.sys.ExecContext(ctx, `INSERT INTO delegates (id, subject, issued_by, holder_kind, holder_ref, name, effects, admin, can_delegate, created_at, expires_at)
-		VALUES (?, ?, ?, 'bearer', ?, 'test', ?, ?, 1, ?, ?)`, ids.New("dlg_", 12), p.ID, p.ID, ids.Hash(secret), string(lim.Effects), lim.Admin,
+	if _, err := h.sys.ExecContext(ctx, `INSERT INTO delegates (id, subject, issued_by, holder_kind, holder_ref, name, effects, admin, can_delegate, created_at, expires_at, login)
+		VALUES (?, ?, ?, 'bearer', ?, 'test', ?, ?, 1, ?, ?, 1)`, ids.New("dlg_", 12), p.ID, p.ID, ids.Hash(secret), string(lim.Effects), lim.Admin,
 		now, now+30*int64(identity.Day/time.Millisecond)); err != nil {
 		h.t.Fatal(err)
 	}
