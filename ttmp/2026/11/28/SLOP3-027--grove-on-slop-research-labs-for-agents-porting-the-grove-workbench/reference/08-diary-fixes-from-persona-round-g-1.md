@@ -527,3 +527,250 @@ $ slop delegate new … → keep: shown once: hand it to the agent's environment
 | G2-14 | mostly | explain can, verb groups, JSON lists documented; not `--limit`, not `call … apply` |
 | G2-15 | n/a | help pointing at the source stays; G2-4/G2-8 remove the reasons measured |
 | G2-16 | fixed | `slop <app>` names `slop help <app>` |
+
+## Step 7: a delegate sees and revokes only its own subtree (G3-0)
+
+Round g-3 found that any delegate of a person could list all of her delegates with their claims, and revoke any of them, her CLI login included (`delegate rm <reviewer>` really revoked a delegate on another branch). This step closes that before anything else.
+
+### Prompt Context
+**User prompt (verbatim):** "Round g-3 ran (findings: SLOP3-027 reference/12-persona-round-g-3-findings.md — read it in full). Since your last pass, G3a … and G3b … landed on the branch; HEAD is 838d067. Please do a third fix pass on `task/slop3-028-one-principal`, same rules as before (a test that fails without each fix — run that check at least for the security fixes; suite, Grove node tests, web/runtime and web/sandbox tests green at each commit; no aliases; commit, do not push), and continue your diary with new steps:" followed by items 1 (G3-0 first), 2 (G3-11..G3-13), 3 (the page, G3-1..G3-4, verified with Playwright, shots in `scripts/14-g3-fixes/`), 4 (Grove CLI and help, G3-5..G3-10) and 5 (agent conduct, G3-A/B), and "Return: commits, status per finding id, the list of verbs checked for the G3-0 pattern with what changed, tests, and screenshot paths."
+**Assistant interpretation:** Item 1: a delegate lists, shows and revokes (also `--dryRun`) only itself and its descendants; a session and a platform admin (`--all`) keep the full view; refusals carry a fix; audit the other verbs for "same person = permission".
+**Inferred user intent:** An agents-access setup is contained: an agent cannot cut off its reviewer or the person's login.
+**Commit (code):** 7da84ed — "A delegate sees and revokes only itself and the delegates made from it …"
+
+### What I did
+- `pkg/identity/delegates.go`: `Reaches(ctx, by, row)` (admin, a non-delegate credential, or the person's login: yes; otherwise walk the row's parents looking for the caller's delegate). `Revoke` refuses an unreachable row with `MintError{Code, Message, Fix}` and `OutsideSubtreeFix` ("the person revokes it, from the People and agents page (/agents) or their own CLI login (slop delegate rm <id>); slop delegate ls lists the delegates this one may see"). `IsLogin(p)`: a root delegate with no store list and `canDelegate`, i.e. what `slop auth login` makes.
+- `pkg/commands/people.go`: `reachable(p, rows)` filters `delegate ls` (unless `--all`, admin) and `delegate show` (an existing but unreachable id is `permission_denied` with the fix; `above` is built from reachable rows only, so a delegate sees no ancestors).
+- `pkg/commands/billing.go`: `billing.checkout` and `billing.portal` refuse a store-limited delegate (`access.OutsideFix`), before the no-Stripe check.
+- `pkg/doc/topics/03-access-control.md`: "What a delegate sees of its person's delegates."
+- Test `TestDelegateReachesOnlyItsSubtree` (host): coordinator from ada (canDelegate), a worker and a reviewer from it, an agent from ada. The worker lists only itself; its `rm`, `rm --dryRun` and `show` of the reviewer, the coordinator and the login are refused; `billing.portal` is refused; the coordinator revokes its reviewer; the worker revokes itself; admin `--all` lists all. **Run without the fix: it fails** (the worker listed all four delegates and revoked the reviewer).
+
+### Verbs checked for the same pattern ("same person = permission")
+
+| Verb | Before | Now |
+| --- | --- | --- |
+| `delegate.ls` | every delegate of the person | the caller's subtree; session, login, admin `--all` see all |
+| `delegate.show` | any of the person's | subtree only; `above` empty for a delegate |
+| `delegate.rm` (and `--dryRun`) | any of the person's, her login included | subtree only, refusal with fix |
+| `delegate.code` | session or a delegate above it with canDelegate | unchanged (already a subtree rule) |
+| `delegate.new` / `delegate.pair` | makes children only | unchanged |
+| `agents.ls` / `agents.revoke` (Grove's page) | session only, this app's delegates | unchanged |
+| `/agents` page | session | unchanged |
+| `auth logout` | revokes its own login | unchanged |
+| `whoami` | the caller's own chain | unchanged |
+| `confirm.approve` | session only (65b448a) | unchanged |
+| `billing.checkout`, `billing.portal` | any delegate of the person | refused for a store-limited delegate |
+| `billing.refresh` | any delegate | left: it only re-reads the subscription |
+| `llm.usage`, `sub.show` | read the person's own data | left (read-only) |
+| `llm.set` and the other LLM settings | platform admin | already refused to a store list (`Outside`) |
+| invites | admin on the store | already store-scoped |
+| `store.ls` | `VisibleStores` | already limited |
+| `explain.can --subject` | admins only | see Step 8 (a store's owner or admin, on her store) |
+
+### Why
+- The person's login is the person. Without `IsLogin`, the person's own root CLI token could no longer see a delegate she paired from a page (a root delegate too): `TestAgentsCapability` failed with "the paired delegate: map[]". A login is recognised by shape (root, no store list, canDelegate), which a person can also mint by hand with `delegate new --canDelegate` and no `--store`; such a delegate is as strong as a login anyway (it could mint one).
+
+### What worked
+- One predicate (`Reaches`) for list, show and revoke; the list filter and the revoke check cannot disagree.
+
+### What didn't work
+- First version treated every root delegate as a stranger to its siblings, which broke `TestAgentsCapability` (see Why).
+
+### What I learned
+- The chain walk is cheap: `DelegateRow.Parent` is stored, so `Reaches` is a loop over at most the chain length.
+
+### What was tricky to build
+- `delegate show`'s `above` would have leaked the ancestors' names and claims through the back door; it is built from the reachable rows only.
+
+### What warrants a second pair of eyes
+- `IsLogin` by shape (Why). Alternative: mark login delegates explicitly when `auth login` mints them.
+- `billing.refresh` left open to delegates.
+
+### What should be done in the future
+- An explicit "login" marker on delegates, if the shape rule is judged too loose.
+
+### Code review instructions
+- `pkg/identity/delegates.go` `Reaches`, `IsLogin`, `Revoke`; `pkg/commands/people.go` `reachable`, `showDelegate`; `pkg/host/grove_g2_test.go` `TestDelegateReachesOnlyItsSubtree`.
+
+### Technical details
+
+```text
+$ slop delegate rm <reviewer>          # as a worker minted by the coordinator
+Error: permission_denied: dlg_… is not this delegate (dlg_…) or one made from it: a delegate revokes only itself and its own descendants
+fix: the person revokes it, from the People and agents page (/agents) or their own CLI login (slop delegate rm <id>); slop delegate ls lists the delegates this one may see
+```
+
+## Step 8: explain for owners, delegate state, one envelope (G3-11..G3-13)
+
+### Prompt Context
+**User prompt (verbatim):** see Step 7, item 2: "G3-11 (a store owner can `explain can --subject` on their own store; `people ls` stays admin-only unless the guide says otherwise — say what an owner should use instead), G3-12 (decide: a delegate cannot be changed in place, or `delegate narrow <id>` that only narrows — implement narrowing only if small; otherwise make the fix line say "revoke and pair again"), G3-13 (revoked column/flag in `delegate ls`; one JSON envelope for `delegate new`/`show`; `preview url` usage matches its parser; `store show grove` for a member says what it is instead of not_found)."
+**Assistant interpretation:** Small slop-side fixes; G3-12 decided as "cannot be changed in place".
+**Inferred user intent:** The owner can answer "why can Sam not open my lab" without a platform admin.
+**Commit (code):** f927ba4 — "A store's owner or admin explains access to her own store …"
+
+### What I did
+- **G3-11** `explain.can`: a non-admin may name another `--subject` when she has admin on the store (`Access.Decide(… LevelAdmin, Hidden)`); otherwise "only admins, and a store's owner or admins for that store, explain other people's access" with `fix: ask the store's owner, or explain your own access: slop explain can <store>`. `people.ls` stays admin-only; the gate's refusal now has `fix: a store's owner or admin: slop grant ls <store> lists who holds what there, and slop explain can <store> view --subject <email|usr_…|@member|anonymous> says why someone can or cannot open it`. This needed `verbs.Def.Refused`: a fix the gate gives a caller it refuses (`cmp.Or(d.Fix, v.Refused)`).
+- **G3-5 (slop part)** `mount.set` `Refused`: "a server admin mounts it: ask them to run slop mount set <live host> /<store> <store> (slop server hosts lists the live hosts); until then the store's page is not served".
+- **G3-12** decided: a delegate cannot be changed in place. `slop delegate set|narrow|edit` → `a delegate cannot be changed in place: revoke it (slop delegate rm <id>, which ends the ones made from it too; --dryRun lists them) and make or pair it again`; `delegate get` → `did you mean slop delegate show <id>`. The root's flag-error func now checks the group's unknown word first, so `delegate set dlg_x --canDelegate=false` gets that line instead of `unknown flag`.
+- **G3-13** `DelegateRow.State` (`live`, `pairing`, `revoked`, `expired`, by `StateAt(now)`) on `delegate ls` and `show`; `delegate ls --live` hides the ended. `delegate show`'s key `delegate` → `info`, as `delegate new`/`pair`. `store show grove` for a member who cannot read the app store: `grove is the app store of grove, which your stores run (lab-cw); you cannot read the app store itself` with `fix: slop store show lab-cw says how to use it …` (store.show's gate is now `StoreArg: "-"`, since `show` opens the store itself and knows the caller's stores). `preview url dash <parent>`: with fewer arguments than slots, the required slots are filled first.
+- Docs: access-control (state, `--live`, not changed in place, the owner's explain).
+- Tests: `TestRoundG3SlopCLI` (host), `TestPositionalsFillRequiredFirst` (cmds); `TestRoundG2SlopCLI` updated for `info`.
+
+### Why
+- G3-12 as "cannot be changed in place": narrowing in place would need the chain's limits recomputed for every descendant and a story for an already-paired holder; revoke and pair again is two commands and keeps a delegate's limits immutable.
+
+### What worked
+- `Refused` as a field on the verb definition is one line per verb and leaves the gate's message alone.
+
+### What didn't work
+- `asJSON` of `next` escapes `<` as `<`; the test compares `fmt.Sprint` instead.
+
+### What I learned
+- cobra calls the flag-error func before a group's RunE sees the unknown word, so "unknown flag" won over "unknown command" whenever a flag followed.
+
+### What was tricky to build
+- The required-first slot filling had to keep the all-arguments case unchanged.
+
+### What warrants a second pair of eyes
+- `explain can --subject <email>` by a store owner tells her whether that email has an account (the answer differs for a stranger). Acceptable for an owner deciding whom to grant; noted.
+
+### What should be done in the future
+- Nothing pending.
+
+### Code review instructions
+- `pkg/verbs/def.go`, `verb.go` (`Refused`); `pkg/commands/access.go` `explain.can`; `pkg/commands/mounts.go` `show`, `storesRunning`; `cmd/slop/cmds/root.go` (slot filling, `elsewhere`, `groupHint`, flag-error func).
+
+### Technical details
+
+```text
+$ slop people ls                     # as a store owner
+Error: permission_denied: people.ls is for admins
+fix: a store's owner or admin: slop grant ls <store> lists who holds what there, and slop explain can <store> view --subject <email|usr_…|@member|anonymous> says why someone can or cannot open it
+$ slop delegate set dlg_x --canDelegate=false
+Error: unknown command "set" for "slop delegate"; a delegate cannot be changed in place: revoke it (slop delegate rm <id>, which ends the ones made from it too; --dryRun lists them) and make or pair it again (slop delegate --help lists them)
+```
+
+## Step 9: the lab's page with a keyboard (G3-1..G3-4)
+
+### Prompt Context
+**User prompt (verbatim):** see Step 7, item 3.
+**Assistant interpretation:** Rows and nodes become real controls; no Adopt on a refused decision; the Pair list shows the model; tabs without counts in their names; verify keyboard-only in a browser.
+**Inferred user intent:** A person (or a keyboard-only persona) can select a question and adopt without a mouse.
+**Commit (code):** 983e498 — "Grove page: tree rows, record ids and graph nodes are named, focusable controls …"
+
+### What I did
+- `apps/grove/app.js`: `pressable(fn, label)` (role=button, tabindex 0, aria-label, Enter/Space) on tree rows (with `aria-current` on the selected one); record ids in the Records view and the question page's contribution log are `<button class=linkbtn>` with names like `r0039 result on T2: …` (`aria-expanded` in Records); graph nodes are focusable `<g role=button>` with Enter/Space. `keepFocus(body, build)` puts focus back on the same control (by `data-key`) after the view re-renders.
+- Review: no Adopt button when the decision has problems (the red "Adopting will be refused: …" line stays); Adopt is `Adopt r0044 (D1)…`; the confirmation says `Adopt r0044 on D1? "D1 is answered": …`, takes focus (tabindex -1), its button is `Yes, adopt r0044 on D1`, Cancel is named `Cancel adopting r0044`, and after it closes focus returns to the panel's first control.
+- Tabs: `aria-label` is the view's title, the count goes to `aria-description` (`2 need your attention`), `aria-selected` set. The header pill says `N need your attention` (it counts disputes and renewals too, not only decisions); the question page's record buttons read `+ review` and are named `File a review on T2`; Open the question is named `Open D1`.
+- `apps/grove/pair.js`: the agents table has a Discloses column (`Anthropic Claude Opus 5.5 (Claude Code)`, or `no model (ai_use none)`); Revoke is named `Revoke <name>`.
+- `grove.css`: focus-visible outlines for rows, record buttons and graph nodes.
+
+### Browser check
+Scripts in `scripts/14-g3-fixes/`: `serve.sh` (a `--local` server on :18513, Grove pushed, lab-cw from the real backlog, mounted), `decisions.sh` (a blocked decision on T2 from one coordinator's team, an adoptable one on D1 with a reviewer from the person's login), `approve-device.sh`. Driven with the Playwright MCP tools, keyboard only after focusing the first tree row:
+- Tab to the T2 row (named `T2 CUDA lowering, …, done, decision-waiting`), Enter: the question page opens, focus stays on the row, `aria-current` set (`shots/01-keyboard-T2.png`).
+- Review tab, Enter: two cards; only one Adopt (`Adopt r0044 (D1)…`); T2 shows only the refusal line (`shots/02-review.png`).
+- Enter on Adopt, Tab to `Yes, adopt r0044 on D1`, Enter: D1 adopted, the count went from 2 to 1 (`shots/03-adopted.png`).
+- After pushing the focus fix: Enter on `Adopt r0049 (T4)…` moves focus into the confirmation; the next Tab is `Yes, adopt r0049 on T4` (`shots/04-confirm-focus.png`).
+- Pair an agent with Anthropic / Claude Opus 5.5 / Claude Code: the list shows `Anthropic Claude Opus 5.5 (Claude Code)` (`shots/05-pair-dialog.png`; the one-time code was replaced by XXXX-XXXX in the page before the shot).
+- Graph: Tab to the D1 node, Enter selects D1 (`shots/06-graph-keyboard-D1.png`).
+- Browser closed, server stopped, `.playwright-mcp/g3fix-*` removed.
+
+### Why
+- The count stays visible in the tab but not in its name: "Review 2" was the tab's name, and three controls were "Review".
+
+### What worked
+- The page is plain DOM through `h()`: attributes were enough; no new widget.
+
+### What didn't work
+- The first browser run showed focus lost after Enter on Adopt (the view re-renders); fixed by focusing the confirmation and pushing again.
+
+### What I learned
+- The Playwright MCP's screenshot tool writes only under the main checkout (`.playwright-mcp/`); shots were copied to the ticket.
+
+### What was tricky to build
+- Re-rendering on every lab change: without `keepFocus` a selected row lost focus on the next live update.
+
+### What warrants a second pair of eyes
+- There is no committed automated test for G3-1..G3-4: the repository has no DOM test setup (no jsdom, and Playwright is not a dependency). The check is the browser run above, which the round's evidence shows failing before (click-only rows, two Adopt buttons, a model-less Pair list).
+
+### What should be done in the future
+- A keyboard-only persona variant in the next round, as the findings propose; optionally arrow-key navigation in the tree (a `tree` role) instead of one Tab stop per row.
+
+### Code review instructions
+- `apps/grove/app.js`: `pressable`, `keepFocus`, the tree, records, graph and review views, `drawStrip`, `badgeWords`; `apps/grove/pair.js` `refresh`.
+
+### Technical details
+- Keyboard walk output: `on: T2 CUDA lowering, one kernel per statement, run on the GB10, done, decision-wait…` / `after Enter, focus: T2 …` / `adopt buttons: Adopt r0044 (D1)…` / `after Enter, focus: Adopt r0049 on T4? "T4 is answered (by hand)": T4 becomes done. …` / `next Tab: Yes, adopt r0049 on T4`.
+
+## Step 10: Grove's CLI and help, and agent conduct (G3-5..G3-10, G3-A/B)
+
+### Prompt Context
+**User prompt (verbatim):** see Step 7, items 4 and 5.
+**Assistant interpretation:** A new lab's missing page is explained everywhere it shows; waiting decisions say adoptable or blocked; imported settlements are labelled; dry runs for every kind; unknown verbs with flags; conduct text in delegate new, auth pair and the help.
+**Inferred user intent:** Agents stop guessing (and stop reading rules.js) to answer "can the person adopt this" and "where is the page".
+**Commit (code):** f264b43 — "Grove CLI and help: …"
+
+### What I did
+- **G3-5** `store show` of a store whose app has a page and no mount: `next: no page yet: lab-cw is not mounted; a server admin runs slop mount set <live host> /lab-cw lab-cw (slop server hosts lists the hosts)` ("run" for an admin). `lab whoami`'s refused `adopt` ends `(the lab's page is its mount: slop store show lab-cw lists it under mounted, or says it is not mounted yet)`: the actor cannot see mounts, so it points at where slop says it. The Grove help's "Make a lab" has a "Give the lab a page" step and says not to tell the person the page is at `/lab-cw` before `store show` lists it. `mount.set`'s fix is in Step 8. Not done: `store new --app grove` offering to mount (a server admin's act, not the creator's).
+- **G3-6** `q.find` adds `waiting` (`r0044 adoptable in the page`, `r0041 blocked: lab check says why`); `q ls` prints it in the flags column, `q tree` and `lab export` after the flags.
+- **G3-7** `lab check`'s short help names both levels.
+- **G3-8** an imported settlement: `q ls` state `done (imported)`, `q tree`/`lab export` `· done (imported)`, `q show`'s `independent_review: no: settled by an imported decision (r0003, the backlog's word); no result is recorded here`.
+- **G3-9** `--dry-run` on `rec add attempt|result|question` too; every dry run answers `dry: nothing filed`, `id_if_filed` (was `would_be`), and for reviews and decisions `counts` and `rule`.
+- **G3-10** `pkg/appverbs` `flagError`: a group with an unknown word before the flag answers `unknown command "snapshot" for "slop on lab-cw lab": its verbs are …` (`unknownVerb`, shared with `strictVerbGroups`).
+- **G3-A/B** `delegate new` adds `conduct` (`commands.Conduct`); `auth pair`'s summary ends "You act only as this delegate: do not sign in as the person or use their login, and do not widen who can see a store (grants, policies, mounts) to look at a page; if the person needs to see a page, ask them to open it (slop help access-control)." The Grove help (The lab's page) and access-control say the same.
+- Tests: node `waiting decisions, imported settlements, dry runs of every kind (round g-3)`; host `TestRoundG3GroveCLI`; `TestRoundG2SlopCLI` (`conduct`, `dry: nothing filed`); `TestPairedSummaryAndAppPage`. Without the lib changes the node test fails; without the appverbs and mounts changes `TestRoundG3GroveCLI` fails (`unknown shorthand flag: 'o' in -o`, no `no page yet`).
+
+### Why
+- `waiting` as an extra field, not new flag names: the page and filters use the flag names (`--flag decision-waiting`).
+- `id_if_filed`: "would_be: r0012" read as a filed record.
+
+### What worked
+- `preflight` was already kind-agnostic; only the verbs lacked the flag.
+
+### What didn't work
+- Nothing beyond the `asJSON` escape noted in Step 8.
+
+### What I learned
+- The actor's context has the store, revision and app but not mounts.
+
+### What was tricky to build
+- `qrow` is shared by `q add`/`q set`; the `(imported)` suffix is display only, the stored state stays `done`.
+
+### What warrants a second pair of eyes
+- `q ls`'s `state` column now reads `done (imported)`: a script comparing it to `done` would miss those rows (`--state done` still filters on the stored value).
+
+### What should be done in the future
+- `lab check --summary` (counts), from the findings' G3-7, not built.
+
+### Code review instructions
+- `apps/grove/lib/rules.js` `waitingWords`, `find`, `treeLines`, `independentReview`; `lib/cli.js` `qrow`; `verbs/rec.js` `check`, `fileOr`; `lib/ops.js` `adoptLine`; `pkg/appverbs/appverbs.go` `unknownVerb`, `flagError`; `pkg/commands/mounts.go` `show`; `pkg/commands/people.go` `Conduct`; `cmd/slop/cmds/auth.go` `pairedSummary`.
+
+### Technical details
+
+```text
+$ slop on lab-cw lab snapshot -o json
+Error: unknown command "snapshot" for "slop on lab-cw lab": its verbs are … (slop on lab-cw lab --help)
+$ slop grove lab-cw q ls --flag decision-waiting
+T2  …  decision-waiting (r0041 blocked: lab check says why)
+D1  …  decision-waiting (r0044 adoptable in the page)
+```
+
+## Findings by status (round g-3)
+
+| Finding | Status | How |
+| --- | --- | --- |
+| G3-0 | fixed | subtree rule for delegate ls/show/rm(--dryRun); billing for store-limited delegates; checked list in Step 7 |
+| G3-1 | fixed | rows, record ids, graph nodes are focusable named controls; focus kept; browser-verified |
+| G3-2 | fixed | no Adopt on a refused decision; `Adopt r0044 (D1)…`; confirmation focused |
+| G3-3 | fixed | Discloses column in the Pair dialog's list |
+| G3-4 | fixed | tab names without counts; `need your attention`; `File a review on T2` |
+| G3-5 | fixed | store show next, mount.set fix, help step, whoami pointer; not `store new` offering to mount |
+| G3-6 | fixed | `waiting`: adoptable / blocked in q ls, q tree, export |
+| G3-7 | partly | help names both levels; no `--summary` |
+| G3-8 | fixed | `(imported)` in q ls, tree, export; q show's line |
+| G3-9 | fixed | `--dry-run` on every kind; `dry: nothing filed`, `id_if_filed` |
+| G3-10 | fixed | unknown verb before a flag is "unknown command" with the verbs |
+| G3-11 | fixed | owner/admin explain on her store; people ls fix |
+| G3-12 | decided | cannot be changed in place; set/narrow/edit say revoke and pair again |
+| G3-13 | fixed | state + `--live`; `info` envelope; preview url slots; store show grove |
+| G3-A/B | fixed | `conduct` in delegate new, auth pair, help grove, access-control |
