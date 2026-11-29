@@ -34,7 +34,7 @@ ${'`'}lab${'`'} in the assistant's eval is Grove's client library, ${'`'}lib/gro
 
 ### The rules
 
-- **Settling.** A question settles only when a person adopts a decision, in this page. A resolve needs, in its basis, a current result and a current supporting review of it (supports or reproduced) by someone independent of the result's author. ${'`'}lab.node(q).waiting${'`'} and the Review view say whether a waiting decision can be adopted.
+- **Settling.** A question settles only when a person adopts a decision, in this page (its ${'`'}adopted${'`'}). A question the backlog marked done when it was imported has ${'`'}imported_decision${'`'} instead: the backlog's word, not adopted here, with no evidence in the lab. Filing a decision changes no state: the question gets ${'`'}decision-waiting${'`'} until the person adopts it. A resolve needs, in its basis, a current result and a current supporting review of it (supports or reproduced) by someone independent of the result's author. ${'`'}lab.node(q).waiting${'`'} and the Review view say whether a waiting decision can be adopted.
 - **Flags** are derived: ${'`'}disputed${'`'} (a challenge stands), ${'`'}decision-waiting${'`'} (a decision newer than the adopted one), ${'`'}fresh-review-needed${'`'} (the evidence behind the adopted decision changed).
 - **Errors name the fix.** A refusal has a ${'`'}code${'`'}, a ${'`'}message${'`'} and usually ${'`'}extra.fix${'`'}: read it before trying again.
 

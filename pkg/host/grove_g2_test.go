@@ -307,7 +307,7 @@ func TestRoundG3GroveCLI(t *testing.T) {
 	r, _ := cliOn(t, h, ada, "lab-cw", "rec", "add", "result", "T2", "--title", "x", "--outcome", "computation", "--output", "json")
 	rid := between(r, `"id": "`, `"`)
 	cliOn(t, h, ada, "lab-cw", "rec", "add", "decision", "T2", "--title", "done", "--action", "resolve", "--basis", rid)
-	if out, msg := cliOn(t, h, ada, "lab-cw", "q", "ls", "--flag", "decision-waiting", "--output", "json"); !strings.Contains(out, "decision-waiting (r") || !strings.Contains(out, "blocked: lab check says why)") {
+	if out, msg := cliOn(t, h, ada, "lab-cw", "q", "ls", "--flag", "decision-waiting", "--output", "json"); !strings.Contains(out, `"flags": "decision-waiting"`) || !strings.Contains(out, "blocked: lab check says why") {
 		t.Errorf("q ls --flag decision-waiting: %s %s", msg, out)
 	}
 	for _, args := range [][]string{{"lab", "snapshot", "-o", "json"}, {"lab", "snapshot", "--output", "json"}} {

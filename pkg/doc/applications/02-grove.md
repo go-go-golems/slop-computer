@@ -108,13 +108,21 @@ states in the order work moves through them), not a status. **Flags** are
 derived and need attention: `disputed` (a current challenge nobody answered),
 `decision-waiting` (a decision newer than the adopted one), and
 `fresh-review-needed` (evidence behind the adopted decision was corrected or
-withdrawn). `q ls` and `q tree` say of each waiting decision whether it is
-`adoptable in the page` or `blocked` (`lab check` says why).
+withdrawn). `q ls` says of each waiting decision whether it is `adoptable in
+the page` or `blocked` (`lab check` says why) in `flags_note`; `q tree` says
+it after the flags.
 
-A question the backlog marked done is settled by an **imported decision**:
-`q ls` shows its state as `done (imported)`, `q tree` and `lab export` mark it
-`(imported)`, and `q show` says `settled by an imported decision …; no result
-is recorded here`. That is the backlog's word, not evidence filed in the lab.
+A question the backlog marked done is settled by an **imported decision**,
+not an adopted one: `q show` has `imported_decision` (and no `adopted`), `q
+ls` keeps `state: done` and says `imported (r0003), not adopted` in
+`state_note`, `q tree` and `lab export` mark it `(imported)`, the brief says
+`imported as done: … not adopted here`, and `q show`'s `independent_review`
+says `no result is recorded here`. That is the backlog's word, not evidence
+filed in the lab: do not call it adopted. `adopted` is set only when a person
+adopts a decision in the page.
+
+`q ls -o json`'s `state` and `flags` are values to compare (`"done"`,
+`"decision-waiting"`); `state_note` and `flags_note` are for reading.
 
 `lab check` lists two kinds of entries: what breaks the lab's invariants
 (`error`, `warning`: a decision that would be refused) and what waits on a

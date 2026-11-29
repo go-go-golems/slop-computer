@@ -102,7 +102,7 @@ function load(list, get, rev) {
   L.rev = rev;
   L.config = Object.assign(clone(DEFAULT_CONFIG), get('lab/config') || {});
   L.seq = Object.assign(L.seq, get('lab/seq') || {});
-  for (const q of list('q')) L.q[q.id] = q;
+  for (const q of list('q')) L.q[q.id] = importedApart(q);
   L.order = Object.values(L.q).sort((a, b) => (a.n || 0) - (b.n || 0) || (a.id < b.id ? -1 : 1)).map(q => q.id);
   for (const r of list('records')) L.records[r.id] = r;
   L.rorder = Object.values(L.records).sort((a, b) => a.seq - b.seq).map(r => r.id);
@@ -112,6 +112,23 @@ function load(list, get, rev) {
   for (const d of list('directions')) L.directions[d.id] = d;
   return L;
 }
+
+// importedApart: a question the backlog marked done is settled by an
+// imported decision, kept in imported_decision, never in adopted (round g-4
+// G4-2: an adopted {imported: true} read as adopted to agents and to the
+// page's assistant). A lab stored before keeps it under adopted with
+// imported: true; it is read into imported_decision here and written so on
+// the question's next change.
+function importedApart(q) {
+  if (q.adopted && q.adopted.imported) {
+    const { decision, by, at } = q.adopted;
+    q.imported_decision = { decision, by, at };
+    delete q.adopted;
+  }
+  return q;
+}
+// settlement: the decision a question is settled by, adopted or imported.
+const settlement = q => q && (q.adopted || q.imported_decision);
 
 const linkKey = (o, v, t) => `${o}~${v}~${t}`;
 const qOr = (L, id, what) => L.q[id] || unknown(what || 'question', id, L.order);
@@ -134,7 +151,7 @@ function flags(L, id) {
     if (!later && !(tgt && !isCurrent(L, tgt))) { f.push('disputed'); break; }
   }
   const q = L.q[id];
-  const ad = q && q.adopted && L.records[q.adopted.decision];
+  const ad = settlement(q) && L.records[settlement(q).decision];
   if (ad && (ad.basis || []).some(b => !isCurrent(L, L.records[b]))) f.push('fresh-review-needed');
   const after = ad ? ad.seq : -1;
   if (recs.some(r => r.kind === 'decision' && r.id !== (ad && ad.id) && r.seq > after)) f.push('decision-waiting');
@@ -165,7 +182,7 @@ function waitingWords(L, id) {
 // waiting: the current decisions on a question newer than the adopted one.
 function waiting(L, id) {
   const q = L.q[id];
-  const ad = q && q.adopted && L.records[q.adopted.decision];
+  const ad = settlement(q) && L.records[settlement(q).decision];
   return L.rorder.map(k => L.records[k]).filter(r => r.question === id && r.kind === 'decision' && isCurrent(L, r) && r.id !== (ad && ad.id) && r.seq > (ad ? ad.seq : -1));
 }
 
@@ -236,7 +253,8 @@ function onRecord(L, id, n) {
   for (const r of rs.filter(r => r.kind === 'attempt' && r.phase !== 'abandoned')) lines.push(`- attempt ${r.id} (${r.phase || 'no phase'}) by ${by(r)}: ${r.title}`);
   for (const d of waiting(L, id)) { const p = adoptProblems(L, d); lines.push(`- decision ${d.id} (${d.action}), waiting: ${p.length ? 'cannot be adopted: ' + p.join('; ') : 'a person can adopt it in the lab\'s page'}`); }
   const q = L.q[id];
-  if (q.adopted) lines.push(`- adopted: ${q.adopted.decision}${q.adopted.imported ? ' (imported)' : ''}`);
+  if (q.adopted) lines.push(`- adopted: ${q.adopted.decision}`);
+  if (q.imported_decision) lines.push(`- imported as ${L.config.settled}: ${q.imported_decision.decision} (the backlog's word, not adopted here; no evidence is recorded in the lab)`);
   if (n.independent_review && rs.some(r => r.kind === 'result')) lines.push(`- independent review: ${n.independent_review}`);
   return lines.length ? lines.join('\n') : '- nothing yet';
 }
@@ -277,8 +295,9 @@ function check(L) {
     const q = L.q[k];
     if (!(q.state in L.config.states)) add('error', k, `unknown state '${q.state}'`, `states: ${Object.keys(L.config.states).join(', ')}`);
     if (q.parent && !L.q[q.parent]) add('error', k, `parent ${q.parent} is missing`);
-    if (q.state === L.config.settled && !q.adopted && L.config.settleBy !== 'curation') add('error', k, `${L.config.settled} without an adopted decision`);
+    if (q.state === L.config.settled && !settlement(q) && L.config.settleBy !== 'curation') add('error', k, `${L.config.settled} without an adopted decision`);
     if (q.adopted && !L.records[q.adopted.decision]) add('error', k, `adopted decision ${q.adopted.decision} is missing`);
+    if (q.imported_decision && !L.records[q.imported_decision.decision]) add('error', k, `imported decision ${q.imported_decision.decision} is missing`);
     for (const f of flags(L, k)) if (f === 'disputed' || f === 'fresh-review-needed') add('warning', k, f);
   }
   for (const l of Object.values(L.links)) {
@@ -319,7 +338,7 @@ function treeLines(L, roots) {
     const f = flags(L, k);
     const state = L.config.group && q.state === L.config.group ? groupCount(L, k) : q.state;
     const w = f.includes('decision-waiting') ? ` (${waitingWords(L, k).join(', ')})` : '';
-    out.push(`${top ? '' : pre + (last ? '└─ ' : '├─ ')}${q.id}  ${q.title}  · ${state}${q.adopted && q.adopted.imported ? ' (imported)' : ''}${f.length ? ' · ' + f.join(', ') + w : ''}`);
+    out.push(`${top ? '' : pre + (last ? '└─ ' : '├─ ')}${q.id}  ${q.title}  · ${state}${!q.adopted && q.imported_decision ? ' (imported)' : ''}${f.length ? ' · ' + f.join(', ') + w : ''}`);
     if (depth > 32) return;
     const kids = children(L, k);
     kids.forEach((c, i) => walk(c, top ? '' : pre + (last ? '   ' : '│  '), i === kids.length - 1, false, depth + 1));
@@ -331,7 +350,7 @@ function treeLines(L, roots) {
 function page(L, id) {
   const q = qOr(L, id);
   const n = node(L, id);
-  const out = [`## ${q.id} · ${q.title}`, `**${q.state}**${q.adopted ? ` · settled by ${q.adopted.decision}${q.adopted.imported ? ' (imported)' : ''}` : ''}${n.flags.length ? ' · ' + n.flags.join(', ') : ''}`];
+  const out = [`## ${q.id} · ${q.title}`, `**${q.state}**${q.adopted ? ` · adopted ${q.adopted.decision}` : q.imported_decision ? ` · imported as ${q.state} (${q.imported_decision.decision}; not adopted here)` : ''}${n.flags.length ? ' · ' + n.flags.join(', ') : ''}`];
   if (q.summary) out.push(q.summary);
   if (q.parent) out.push(`Parent · ${q.parent} · ${L.q[q.parent] ? L.q[q.parent].title : '(missing)'}`);
   for (const f of L.config.fields) if (q[f] != null && q[f] !== '') out.push(`**${f}**` + (Array.isArray(q[f]) ? '\n' + q[f].map(x => '- ' + x).join('\n') : ` · ${q[f]}`));
@@ -425,7 +444,7 @@ function independentReview(L, id) {
   // an imported settlement is the backlog's word, not evidence filed here
   // (round g-3 G3-8: "no current result yet" read as work still expected)
   const q = L.q[id];
-  if (!results.length && q && q.adopted && q.adopted.imported) return `no: settled by an imported decision (${q.adopted.decision}, the backlog's word); no result is recorded here`;
+  if (!results.length && q && !q.adopted && q.imported_decision) return `no: settled by an imported decision (${q.imported_decision.decision}, the backlog's word); no result is recorded here`;
   if (!results.length) return 'no: no current result yet';
   const reviews = recs.filter(v => v.kind === 'review' && SUPPORTS.includes(v.verdict) && results.some(r => r.id === v.target));
   if (!reviews.length) return `no: no supporting review of ${results.map(r => r.id).join(', ')} yet`;
@@ -463,7 +482,8 @@ function events(L) {
   for (const id of L.order) {
     const q = L.q[id];
     add(q.at, q.by, 'question', `${id} added${q.parent ? ' under ' + q.parent : ''}: ${q.title}`, id, id, q.assistant);
-    if (q.adopted) add(q.adopted.at, q.adopted.by, 'adopt', q.adopted.imported ? `${id} imported as ${q.state} (${q.adopted.decision})` : `adopted ${q.adopted.decision}: ${id} is ${q.state}`, q.adopted.decision, id);
+    if (q.imported_decision) add(q.imported_decision.at, q.imported_decision.by, 'import', `${id} imported as ${L.config.settled} (${q.imported_decision.decision})`, q.imported_decision.decision, id);
+    if (q.adopted) add(q.adopted.at, q.adopted.by, 'adopt', `adopted ${q.adopted.decision}: ${id} is ${q.state}`, q.adopted.decision, id);
   }
   for (const id of L.rorder) {
     const r = L.records[id];
@@ -556,8 +576,8 @@ function questionPut(t, a) {
   // an import updates a question's fields; it does not unsettle it, nor
   // move it backwards (round g-1 P-8): see forward
   if (t.imp && fields.state !== undefined && fields.state !== q.state) {
-    if (q.adopted) {   // settled stay settled; a backlog that disagrees is a conflict to report
-      if (fields.state !== L.config.settled) (t.conflicts = t.conflicts || []).push({ id, state: q.state, backlog: fields.state, adopted: q.adopted.decision });
+    if (settlement(q)) {   // settled stay settled; a backlog that disagrees is a conflict to report
+      if (fields.state !== L.config.settled) (t.conflicts = t.conflicts || []).push(Object.assign({ id, state: q.state, backlog: fields.state }, q.adopted ? { adopted: q.adopted.decision } : { imported_decision: q.imported_decision.decision }));
       delete fields.state;
     } else if (fields.state === L.config.settled) delete fields.state;   // the import's decision settles it (moved is reported there)
     else if (!forward(L, q.state, fields.state)) {
@@ -628,7 +648,7 @@ function recordAdd(t, a) {
   if (a.imported && !t.imp) fail('permission_denied', 'only lab.import records imported decisions', { fix: 'leave imported out' });
   // importing again: a question an import already settled keeps its decision
   // (any adopted question: a decision the lab adopted is not replaced by the backlog's)
-  if (a.imported && kind === 'decision' && L.q[qid] && L.q[qid].adopted) return recordView(L, L.records[L.q[qid].adopted.decision]);
+  if (a.imported && kind === 'decision' && settlement(L.q[qid])) return recordView(L, L.records[settlement(L.q[qid]).decision]);
   // contributors, tools and AI use
   let by, tools = a.tools, ai = a.ai_use;
   if (who.kind === 'identity') {
@@ -667,7 +687,7 @@ function recordAdd(t, a) {
   // an imported decision settles its question (design 14.1)
   if (kind === 'decision' && r.imported) {
     const q = L.q[qid];
-    q.adopted = { decision: r.id, by: who.id, at: r.at, imported: true };
+    q.imported_decision = { decision: r.id, by: who.id, at: r.at };
     q.state = r.action === 'resolve' ? L.config.settled : L.config.reopened;
     t.put('q/' + qid, q);
   }

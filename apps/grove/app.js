@@ -53,7 +53,9 @@ const markOf = state => {
   return 'hollow';
 };
 const flagChip = f => ({ disputed: h('span', { class: 'chip bad' }, 'disputed'), 'fresh-review-needed': h('span', { class: 'chip bad' }, 'fresh review'), 'decision-waiting': h('span', { class: 'chip ink' }, 'decision waiting') }[f] || h('span', { class: 'chip' }, f));
-const byText = r => (r.by || []).map(b => b.label || b.id).join(', ');
+// byText: who filed r; the page's assistant's records say so (round g-4 G4-3:
+// the contribution log showed the assistant's record as the person's)
+const byText = r => (r.by || []).map(b => (b.label || b.id) + ((b.roles || []).includes('assistant') ? ' (assistant)' : '')).join(', ');
 const whoEl = a => h('span', { class: 'who' + (a && Lab.isPerson(a) ? ' person' : ''), title: a || '' }, Lab.label(a) || '—');
 const qlink = (k, text) => h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:select?id=' + encodeURIComponent(k) }, text || k);
 const rlink = (k, text) => h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:record?id=' + encodeURIComponent(k) }, text || k);
@@ -200,7 +202,7 @@ const VIEWS = {
       doc.append(h('div', { class: 'note' }, path.slice(0, -1).map(k => [qlink(k), ' › ']), h('span', { class: 'qid' }, id)));
       doc.append(h('h1', null, q.title));
       doc.append(h('div', { class: 'qhead' }, h('span', { class: 'st' }, stateMark(q.state, { markOf }), q.state), h('span', { class: 'note' }, c.states[q.state] || ''),
-        q.adopted ? h('span', { class: 'note' }, q.adopted.imported ? '· imported as settled by ' : '· settled by ', rlink(q.adopted.decision)) : null, (q.flags || []).map(flagChip)));
+        q.adopted ? h('span', { class: 'note' }, '· adopted ', rlink(q.adopted.decision)) : q.imported_decision ? h('span', { class: 'note' }, '· imported as settled by ', rlink(q.imported_decision.decision), ' (the backlog\'s word, not adopted here)') : null, (q.flags || []).map(flagChip)));
       if (q.summary) doc.append(h('p', { html: GroveUI.inline(q.summary) }));
       for (const f of c.fields || []) if (q[f] != null && q[f] !== '' && !(Array.isArray(q[f]) && !q[f].length)) doc.append(h('h3', null, f), Array.isArray(q[f]) ? h('ul', null, q[f].map(x => h('li', { html: GroveUI.inline(String(x)) }))) : h('p', { html: GroveUI.inline(String(q[f])) }));
       if (q.next) doc.append(h('h3', null, 'Next'), h('p', { html: GroveUI.inline(q.next) }));
@@ -312,15 +314,13 @@ const VIEWS = {
     const body = h('div', { class: 'scroll' });
     const lbl = h('span', { class: 'lbl' });
     el.append(h('div', { class: 'toolbar' }, lbl), body);
-    let confirm = null;     // { q, d } the person is asked about
     const results = {};     // decision id → the last refusal or answer, kept across live updates
     async function adopt(q, d) {
-      results[d] = { pending: true }; confirm = null; up();
+      results[d] = { pending: true }; App.pendingAdopt = null; up();
       try { const n = await Lab.adopt(q, d); results[d] = { ok: `Adopted ${d}: ${q} is ${n.state}.` }; App.toast(`Adopted ${d} · ${q} is ${n.state}`); }
       catch (e) { results[d] = { err: refusal(e) }; }
       up();
     }
-    App.askAdopt = (q, d) => { confirm = { q, d }; App.select(q, { focus: false }); App.focus('review'); up(); };
     function up() {
       const S = Lab.S, who = S.who; const items = [];
       lbl.textContent = who.adoptable ? 'Decisions wait here until you adopt one. A resolve needs a result and a supporting review by an independent contributor.' : `You cannot adopt here: ${who.adopt.replace(/^no: /, '')}`;
@@ -329,16 +329,16 @@ const VIEWS = {
         for (const w of S.waiting[k] || []) {
           const d = S.byId[w.id]; if (!d) continue;
           const basis = (d.basis || []).map(b => S.byId[b]).filter(Boolean);
-          const res = results[d.id], asking = confirm && confirm.d === d.id;
+          const res = results[d.id], asking = App.pendingAdopt && App.pendingAdopt.d === d.id && !w.problems.length;
           items.push(h('div', { class: 'qitem live' + (asking ? ' asking' : '') }, h('h3', null, h('span', { class: 'chip ink' }, 'decision'), qlink(k), ' ', d.title),
             h('div', { class: 'note' }, `${d.id} · ${d.action} · by ${byText(d)} · ${Lab.when(d.at)}`),
             h('ul', { class: 'wlist' }, basis.map(b => h('li', null, rlink(b.id), ` ${b.kind}${b.outcome ? ' (' + b.outcome + ')' : b.verdict ? ' (' + b.verdict + ' ' + b.target + ')' : ''} · ${b.title} · by ${byText(b)}${Lab.current(b) ? '' : ' · not current'}`))),
-            w.problems.length ? h('div', { class: 'ok-line bad' }, 'Adopting will be refused: ' + w.problems.join('; ')) : d.action === 'resolve' ? h('div', { class: 'ok-line' }, 'A current result and an independent supporting review: a person can adopt it.') : null,
+            w.problems.length ? h('div', Object.assign({ class: 'ok-line bad' }, App.pendingAdopt && App.pendingAdopt.d === d.id ? { tabindex: '-1', 'data-focus': 'confirm' } : {}), 'Adopting will be refused: ' + w.problems.join('; ')) : d.action === 'resolve' ? h('div', { class: 'ok-line' }, 'A current result and an independent supporting review: a person can adopt it.') : null,
             // a decision adopting would refuse offers no Adopt (round g-3
             // G3-2); each control names its decision and question
             asking ? h('div', { class: 'confirm' }, h('p', { tabindex: '-1', 'data-focus': 'confirm' }, h('b', null, `Adopt ${d.id} on ${k}?`), ` “${d.title}”: ${k} becomes ${d.action === 'resolve' ? S.config.settled : S.config.reopened}. This is yours to decide: check the basis above.`),
-              h('div', { class: 'actions' }, h('button', { class: 'btn primary sm', onclick: () => adopt(k, d.id) }, `Yes, adopt ${d.id} on ${k}`), h('button', { class: 'btn sm', 'aria-label': `Cancel adopting ${d.id}`, onclick: () => { confirm = null; up(); } }, 'Cancel')))
-              : who.person ? h('div', { class: 'actions' }, w.problems.length ? null : h('button', { class: 'btn primary sm', disabled: res && res.pending ? true : null, onclick: () => { confirm = { q: k, d: d.id }; up(); } }, `Adopt ${d.id} (${k})…`), h('button', { class: 'btn sm', 'aria-label': `Open ${k}`, onclick: () => App.select(k, { focus: true }) }, 'Open the question')) : null,
+              h('div', { class: 'actions' }, h('button', { class: 'btn primary sm', onclick: () => adopt(k, d.id) }, `Yes, adopt ${d.id} on ${k}`), h('button', { class: 'btn sm', 'aria-label': `Cancel adopting ${d.id}`, onclick: () => { App.pendingAdopt = null; up(); } }, 'Cancel')))
+              : who.person ? h('div', { class: 'actions' }, w.problems.length ? null : h('button', { class: 'btn primary sm', disabled: res && res.pending ? true : null, onclick: () => { App.pendingAdopt = { q: k, d: d.id }; up(); } }, `Adopt ${d.id} (${k})…`), h('button', { class: 'btn sm', 'aria-label': `Open ${k}`, onclick: () => App.select(k, { focus: true }) }, 'Open the question')) : null,
             res && res.err ? refusalEl(res.err) : res && res.ok ? h('p', { class: 'ok' }, res.ok) : null));
         }
         if (fl.includes('disputed')) {
@@ -348,9 +348,9 @@ const VIEWS = {
         if (fl.includes('fresh-review-needed')) items.push(h('div', { class: 'qitem bad' }, h('h3', null, h('span', { class: 'chip bad' }, 'fresh review'), qlink(k), ' ', q.title), h('div', { class: 'note' }, 'Evidence behind the adopted decision was corrected or withdrawn since it was adopted.')));
       }
       // an adopt link for a decision that no longer waits (adopted meanwhile, or never a decision)
-      if (confirm && !(S.waiting[confirm.q] || []).some(w => w.id === confirm.d)) {
-        const d = S.byId[confirm.d];
-        items.unshift(h('div', { class: 'qitem bad' }, h('h3', null, 'Nothing to adopt'), h('p', { class: 'note' }, d ? `${confirm.d} is not a decision waiting on ${confirm.q}.` : `There is no record ${confirm.d}.`), h('div', { class: 'actions' }, h('button', { class: 'btn sm', onclick: () => { confirm = null; up(); } }, 'OK'))));
+      if (App.pendingAdopt && !(S.waiting[App.pendingAdopt.q] || []).some(w => w.id === App.pendingAdopt.d)) {
+        const d = S.byId[App.pendingAdopt.d];
+        items.unshift(h('div', { class: 'qitem bad' }, h('h3', null, 'Nothing to adopt'), h('p', { class: 'note' }, d ? `${App.pendingAdopt.d} is not a decision waiting on ${App.pendingAdopt.q}.` : `There is no record ${App.pendingAdopt.d}.`), h('div', { class: 'actions' }, h('button', { class: 'btn sm', onclick: () => { App.pendingAdopt = null; up(); } }, 'OK'))));
       }
       const st = body.scrollTop;
       const hadFocus = body.contains(document.activeElement);
@@ -719,6 +719,11 @@ App.select = (id, o = {}) => {
   if (r) { App.sel.rec = id; App.sel.q = r.question; saveSel(); refresh(); if (o.focus !== false) App.focus('records'); return { record: id, question: r.question }; }
   throw new GroveError(`nothing called '${id}'${near(id, S.order) ? `; did you mean '${near(id, S.order)}'?` : ''}`, 'select takes a question id or a record (r0012)', 'LookupError');
 };
+// askAdopt opens Review with decision d on question q asking to be adopted.
+// Review may not be mounted yet (round g-4 G4-1: a lab:adopt link did
+// nothing when Review had never been shown): the request is kept in
+// App.pendingAdopt, and focusing Review mounts it and shows it.
+App.askAdopt = (q, d) => { App.pendingAdopt = { q, d }; App.select(q, { focus: false }); App.focus('review'); };
 // link follows a lab: link. from: 'agent' when the assistant follows one itself: it cannot adopt.
 App.link = (href, from) => {
   let u; try { u = new URL(String(href).replace(/^lab:/, 'lab://x/')); } catch { App.toast('unknown lab link ' + href, true); return; }
@@ -803,7 +808,7 @@ function updateHeader() {
   const settled = S.order.filter(k => S.questions[k].state === S.config.settled).length;
   const waiting = waitingCount();
   H.pills.replaceChildren(
-    h('button', { class: 'pill', title: 'Questions; settled ones have an adopted decision', onclick: () => App.focus('tree') }, h('b', null, S.order.length), h('span', null, `questions · ${settled} ${S.config.settled}`)),
+    h('button', { class: 'pill', title: 'Questions; settled ones have an adopted decision, or one imported from the backlog', onclick: () => App.focus('tree') }, h('b', null, S.order.length), h('span', null, `questions · ${settled} ${S.config.settled}`)),
     h('button', { class: 'pill' + (waiting ? ' bad' : ''), title: 'Questions with a waiting decision, a dispute or a review to renew: Review lists them', 'aria-label': `${waiting} need your attention`, onclick: () => App.focus('review') }, h('b', null, waiting), h('span', null, 'need your attention')));
   const w = S.who;
   H.you.replaceChildren(h('button', { class: 'pill', title: `adopt: ${w.adopt}`, onclick: () => App.focus('people') }, h('b', null, w.label || w.id), h('span', null, w.level || 'guest'), w.adoptable ? h('span', { class: 'chip ink' }, 'can adopt') : w.writes ? null : h('span', { class: 'chip' }, 'read only')));
