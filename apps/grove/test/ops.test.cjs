@@ -775,3 +775,41 @@ test('Grove claims that are not claims make an invalid identity, never a person'
   assert.equal(mint(L, 'dlg_plain', { parent: 'dlg_me' }).whoami().kind, 'person');
   assert.equal(L.me.node('T7').title, 'other');
 });
+
+// Codex review of PR 59/60, P2: a coordinator scoped to T6 may not take a
+// question outside it and move it under T6, nor move one of its own out.
+test('question.put moves a question only from and to the identity\'s questions', () => {
+  const L = seeded();
+  L.me.question('T7', { parent: 'T', title: 'other' });
+  L.me.question('T6a', { parent: 'T6', title: 'a part of T6' });
+  const co = mint(L, 'dlg_co', { name: 'coordinator', grove: { role: 'coordinator', questions: ['T6'], provider: 'Anthropic', model: 'Claude Opus 5.5' } });
+  fixOf(() => co.question('T7', { parent: 'T6', title: 'mine now' }), 'permission_denied', /claims include T7/);   // outside, moved in
+  fixOf(() => co.question('T7', { title: 'renamed' }), 'permission_denied', /claims include T7/);                  // outside, in place
+  assert.deepEqual([L.me.node('T7').parent, L.me.node('T7').title], ['T', 'other']);
+  fixOf(() => co.question('T6a', { parent: 'T7' }), 'permission_denied', /claims include T7/);                    // inside, moved out
+  assert.equal(L.me.node('T6a').parent, 'T6');
+  fixOf(() => co.question('T6a', { parent: null }), 'permission_denied', /a person moves it/);                       // inside, moved to the top
+  assert.equal(L.me.node('T6a').parent, 'T6');
+  // inside, and staying inside: allowed; a new question under T6 too
+  assert.equal(co.question('T6a', { title: 'a part of T6, renamed' }).title, 'a part of T6, renamed');
+  assert.equal(co.question('T6b', { parent: 'T6', title: 'new' }).parent, 'T6');
+  assert.equal(co.question('T6b', { parent: 'T6' }).parent, 'T6');
+  fixOf(() => co.question('T7b', { parent: 'T7', title: 'new' }), 'permission_denied', /claims include T7b/);
+  // a coordinator over the whole lab moves anything anywhere, the top level too
+  const all = mint(L, 'dlg_all', { name: 'lab coordinator', grove: { role: 'coordinator', provider: 'Anthropic', model: 'Claude Opus 5.5' } });
+  assert.equal(all.question('T7', { parent: 'T6' }).parent, 'T6');
+  assert.equal(all.question('T7', { parent: null }).parent, null);
+});
+
+// Codex review of PR 59/60, P2: link.rm checks the origin as link.add does.
+test('link.rm removes only links that start from the identity\'s questions', () => {
+  const L = seeded();
+  L.me.question('T7', { parent: 'T', title: 'other' });
+  L.me.link('T7', 'uses', 'T', { reason: 'the person linked it' });
+  L.me.link('T6', 'uses', 'T', { reason: 'the person linked it' });
+  const co = mint(L, 'dlg_co', { name: 'coordinator', grove: { role: 'coordinator', questions: ['T6'], provider: 'Anthropic', model: 'Claude Opus 5.5' } });
+  fixOf(() => co.unlink('T7', 'uses', 'T'), 'permission_denied', /claims include T7/);
+  assert.equal(L.me.links({ origin: 'T7' }).length, 1);
+  assert.equal(co.unlink('T6', 'uses', 'T').removed, 'T6~uses~T');
+  assert.equal(L.me.links({ origin: 'T6' }).length, 0);
+});

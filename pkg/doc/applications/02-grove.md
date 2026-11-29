@@ -61,6 +61,9 @@ model it discloses: `provider`, `model` (required except for evaluators),
 the chain claims more than its parent may hand out, or has Grove claims that
 are not such an object (such an identity may only read; it is never its
 person), and `adopt`: whether you can adopt here, and if not what you lack.
+An identity changes a question only where the question is now (one of its
+questions, or under one) and moves it only to under one of them; it removes
+a link only from one of its questions, as it adds one.
 
 The shape of the claims for each role (give them to `slop delegate new
 <name> --store <lab> --level interact --claims grove='…'`; a coordinator also
