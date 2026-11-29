@@ -94,9 +94,9 @@ func (d *Registry) RedeemLink(ctx context.Context, store, token, subject, have s
 	wrote := false
 	err := d.Tx(ctx, func(tx *sql.Tx) error {
 		now := d.NowMs()
-		var level string
-		err := tx.QueryRowContext(ctx, `SELECT id, level FROM links WHERE token_hash = ? AND store = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`,
-			ids.Hash(token), store, now).Scan(&id, &level)
+		var level, issuer string
+		err := tx.QueryRowContext(ctx, `SELECT id, level, created_by FROM links WHERE token_hash = ? AND store = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`,
+			ids.Hash(token), store, now).Scan(&id, &level, &issuer)
 		if errors.Is(err, sql.ErrNoRows) {
 			return sysdb.ErrNotFound
 		}
@@ -106,9 +106,9 @@ func (d *Registry) RedeemLink(ctx context.Context, store, token, subject, have s
 		if sysdb.LevelRank[have] >= sysdb.LevelRank[level] {
 			return nil // a link never lowers, and adds nothing here
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO grants (store, subject, level, via, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)
-			ON CONFLICT (store, subject, via) DO UPDATE SET level = excluded.level, created_at = excluded.created_at`,
-			store, subject, level, id, subject, now); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO grants (store, subject, level, via, issuer, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (store, subject, via) DO UPDATE SET level = excluded.level, issuer = excluded.issuer, created_at = excluded.created_at`,
+			store, subject, level, id, issuer, subject, now); err != nil {
 			return err
 		}
 		wrote = true

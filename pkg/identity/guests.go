@@ -68,7 +68,7 @@ func (d *Accounts) DeleteGuest(ctx context.Context, id string) error {
 
 // SubjectGrants lists every grant to one subject.
 func (d *Accounts) SubjectGrants(ctx context.Context, subject string) ([]sysdb.Grant, error) {
-	rows, err := d.QueryContext(ctx, `SELECT store, subject, level, via, coalesce(created_by, ''), created_at FROM grants WHERE subject = ? ORDER BY store`, subject)
+	rows, err := d.QueryContext(ctx, `SELECT store, subject, level, via, issuer, coalesce(created_by, ''), created_at FROM grants WHERE subject = ? ORDER BY store`, subject)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +76,7 @@ func (d *Accounts) SubjectGrants(ctx context.Context, subject string) ([]sysdb.G
 	out := []sysdb.Grant{}
 	for rows.Next() {
 		var g sysdb.Grant
-		if err := rows.Scan(&g.Store, &g.Subject, &g.Level, &g.Via, &g.CreatedBy, &g.CreatedAt); err != nil {
+		if err := rows.Scan(&g.Store, &g.Subject, &g.Level, &g.Via, &g.Issuer, &g.CreatedBy, &g.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, g)
@@ -99,9 +99,10 @@ func (d *Accounts) MoveGrants(ctx context.Context, from, to string) ([]string, e
 			_ = tx.QueryRowContext(ctx, `SELECT level FROM grants WHERE store = ? AND subject = ?
 				ORDER BY CASE level WHEN 'owner' THEN 4 WHEN 'admin' THEN 3 WHEN 'interact' THEN 2 ELSE 1 END DESC LIMIT 1`, g.Store, to).Scan(&had)
 			if sysdb.LevelRank[had] < sysdb.LevelRank[g.Level] {
-				if _, err := tx.ExecContext(ctx, `INSERT INTO grants (store, subject, level, via, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)
-					ON CONFLICT (store, subject, via) DO UPDATE SET level = excluded.level, created_at = excluded.created_at`,
-					g.Store, to, g.Level, g.Via, to, now); err != nil {
+				// The issuer stays: the claimed grant spends the same authority.
+				if _, err := tx.ExecContext(ctx, `INSERT INTO grants (store, subject, level, via, issuer, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+					ON CONFLICT (store, subject, via) DO UPDATE SET level = excluded.level, issuer = excluded.issuer, created_at = excluded.created_at`,
+					g.Store, to, g.Level, g.Via, g.Issuer, to, now); err != nil {
 					return err
 				}
 			}

@@ -45,29 +45,33 @@ type StoreRow struct {
 
 // Grant gives a subject a level on a store.
 type Grant struct {
-	Store     string `json:"store"`
-	Subject   string `json:"subject"`
-	Level     string `json:"level"`
-	Via       string `json:"via"`
-	CreatedBy string `json:"createdBy,omitempty"`
+	Store   string `json:"store"`
+	Subject string `json:"subject"`
+	Level   string `json:"level"`
+	Via     string `json:"via"`
+	// Issuer is whose authority the grant spends (SLOP3-028 D3): a person
+	// id, store:<id>, or "system" (always live). It counts only while the
+	// issuer still holds its level on the store. A link grant's issuer is
+	// the link's creator.
+	Issuer    string `json:"issuer"`
+	CreatedBy string `json:"createdBy,omitempty"` // who wrote the row (the redeemer, for a link grant)
 	CreatedAt int64  `json:"createdAt"`
 	// Link is the share link a grant came from (via = its id), read with
 	// the grant: a link grant counts only while the link does (SLOP3-007).
 	Link *GrantLink `json:"-"`
-	// Inactive says why a link grant no longer counts (grant.ls fills it).
+	// Inactive says why a grant no longer counts (grant.ls fills it).
 	Inactive string `json:"inactive,omitempty"`
 }
 
 // GrantLink is the state of the link behind a grant.
 type GrantLink struct {
-	Creator   string // who made the link: their level bounds it
 	Level     string // the level the link gives
 	RevokedAt int64  // 0: not revoked
 	ExpiresAt int64  // 0: never
 }
 
 // Live reports whether the link still stands at now (ms): not revoked, not
-// expired. Its creator's level is checked by the caller (access), which
+// expired. Its issuer's level is checked by the caller (access), which
 // can compute levels.
 func (l *GrantLink) Live(now int64) bool {
 	return l.RevokedAt == 0 && (l.ExpiresAt == 0 || l.ExpiresAt > now)

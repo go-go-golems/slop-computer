@@ -159,7 +159,8 @@ Sources:
 - the **admin** role: `admin` on every store;
 - every live **grant** that names you or a group you are in: at most
   `admin`. A grant of `owner` gives `admin`; ownership comes only from
-  being the owner;
+  being the owner. A grant is live while its **issuer** still holds its
+  level (see Grants);
 - a store acting on itself: `owner`.
 
 Ceilings:
@@ -210,15 +211,27 @@ everywhere, and a store's actor holds only grants made to `store:<id>`.
 ```bash
 $ slop grant set notes @member view
 $ slop grant ls notes -o table
-CREATEDAT      CREATEDBY                     LEVEL  STORE  SUBJECT  VIA
-1795564326045  usr_968742abdb3c7862154e0636  view   notes  @member  direct
+CREATEDAT      CREATEDBY                     ISSUER                        LEVEL  STORE  SUBJECT  VIA
+1795564326045  usr_968742abdb3c7862154e0636  usr_968742abdb3c7862154e0636  view   notes  @member  direct
 $ slop grant rm notes @member            # all of @member's grants on notes
 $ slop grant rm kitchen vis_bb26… --via lnk_70626eda09221bd4ec30cff7   # only the one a link gave
 ```
 
 `VIA` says where a grant came from: `direct` (`grant set`) or the id of the
-share link that gave it. `grant ls` marks a grant that no longer counts with
-`inactive` and the reason.
+share link that gave it. `ISSUER` is whose authority it spends: whoever ran
+`grant set` (for a link grant, the link's maker; for the kernel's,
+`system`). A grant counts only while its issuer still holds the level it
+gave on that store (at most `admin`), so when Ada, an admin of `notes` by
+a grant, gives Bob `view` and later loses her own grant, Bob's `view` stops
+counting too; if she regains it, Bob's counts again. To judge an issuer,
+slop looks at what they hold without grants (ownership, the admin role)
+plus the grants made by the store's owner or the system, so grants never
+hold each other up: if Ada and Bob grant each other, neither counts unless
+one of them holds the level some other way. The owner's and the system's
+grants count as long as the owner is not disabled; an admin's as long as
+they stay admin. `grant ls` marks a grant that no longer counts with
+`inactive` and the reason, and `explain can` shows it as `grant … ignored:
+its issuer … no longer holds …`.
 
 ## Share links
 

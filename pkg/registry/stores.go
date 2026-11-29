@@ -166,8 +166,8 @@ func (d *Registry) RemoveStore(ctx context.Context, actor, via, id string) error
 
 // Grants lists a store's grants.
 func (d *Registry) Grants(ctx context.Context, store string) ([]sysdb.Grant, error) {
-	rows, err := d.QueryContext(ctx, `SELECT g.store, g.subject, g.level, g.via, coalesce(g.created_by, ''), g.created_at,
-		l.id, coalesce(l.created_by, ''), coalesce(l.level, ''), coalesce(l.revoked_at, 0), coalesce(l.expires_at, 0)
+	rows, err := d.QueryContext(ctx, `SELECT g.store, g.subject, g.level, g.via, g.issuer, coalesce(g.created_by, ''), g.created_at,
+		l.id, coalesce(l.level, ''), coalesce(l.revoked_at, 0), coalesce(l.expires_at, 0)
 		FROM grants g LEFT JOIN links l ON l.id = g.via WHERE g.store = ? ORDER BY g.subject, g.via`, store)
 	if err != nil {
 		return nil, err
@@ -178,8 +178,8 @@ func (d *Registry) Grants(ctx context.Context, store string) ([]sysdb.Grant, err
 		var g sysdb.Grant
 		var link sql.NullString
 		var gl sysdb.GrantLink
-		if err := rows.Scan(&g.Store, &g.Subject, &g.Level, &g.Via, &g.CreatedBy, &g.CreatedAt,
-			&link, &gl.Creator, &gl.Level, &gl.RevokedAt, &gl.ExpiresAt); err != nil {
+		if err := rows.Scan(&g.Store, &g.Subject, &g.Level, &g.Via, &g.Issuer, &g.CreatedBy, &g.CreatedAt,
+			&link, &gl.Level, &gl.RevokedAt, &gl.ExpiresAt); err != nil {
 			return nil, err
 		}
 		if link.Valid {
@@ -190,7 +190,9 @@ func (d *Registry) Grants(ctx context.Context, store string) ([]sysdb.Grant, err
 	return out, rows.Err()
 }
 
-// SetGrant gives subject a level on store (replacing the grant with the same via).
+// SetGrant gives subject a level on store (replacing the grant with the
+// same via), issued by actor: it counts while actor holds the level there
+// ("" is the system's).
 func (d *Registry) SetGrant(ctx context.Context, actor, via string, g sysdb.Grant) (sysdb.Grant, error) {
 	if !sysdb.ValidLevel(g.Level) {
 		return g, errors.New("level must be view, interact, admin or owner")
@@ -198,13 +200,17 @@ func (d *Registry) SetGrant(ctx context.Context, actor, via string, g sysdb.Gran
 	if g.Via == "" {
 		g.Via = "direct"
 	}
+	g.Issuer = actor
+	if g.Issuer == "" {
+		g.Issuer = "system"
+	}
 	g.CreatedBy, g.CreatedAt = actor, d.NowMs()
 	err := d.Tx(ctx, func(tx *sql.Tx) error {
 		var before string
 		_ = tx.QueryRowContext(ctx, `SELECT level FROM grants WHERE store = ? AND subject = ? AND via = ?`, g.Store, g.Subject, g.Via).Scan(&before)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO grants (store, subject, level, via, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)
-			ON CONFLICT (store, subject, via) DO UPDATE SET level = excluded.level, created_by = excluded.created_by, created_at = excluded.created_at`,
-			g.Store, g.Subject, g.Level, g.Via, sysdb.NullStr(actor), g.CreatedAt); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO grants (store, subject, level, via, issuer, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (store, subject, via) DO UPDATE SET level = excluded.level, issuer = excluded.issuer, created_by = excluded.created_by, created_at = excluded.created_at`,
+			g.Store, g.Subject, g.Level, g.Via, g.Issuer, sysdb.NullStr(actor), g.CreatedAt); err != nil {
 			return err
 		}
 		_, err := sysdb.Log(ctx, tx, g.CreatedAt, actor, via, "grant "+g.Subject+" "+g.Level+" on "+g.Store,
