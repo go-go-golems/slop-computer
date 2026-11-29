@@ -80,6 +80,7 @@ func runServer(parent context.Context, cfg *config.Config) error {
 		return err
 	}
 	defer env.K.Close()
+	defer env.Eval.Close()
 	srv, err := host.Build(ctx, cfg, sys, env)
 	if err != nil {
 		return err

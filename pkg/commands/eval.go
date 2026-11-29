@@ -2,18 +2,12 @@ package commands
 
 import (
 	"context"
-	"time"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
 	"github.com/go-go-golems/slop-computer/pkg/jseval"
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
-
-// EvalTimeout bounds one eval program.
-var EvalTimeout = 60 * time.Second
-
-const maxEvalLogs = 1000
 
 func evalVerbs(e evalEnv) []*verbs.Verb {
 	// Effect program: a read token may start it, because each verb the
@@ -30,31 +24,27 @@ func evalVerbs(e evalEnv) []*verbs.Verb {
 		}}.Verb()}
 }
 
-// runEval runs a program in a fresh runtime. Each verb it calls is a
-// separate, synchronous call with the caller's identity (via eval), so
-// every check applies exactly as from the CLI.
+// runEval runs a program in a worker process (pkg/jseval, SLOP3-029).
+// Each verb it calls comes back here and is a separate, synchronous call
+// with the caller's identity (via eval), so every check applies exactly as
+// from the CLI; the worker holds no principal.
 func runEval(ctx context.Context, e evalEnv, p access.Principal, source string, args any, readOnly, ts bool) (any, error) {
+	if e.Pool == nil {
+		return nil, verbs.Errf("unavailable", "eval has no worker pool on this server")
+	}
 	inner := p.Through("eval")
-	vm := jseval.New()
-	logs := &jseval.Lines{Lines: []string{}, MaxLines: maxEvalLogs}
-	jseval.Scope(vm, evalScope(e.Verbs), func(name string, a map[string]any) (any, *verbs.Error) {
-		v, _ := e.Verbs.Get(name)
+	job := jseval.Job{Source: source, Args: args, TS: ts, Verbs: evalScope(e.Verbs)}
+	return e.Pool.Run(ctx, job, func(ctx context.Context, name string, a map[string]any) (any, error) {
+		v, ok := e.Verbs.Get(name)
+		if !ok || v.Name == "eval" {
+			return nil, verbs.Errf("internal", "eval cannot call %s", name)
+		}
 		// Each step by its effect: a program (app.verb) may write.
 		if readOnly && v.Effect != access.EffectRead {
 			return nil, verbs.Errf("permission_denied", "%s may write, and this program is read-only", v.Name)
 		}
-		res, err := e.Verbs.Call(ctx, inner, name, a)
-		if err != nil {
-			return nil, verbs.AsError(err)
-		}
-		return res, nil
-	}, logs)
-	out, err := jseval.Run(ctx, vm, jseval.Program{Source: source, Args: args, TS: ts}, EvalTimeout)
-	if err != nil {
-		err.Extra = map[string]any{"logs": logs.Lines}
-		return nil, err
-	}
-	return map[string]any{"result": jseval.DecodeJSON(out), "logs": logs.Lines}, nil
+		return e.Verbs.Call(ctx, inner, name, a)
+	})
 }
 
 // evalScope is every verb a program can call: all but eval itself.

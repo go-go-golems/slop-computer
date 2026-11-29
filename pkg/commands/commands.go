@@ -11,6 +11,7 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/billing/stripe"
 	capsample "github.com/go-go-golems/slop-computer/pkg/caps/sample"
 	"github.com/go-go-golems/slop-computer/pkg/config"
+	"github.com/go-go-golems/slop-computer/pkg/jseval"
 	"github.com/go-go-golems/slop-computer/pkg/llm"
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
@@ -26,9 +27,10 @@ func Verbs(e *Env) []*verbs.Verb {
 		confirm *verbs.Confirmations
 		table   *verbs.Table
 		people  peopleEnv
+		pool    *jseval.Pool
 	)
 	if e != nil {
-		k, cfg, a, confirm, table = kernelEnv{K: e.K}, e.Cfg, e.A, e.Confirm, e.Verbs
+		k, cfg, a, confirm, table, pool = kernelEnv{K: e.K}, e.Cfg, e.A, e.Confirm, e.Verbs, e.Eval
 		if e.K != nil {
 			people = peopleEnv{People: e.K.People, Sys: e.K.Sys}
 		}
@@ -42,7 +44,7 @@ func Verbs(e *Env) []*verbs.Verb {
 	}
 	groups := [][]*verbs.Verb{
 		accessVerbs(actorEnv{k, a}, table), actorVerbs(actorEnv{k, a}), billingVerbs(billingEnv{k, cfg, service}),
-		confirmVerbs(confirmEnv{confirm, cfg}), dataVerbs(k), docsVerbs(k), evalVerbs(evalEnv{table, cfg}),
+		confirmVerbs(confirmEnv{confirm, cfg}), dataVerbs(k), docsVerbs(k), evalVerbs(evalEnv{table, cfg, pool}),
 		filesVerbs(filesEnv{k, a}), mountVerbs(mountEnv{k, cfg, a}), peopleVerbs(people),
 		policyVerbs(policyEnv{k, cfg, a}), previewVerbs(previewEnv{k, cfg}), storeVerbs(k), appVerbs(appVerbsEnv{k, table, appverbs.NewCache(64), a}),
 	}

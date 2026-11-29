@@ -31,6 +31,7 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/httpx"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
 	"github.com/go-go-golems/slop-computer/pkg/ids"
+	"github.com/go-go-golems/slop-computer/pkg/jseval"
 	"github.com/go-go-golems/slop-computer/pkg/kernel"
 	"github.com/go-go-golems/slop-computer/pkg/llm"
 	"github.com/go-go-golems/slop-computer/pkg/llm/gepp"
@@ -117,13 +118,42 @@ func (s *Server) setupLLM(ctx context.Context) error {
 // minter goes to identity (through the kernel), the apps minter to the
 // actor runtime (Self) and the kernel's to the kernel. internal/archtest
 // checks that nothing else calls it.
+//
+// It also makes the pool of eval's worker processes (SLOP3-029), which
+// starts none until the server starts (ListenAndServe warms it) or a
+// program runs; ListenAndServe closes it when it stops, and so must a
+// caller that never serves.
 func Open(cfg *config.Config, sys *sysdb.DB) (*commands.Env, error) {
 	credentials, apps, kern := access.NewMinters()
 	k, err := kernel.New(cfg, sys, credentials, kern)
 	if err != nil {
 		return nil, err
 	}
-	return &commands.Env{Cfg: cfg, K: k, A: actor.New(k, apps)}, nil
+	pool, err := evalPool(cfg)
+	if err != nil {
+		k.Close()
+		return nil, err
+	}
+	return &commands.Env{Cfg: cfg, K: k, A: actor.New(k, apps), Eval: pool}, nil
+}
+
+// evalWorker is how the pool starts a worker: this binary's eval-worker
+// (the tests' TestMain makes the test binary one).
+var evalWorker = jseval.SelfCommand
+
+// evalPool makes the eval worker pool for cfg.
+func evalPool(cfg *config.Config) (*jseval.Pool, error) {
+	cmd, err := evalWorker()
+	if err != nil {
+		return nil, fmt.Errorf("eval workers: %w", err)
+	}
+	e := cfg.Eval
+	idle := 1
+	if e.Idle != nil {
+		idle = *e.Idle
+	}
+	return jseval.NewPool(jseval.Config{Command: cmd, Workers: e.Workers, Idle: idle, MemoryMB: e.MemoryMB,
+		Timeout: time.Duration(e.TimeoutS) * time.Second, MaxCalls: e.MaxCalls})
 }
 
 // New builds a server.
@@ -254,6 +284,9 @@ func (s *Server) mainRoutes(m *http.ServeMux) {
 // ListenAndServe runs the server until ctx ends.
 func (s *Server) ListenAndServe(ctx context.Context) error {
 	srv := &http.Server{Addr: s.Cfg.Listen, Handler: s, ReadHeaderTimeout: 10 * time.Second}
+	if s.Env.Eval != nil {
+		s.Env.Eval.Warm()
+	}
 	if s.Env.A != nil {
 		s.Env.A.Start(ctx)
 	}
@@ -296,6 +329,9 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(c)
+		if s.Env.Eval != nil {
+			s.Env.Eval.Close() // after the requests: their programs ended with them
+		}
 	}()
 	err := srv.ListenAndServe()
 	if err == http.ErrServerClosed {

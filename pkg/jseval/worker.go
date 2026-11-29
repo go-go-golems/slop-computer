@@ -36,28 +36,12 @@ func (c WorkerConfig) Args() []string {
 // a program runs comes before the limits. It returns only on a protocol
 // error or a limit it could not set; the caller exits non-zero.
 func WorkerMain(args []string) error {
-	fs := flag.NewFlagSet("eval-worker", flag.ContinueOnError)
-	c := WorkerConfig{}
-	fs.IntVar(&c.MemoryMB, "memory-mb", 512, "memory limit (RLIMIT_DATA), MiB")
-	fs.IntVar(&c.CPUSeconds, "cpu-seconds", 70, "CPU time per job (RLIMIT_CPU), seconds")
-	fs.IntVar(&c.Jobs, "jobs", 100, "jobs before the worker is retired")
-	if err := fs.Parse(args); err != nil {
+	c, err := WorkerSetup(args)
+	if err != nil {
 		return err
 	}
-	if c.MemoryMB <= 0 || c.CPUSeconds <= 0 || c.Jobs <= 0 {
-		return fmt.Errorf("eval-worker: --memory-mb, --cpu-seconds and --jobs must be positive")
-	}
-	if err := setLimits(c); err != nil {
-		return fmt.Errorf("eval-worker: %w", err)
-	}
-	xcpu := make(chan os.Signal, 1)
-	signal.Notify(xcpu, syscall.SIGXCPU)
-	go func() {
-		<-xcpu
-		os.Exit(ExitCPU)
-	}()
 	peak := watchHeap(uint64(c.MemoryMB) << 20)
-	err := serve(os.Stdin, os.Stdout, hooks{
+	err = serve(os.Stdin, os.Stdout, hooks{
 		beforeJob: func(Limits) error { return jobCPU(c) },
 		peak:      peak,
 	})
@@ -66,6 +50,33 @@ func WorkerMain(args []string) error {
 		os.Exit(ExitBroken)
 	}
 	return nil
+}
+
+// WorkerSetup is WorkerMain before it serves: it parses the worker's flags
+// and limits the process (SIGXCPU exits ExitCPU). Tests' fake workers use
+// it to be limited exactly as a real one.
+func WorkerSetup(args []string) (WorkerConfig, error) {
+	fs := flag.NewFlagSet("eval-worker", flag.ContinueOnError)
+	c := WorkerConfig{}
+	fs.IntVar(&c.MemoryMB, "memory-mb", 512, "what a program may add to the idle worker's memory (RLIMIT_DATA), MiB")
+	fs.IntVar(&c.CPUSeconds, "cpu-seconds", 70, "CPU time per job (RLIMIT_CPU), seconds")
+	fs.IntVar(&c.Jobs, "jobs", 100, "jobs before the worker is retired")
+	if err := fs.Parse(args); err != nil {
+		return c, err
+	}
+	if c.MemoryMB <= 0 || c.CPUSeconds <= 0 || c.Jobs <= 0 {
+		return c, fmt.Errorf("eval-worker: --memory-mb, --cpu-seconds and --jobs must be positive")
+	}
+	if err := setLimits(c); err != nil {
+		return c, fmt.Errorf("eval-worker: %w", err)
+	}
+	xcpu := make(chan os.Signal, 1)
+	signal.Notify(xcpu, syscall.SIGXCPU)
+	go func() {
+		<-xcpu
+		os.Exit(ExitCPU)
+	}()
+	return c, nil
 }
 
 // jobCPU gives the next job c.CPUSeconds of CPU time from now: the soft
