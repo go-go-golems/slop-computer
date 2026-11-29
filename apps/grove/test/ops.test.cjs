@@ -28,15 +28,18 @@ function memLab() {
 const session = { id: 'usr_m', name: 'Manuel', level: 'owner', guest: false, claims: null, via: { door: 'page', kind: 'session' } };
 const guest = { id: 'vis_g', level: 'view', guest: true, claims: null, via: { door: 'page', kind: 'session' } };
 // delegates as slop shows them to the actor (ctx.visitor.via.delegate and
-// ctx.visitor.claims): each {name, parent, grove} with grove its Grove claims
+// ctx.visitor.claims): each {name, parent, grove} with grove its Grove
+// claims; a delegate without the key has none (claimed false), one with
+// grove: null has null claims (claimed true)
 const DELEGATES = {};
 function asDelegate(id, door) {
   const chain = [];
   for (let d = id; d; d = DELEGATES[d].parent) chain.unshift(d);
-  const claims = chain.map(d => DELEGATES[d].grove || null);
-  const nearest = claims.filter(Boolean).pop() || null;
-  return { id: 'usr_m', name: 'Manuel', level: 'owner', guest: false, claims: nearest,
-    via: { door: door || 'mcp', kind: 'delegate', delegate: { id, name: DELEGATES[id].name, parent: DELEGATES[id].parent || null, chain, claims } } };
+  const claimed = chain.map(d => 'grove' in DELEGATES[d]);
+  const claims = chain.map((d, i) => claimed[i] ? DELEGATES[d].grove : null);
+  const at = claimed.lastIndexOf(true);
+  return { id: 'usr_m', name: 'Manuel', level: 'owner', guest: false, claims: at >= 0 ? claims[at] : null,
+    via: { door: door || 'mcp', kind: 'delegate', delegate: { id, name: DELEGATES[id].name, parent: DELEGATES[id].parent || null, chain, claims, claimed } } };
 }
 // mint records a delegate (slop delegate new … --claims grove='{…}') and returns its caller
 function mint(L, id, o) { DELEGATES[id] = Object.assign({ name: id }, o); return L.as(asDelegate(id)); }
@@ -737,4 +740,38 @@ test('overview reads attention, not check\'s words; a correction takes a disclos
   const c = me.correct(r2.id, { title: 'found, measured again', ai_use: 'used', tools: [{ kind: 'model', provider: 'P', name: 'M' }] });
   assert.equal(c.ai_use, 'used');
   assert.deepEqual(c.tools.map(t => t.name), ['M']);
+});
+
+// Codex review of PR 59/60, P1: a link whose Grove claims are not claims
+// (null, a list, a string, false, {}) is a link with Grove claims all the
+// same: its delegate is an identity that may only read, never its person.
+// slop refuses such claims at mint; a delegate made before it did still
+// carries them.
+test('Grove claims that are not claims make an invalid identity, never a person', () => {
+  const L = seeded();
+  L.me.question('T7', { parent: 'T', title: 'other' });
+  const disclose = { provider: 'Anthropic', model: 'Claude Opus 5.5' };
+  mint(L, 'dlg_co', { name: 'coordinator', grove: Object.assign({ role: 'coordinator', questions: ['T6'] }, disclose) });
+  for (const [i, bad] of [null, [], '', false, 0, {}, 'coordinator'].entries()) {
+    const w = mint(L, 'dlg_bad' + i, { parent: 'dlg_co', grove: bad });
+    const who = w.whoami();
+    assert.equal(who.kind, 'identity', JSON.stringify(bad));
+    assert.match(who.invalid || '', new RegExp(`^dlg_bad${i}: `), JSON.stringify(bad));
+    code(() => w.question('T7', { title: 'escaped' }), 'permission_denied');              // outside the coordinator's questions
+    code(() => w.record('attempt', 'T7', { title: 'x' }), 'permission_denied');
+    code(() => w.record('attempt', 'T6', { title: 'x', ai_use: 'none', tools: [] }), 'permission_denied');   // no filing without the disclosure
+    code(() => w.call('direction.add', { id: 'd' + i, person: 'x' }), 'permission_denied');                // nor what only a person runs
+    assert.equal(w.node('T6').id, 'T6');   // it still reads
+  }
+  // a delegate without Grove claims below such a link is that invalid identity too
+  const leaf = mint(L, 'dlg_leaf', { parent: 'dlg_bad0' });
+  assert.deepEqual([leaf.whoami().kind, /^dlg_bad0: Grove claims are an object/.test(leaf.whoami().invalid)], ['identity', true]);
+  code(() => leaf.question('T7', { title: 'escaped' }), 'permission_denied');
+  // a root delegate with null Grove claims is not its person either
+  const root = mint(L, 'dlg_nullroot', { grove: null });
+  assert.equal(root.whoami().kind, 'identity');
+  code(() => root.question('T7', { title: 'escaped' }), 'permission_denied');
+  // only a chain with no Grove claims at all is the person
+  assert.equal(mint(L, 'dlg_plain', { parent: 'dlg_me' }).whoami().kind, 'person');
+  assert.equal(L.me.node('T7').title, 'other');
 });

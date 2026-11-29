@@ -324,11 +324,22 @@ slop delegate new cell-b --store lab-cw --level interact --hours 24 \
 caller's chain that has any (a delegate's own, else its parent's, and so
 on), or `null`: for a session, the store, a chain with no claims for this
 app. An app never sees another app's claims. slop never reads claims for a
-decision: they are the app's to interpret. A delegate can only narrow what
-slop lets it do, but its claims are whatever its maker wrote, so an app
-that gives claims meaning checks that each link narrows the one before,
-with `via.delegate.claims` (Grove refuses a delegate whose role or
-questions are wider than its parent's).
+decision: they are the app's to interpret. It only keeps their shape: an
+app's claims are a JSON object, and `delegate new`, `delegate pair` and
+`use('agents').pair` refuse null, a list or a scalar (`invalid_argument`).
+A delegate can only narrow what slop lets it do, but its claims are whatever
+its maker wrote, so an app that gives claims meaning checks that each link
+narrows the one before, with `via.delegate.claims` (Grove refuses a delegate
+whose role or questions are wider than its parent's).
+
+`via.delegate.claimed` says which links have claims for the app at all.
+Decide "does this caller have claims here?" by it, not by whether
+`ctx.visitor.claims` is truthy: a delegate made before slop refused claims
+that are not an object may carry `null` (or `[]`, `""`, `false`), and an app
+that read that as no claims would hand the delegate whatever it gives a
+caller without any, its person's own rights, say. A claimed link whose claims
+the app cannot read is wrong claims, never none; it also hides its parents'
+claims from `ctx.visitor.claims`, like any link with claims.
 
 ## Calls between stores: use('stores')
 

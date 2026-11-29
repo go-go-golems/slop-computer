@@ -36,7 +36,9 @@ interface Visitor {
    * What the caller's delegate chain claims for this app (`slop delegate new … --claims <app>='{…}'`):
    * the nearest link that has claims for this app. null for a session, the store, or a chain without
    * claims for this app. Another app's claims are never shown. slop never reads claims; the app decides
-   * what they mean, and may check that each link narrows the one before (via.delegate.claims).
+   * what they mean, and may check that each link narrows the one before (via.delegate.claims). Tell
+   * whether the caller has claims here by via.delegate.claimed, not by this being truthy: a delegate
+   * made before slop refused claims that are not an object may carry null here.
    */
   claims: Json | null;
   /** How the caller came in: the door and the credential. */
@@ -72,6 +74,8 @@ interface ViaDelegate {
   chain: string[];
   /** This app's claims at each link of chain, root first (null where a link has none). */
   claims: (Json | null)[];
+  /** Whether each link of chain has claims for this app: the one way to tell a link without claims from one whose claims are null. slop refuses claims that are not a JSON object when a delegate is made; one made before it did may carry null, a list or a scalar, which an app treats as claims it cannot read, never as none. */
+  claimed: boolean[];
 }
 
 /** What every handler receives first. A turn is one transaction: ctx.now and ctx.rev change after an await. */

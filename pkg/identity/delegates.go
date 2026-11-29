@@ -7,6 +7,7 @@ package identity
 // migration keep their tok_ ids; every delegate minted since is dlg_.
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -50,6 +51,25 @@ func ScopesForRole(role string) []string {
 type MintError struct{ Code, Message, Fix string }
 
 func (e *MintError) Error() string { return e.Code + ": " + e.Message }
+
+// claimsShape names what a claims value is, for a refusal.
+func claimsShape(c json.RawMessage) string {
+	switch {
+	case len(c) == 0:
+		return "empty"
+	case !json.Valid(c):
+		return "not JSON"
+	case c[0] == '[':
+		return "a list"
+	case c[0] == '"':
+		return "a string"
+	case string(c) == "null":
+		return "null"
+	case string(c) == "true" || string(c) == "false":
+		return "a boolean"
+	}
+	return "a number"
+}
 
 func refuse(code, format string, args ...any) error {
 	return &MintError{Code: code, Message: fmt.Sprintf(format, args...)}
@@ -333,9 +353,17 @@ func (d *Accounts) mintHeld(ctx context.Context, from access.Principal, spec Del
 	}
 	var claims sql.NullString
 	if len(spec.Claims) > 0 {
-		for app := range spec.Claims {
+		for app, c := range spec.Claims {
 			if app == "" {
 				return DelegateRow{}, "", refuse("invalid_argument", "claims are keyed by app id")
+			}
+			// An app's claims are a JSON object: what is in it is the
+			// app's to read, but null, a list or a scalar would read as
+			// no claims to an app that asks whether there are any.
+			if c = bytes.TrimSpace(c); len(c) == 0 || c[0] != '{' || !json.Valid(c) {
+				return DelegateRow{}, "", &MintError{Code: "invalid_argument",
+					Message: fmt.Sprintf("the claims for %s are %s, not a JSON object", app, claimsShape(c)),
+					Fix:     fmt.Sprintf(`give them as an object of the app's own fields, --claims %s='{"…":…}' (slop help %s, when the app has a help page, says which), or leave them out`, app, app)}
 			}
 		}
 		raw, err := json.Marshal(spec.Claims)

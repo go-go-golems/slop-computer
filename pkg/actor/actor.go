@@ -115,8 +115,9 @@ type Via struct {
 }
 
 // ViaDelegate is ctx.visitor.via.delegate: the delegate the caller
-// presented, its parent, its chain (ids, root first) and the running
-// app's claims at each link (null where a link has none).
+// presented, its parent, its chain (ids, root first), the running app's
+// claims at each link (null where a link has none) and whether each link
+// has claims for it at all (claimed).
 type ViaDelegate struct {
 	ID string `json:"id"`
 	// Name is the name its person gave it, with the profile scope (like
@@ -125,6 +126,13 @@ type ViaDelegate struct {
 	Parent *string           `json:"parent"`
 	Chain  []string          `json:"chain"`
 	Claims []json.RawMessage `json:"claims"`
+	// Claimed says, for each link, whether it has claims for the app:
+	// the one way to tell a link without claims from one whose claims
+	// are null. slop refuses claims that are not a JSON object when a
+	// delegate is made, but a delegate made before it did may carry null,
+	// a list or a scalar; an app that gives claims meaning treats a
+	// claimed link whose claims it cannot read as wrong, never as none.
+	Claimed []bool `json:"claimed"`
 }
 
 // viaOf is ev's Via, as v (already Seen) shows it, with app's claims.
@@ -146,7 +154,7 @@ func viaOf(ev *event, v Visitor, app string) *Via {
 	}
 	out := &Via{Door: door(root), Kind: kind, Agent: v.Agent || root.visitor.Agent}
 	if c := v.Delegate; kind == "delegate" && c != nil && c.ID != "" {
-		d := &ViaDelegate{ID: c.ID, Chain: []string{}, Claims: []json.RawMessage{}}
+		d := &ViaDelegate{ID: c.ID, Chain: []string{}, Claims: []json.RawMessage{}, Claimed: []bool{}}
 		if c.Name != "" {
 			name := c.Name
 			d.Name = &name
@@ -157,20 +165,26 @@ func viaOf(ev *event, v Visitor, app string) *Via {
 		}
 		for _, l := range c.Links {
 			d.Chain = append(d.Chain, l.ID)
-			d.Claims = append(d.Claims, l.Claims[app]) // nil marshals as null
+			c, ok := l.Claims[app]
+			d.Claims = append(d.Claims, c) // nil marshals as null
+			d.Claimed = append(d.Claimed, ok)
 		}
 		out.Delegate = d
 	}
 	return out
 }
 
-// claimsOf is what v's chain claims for app: the nearest link's.
+// claimsOf is what v's chain claims for app: the claims of the nearest
+// link that has any for it, whatever they are. A link that has null for
+// app (a delegate made before slop refused claims that are not an
+// object) hides its parents' claims like any other: the app sees null
+// there and, in via.delegate.claimed, that the link has claims.
 func claimsOf(v Visitor, app string) json.RawMessage {
 	if v.Delegate == nil {
 		return nil
 	}
 	for i := len(v.Delegate.Links) - 1; i >= 0; i-- {
-		if c, ok := v.Delegate.Links[i].Claims[app]; ok && len(c) > 0 {
+		if c, ok := v.Delegate.Links[i].Claims[app]; ok {
 			return c
 		}
 	}
