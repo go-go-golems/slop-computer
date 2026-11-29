@@ -822,7 +822,8 @@ func (a *Actor) storesModule() goja.Value {
 		// handle's principal (or the app itself for this call); the target
 		// sees who that is in ctx.visitor (the cause of a call as self).
 		_ = r.Set("call", func(action string, args, opts goja.Value) goja.Value {
-			ctx, me, _, _ := fresh(self || a.asSelf(opts))
+			asSelf := self || a.asSelf(opts)
+			ctx, me, _, _ := fresh(asSelf)
 			// An action may write as its store's actor, which is why the
 			// actor.call verb is a write: a caller whose delegate may only
 			// read cannot call one through this store either.
@@ -830,8 +831,12 @@ func (a *Actor) storesModule() goja.Value {
 				a.throw(fail("permission_denied", "this token lacks the write scope (calling %s's action %s may write)", target, action))
 			}
 			payload := a.fromJS(args)
+			vis := a.m.VisitorOf(ctx, me, target)
+			// a call an assistant made in a page stays the assistant's when
+			// this store passes it on (not when the store calls as itself)
+			vis.Agent = !asSelf && a.cur != nil && a.cur.ev.root().visitor.Agent
 			return a.io(func() (any, error) {
-				return a.m.Call(ctx, target, action, payload, me, a.m.VisitorOf(ctx, me, target), "store:"+a.st.ID)
+				return a.m.Call(ctx, target, action, payload, me, vis, "store:"+a.st.ID)
 			}, func(v any) (goja.Value, error) { return a.toJS(v), nil })
 		})
 		return r

@@ -552,3 +552,67 @@ test('G3a: events are derived from questions, records, withdrawals, links, direc
   // oldest first, by the time each document carries
   for (let i = 1; i < ev.length; i++) assert.ok(R.atMs(ev[i].at) >= R.atMs(ev[i - 1].at));
 });
+
+// The assistant in the lab's page: the page adds via.agent to every call its
+// sandbox asks for (SLOP3-027 G3b). It writes as the person, with less.
+const assistant = Object.assign({}, session, { via: { door: 'page', kind: 'session', agent: true } });
+
+test('G3b: a call tagged via.agent cannot adopt, direct, configure, import or pair', () => {
+  const L = seeded();
+  const page = L.as(session), bot = L.as(assistant);
+  const w = bot.whoami();
+  assert.equal(w.kind, 'person'); assert.equal(w.assistant, true); assert.equal(w.via, 'page:assistant');
+  assert.match(w.adopt, /^no: adopt needs the person's own hand/);
+  const cell = mint(L, 'dlg_cell', { name: 'cell', grove: Object.assign({ role: 'implementation', questions: ['T6'] }, astra) });
+  const res = cell.record('result', 'T6', { title: 'it works', outcome: 'implementation' });
+  const rv = page.record('review', 'T6', { title: 'by hand', target: res.id, verdict: 'reproduced' });
+  const d = page.record('decision', 'T6', { title: 'resolve', action: 'resolve', basis: [res.id, rv.id] });
+  assert.throws(() => bot.adopt('T6', d.id), e => e.code === 'permission_denied' && /the person's own hand/.test(e.message) && /lab:adopt/.test(e.extra.fix));
+  assert.throws(() => bot.call('adopt', { question: 'T6', decision: d.id }), e => e.code === 'permission_denied');
+  code(() => bot.plan().step('adopt', { question: 'T6', decision: d.id }) && bot.call('apply', { ops: [{ op: 'adopt', args: { question: 'T6', decision: d.id } }] }), 'invalid_argument');
+  code(() => bot.direction('D1', { person: 'Manuel', questions: ['T6'] }), 'permission_denied');
+  code(() => bot.call('apply', { ops: [{ op: 'direction.add', args: { id: 'D1', person: 'Manuel' } }] }), 'permission_denied');
+  code(() => bot.configure({ title: 'mine now' }), 'permission_denied');
+  code(() => bot.import([{ op: 'question.put', args: { id: 'X', set: { title: 'x', parent: 'T' } } }], { dry: false }), 'permission_denied');
+  code(() => ops.pairSpec(L.env, { visitor: assistant, now: 1, rev: 0 }, { name: 'a', role: 'research', model: 'm' }), 'permission_denied');
+  // the snapshot the page would show the assistant says it cannot adopt
+  const snap = bot.snapshot();
+  assert.equal(snap.who.adoptable, false); assert.equal(snap.who.assistant, true);
+  assert.equal(page.adopt('T6', d.id).state, 'settled', 'the person still can');
+});
+
+test('G3b: what the assistant files discloses it, server-side; its review is not the person\'s', () => {
+  const L = seeded();
+  const page = L.as(session), bot = L.as(assistant);
+  const a = bot.record('attempt', 'T6', { title: 'read the code', phase: 'reported' });
+  const r = bot.get(a.id);
+  assert.equal(r.ai_use, 'used'); assert.equal(r.tools[0].name, 'the workbench assistant'); assert.equal(r.via, 'page:assistant');
+  assert.deepEqual(r.by.map(b => [b.id, b.roles.join()]), [['usr_m', 'assistant']]);
+  // tools it sends are added after the assistant's, never instead; ai_use none and by are refused
+  const t2 = bot.get(bot.record('attempt', 'T6', { title: 'x', tools: [{ kind: 'model', name: 'Claude Opus 5.5' }] }).id);
+  assert.deepEqual(t2.tools.map(x => x.name), ['the workbench assistant', 'Claude Opus 5.5']);
+  code(() => bot.record('attempt', 'T6', { title: 'x', ai_use: 'none' }), 'invalid_argument');
+  code(() => bot.record('attempt', 'T6', { title: 'x', by: ['usr_m'] }), 'permission_denied');
+  code(() => bot.record('attempt', 'T6', { title: 'x', by: [{ id: 'usr_other', label: 'someone else' }] }), 'permission_denied');
+  // correcting the person's own record makes a disclosed one
+  const mine = page.record('attempt', 'T6', { title: 'by hand', phase: 'started' });
+  const c = bot.get(bot.correct(mine.id, { phase: 'reported' }).id);
+  assert.equal(c.ai_use, 'used'); assert.equal(c.tools[0].name, 'the workbench assistant');
+  // a review the assistant files does not count for adopting; the person's does
+  const cell = mint(L, 'dlg_cell', { name: 'cell', grove: Object.assign({ role: 'implementation', questions: ['T6'] }, astra) });
+  const res = cell.record('result', 'T6', { title: 'it works', outcome: 'implementation' });
+  const bv = bot.record('review', 'T6', { title: 'looks right', target: res.id, verdict: 'supports' });
+  assert.match((bv.warnings || []).join(), /filed by the assistant in the lab's page/);
+  assert.match(bot.record('review', 'T6', { title: 'dry', target: res.id, verdict: 'supports', dry: true }).counts, /^no: r\d+ was filed by the assistant/);
+  const d = bot.record('decision', 'T6', { title: 'resolve', action: 'resolve', basis: [res.id, bv.id] });
+  assert.match(page.node('T6').independent_review, /^no: .* filed by the assistant/);
+  assert.throws(() => page.adopt('T6', d.id), e => e.code === 'invalid_argument' && /the assistant's review is its work/.test(e.message));
+  const pv = page.record('review', 'T6', { title: 'checked by hand', target: res.id, verdict: 'reproduced' });
+  const d2 = bot.record('decision', 'T6', { title: 'resolve', action: 'resolve', basis: [res.id, pv.id] });
+  assert.equal(page.adopt('T6', d2.id).state, 'settled', 'a decision the assistant proposed, on the person\'s review, is adoptable by the person');
+  // events and contributors say it was the assistant
+  const ev = R.events(L.env.lab({ rev: L.env.meta().rev }));
+  assert.ok(ev.some(e => e.ref === bv.id && e.assistant));
+  bot.link('T6', 'extends', 'T', { reason: 'it is part of it' });
+  assert.equal(page.links({ origin: 'T6' })[0].assistant, true);
+});

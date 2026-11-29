@@ -1,4 +1,4 @@
-/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:d52e84005dba2f36974bb6dfa0f5de06f39167597ab9a9c06a720835ffb93d03 */
+/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:029b67025ebbad12bd8377e37b5f162f3d1f73996d1b7d74a00f92961ffd6718 */
 // window.claude: claude.use(name) resolves a capability's namespace, or null.
 // claude.use<Actions>("slop") types the actor's actions by the app's contract.
 declare module "slop:page/limits" {
@@ -573,7 +573,9 @@ declare module "slop:page/caps" {
     }
     export function slop(h: Hello): {
         actions: Record<string, (args?: unknown) => Promise<unknown>>;
-        call: (action: string, args?: unknown) => Promise<unknown>;
+        call: (action: string, args?: unknown, opts?: {
+            via?: "agent";
+        }) => Promise<unknown>;
         stores: {
             open: (alias: string) => BoundStore;
             list: (o: {

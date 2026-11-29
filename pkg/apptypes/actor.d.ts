@@ -47,7 +47,7 @@ interface Visitor {
  * How an event's caller came in (ctx.visitor.via). `door` is informational
  * (the CLI's door is a header the client sets); `kind` is what the caller
  * proved. Keep an operation to a person's own hand with
- * `ctx.visitor.via.kind === 'session'`.
+ * `ctx.visitor.via.kind === 'session' && !ctx.visitor.via.agent`.
  */
 interface VisitorVia {
   /** cli, http, mcp, eval, office or page for calls (an app verb's calls keep the door the verb was reached by; verb when it had none); route for an HTTP route; actor for a call from another store's actor; alarm, reactor or setup. */
@@ -56,6 +56,8 @@ interface VisitorVia {
   kind: 'session' | 'delegate' | 'store' | 'system' | 'none';
   /** The delegate the caller presented, when there is one (kind is delegate); absent otherwise. Never its secret. */
   delegate?: ViaDelegate;
+  /** true when an assistant inside the visitor's page made the call for them (the page's slop.call(action, args, {via: 'agent'})), or a store passed such a call on; absent otherwise. A page adds it to its assistant's calls; keep what is the person's own to calls with kind session and no agent. */
+  agent?: true;
 }
 
 /** The delegate a caller presented (ctx.visitor.via.delegate). */

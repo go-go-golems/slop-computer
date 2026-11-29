@@ -28,6 +28,8 @@ func TestViaOf(t *testing.T) {
 			`{"door":"cli","kind":"delegate","delegate":{"id":"dlg_r","name":"laptop","parent":null,"chain":["dlg_r"],"claims":[null]}}`},
 		{"a person passed on by a store", &event{kind: "action", via: "store:board"}, Visitor{ID: "usr_a", Cred: "delegate"}, `{"door":"actor","kind":"delegate"}`},
 		{"page", &event{kind: "action", via: "page"}, Visitor{ID: "usr_a", Cred: "session"}, `{"door":"page","kind":"session"}`},
+		{"the page's assistant", &event{kind: "action", via: "page"}, Visitor{ID: "usr_a", Cred: "session", Agent: true}, `{"door":"page","kind":"session","agent":true}`},
+		{"the page's assistant, after an await", &event{kind: "cont", via: "page", parent: &event{kind: "action", via: "page", visitor: Visitor{Agent: true}}}, Visitor{ID: "usr_a", Cred: "session"}, `{"door":"page","kind":"session","agent":true}`},
 		{"another store's actor", &event{kind: "action", via: "store:board"}, Visitor{ID: "store:board"}, `{"door":"actor","kind":"store"}`},
 		{"alarm fire", &event{kind: "alarm", via: "alarm fire"}, Visitor{ID: "store:s", Cred: "store"}, `{"door":"alarm","kind":"store"}`},
 		{"setup", &event{kind: "setup", via: "activate"}, Visitor{ID: "store:s", Cred: "store"}, `{"door":"setup","kind":"store"}`},

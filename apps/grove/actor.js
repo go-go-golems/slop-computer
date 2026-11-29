@@ -94,7 +94,13 @@ defineActor({
       },
     },
     agents: { requires: 'view', run() { return agents().ls(); } },
-    unpair: { requires: 'view', run(ctx, a) { return agents().revoke(a && a.id); } },
+    unpair: {
+      requires: 'view',
+      run(ctx, a) {
+        if (ctx.visitor && ctx.visitor.via && ctx.visitor.via.agent) R.fail('permission_denied', 'unpairing an agent is for the person, not for the assistant in the page');
+        return agents().revoke(a && a.id);
+      },
+    },
   },
   on: {
     'doc:q/*'(ctx, c) { reflag(ctx, c); },

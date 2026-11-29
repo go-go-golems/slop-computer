@@ -282,21 +282,23 @@ the store itself, `{id: "store:<id>", audience: "store", level: "owner"}`.
 
 ### ctx.visitor.via: the door and the credential
 
-`ctx.visitor.via` is `{door, kind, delegate}`:
+`ctx.visitor.via` is `{door, kind, delegate, agent}`:
 
 | Field | Values |
 | --- | --- |
 | `kind` | `session` (a person in a browser, guests included: `ctx.visitor.guest` says which), `delegate` (a delegate's secret: the CLI, MCP, an HTTP client, an `eval` program or an app verb run with one; also an admin's `--as` call and a person whose call another store passed on), `store` (the store's own setup, alarms and reactors, or another store's actor acting as itself), `system`, `none` (a visitor without an id) |
 | `door` | `page`, `cli`, `http`, `mcp`, `eval`, `office`, `route` (an HTTP route of this actor), `actor` (another store's actor), `alarm`, `reactor`, `setup`. An app verb's calls keep the door the verb was reached by (`cli`, `mcp`, `http`); `verb` only when it had none |
+| `agent` | `true` when an assistant inside the visitor's page made the call for them (the page's `slop.call(action, args, {via: 'agent'})`, `slop help capability-slop`), or a store passed such a call on; absent otherwise |
 | `delegate` | The delegate the caller presented, when there is one; absent otherwise. `{id, name, parent, chain, claims}`: its id (`dlg_…`, never its secret), the name its person gave it (`slop delegate new <name>`, or the CLI login's name; with the `profile` scope like `name`, otherwise `null`), the delegate it was minted from (`null` for a root), the chain of ids root first, and this app's claims at each link of the chain (`null` where a link has none) |
 
 `kind` is what the caller proved; `door` is informational, since the CLI's
 door is a header the client sends. Use `kind` to keep an operation to a
-person's own hand, so an agent holding the person's delegate cannot do it:
+person's own hand, so an agent holding the person's delegate cannot do it,
+and `agent` so the assistant in the person's own page cannot either:
 
 ```js
 adopt: { requires: 'interact', run(ctx, args) {
-  if (ctx.visitor.via.kind !== 'session') ctx.fail('permission_denied', 'adopt is for a person, in the page');
+  if (ctx.visitor.via.kind !== 'session' || ctx.visitor.via.agent) ctx.fail('permission_denied', 'adopt is for a person, in the page');
   // …
 } },
 ```

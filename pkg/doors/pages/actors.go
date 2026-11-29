@@ -55,9 +55,18 @@ func (s *Door) rpcSlopCall(ctx context.Context, v *rt.View, raw json.RawMessage)
 	a, err := args[struct {
 		Action string          `json:"action"`
 		Args   json.RawMessage `json:"args"`
+		// Via "agent": an assistant in the page made this call for the
+		// viewer (ctx.visitor.via.agent). The page adds it to every call
+		// its assistant's sandbox asks for; the viewer's own calls come
+		// without it. Nothing can take it off a call, because the
+		// assistant never makes the RPC itself.
+		Via string `json:"via"`
 	}](raw)
 	if err != nil {
 		return nil, err
+	}
+	if a.Via != "" && a.Via != "agent" {
+		return nil, rtErr("invalid_argument", "via is agent or absent, not %q", a.Via)
 	}
 	var in any
 	if len(a.Args) > 0 {
@@ -68,6 +77,7 @@ func (s *Door) rpcSlopCall(ctx context.Context, v *rt.View, raw json.RawMessage)
 	p := s.viewPrincipal(ctx, v)
 	vis := s.A.VisitorOf(ctx, p, v.Target)
 	vis.View = v.ID
+	vis.Agent = a.Via == "agent"
 	out, err := s.A.Call(ctx, v.Target, a.Action, in, p, vis, "page")
 	return out, actorFail(err)
 }

@@ -85,6 +85,28 @@ const r2 = await slop.actions.bump({ by: 1 });  // the same
 - The same action is `slop call <store> <action> '<json>'` on the command
   line, and the app's verbs (`slop on <store> …`) reach it too.
 
+### call(action, args, { via: 'agent' })
+
+A page that runs an assistant (model-written code, in a sandbox the page
+holds) makes the calls the assistant asks for with `via: 'agent'`:
+
+```js
+await slop.call("call", { op: "record.add", args }, { via: "agent" });
+```
+
+The actor sees `ctx.visitor.via.agent === true` (and the viewer as usual),
+so it can keep what is the person's own (adopting a result, granting,
+pairing) to calls without it, and say on what it files that an assistant
+did it. The tag is something a page *adds*: the person's own clicks come
+without it, and the assistant cannot take it off because it never makes
+the call itself; its code runs where `claude`, `slop` and the page are out
+of reach, and the page forwards only what it allows, always tagged. A page
+that wanted to pass its assistant off as the person could simply not tag
+it: the page's code is the app's, which the person chose to open, so the
+tag is only as honest as the app; what it protects against is the
+model's code, not the app's. Any other `via` is refused
+(`invalid_argument`).
+
 **Confirmations.** When an action asks the platform to change something
 for the person (a grant, a mount, a new store, through a module an admin
 trusted the app with), the server answers `confirmation_required`. The

@@ -88,12 +88,16 @@ function identify(ctx, L) {
   const v = ctx.visitor || {};
   const via = v.via || { door: '', kind: 'none' };
   const dlg = via.kind === 'delegate' ? via.delegate || null : null;
-  const door = via.door + (dlg ? ':' + dlg.id : '');
+  // agent: the assistant in the lab's page made this call for its person
+  // (ctx.visitor.via.agent, which the page adds to every call its sandbox
+  // asks for). It writes as the person, with less (authorize, recordAdd).
+  const agent = !!via.agent;
+  const door = via.door + (dlg ? ':' + dlg.id : '') + (agent ? ':assistant' : '');
   if (via.kind === 'delegate') {
-    if (dlg && v.claims) return identity(v, dlg, door, L);
-    return { kind: 'person', id: v.id, label: v.name || v.id, role: 'person', person: v.id, token: dlg && dlg.id, session: false, lineage: [v.id], via: door };
+    if (dlg && v.claims) return Object.assign(identity(v, dlg, door, L), agent ? { agent } : {});
+    return { kind: 'person', id: v.id, label: v.name || v.id, role: 'person', person: v.id, token: dlg && dlg.id, session: false, agent, lineage: [v.id], via: door };
   }
-  if (via.kind === 'session' && v.id && !v.guest) return { kind: 'person', id: v.id, label: v.name || v.id, role: 'person', person: v.id, token: null, session: true, lineage: [v.id], via: door };
+  if (via.kind === 'session' && v.id && !v.guest) return { kind: 'person', id: v.id, label: v.name || v.id, role: 'person', person: v.id, token: null, session: true, agent, lineage: [v.id], via: door };
   if (via.kind === 'store') return { kind: 'store', id: v.id, label: v.id, role: 'store', lineage: [v.id], via: door };
   return { kind: 'guest', id: v.id || 'anonymous', label: v.name || 'a guest', role: 'guest', lineage: [], via: door };
 }
@@ -147,6 +151,7 @@ function publicWho(w) {
   const o = { kind: w.kind, id: w.id, label: w.label, role: w.role, via: w.via };
   if (w.kind === 'identity') Object.assign(o, { questions: w.scope.questions, subtree: w.scope.subtree, targets: w.scope.targets, disclose: w.disclose, claims: w.claims, parent: w.parent, lineage: w.lineage }, w.invalid ? { invalid: w.invalid } : {});
   if (w.kind === 'person') Object.assign(o, { session: w.session }, w.token ? { delegate: w.token } : {});
+  if (w.agent) o.assistant = true;
   return o;
 }
 
@@ -182,10 +187,17 @@ function claimsCheck(t, c) {
       mint: `slop delegate new <name> --store <lab> --level interact --claims grove='${JSON.stringify(c)}'` };
 }
 
+// The assistant in the lab's page (a call tagged via.agent) works for its
+// person and is held to less: what only a person may do (def.person:
+// adopting, directions, the vocabulary, imports, pairing) is never its.
+const ASSISTANT_LACKS = "the person's own hand: this call comes from the assistant in the lab's page, which cannot adopt";
+const ASSISTANT_FIX = "file a decision and give the person a link in your answer, [adopt r0012](lab:adopt?q=T6&d=r0012): the page asks them";
+
 // adoptNeeds: what adopting asks of the caller that it lacks, all of it
 // (round g-1 P-4: the refusal named the first only). Empty: it may.
 function adoptNeeds(who, level, L) {
   const lacks = [];
+  if (who.agent) lacks.push(ASSISTANT_LACKS);
   if (who.kind === 'identity') lacks.push(`a person: you are ${who.label}, a ${who.role} identity (by its delegate's Grove claims)`);
   else if (who.kind !== 'person') lacks.push(`a person: you are ${who.label}, ${who.kind === 'store' ? 'the store' : 'not signed in'}`);
   if (!who.session && L.config.adopters !== 'people') lacks.push(`in the lab's page: you are calling ${who.token ? 'with a delegate (' + who.token + ')' : 'from outside a session'}, and this lab adopts from sessions only`);
@@ -197,12 +209,13 @@ function authorize(def, who, level, L) {
   if (def.person === 'adopt') {
     const lacks = adoptNeeds(who, level, L);
     if (lacks.length) fail('permission_denied', `adopt needs ${lacks.join('; ')}`, { lacks,
-      fix: who.kind === 'person' && L.config.adopters !== 'people' ? 'adopt in the workbench (the lab\'s page), or an admin sets adopters=people (lab set --value adopters=people) to allow your own delegate'
+      fix: who.agent ? ASSISTANT_FIX : who.kind === 'person' && L.config.adopters !== 'people' ? 'adopt in the workbench (the lab\'s page), or an admin sets adopters=people (lab set --value adopters=people) to allow your own delegate'
         : 'record a decision (rec add decision …) and ask a person who is an admin of the lab to adopt it in the lab\'s page' });
     return;
   }
   if (def.read) { if (who.kind === 'store') fail('permission_denied', `${def.name} is not for the store`); return; }
   if (who.kind === 'guest' || who.kind === 'store') fail('permission_denied', `${def.name} writes; sign in`, { fix: 'slop auth login (a person), or slop auth pair <code> with the code a person in the lab gave you' });
+  if (who.agent && def.person) fail('permission_denied', `${def.name} is for a person, and this call comes from the assistant in the lab's page`, { fix: 'say what you would do and why; the person does it in the page' });
   if ((RANKS[level] || 0) < RANKS[def.level]) fail('permission_denied', `${def.name} needs ${def.level}; ${who.label} has ${level || 'no level'}`, { fix: `ask an admin of the lab for ${def.level} (slop grant …), or a delegate with it` });
   if (who.kind === 'identity') {
     if (who.invalid) fail('permission_denied', `${who.label}'s Grove claims do not hold: ${who.invalid}`, { fix: "mint it again with claims inside its parent's: slop delegate new … --claims grove='{…}'" });
@@ -314,8 +327,8 @@ const PAIR_ARGS = { name: 'string', role: 'string', questions: 'array?', subtree
 function pairSpec(env, ctx, a) {
   const L = env.lab(ctx);
   const who = identify(ctx, L);
-  if (who.kind !== 'person' || !who.session) {
-    fail('permission_denied', 'pairing an agent is for a person in the page', { fix: "open the lab in the browser; from the CLI: slop delegate pair … or slop delegate new … --claims grove='{…}'" });
+  if (who.kind !== 'person' || !who.session || who.agent) {
+    fail('permission_denied', who.agent ? 'pairing an agent is for the person, not for the assistant in the page' : 'pairing an agent is for a person in the page', { fix: "open the lab in the browser; from the CLI: slop delegate pair … or slop delegate new … --claims grove='{…}'" });
   }
   checkArgs({ name: 'pair', args: PAIR_ARGS }, a);
   if (a.role === 'coordinator') fail('invalid_argument', 'a coordinator mints its workers, which a paired agent cannot', { fix: "slop delegate new <name> --store <lab> --canDelegate --claims grove='{\"role\":\"coordinator\",…}'" });
@@ -369,4 +382,4 @@ function dispatch(env, ctx, name, args) {
   env.commit(ctx, t);
   return Object.assign({ steps: out.length, counts }, rep);
 }
-module.exports = { ops, byName, schema, identify, dispatch, authorize, checkArgs, pairSpec };
+module.exports = { ops, byName, schema, identify, dispatch, authorize, checkArgs, pairSpec, ASSISTANT_LACKS };

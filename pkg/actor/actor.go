@@ -66,6 +66,11 @@ type Visitor struct {
 	// it is one (never its secret): ctx.visitor.via.
 	Cred     string           `json:"-"`
 	Delegate *CredentialChain `json:"-"`
+	// Agent is set when the call came from an assistant acting for the
+	// visitor inside their page (the page's slop.call with via: 'agent'):
+	// ctx.visitor.via.agent. A page can only add it; the person's own
+	// calls come without it.
+	Agent bool `json:"-"`
 	// Via is set only on the copy a handler sees (ctxObject).
 	Via *Via `json:"via,omitempty"`
 }
@@ -102,6 +107,11 @@ type Via struct {
 	// Delegate is the credential's delegate when kind is delegate and the
 	// caller presented one; omitted otherwise.
 	Delegate *ViaDelegate `json:"delegate,omitempty"`
+	// Agent: an assistant made this call for the visitor from inside their
+	// page (slop.call(action, args, {via: 'agent'})), or a store passed
+	// such a call on. Omitted otherwise. An app keeps what is the person's
+	// own (adopting, say) to calls with kind session and no agent.
+	Agent bool `json:"agent,omitempty"`
 }
 
 // ViaDelegate is ctx.visitor.via.delegate: the delegate the caller
@@ -134,7 +144,7 @@ func viaOf(ev *event, v Visitor, app string) *Via {
 			kind = "session"
 		}
 	}
-	out := &Via{Door: door(root), Kind: kind}
+	out := &Via{Door: door(root), Kind: kind, Agent: v.Agent || root.visitor.Agent}
 	if c := v.Delegate; kind == "delegate" && c != nil && c.ID != "" {
 		d := &ViaDelegate{ID: c.ID, Chain: []string{}, Claims: []json.RawMessage{}}
 		if c.Name != "" {

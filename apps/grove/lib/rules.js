@@ -81,7 +81,12 @@ const BY_KIND = {
   review: ['target', 'verdict', 'metrics'],
   decision: ['action', 'basis'],
 };
-const PERSON_FIELDS = ['by'];          // a person may record others' work
+const PERSON_FIELDS = ['by'];          // a person may record others' work (not their page's assistant)
+// ASSISTANT is what a record filed by the assistant in the lab's page (a
+// call tagged via.agent) discloses in tools, set here, not by the page.
+const ASSISTANT = { kind: 'model', name: 'the workbench assistant', client: 'Grove workbench', contribution: "filed from the lab's page for its person" };
+// assisted: was r filed by the page's assistant (its by names the person with the role assistant)?
+const assisted = r => (r.by || []).some(b => (b.roles || []).includes('assistant'));
 const IMPORT_FIELDS = ['at', 'imported'];
 
 // ------------------------------------------------------------------ the model
@@ -360,6 +365,7 @@ function exportText(L, o, meta) {
 // that minted A (a sibling, or below one: the same coordinator's team).
 // An ancestor's review counts (design 12.4). Returns null, or why not.
 function dependence(A, V) {
+  if (assisted(V)) return `${V.id} was filed by the assistant in the lab's page: the assistant's review is its work, not a person's independent review`;
   for (const a of A.by || []) for (const v of V.by || []) {
     if (a.id === v.id) return `${a.label || a.id} wrote both ${A.id} and ${V.id}`;
     if ((v.lineage || []).includes(a.id)) return `${v.label || v.id}, who wrote ${V.id}, was minted by ${a.label || a.id}, who wrote ${A.id}`;
@@ -370,11 +376,11 @@ function dependence(A, V) {
 
 // INDEPENDENT is the rule dependence applies, in words: what a warning,
 // lab check, q show and the adopt refusal cite.
-const INDEPENDENT = 'a review counts for adopting a result only if its author is independent of the result\'s: not the same contributor, not minted from it, and not minted under the delegate that minted it (an ancestor\'s review counts)';
+const INDEPENDENT = 'a review counts for adopting a result only if its author is independent of the result\'s: not the same contributor, not minted from it, and not minted under the delegate that minted it (an ancestor\'s review counts); a review the assistant in the lab\'s page filed never counts';
 const SUPPORTS = ['supports', 'reproduced'];
 // INDEPENDENT_RULE: the same rule, mechanically (round g-2 G2-4: both
 // models misread "minted under the delegate that minted the author").
-const INDEPENDENT_RULE = "Let A be the result's author and M the delegate that minted A (A's parent). A supporting review by V does not count if V is A, if A is in V's chain (V was minted from A, at any depth), or if M is in V's chain (V was minted from M at any depth: A's siblings and everything below them). Everything else counts: M itself, M's ancestors, the person, and delegates on other branches.";
+const INDEPENDENT_RULE = "Let A be the result's author and M the delegate that minted A (A's parent). A supporting review by V does not count if V is A, if A is in V's chain (V was minted from A, at any depth), or if M is in V's chain (V was minted from M at any depth: A's siblings and everything below them). Everything else counts: M itself, M's ancestors, the person, and delegates on other branches. A review the assistant in the lab's page filed (by names the person with the role assistant) never counts: it is the assistant's work, not the person's review.";
 
 // reviewProblem: why the current review V would not count for adopting
 // anything, or null (round g-1 P-2: the rule ran only inside adopt).
@@ -440,11 +446,12 @@ function covers(L, scope, q) {
 const atMs = at => typeof at === 'number' ? at : at ? (Date.parse(at) || 0) : 0;
 function events(L) {
   const E = [];
-  const add = (at, by, type, text, ref, question) => E.push({ at: at == null ? null : at, by: by || null, type, text, ref: ref || null, question: question || null });
+  // assistant: the assistant in the lab's page wrote it, for its person (by)
+  const add = (at, by, type, text, ref, question, assistant) => E.push(Object.assign({ at: at == null ? null : at, by: by || null, type, text, ref: ref || null, question: question || null }, assistant ? { assistant: true } : {}));
   const byOf = r => (r.by || []).map(b => b.label || b.id).join(', ') || null;
   for (const id of L.order) {
     const q = L.q[id];
-    add(q.at, q.by, 'question', `${id} added${q.parent ? ' under ' + q.parent : ''}: ${q.title}`, id, id);
+    add(q.at, q.by, 'question', `${id} added${q.parent ? ' under ' + q.parent : ''}: ${q.title}`, id, id, q.assistant);
     if (q.adopted) add(q.adopted.at, q.adopted.by, 'adopt', q.adopted.imported ? `${id} imported as ${q.state} (${q.adopted.decision})` : `adopted ${q.adopted.decision}: ${id} is ${q.state}`, q.adopted.decision, id);
   }
   for (const id of L.rorder) {
@@ -453,10 +460,10 @@ function events(L) {
     const what = r.outcome || r.verdict || r.action || r.phase;
     const text = r.supersedes ? `${r.id} corrects ${r.supersedes} (${r.kind} on ${r.question}): ${r.title}`
       : `${r.kind} ${r.id} on ${r.question}${what ? ' (' + what + (r.target ? ' ' + r.target : '') + ')' : ''}: ${r.title}`;
-    add(r.at, byOf(r), r.supersedes ? 'correct' : 'record', text, r.id, r.question);
+    add(r.at, byOf(r), r.supersedes ? 'correct' : 'record', text, r.id, r.question, assisted(r));
   }
-  for (const w of Object.values(L.withdrawn)) { const r = L.records[w.record]; add(w.at, w.by, 'withdraw', `withdrew ${w.record}: ${w.why}`, w.record, r && r.question); }
-  for (const l of Object.values(L.links)) add(l.at, l.by, 'link', `${l.origin} ${l.verb} ${l.target}: ${l.reason}`, l.origin, l.origin);
+  for (const w of Object.values(L.withdrawn)) { const r = L.records[w.record]; add(w.at, w.by, 'withdraw', `withdrew ${w.record}: ${w.why}`, w.record, r && r.question, w.assistant); }
+  for (const l of Object.values(L.links)) add(l.at, l.by, 'link', `${l.origin} ${l.verb} ${l.target}: ${l.reason}`, l.origin, l.origin, l.assistant);
   for (const d of Object.values(L.directions)) add(d.at, d.by, 'direction', `direction ${d.id} from ${d.person}${d.quote ? ': “' + d.quote + '”' : d.title ? ': ' + d.title : ''}`, d.id, (d.questions || [])[0]);
   return E.map((e, i) => [e, i]).sort((a, b) => atMs(a[0].at) - atMs(b[0].at) || a[1] - b[1]).map(x => x[0]);
 }
@@ -521,7 +528,7 @@ function questionPut(t, a) {
   if (fields.state !== undefined && !(fields.state in L.config.states)) unknown('state', fields.state, Object.keys(L.config.states));
   const q = L.q[id];
   const settling = fields.state === L.config.settled && (!q || q.state !== L.config.settled);
-  if (settling && !t.imp && !(who.kind === 'person' && L.config.settleBy === 'curation')) {
+  if (settling && !t.imp && !(who.kind === 'person' && !who.agent && L.config.settleBy === 'curation')) {
     fail('permission_denied', `a question becomes ${L.config.settled} only through an adopted decision`,
       { fix: who.kind === 'person' ? `record a decision with a result and an independent review as its basis, then adopt it in the workbench` : `record a decision and ask the person to adopt it` });
   }
@@ -529,7 +536,7 @@ function questionPut(t, a) {
   if (who.kind === 'identity' && !covers(L, who.scope, fields.parent || (q && q.parent) || id) && !covers(L, who.scope, id)) fail('permission_denied', `${id} is outside ${who.label}'s questions (${(who.scope.questions || []).join(', ')})`, { fix: beyondScope(who, id) });
   if (!q) {
     if (!fields.title) fail('invalid_argument', `new question ${id} needs a title`, { fix: `q add ${id} --parent … --title '…'` });
-    const nq = Object.assign({ id, parent: null, title: '', state: L.config.initial }, clone(fields), { n: bump(t, 'questions'), at: t.imp && fields.at ? fields.at : t.now, by: who.id });
+    const nq = Object.assign({ id, parent: null, title: '', state: L.config.initial }, clone(fields), { n: bump(t, 'questions'), at: t.imp && fields.at ? fields.at : t.now, by: who.id }, who.agent ? { assistant: true } : {});
     L.q[id] = nq; L.order.push(id);
     t.put('q/' + id, nq);
     return clone(nq);
@@ -575,7 +582,8 @@ function contributor(who, roles) {
 function recordAdd(t, a) {
   const L = t.L, who = t.who, kind = a.kind;
   if (!KINDS.includes(kind)) unknown('record kind', kind, KINDS);
-  const allowed = COMMON.concat(BY_KIND[kind], who.kind === 'person' ? PERSON_FIELDS : [], t.imp ? IMPORT_FIELDS : []);
+  if (who.agent && a.by !== undefined) fail('permission_denied', "the assistant files as the person it works for: who the work is by is not the assistant's to set", { fix: 'leave by out; the record names your person, with the role assistant' });
+  const allowed = COMMON.concat(BY_KIND[kind], who.kind === 'person' && !who.agent ? PERSON_FIELDS : [], t.imp ? IMPORT_FIELDS : []);
   for (const k of Object.keys(a)) if (!allowed.includes(k)) {
     const n = near(k, allowed);
     fail('invalid_argument', `a ${kind} record has no field '${k}'${n ? `; did you mean '${n}'?` : ''}`, { near: n || undefined, fix: `fields: ${allowed.join(', ')}` });
@@ -617,6 +625,12 @@ function recordAdd(t, a) {
     const role = ROLE[who.role];
     if (role.aiUse === 'none') { ai = 'none'; tools = a.tools || []; } else { ai = 'used'; tools = [Object.assign({ kind: 'model' }, who.disclose)]; }
     if (a.tools || (a.ai_use && a.ai_use !== ai)) fail('invalid_argument', `${who.label}'s tools and AI use come from its delegate's Grove claims`, { fix: 'leave tools and ai_use out' });
+  } else if (who.agent) {
+    // the page's assistant: the person's record, disclosed as the assistant's work, whatever the page sent
+    if (a.ai_use && a.ai_use !== 'used') fail('invalid_argument', 'what the assistant files says AI was used (ai_use: used)', { fix: 'leave ai_use out' });
+    by = [contributor(who, ['assistant'])];
+    ai = 'used';
+    tools = [clone(ASSISTANT)].concat((a.tools || []).filter(x => x && typeof x === 'object' && x.name !== ASSISTANT.name).map(clone));
   } else {
     by = a.by ? a.by.map(b => typeof b === 'string' ? { id: b, roles: [] } : { id: String(b.id), label: b.label, roles: b.roles || [] }) : [contributor(who, t.imp ? ['import'] : ['person'])];
     if (!ai) ai = (tools || []).length ? 'used' : 'none';
@@ -707,7 +721,7 @@ function recordCorrect(t, a) {
   ownOr(t, old);
   const base = {};
   for (const k of COMMON.concat(BY_KIND[old.kind])) if (old[k] !== undefined && !['tools', 'ai_use'].includes(k)) base[k] = clone(old[k]);
-  if (t.who.kind !== 'identity') { base.tools = old.tools; base.ai_use = old.ai_use; }
+  if (t.who.kind !== 'identity' && !t.who.agent) { base.tools = old.tools; base.ai_use = old.ai_use; }
   const set = Object.assign({}, a.set || {});
   for (const k of ['kind', 'question', 'id']) if (k in set) fail('invalid_argument', `a correction cannot change ${k}`, { fix: 'withdraw the record and file a new one' });
   const r = recordAdd(t, Object.assign(base, set, { kind: old.kind, question: old.question }));
@@ -724,7 +738,7 @@ function recordWithdraw(t, a) {
   if (!a.why) fail('invalid_argument', 'say why the record is withdrawn', { fix: "withdraw('r0007', 'the timing ran on the wrong GPU')" });
   if (L.withdrawn[r.id]) fail('conflict', `${r.id} is already withdrawn`, { fix: `rec show ${r.id} says why` });
   ownOr(t, r);
-  const w = { record: r.id, why: a.why, by: t.who.id, at: t.now };
+  const w = Object.assign({ record: r.id, why: a.why, by: t.who.id, at: t.now }, t.who.agent ? { assistant: true } : {});
   L.withdrawn[r.id] = w;
   t.put('withdrawals/' + r.id, w);
   return recordView(L, r);
@@ -739,7 +753,7 @@ function linkAdd(t, a) {
   const key = linkKey(a.origin, a.verb, a.target);
   const ex = L.links[key];
   const l = ex ? Object.assign(ex, { reason: a.reason, source: a.source || ex.source || null })
-    : { origin: a.origin, verb: a.verb, target: a.target, reason: a.reason, source: a.source || null, by: t.who.id, at: t.now };
+    : Object.assign({ origin: a.origin, verb: a.verb, target: a.target, reason: a.reason, source: a.source || null, by: t.who.id, at: t.now }, t.who.agent ? { assistant: true } : {});
   L.links[key] = l;
   t.put('links/' + key, l);
   return clone(l);
@@ -787,6 +801,6 @@ module.exports = {
   fail, near, unknown, clone, DEFAULT_CONFIG, KINDS, ROLES, ROLE, RANK, ID,
   empty, load, flags, node, find, records, links, brief, check, page, exportText, current, isCurrent, covers, dependence,
   events, contributors, atMs, waiting,
-  reviewProblem, adoptProblems, independentReview, INDEPENDENT, INDEPENDENT_RULE, forward, preflight,
+  reviewProblem, adoptProblems, independentReview, INDEPENDENT, INDEPENDENT_RULE, forward, preflight, ASSISTANT, assisted,
   tx, setConfig, questionPut, recordAdd, recordCorrect, recordWithdraw, linkAdd, linkRm, directionAdd, adopt,
 };

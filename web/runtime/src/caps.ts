@@ -287,10 +287,17 @@ export function slop(h: Hello) {
   // budgets…) needs their approval in the shell, outside this frame: the
   // call fails with confirmation_required, the shell asks, and an allowed
   // call is repeated (the approval holds for this view and call).
-  const call = async (action: string, args?: unknown): Promise<unknown> => {
+  //
+  // opts.via 'agent' says an assistant in this page makes the call for the
+  // viewer (the actor sees ctx.visitor.via.agent): a page adds it to every
+  // call its assistant's sandbox asks for, so the actor can keep what is
+  // the person's own to calls without it.
+  const call = async (action: string, args?: unknown, opts?: { via?: "agent" }): Promise<unknown> => {
+    const via = opts?.via;
+    if (via !== undefined && via !== "agent") throw fail("invalid_argument", "slop.call: via is 'agent' or absent");
     for (let asked = 0; ; asked++) {
       try {
-        return await rpc<unknown>("slop.call", { action: String(action), args: args ?? {} });
+        return await rpc<unknown>("slop.call", via ? { action: String(action), args: args ?? {}, via } : { action: String(action), args: args ?? {} });
       } catch (e: any) {
         if (e?.code !== "confirmation_required" || !e.confirm || asked >= 4) throw e;
         const r = await ask("confirm", { confirm: e.confirm }).catch(() => null);
