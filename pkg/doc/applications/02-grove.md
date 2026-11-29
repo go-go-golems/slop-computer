@@ -331,6 +331,11 @@ shows: `q show`, `lab check`, `rec ls`, `lab export`. If the person needs to
 see something there, ask them to open it, and name the question and the
 record.
 
+**You never paste a secret or a code.** A delegate's secret or a pairing
+code goes to an agent by an environment variable or a file only it reads
+(`slop delegate new … --secretFile <path>`), never into a chat, a brief, a
+reply to the person or a file others read (`slop help access-control`).
+
 ## The page's assistant
 
 The Assistant view is a model working for the person in the page, with one

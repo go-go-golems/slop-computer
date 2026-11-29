@@ -138,10 +138,10 @@ func TestRoundG2SlopCLI(t *testing.T) {
 	}
 	out := h.call(ada, "delegate.new", map[string]any{"name": "coordinator", "store": "lab-cw", "level": "interact", "hours": 24, "canDelegate": true,
 		"claims": map[string]any{"grove": map[string]any{"role": "coordinator", "model": "m"}}}).(map[string]any)
-	if k, _ := out["keep"].(string); !strings.Contains(k, "not into a chat, a brief or a committed file") {
+	if k, _ := out["keep"].(string); !strings.Contains(k, "not into a chat, a brief, a reply or a committed file") {
 		t.Errorf("delegate new's keep: %q", k)
 	}
-	if c, _ := out["conduct"].(string); !strings.Contains(c, "does not sign in as the person") || !strings.Contains(c, "asks them to open it") {
+	if c, _ := out["conduct"].(string); !strings.Contains(c, "does not sign in as the person") || !strings.Contains(c, "asks them to open it") || !strings.Contains(c, "Never paste a delegate's secret or a pairing code into a chat") {
 		t.Errorf("delegate new's conduct: %q", c)
 	}
 	co, coID := out["secret"].(string), out["info"].(map[string]any)["id"].(string)

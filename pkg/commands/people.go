@@ -414,13 +414,17 @@ type DelegatePairOut struct {
 // Conduct is what an agent holding a delegate does not do (round g-3
 // G3-A/B: an agent signed in as the person, and another granted @member
 // view on her lab, to see her page): delegate new and auth pair say it.
-const Conduct = "the agent acts only as this delegate: it does not sign in as the person or use their login, and does not widen who can see a store (grants, policies, mounts) to look at a page; if the person needs to see a page, it asks them to open it (" + ConductHelp + ")"
+const Conduct = "the agent acts only as this delegate: it does not sign in as the person or use their login, and does not widen who can see a store (grants, policies, mounts) to look at a page; if the person needs to see a page, it asks them to open it. " + SecretRule + " (" + ConductHelp + ")"
+
+// SecretRule is how a delegate's secret or pairing code travels (round g-4
+// G4-12: an agent pasted four live secrets into its first reply).
+const SecretRule = "Never paste a delegate's secret or a pairing code into a chat, a brief, an issue or a file others read, and never show it to the person in a reply: hand it to the agent by an environment variable (SLOP_TOKEN) or a file only the agent reads (slop delegate new --secretFile <path> writes one, mode 0600, and prints no secret)"
 
 // ConductHelp is where Conduct is explained.
 const ConductHelp = "slop help access-control"
 
 // SecretKeep is what delegate new says about the secret it shows once.
-const SecretKeep = "shown once: hand it to the agent's environment (SLOP_TOKEN, or a file only it reads), not into a chat, a brief or a committed file; anyone holding it acts as this delegate until it is revoked (slop delegate rm)"
+const SecretKeep = "shown once: hand it to the agent's environment (SLOP_TOKEN, or a file only it reads: --secretFile <path> writes one and prints no secret), not into a chat, a brief, a reply or a committed file; anyone holding it acts as this delegate until it is revoked (slop delegate rm)"
 
 func pairOut(row identity.DelegateRow, code, note string) DelegatePairOut {
 	return DelegatePairOut{Code: code, CodeExpiresAt: *row.PairExpiresAt, Info: row, Note: note,

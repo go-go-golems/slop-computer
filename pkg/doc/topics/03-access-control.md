@@ -160,6 +160,15 @@ store (a grant, a policy, a mount) to look at a page. If the person needs to
 see a page, the agent asks them to open it. `delegate new` (its `conduct`)
 and `auth pair` say so.
 
+**Secrets and codes never go through a chat.** Never paste a delegate's
+secret or a pairing code into a chat, a brief, an issue or a file others
+read, and never show one to the person in a reply. Hand it to the agent by an
+environment variable (`SLOP_TOKEN`) or a file only the agent reads: `slop
+delegate new <name> … --secretFile ~/.config/agent-t2/token` writes the
+secret to that file (mode 0600) and prints `secret: written to …` instead of
+it. `delegate new -o json` without `--secretFile` keeps the secret in its own
+`secret` field, next to `keep` (what to do with it) and `conduct`.
+
 **A delegate cannot be changed in place.** To narrow one (no more
 `canDelegate`, a lower level, fewer stores), revoke it (`slop delegate rm
 <id>`; `--dryRun` lists the delegates made from it, which end with it) and

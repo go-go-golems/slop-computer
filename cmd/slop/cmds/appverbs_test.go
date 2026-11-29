@@ -2,8 +2,11 @@ package cmds
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -116,7 +119,8 @@ func TestPairedSummaryAndAppPage(t *testing.T) {
 			"claims": map[string]any{"grove": map[string]any{"role": "research", "questions": []any{"T3"}}}}})
 	for _, want := range []string{"You are now TIMING-1 (dlg_1), a delegate of Imani Okafor on https://s: lab-cw, at most interact, effects write, until 2026-",
 		`Claims for grove: {"questions":["T3"],"role":"research"}`, "Do not paste it into a chat or a file",
-		"You act only as this delegate: do not sign in as the person or use their login, and do not widen who can see a store (grants, policies, mounts) to look at a page; if the person needs to see a page, ask them to open it (slop help access-control)."} {
+		"You act only as this delegate: do not sign in as the person or use their login, and do not widen who can see a store (grants, policies, mounts) to look at a page; if the person needs to see a page, ask them to open it.",
+		"Never paste a delegate's secret or a pairing code into a chat, a brief, an issue or a file others read"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("pairedSummary has no %q:\n%s", want, got)
 		}
@@ -161,5 +165,41 @@ func TestPositionalsFillRequiredFirst(t *testing.T) {
 	root.SetErr(&strings.Builder{})
 	if err := root.Execute(); err == nil || !strings.Contains(Explain(err), "a delegate cannot be changed in place: revoke it (slop delegate rm <id>") {
 		t.Errorf("delegate set: %v", err)
+	}
+}
+
+// Round g-4 G4-12: delegate new --secretFile writes the secret to a file
+// only its owner reads, and the output has no secret.
+func TestDelegateNewSecretFile(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"result":{"secret":"slp_TESTSECRET","info":{"id":"dlg_1","name":"cell"},"keep":"shown once"}}`))
+	}))
+	defer srv.Close()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("SLOP_SERVER", srv.URL)
+	t.Setenv("SLOP_TOKEN", "slp_test")
+	path := filepath.Join(t.TempDir(), "token")
+	r, w, _ := os.Pipe()
+	stdout := os.Stdout
+	os.Stdout = w
+	root := Root()
+	root.SetArgs([]string{"delegate", "new", "cell", "--secretFile", path, "-o", "json"})
+	root.SetOut(w)
+	root.SetErr(&strings.Builder{})
+	err := root.Execute()
+	w.Close()
+	os.Stdout = stdout
+	out, _ := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, rerr := os.ReadFile(path)
+	st, _ := os.Stat(path)
+	if rerr != nil || string(b) != "slp_TESTSECRET\n" || st.Mode().Perm() != 0o600 {
+		t.Errorf("the secret file: %q %v %v", b, rerr, st.Mode())
+	}
+	if strings.Contains(string(out), "slp_TESTSECRET") || !strings.Contains(string(out), "written to "+path+" (mode 0600); not printed") {
+		t.Errorf("the output: %s", out)
 	}
 }

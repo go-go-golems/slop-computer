@@ -340,7 +340,7 @@ func verbCommand(v *verbs.Verb) *cobra.Command {
 		}
 	}
 	vals := map[string]*string{}
-	var jsonArgs string
+	var jsonArgs, secretFile string
 	var aliases []string
 	if v.Short() == "ls" {
 		aliases = []string{"list"} // slop store list (round 3, js-1): agents type it
@@ -429,8 +429,16 @@ func verbCommand(v *verbs.Verb) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if secretFile != "" {
+				if res, err = writeSecret(res, secretFile); err != nil {
+					return err
+				}
+			}
 			return printOut(res)
 		},
+	}
+	if secretVerbs[v.Name] {
+		cmd.Flags().StringVar(&secretFile, "secretFile", "", "write the secret to this file (mode 0600, for the agent alone) and print no secret")
 	}
 	for _, a := range v.Args {
 		s := ""
@@ -444,6 +452,44 @@ func verbCommand(v *verbs.Verb) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&jsonArgs, "json", "", "all arguments as a JSON object")
 	return cmd
+}
+
+// secretVerbs answer a delegate's secret: --secretFile writes it to a file
+// instead of the output (round g-4 G4-12: secrets ended up in chats).
+var secretVerbs = map[string]bool{"delegate.new": true}
+
+// writeSecret writes res's secret to path, readable by its owner only, and
+// returns res with the secret replaced by where it went.
+func writeSecret(res any, path string) (any, error) {
+	m, ok := res.(map[string]any)
+	secret, _ := m["secret"].(string)
+	if !ok || secret == "" {
+		return res, fmt.Errorf("--secretFile: the answer has no secret")
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return res, fmt.Errorf("--secretFile: %w (the delegate was made: slop delegate rm %v, and make it again)", err, idOf(m))
+	}
+	if err := f.Chmod(0o600); err != nil {
+		f.Close()
+		return res, err
+	}
+	if _, err := f.WriteString(secret + "\n"); err != nil {
+		f.Close()
+		return res, err
+	}
+	if err := f.Close(); err != nil {
+		return res, err
+	}
+	m["secret"] = "written to " + path + " (mode 0600); not printed"
+	return m, nil
+}
+
+func idOf(m map[string]any) any {
+	if info, ok := m["info"].(map[string]any); ok {
+		return info["id"]
+	}
+	return "<id>"
 }
 
 // convert turns a command-line string into the argument's type.
