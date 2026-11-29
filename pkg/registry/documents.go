@@ -65,7 +65,7 @@ func (d *Docs) regRows(ctx context.Context, v *rt.View, verb string, args verbs.
 }
 
 // grantID is a grant's document id: its subject, with ~<via> for a grant
-// that did not come directly (a share link's), so two never collide.
+// that did not come directly (an invitation's), so two never collide.
 func grantID(g map[string]any) string {
 	id, _ := g["subject"].(string)
 	if via, _ := g["via"].(string); via != "" && via != "direct" {
@@ -192,7 +192,7 @@ func writeOf(tgt rt.Target, in WriteIn, body map[string]any) (regWrite, error) {
 		return regWrite{verb: "store.type", args: verbs.Args{"id": tgt.Store, "type": str("type")}, kind: "store", key: tgt.Store}, nil
 	case collOf == "_grants":
 		if strings.Contains(id, "~") {
-			return regWrite{}, errf("invalid_argument", "a grant from a share link is changed by revoking the link")
+			return regWrite{}, errf("invalid_argument", "a grant from an invitation is changed by revoking the invitation")
 		}
 		w := regWrite{kind: "grant", key: tgt.Store + " " + id}
 		if in.Op == "delete" {

@@ -197,7 +197,7 @@ interface Commit {
 type Reactor = (ctx: Ctx, event: Commit & Record<string, unknown>) => Awaitable<unknown>;
 /** One change of a system log entry: before and after are JSON text. */
 interface SystemChange { kind: string; key: string; op: string; before?: string; after?: string }
-/** An entry of the system log (grants, links, policy, …): no store and no epoch. */
+/** An entry of the system log (grants, invitations, policy, …): no store and no epoch. */
 interface SystemEntry {
   rev: number;
   at: number;

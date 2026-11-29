@@ -12,6 +12,7 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
+	"github.com/go-go-golems/slop-computer/pkg/registry"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
@@ -152,59 +153,62 @@ func accessVerbs(e actorEnv, table *verbs.Table) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[LinkNewIn, LinkNewOut]{Name: "link.new", Doc: "Make a share link to a store: whoever opens it gets view or interact. The token is shown once.", Effect: access.EffectWrite, Action: authz.StoreOwner,
-			Run: func(req verbs.Req, in LinkNewIn) (LinkNewOut, error) {
+		verbs.Def[InviteNewIn, InviteNewOut]{Name: "invite.new", Doc: "Invite someone to a store: whoever opens the secret link gets view or interact (a guest if they are not signed in), issued by you, so it lasts while you hold that level. The secret is shown once; --email is recorded only (nothing is sent).", Effect: access.EffectWrite, Action: authz.StoreAdmin,
+			Run: func(req verbs.Req, in InviteNewIn) (InviteNewOut, error) {
 				ctx := req.Context
 				p := req.Principal
-				if _, _, err := e.open(ctx, p, in.Store, rt.LevelOwner, "sharing"); err != nil && !p.IsAdmin() {
-					return LinkNewOut{}, err
+				if _, _, err := e.open(ctx, p, in.Store, rt.LevelAdmin, "inviting"); err != nil {
+					return InviteNewOut{}, err
 				}
 				lv := in.Level
 				if lv == "" {
 					lv = "view"
 				}
+				if in.Hours < 0 || in.Uses < 0 {
+					return InviteNewOut{}, verbs.Errf("invalid_argument", "hours and uses are 0 (no bound) or more")
+				}
 				var until int64
-				if d := in.Days; d > 0 {
-					until = time.Now().Add(time.Duration(d) * 24 * time.Hour).UnixMilli()
+				if h := in.Hours; h > 0 {
+					until = time.Now().Add(time.Duration(h) * time.Hour).UnixMilli()
 				}
-				l, token, err := e.K.Registry.CreateLink(ctx, p.ID(), p.ViaLabel(), in.Store, lv, until)
+				inv, secret, err := e.K.Registry.CreateInvite(ctx, p.ID(), p.ViaLabel(), registry.InviteSpec{
+					Store: in.Store, Level: lv, Email: strings.TrimSpace(in.Email), ExpiresAt: until, MaxUses: int(in.Uses)})
 				if err != nil {
-					return LinkNewOut{}, verbs.Errf("invalid_argument", "%s", err.Error())
+					return InviteNewOut{}, verbs.Errf("invalid_argument", "%s", err.Error())
 				}
-				out := LinkNewOut{Link: l, Token: token}
+				out := InviteNewOut{Invite: inv, Secret: secret}
 				if u := in.URL; u != "" {
 					sep := "?"
 					if strings.Contains(u, "?") {
 						sep = "&"
 					}
-					out.URL = ptr[string](u + sep + "k=" + url.QueryEscape(token))
+					out.URL = ptr[string](u + sep + "k=" + url.QueryEscape(secret))
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[LinkLsIn, []sysdb.Link]{Name: "link.ls", Doc: "List a store's share links (uses: grants they gave that still stand).", Action: authz.StoreOwner,
-			Run: func(req verbs.Req, in LinkLsIn) ([]sysdb.Link, error) {
+		verbs.Def[InviteLsIn, []sysdb.Invite]{Name: "invite.ls", Doc: "List a store's invitations (used: grants written through each; uses: those that still stand).", Action: authz.StoreAdmin,
+			Run: func(req verbs.Req, in InviteLsIn) ([]sysdb.Invite, error) {
 				ctx := req.Context
-				p := req.Principal
-				if _, _, err := e.open(ctx, p, in.Store, rt.LevelOwner, "reading links"); err != nil && !p.IsAdmin() {
+				if _, _, err := e.open(ctx, req.Principal, in.Store, rt.LevelAdmin, "reading invitations"); err != nil {
 					return nil, err
 				}
-				return e.K.Registry.Links(ctx, in.Store)
+				return e.K.Registry.Invites(ctx, in.Store)
 			}}.Verb(),
-		verbs.Def[LinkRmIn, LinkRmOut]{Name: "link.rm", Doc: "Revoke a share link; the access it gave ends at once.", Effect: access.EffectWrite, Action: authz.StoreOwner, StoreArg: "-",
-			Run: func(req verbs.Req, in LinkRmIn) (LinkRmOut, error) {
+		verbs.Def[InviteRmIn, InviteRmOut]{Name: "invite.rm", Doc: "Revoke an invitation; the grants made through it end at once.", Effect: access.EffectWrite, Action: authz.StoreAdmin, StoreArg: "-",
+			Run: func(req verbs.Req, in InviteRmIn) (InviteRmOut, error) {
 				ctx := req.Context
 				p := req.Principal
-				l, err := e.K.Registry.LinkByID(ctx, in.ID)
+				inv, err := e.K.Registry.InviteByID(ctx, in.ID)
 				if err != nil {
-					return LinkRmOut{}, verbs.Errf("not_found", "no link %s", in.ID)
+					return InviteRmOut{}, verbs.Errf("not_found", "no invite %s", in.ID)
 				}
-				if _, _, err := e.open(ctx, p, l.Store, rt.LevelOwner, "revoking links"); err != nil && !p.IsAdmin() {
-					return LinkRmOut{}, err
+				if _, _, err := e.open(ctx, p, inv.Store, rt.LevelAdmin, "revoking invitations"); err != nil {
+					return InviteRmOut{}, err
 				}
-				if _, err := e.K.Registry.RevokeLink(ctx, p.ID(), p.ViaLabel(), l.ID); err != nil {
-					return LinkRmOut{}, err
+				if _, err := e.K.Registry.RevokeInvite(ctx, p.ID(), p.ViaLabel(), inv.ID); err != nil {
+					return InviteRmOut{}, err
 				}
-				return LinkRmOut{Revoked: l.ID, Store: l.Store}, nil
+				return InviteRmOut{Revoked: inv.ID, Store: inv.Store}, nil
 			}}.Verb(),
 		verbs.Def[GuestSweepIn, GuestSweepOut]{Name: "guest.sweep", Doc: "Delete guests unseen for 90 days (or --days), with their grants and private documents.", Effect: access.EffectWrite, Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in GuestSweepIn) (GuestSweepOut, error) {
@@ -269,21 +273,23 @@ func (e actorEnv) explainActorAction(ctx context.Context, store, action string, 
 	return out, nil
 }
 
-// LinkNewIn is link.new's input.
-type LinkNewIn struct {
+// InviteNewIn is invite.new's input.
+type InviteNewIn struct {
 	Store string `json:"store" slop:"pos=1"`
-	Level string `json:"level,omitempty" slop:"pos=2" jsonschema_description:"view or interact (default view)"`
-	Days  int64  `json:"days,omitempty" jsonschema_description:"how long it works (0: until revoked)"`
-	URL   string `json:"url,omitempty" jsonschema_description:"the page's address on a live host, to build the link's URL"`
+	Level string `json:"level,omitempty" jsonschema_description:"view or interact (default view)"`
+	Email string `json:"email,omitempty" jsonschema_description:"whom it is for, recorded only (no mail is sent)"`
+	Hours int64  `json:"hours,omitempty" jsonschema_description:"how long it opens and its grants last (0: until revoked)"`
+	Uses  int64  `json:"uses,omitempty" jsonschema_description:"how many people it may let in (0: no bound)"`
+	URL   string `json:"url,omitempty" jsonschema_description:"the page's address on a live host, to build the invitation's URL"`
 }
 
-// LinkLsIn is link.ls's input.
-type LinkLsIn struct {
+// InviteLsIn is invite.ls's input.
+type InviteLsIn struct {
 	Store string `json:"store" slop:"pos=1"`
 }
 
-// LinkRmIn is link.rm's input.
-type LinkRmIn struct {
+// InviteRmIn is invite.rm's input.
+type InviteRmIn struct {
 	ID string `json:"id" slop:"pos=1"`
 }
 
@@ -304,15 +310,15 @@ type ExplainCanOut struct {
 	Trace    []string        `json:"trace"`
 }
 
-// LinkNewOut is link.new's result.
-type LinkNewOut struct {
-	Link  sysdb.Link `json:"link"`
-	Token string     `json:"token"`
-	URL   *string    `json:"url,omitempty"`
+// InviteNewOut is invite.new's result.
+type InviteNewOut struct {
+	Invite sysdb.Invite `json:"invite"`
+	Secret string       `json:"secret"`
+	URL    *string      `json:"url,omitempty"`
 }
 
-// LinkRmOut is link.rm's result.
-type LinkRmOut struct {
+// InviteRmOut is invite.rm's result.
+type InviteRmOut struct {
 	Revoked string `json:"revoked"`
 	Store   string `json:"store"`
 }

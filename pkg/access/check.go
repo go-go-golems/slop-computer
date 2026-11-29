@@ -172,7 +172,7 @@ func (d Decision) LevelName() string { return d.Level.String() }
 //
 //	sources   the kernel (owner); a store on itself (owner); the store's
 //	          owner column (owner); @admin (admin on every store); each
-//	          live grant matching p (at most admin), live while its link
+//	          live grant matching p (at most admin), live while its invite
 //	          stands and its issuer still holds its level (deadGrant)
 //	ceilings  the audience: none for a disabled account, interact for
 //	          guests and pending people; each delegate in the chain: none
@@ -315,14 +315,14 @@ func (c *Checker) GrantInactive(ctx context.Context, g sysdb.Grant, st sysdb.Sto
 
 // deadGrant says why a grant no longer counts, or "" while it does
 // (SLOP3-028 D3, generalizing the share-link rule of SLOP3-007 decision
-// 7): its link was revoked or has expired, or its issuer no longer holds
+// 7): its invite was revoked or has expired, or its issuer no longer holds
 // the level it gave on the store. The level a grant gives is at most
 // admin, so that is the most its issuer needs. The issuer is judged with
 // fewer grants than seen (O8): owners' grants only, and an owner with
 // none, so this recurses at most twice and cannot cycle.
 func (c *Checker) deadGrant(ctx context.Context, g sysdb.Grant, st sysdb.StoreRow, seen grantsSeen) string {
-	if g.Link != nil && !g.Link.Live(c.Dir.NowMs()) {
-		return "its link was revoked or has expired"
+	if g.Invite != nil && !g.Invite.Live(c.Dir.NowMs()) {
+		return "its invite was revoked or has expired"
 	}
 	if bySystem(g) {
 		return ""

@@ -134,7 +134,7 @@ func (l *Live) Update(view, sub string, now []rt.Doc) ([]rt.Doc, []string) {
 // Affects reports whether a system change can change registry documents.
 func Affects(c sysdb.Change) bool {
 	switch c.Kind {
-	case "store", "grant", "binding", "person", "llm", "link", "comp", "billing":
+	case "store", "grant", "binding", "person", "llm", "invite", "comp", "billing":
 		return true
 	}
 	return false

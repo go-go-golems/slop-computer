@@ -290,7 +290,7 @@ type GrantLsIn struct {
 type GrantRmIn struct {
 	Store   string `json:"store" slop:"pos=1"`
 	Subject string `json:"subject" slop:"pos=2"`
-	Via     string `json:"via,omitempty" jsonschema_description:"only the grant made this way (direct, lnk_…)"`
+	Via     string `json:"via,omitempty" jsonschema_description:"only the grant made this way (direct, inv_…)"`
 }
 
 // LogShowIn is log.show's input.

@@ -1,7 +1,7 @@
 ---
 Title: "Access control: people, levels, grants, rules, policy and explain can"
 Slug: "access-control"
-Short: "How slop decides who may do what: roles and audiences, delegates and their limits, levels and grants, share links, document rules, action requires, the policy matrix, trust, and how to read an explain can trace."
+Short: "How slop decides who may do what: roles and audiences, delegates and their limits, levels and grants, invitations (share links), document rules, action requires, the policy matrix, trust, and how to read an explain can trace."
 Topics:
 - access
 - security
@@ -10,6 +10,7 @@ Commands:
 - people
 - grant
 - link
+- invite
 - policy
 - explain
 - delegate
@@ -178,8 +179,7 @@ more, never less):
 | Read and write documents | `view`, then the app's document rules decide (default: read `view`, write `interact`) |
 | Call an actor action | `view`, then the action's `requires` decides |
 | Upload assets | `interact` |
-| Files, snapshots, refs, grants, read aliases, alarms, SQL (`push`, `ref move`, `grant set`, `alarm fire`) | `admin` |
-| Share links (`link new/ls/rm`) | `owner` |
+| Files, snapshots, refs, grants, invitations, read aliases, alarms, SQL (`push`, `ref move`, `grant set`, `invite new`, `alarm fire`) | `admin` |
 | Push app code (a tree with `app.json`) | `admin` level **and** the admin role |
 
 The last row is deliberate: owning a store is not enough to change an app's
@@ -214,12 +214,12 @@ $ slop grant ls notes -o table
 CREATEDAT      CREATEDBY                     ISSUER                        LEVEL  STORE  SUBJECT  VIA
 1795564326045  usr_968742abdb3c7862154e0636  usr_968742abdb3c7862154e0636  view   notes  @member  direct
 $ slop grant rm notes @member            # all of @member's grants on notes
-$ slop grant rm kitchen vis_bb26… --via lnk_70626eda09221bd4ec30cff7   # only the one a link gave
+$ slop grant rm kitchen vis_bb26… --via inv_70626eda09221bd4ec30cff7   # only the one an invitation gave
 ```
 
 `VIA` says where a grant came from: `direct` (`grant set`) or the id of the
-share link that gave it. `ISSUER` is whose authority it spends: whoever ran
-`grant set` (for a link grant, the link's maker; for the kernel's,
+invitation that gave it. `ISSUER` is whose authority it spends: whoever ran
+`grant set` (for an invitation's grant, the invitation's maker; for the kernel's,
 `system`). A grant counts only while its issuer still holds the level it
 gave on that store (at most `admin`), so when Ada, an admin of `notes` by
 a grant, gives Bob `view` and later loses her own grant, Bob's `view` stops
@@ -233,31 +233,42 @@ they stay admin. `grant ls` marks a grant that no longer counts with
 `inactive` and the reason, and `explain can` shows it as `grant … ignored:
 its issuer … no longer holds …`.
 
-## Share links
+## Invitations (share links)
 
-A **share link** gives whoever opens it `view` or `interact` on one store,
-without an account. Only the store's owner (or an admin) makes one.
+An **invitation** gives whoever opens it `view` or `interact` on one store,
+without an account. A store's admins (and its owner) make them. It is
+issued by whoever made it, so its grants last only while that person
+still holds the level it gives (like any grant, above).
 
 ```bash
-$ slop link new kitchen view --days 7 --url https://apps.example.com/k -o json
+$ slop invite new kitchen --level view --hours 168 --uses 5 --email bea@example.com --url https://apps.example.com/k -o json
 {
-  "link": { "id": "lnk_70626eda09221bd4ec30cff7", "level": "view", "store": "kitchen",
-            "expiresAt": 1796169161305, "uses": 0, … },
-  "token": "k_q9Qc…",
+  "invite": { "id": "inv_70626eda09221bd4ec30cff7", "level": "view", "store": "kitchen",
+              "issuer": "usr_…", "email": "bea@example.com", "maxUses": 5, "used": 0,
+              "expiresAt": 1796169161305, "uses": 0, … },
+  "secret": "k_q9Qc…",
   "url": "https://apps.example.com/k?k=k_q9Qc…"
 }
 ```
 
-- The token is shown **once**. `--url` is the page's address on a live host
-  (where the store is mounted); slop appends `?k=<token>`.
-- `--days` limits its life (0 or none: until revoked).
+- The secret is shown **once**. `--url` is the page's address on a live
+  host (where the store is mounted); slop appends `?k=<secret>`.
+- `--hours` limits its life (0 or none: until revoked); when it expires,
+  the grants it gave stop counting too.
+- `--uses` bounds how many people it may let in (0 or none: no bound);
+  `used` counts them. Opening it again by someone it already let in uses
+  nothing.
+- `--email` is recorded for you to remember whom it was for; slop sends
+  no mail.
 - Opening the URL gives the visitor (a new guest `vis_…` if they are not
-  signed in) a grant `via lnk_…`. A link never lowers a level.
-- A link grant counts only while the link is live **and** its creator still
-  holds the link's level on the store.
-- `slop link ls kitchen` lists links with `uses` (grants they gave that
-  still stand); `slop link rm lnk_…` revokes one and removes the grants it
-  gave, at once.
+  signed in; the same guest again, by their cookie) a grant `via inv_…`
+  issued by the invitation's maker. An invitation never lowers a level.
+  A revoked, expired or used-up one answers `invite_invalid`.
+- `slop invite ls kitchen` lists invitations with `used` and `uses` (grants
+  they gave that still stand); `slop invite rm inv_…` revokes one and
+  removes the grants it gave, at once.
+- Share links made before invitations existed are invitations now, with
+  their `lnk_…` ids.
 
 ## Document rules: `capabilities.db.rules`
 
@@ -392,7 +403,7 @@ actor.
 An actor can `require()` Go modules. Most are on by default (`buffer`,
 `crypto`, `database`, `events`, `express`, `fs`, `path`, `yaml`). Two are
 **trusted** modules that act across the platform as the visitor: `system`
-(people, grants, links, mounts, policy, LLM budgets, secrets, the system log)
+(people, grants, invitations, mounts, policy, LLM budgets, secrets, the system log)
 and `workshop` (stores, snapshots, refs, files, drafts and dev instances).
 An admin grants them per app, and the app must also declare them in
 `app.json` under `slop.modules`:
@@ -418,7 +429,7 @@ level here?" and says why. It never fails because the answer is no: it exits
 | --- | --- |
 | `[level]` | `view` (default), `interact`, `admin` or `owner` |
 | `--path p` (with `--op read\|write`) | May the caller read or write this document, under the app's rules? |
-| `--action a` | Does the platform floor for an action hold (`doc.write`, `store.admin`, `code.push`, `asset.write`, `store.owner`, …)? |
+| `--action a` | Does the platform floor for an action hold (`doc.write`, `store.admin`, `code.push`, `asset.write`, …)? |
 | `--subject s` | Ask about someone else: `usr_…`, `vis_…`, an email, `store:<id>`, or `anonymous`. Only admins may ask about others. |
 
 ```yaml
@@ -442,7 +453,7 @@ Reading a trace, line by line:
 | `owner of notes` | A source: the caller owns the store |
 | `admins are admin on every store` | A source: the admin role |
 | `grant @member view on notes (direct)` | A source: a grant that matched (subject, level, store, how it was made) |
-| `grant vis_… view on kitchen (lnk_…): its link was revoked or has expired` | A grant that matched but does not count, and why |
+| `grant vis_… view on kitchen (inv_…) ignored: its invite was revoked or has expired` | A grant that matched but does not count, and why (also `its issuer … no longer holds …`) |
 | `no grant on kitchen matches` | No source at all |
 | `ceiling: guests and pending accounts hold at most interact (interact)` | A ceiling lowered the level |
 | `rule shelves/x: write needs owner` | What the app's rule for that path needs |
@@ -532,7 +543,7 @@ anonymous` is the check for those.
 | `not_found: no person bob@example.com` from `people role` | `people role` takes the `usr_…` id | `slop people ls -o table` |
 | `invalid_argument: X does not declare sample, so it cannot be turned on` | Policy cells exist only for what `app.json` declares | Declare it, push, then `policy set` |
 | `not_granted` from a page or actor | Capability not declared, or its policy cell is off for the audience | `slop policy ls <app>` |
-| A share link stopped working | Revoked, expired, or its creator lost the level | `slop link ls <store>`; make a new one |
+| An invitation (share link) stopped working | Revoked, expired, used up, or its issuer lost the level | `slop invite ls <store>`; make a new one |
 | A person's CLI stopped working after a role change | `disabled` revokes every delegate | Set the role back, then they log in again |
 | `permission_denied: draft declares no requires, so it needs admin` | The action has no `requires` | Add `requires: 'interact'` (or the level meant) |
 

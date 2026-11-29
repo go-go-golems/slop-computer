@@ -208,10 +208,10 @@ func (s *Door) siteCall(w http.ResponseWriter, r *http.Request) {
 		s.siteAccess(w, r)
 	case p == "/_site/grants" && r.Method == http.MethodPost:
 		s.siteGrant(w, r)
-	case p == "/_site/links" && r.Method == http.MethodPost:
-		s.siteLinks(w, r)
-	case strings.HasPrefix(p, "/_site/links/") && strings.HasSuffix(p, "/revoke") && r.Method == http.MethodPost:
-		s.siteRevokeLink(w, r, strings.TrimSuffix(strings.TrimPrefix(p, "/_site/links/"), "/revoke"))
+	case p == "/_site/invites" && r.Method == http.MethodPost:
+		s.siteInvites(w, r)
+	case strings.HasPrefix(p, "/_site/invites/") && strings.HasSuffix(p, "/revoke") && r.Method == http.MethodPost:
+		s.siteRevokeInvite(w, r, strings.TrimSuffix(strings.TrimPrefix(p, "/_site/invites/"), "/revoke"))
 	case p == "/_site/claim" && r.Method == http.MethodPost:
 		s.siteClaim(w, r)
 	case strings.HasPrefix(p, "/_site/confirm/"):
@@ -256,8 +256,8 @@ func displayName(p *sysdb.Person) string {
 // siteOpenView opens a view on the store of the mount a path names.
 func (s *Door) siteOpenView(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Path string `json:"path"`
-		Link string `json:"link"` // a share link's token, from ?k=
+		Path   string `json:"path"`
+		Invite string `json:"invite"` // an invitation's secret, from ?k=
 	}
 	if err := httpx.Read(r, &in, 4<<10); err != nil {
 		httpx.Fail(w, 400, "invalid_argument", "send {path}")
@@ -281,9 +281,9 @@ func (s *Door) siteOpenView(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.ID() == "" {
 		// Guests get an id when the store gives guests a level, or when
-		// they bring a share link, so that what they write records who
+		// they bring an invitation, so that what they write records who
 		// wrote it.
-		if d, _, _ := s.K.Access.ExplainCan(ctx, access.ImagineAnonymous(), res.store, rt.LevelView, "", true); !d.OK && in.Link == "" {
+		if d, _, _ := s.K.Access.ExplainCan(ctx, access.ImagineAnonymous(), res.store, rt.LevelView, "", true); !d.OK && in.Invite == "" {
 			httpx.Fail(w, 401, "unauthenticated", "sign in to open this")
 			return
 		}
@@ -296,9 +296,9 @@ func (s *Door) siteOpenView(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if in.Link != "" {
-		if err := s.redeemLink(ctx, res.store, in.Link, p); err != nil {
-			httpx.Fail(w, 403, "link_invalid", "this share link has expired or was revoked")
+	if in.Invite != "" {
+		if err := s.redeemInvite(ctx, res.store, in.Invite, p); err != nil {
+			httpx.Fail(w, 403, "invite_invalid", "this invitation has expired, was used up or was revoked")
 			return
 		}
 	}
@@ -537,18 +537,18 @@ func (s *Door) siteAccess(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, o)
 	}
-	links, err := s.Registry.Links(r.Context(), id)
+	invites, err := s.Registry.Invites(r.Context(), id)
 	if err != nil {
 		failView(w, err)
 		return
 	}
-	live := []sysdb.Link{}
-	for _, l := range links {
-		if l.RevokedAt == 0 && (l.ExpiresAt == 0 || l.ExpiresAt > time.Now().UnixMilli()) {
-			live = append(live, l)
+	live := []sysdb.Invite{}
+	for _, inv := range invites {
+		if inv.Live(time.Now().UnixMilli()) {
+			live = append(live, inv)
 		}
 	}
-	httpx.JSON(w, 200, map[string]any{"store": id, "grants": out, "links": live})
+	httpx.JSON(w, 200, map[string]any{"store": id, "grants": out, "invites": live})
 }
 
 // siteGrant sets or removes a grant; owners give view or interact here.

@@ -247,7 +247,7 @@ themselves: `slop help app-verbs`.
 
 Declares a trusted module; it stays `null` in the actor until a platform
 admin runs `slop app trust <app> workshop`. `system` covers people, grants,
-links, mounts, policy, LLM budgets and secrets; `workshop` covers stores,
+invitations, mounts, policy, LLM budgets and secrets; `workshop` covers stores,
 snapshots, refs and files (drafts, publishing, dev instances). Both act as
 the visitor. Anything else is `slop.modules: unknown "shell"`.
 

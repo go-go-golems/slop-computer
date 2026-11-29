@@ -73,9 +73,9 @@ func (s *Door) followSystem() {
 					stores[st] = true
 				case "store":
 					stores[c.Key] = true
-				case "link":
-					if l, err := s.Registry.LinkByID(ctx, c.Key); err == nil {
-						stores[l.Store] = true
+				case "invite":
+					if inv, err := s.Registry.InviteByID(ctx, c.Key); err == nil {
+						stores[inv.Store] = true
 					}
 				case "person", "comp":
 					people[c.Key] = true

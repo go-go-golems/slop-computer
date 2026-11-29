@@ -56,24 +56,25 @@ type Grant struct {
 	Issuer    string `json:"issuer"`
 	CreatedBy string `json:"createdBy,omitempty"` // who wrote the row (the redeemer, for a link grant)
 	CreatedAt int64  `json:"createdAt"`
-	// Link is the share link a grant came from (via = its id), read with
-	// the grant: a link grant counts only while the link does (SLOP3-007).
-	Link *GrantLink `json:"-"`
+	// Invite is the invitation a grant came from (via = its id), read with
+	// the grant: such a grant counts only while the invite does
+	// (SLOP3-007's share links, SLOP3-028 §9.6).
+	Invite *GrantInvite `json:"-"`
 	// Inactive says why a grant no longer counts (grant.ls fills it).
 	Inactive string `json:"inactive,omitempty"`
 }
 
-// GrantLink is the state of the link behind a grant.
-type GrantLink struct {
-	Level     string // the level the link gives
+// GrantInvite is the state of the invite behind a grant.
+type GrantInvite struct {
+	Level     string // the level the invite gives
 	RevokedAt int64  // 0: not revoked
 	ExpiresAt int64  // 0: never
 }
 
-// Live reports whether the link still stands at now (ms): not revoked, not
-// expired. Its issuer's level is checked by the caller (access), which
-// can compute levels.
-func (l *GrantLink) Live(now int64) bool {
+// Live reports whether the invite still stands at now (ms): not revoked,
+// not expired (used up only stops new redemptions). Its issuer's level is
+// checked by the caller (access), which can compute levels.
+func (l *GrantInvite) Live(now int64) bool {
 	return l.RevokedAt == 0 && (l.ExpiresAt == 0 || l.ExpiresAt > now)
 }
 
@@ -83,17 +84,27 @@ var LevelRank = map[string]int{"": 0, "none": 0, "view": 1, "interact": 2, "admi
 // ValidLevel reports a grantable level.
 func ValidLevel(l string) bool { return LevelRank[l] > 0 }
 
-// Link is a share link: a secret URL that gives its opener a level on a
-// store, by writing a grant whose via is the link's id.
-type Link struct {
+// Invite is an invitation (a share link): a secret URL that gives its
+// opener a level on a store, by writing a grant whose via is the invite's
+// id and whose issuer is the invite's (SLOP3-028 §9.6).
+type Invite struct {
 	ID        string `json:"id"`
 	Store     string `json:"store"`
 	Level     string `json:"level"`
-	CreatedBy string `json:"createdBy"`
+	Issuer    string `json:"issuer"`
+	Email     string `json:"email,omitempty"`   // recorded only: nothing is sent
+	MaxUses   int    `json:"maxUses,omitempty"` // 0: no bound
+	Used      int    `json:"used"`              // grants it has written
 	CreatedAt int64  `json:"createdAt"`
 	ExpiresAt int64  `json:"expiresAt,omitempty"`
 	RevokedAt int64  `json:"revokedAt,omitempty"`
 	Uses      int    `json:"uses"` // grants it gave that still stand
+}
+
+// Live reports whether the invite still opens at now (ms): not revoked,
+// not expired, not used up.
+func (i Invite) Live(now int64) bool {
+	return i.RevokedAt == 0 && (i.ExpiresAt == 0 || i.ExpiresAt > now) && (i.MaxUses == 0 || i.Used < i.MaxUses)
 }
 
 // GroupsOf is the one place group nesting is decided (SLOP3-007 decision

@@ -357,7 +357,7 @@ func signInSite(t *testing.T, h *harness, s *site, b *browser, host, ret string)
 // openView opens a view of the store mounted at path, with an optional
 // share link, and returns the status and the view.
 func openView(s *site, host, path, link string) (int, map[string]any) {
-	r, v := s.do("POST", host, "/_site/views", map[string]any{"path": path, "link": link}, nil)
+	r, v := s.do("POST", host, "/_site/views", map[string]any{"path": path, "invite": link}, nil)
 	return r.StatusCode, v
 }
 

@@ -70,7 +70,7 @@ func LastChange(ctx context.Context, db *sysdb.DB, kind, key string) int64 {
 // storeVersion is the version of a store's row as one viewer's document
 // (_stores/<id>): the newest change, up to head, of anything its body
 // depends on. The body shows the viewer's level there, so besides the row
-// that is the store's grants and share links, and the viewer's own person
+// that is the store's grants and invitations, and the viewer's own person
 // (role), comp and billing rows (the subscriber audience). A grant changed
 // elsewhere then moves the document's version, and the live refresh sends
 // it (the runtime keeps only higher versions).
@@ -79,7 +79,7 @@ func storeVersion(ctx context.Context, db *sysdb.DB, store, viewer string, head 
 	_ = db.QueryRowContext(ctx, `SELECT max(rev) FROM _changes WHERE rev <= ? AND (
 		   (kind = 'store' AND key = ?)
 		OR (kind = 'grant' AND substr(key, 1, ?) = ?)
-		OR (kind = 'link' AND key IN (SELECT id FROM links WHERE store = ?))
+		OR (kind = 'invite' AND key IN (SELECT id FROM invites WHERE store = ?))
 		OR (kind IN ('person', 'comp', 'billing') AND key = ? AND ? <> ''))`,
 		head, store, len(store)+1, store+" ", store, viewer, viewer).Scan(&n)
 	return n.Int64

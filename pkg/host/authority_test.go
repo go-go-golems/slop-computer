@@ -96,9 +96,9 @@ func TestExpiredLinkGrantsInert(t *testing.T) {
 	h := newHarness(t)
 	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
 	live := linkStore(t, h, admin, admin)
-	l := h.call(admin, "link.new", map[string]any{"store": "notes", "level": "interact", "days": 1}).(map[string]any)
+	l := h.call(admin, "invite.new", map[string]any{"store": "notes", "level": "interact", "hours": 24}).(map[string]any)
 	g := h.site(live)
-	if st, v := openView(g, live, "/notes", l["token"].(string)); st != 200 {
+	if st, v := openView(g, live, "/notes", l["secret"].(string)); st != 200 {
 		t.Fatalf("redeem: %d %v", st, v)
 	}
 	later := time.Now().Add(48 * time.Hour)
@@ -107,7 +107,7 @@ func TestExpiredLinkGrantsInert(t *testing.T) {
 		t.Fatalf("an expired link's grant must not open the store: %v", v)
 	}
 	gs := h.call(admin, "grant.ls", map[string]any{"store": "notes"}).([]any)
-	if len(gs) != 1 || gs[0].(map[string]any)["inactive"] != "its link was revoked or has expired" {
+	if len(gs) != 1 || gs[0].(map[string]any)["inactive"] != "its invite was revoked or has expired" {
 		t.Fatalf("grant.ls must show the expired link's grant as inactive: %v", gs)
 	}
 }
@@ -119,9 +119,9 @@ func TestLinkGrantsEndWithCreator(t *testing.T) {
 	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
 	ana := h.tokenFor("ana@example.com")
 	live := linkStore(t, h, admin, ana)
-	l := h.call(ana, "link.new", map[string]any{"store": "notes", "level": "interact"}).(map[string]any)
+	l := h.call(ana, "invite.new", map[string]any{"store": "notes", "level": "interact"}).(map[string]any)
 	g := h.site(live)
-	if st, v := openView(g, live, "/notes", l["token"].(string)); st != 200 {
+	if st, v := openView(g, live, "/notes", l["secret"].(string)); st != 200 {
 		t.Fatalf("redeem: %d %v", st, v)
 	}
 	h.call(admin, "people.role", map[string]any{"id": personID(t, h, "ana@example.com"), "role": "disabled"})

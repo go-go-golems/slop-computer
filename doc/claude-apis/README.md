@@ -63,4 +63,4 @@ Claude) drops in: one editor tab claims each item with `acquire`, imports
 it as layers, and deletes it. Presence carries cursors and the current page.
 Comments and "send to Claude" are off on slop (see above). Pinup has no
 publishing path of its own; a design is shared by granting its store or
-making a link (`slop link new <file> view`).
+making a link (`slop invite new <file> --level view`).

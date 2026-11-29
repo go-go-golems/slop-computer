@@ -58,7 +58,7 @@ func (s *Door) Install(m *actor.Manager) {
 		}
 		return s.platformModule(a)
 	})
-	const systemDoc = "People, grants, links, mounts, policy, LLM budgets, comps, secrets and the system log, as the visitor."
+	const systemDoc = "People, grants, invitations, mounts, policy, LLM budgets, comps, secrets and the system log, as the visitor."
 	const workshopDoc = "Stores, snapshots, refs and files of any store the visitor may read; commit or push to draft, publish, run drafts in dev instances (create, seed, read, drop)."
 	m.Register(actor.Module{Name: "system", Class: actor.ClassTrusted, Doc: systemDoc,
 		TypeScript: moduleTypeScript(s.Verbs, "SystemModule", "use('system'): "+systemDoc, systemFuncs, systemExtraTS),

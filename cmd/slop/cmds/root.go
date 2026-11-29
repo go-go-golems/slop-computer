@@ -236,7 +236,7 @@ var groupShort = map[string]string{
 	"files":    "A store's file tree and uploads (slop help store-data)",
 	"grant":    "Who has which level on a store: view, interact, admin (slop help access-control)",
 	"import":   "Load CSV, JSON or a folder into a store (slop help store-data)",
-	"link":     "Share links that give a level on a store (slop help access-control)",
+	"invite":   "Invitations (share links) that give a level on a store, issued by you (slop help access-control)",
 	"llm":      "LLM access and budgets (slop help llm-access)",
 	"log":      "A store's commits: what changed, by whom, via what (slop help store-data)",
 	"mount":    "Where stores are served: host and path (slop help deploying-apps)",

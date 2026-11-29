@@ -167,8 +167,8 @@ func (d *Registry) RemoveStore(ctx context.Context, actor, via, id string) error
 // Grants lists a store's grants.
 func (d *Registry) Grants(ctx context.Context, store string) ([]sysdb.Grant, error) {
 	rows, err := d.QueryContext(ctx, `SELECT g.store, g.subject, g.level, g.via, g.issuer, coalesce(g.created_by, ''), g.created_at,
-		l.id, coalesce(l.level, ''), coalesce(l.revoked_at, 0), coalesce(l.expires_at, 0)
-		FROM grants g LEFT JOIN links l ON l.id = g.via WHERE g.store = ? ORDER BY g.subject, g.via`, store)
+		i.id, coalesce(i.level, ''), coalesce(i.revoked_at, 0), coalesce(i.expires_at, 0)
+		FROM grants g LEFT JOIN invites i ON i.id = g.via WHERE g.store = ? ORDER BY g.subject, g.via`, store)
 	if err != nil {
 		return nil, err
 	}
@@ -176,14 +176,14 @@ func (d *Registry) Grants(ctx context.Context, store string) ([]sysdb.Grant, err
 	out := []sysdb.Grant{}
 	for rows.Next() {
 		var g sysdb.Grant
-		var link sql.NullString
-		var gl sysdb.GrantLink
+		var inv sql.NullString
+		var gi sysdb.GrantInvite
 		if err := rows.Scan(&g.Store, &g.Subject, &g.Level, &g.Via, &g.Issuer, &g.CreatedBy, &g.CreatedAt,
-			&link, &gl.Level, &gl.RevokedAt, &gl.ExpiresAt); err != nil {
+			&inv, &gi.Level, &gi.RevokedAt, &gi.ExpiresAt); err != nil {
 			return nil, err
 		}
-		if link.Valid {
-			g.Link = &gl
+		if inv.Valid {
+			g.Invite = &gi
 		}
 		out = append(out, g)
 	}

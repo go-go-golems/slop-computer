@@ -87,3 +87,45 @@ func TestGrantsMigrateWithIssuers(t *testing.T) {
 		}
 	}
 }
+
+// The invites migration (016): every share link becomes an invite with its
+// id, secret hash, level, lifetime and creator (now its issuer); used
+// counts the grants it gave; links is gone. Its grants keep pointing at it.
+func TestLinksMigrateToInvites(t *testing.T) {
+	db := schemaBefore(t, "016",
+		`INSERT INTO people (id, kind, email, role, created_at, last_seen_at) VALUES ('usr_olga', 'user', 'o@x', 'member', 1, 1), ('vis_1', 'guest', NULL, 'guest', 1, 1)`,
+		`INSERT INTO stores (id, owner, created_at) VALUES ('notes', 'usr_olga', 1)`,
+		`INSERT INTO links (id, store, level, token_hash, created_by, created_at, expires_at, revoked_at) VALUES
+			('lnk_a', 'notes', 'interact', 'ha', 'usr_olga', 5, 99, NULL), ('lnk_b', 'notes', 'view', 'hb', 'usr_olga', 6, NULL, 7)`,
+		`INSERT INTO grants (store, subject, level, via, issuer, created_by, created_at) VALUES ('notes', 'vis_1', 'interact', 'lnk_a', 'usr_olga', 'vis_1', 1)`)
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'links'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("links still there: %d %v", n, err)
+	}
+	type row struct {
+		level, issuer, hash   string
+		used                  int
+		created               int64
+		expires, revoked, max sql.NullInt64
+	}
+	got := map[string]row{}
+	rows, err := db.Query(`SELECT id, level, issuer, secret_hash, used, created_at, expires_at, revoked_at, max_uses FROM invites`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id string
+		var r row
+		if err := rows.Scan(&id, &r.level, &r.issuer, &r.hash, &r.used, &r.created, &r.expires, &r.revoked, &r.max); err != nil {
+			t.Fatal(err)
+		}
+		got[id] = r
+	}
+	a, b := got["lnk_a"], got["lnk_b"]
+	if len(got) != 2 || a.level != "interact" || a.issuer != "usr_olga" || a.hash != "ha" || a.used != 1 || a.created != 5 ||
+		a.expires.Int64 != 99 || a.revoked.Valid || a.max.Valid ||
+		b.level != "view" || b.hash != "hb" || b.used != 0 || b.expires.Valid || b.revoked.Int64 != 7 {
+		t.Fatalf("invites: %+v", got)
+	}
+}
