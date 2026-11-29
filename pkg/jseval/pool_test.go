@@ -49,6 +49,9 @@ func fakeWorker(mode string, args []string) {
 	if err != nil {
 		os.Exit(1)
 	}
+	if mode == "flood" {
+		floodWorker(rd, w, job)
+	}
 	switch mode {
 	case "probe":
 		_ = w.Send(&Msg{T: MsgDone, Job: job.Job, Value: probe()})
@@ -69,6 +72,40 @@ func fakeWorker(mode string, args []string) {
 		os.Exit(7)
 	}
 	time.Sleep(10 * time.Second) // until the server kills it
+}
+
+// floodWorker answers each job by its source: "violate" sends a message
+// the protocol does not allow and thousands of logs at once, "flood" logs
+// until it is killed, anything else is done with 1. The logs are far more
+// than the pool's 16 buffered messages: a server that stops reading must
+// still reap the worker.
+func floodWorker(rd *Reader, w *Writer, job *Msg) {
+	for {
+		switch job.Source {
+		case "violate":
+			// One write, so that the pipe holds far more than 16 messages
+			// behind the violation however soon the server kills it.
+			var b strings.Builder
+			fmt.Fprintf(&b, `{"t":"principal","job":%d}`+"\n", job.Job)
+			for i := 0; i < 10000; i++ {
+				fmt.Fprintf(&b, `{"t":"log","job":%d,"line":"flood"}`+"\n", job.Job)
+			}
+			_, _ = os.Stdout.WriteString(b.String())
+			time.Sleep(10 * time.Second)
+		case "flood":
+			for {
+				if w.Send(&Msg{T: MsgLog, Job: job.Job, Line: "flood"}) != nil {
+					os.Exit(1)
+				}
+			}
+		default:
+			_ = w.Send(&Msg{T: MsgDone, Job: job.Job, Value: json.RawMessage("1")})
+		}
+		var err error
+		if job, err = rd.Next(); err != nil {
+			os.Exit(0)
+		}
+	}
 }
 
 // probe is what a worker sees: its environment, working directory, open
@@ -382,4 +419,83 @@ func TestPoolClose(t *testing.T) {
 	if _, err := p.Run(context.Background(), Job{Source: "return 1"}, answer); code(t, err) != "unavailable" {
 		t.Fatalf("after Close: %v", err)
 	}
+}
+
+// TestKilledWorkerIsReaped: a worker the server stops reading (protocol
+// violation, cancel, timeout) while it has written far more messages than
+// the pool buffers is still reaped: its place is freed, the next program
+// runs, and Close returns.
+func TestKilledWorkerIsReaped(t *testing.T) {
+	// closes: Close returns, and the pool's goroutines (each worker's
+	// reader and waiter) end.
+	closes := func(t *testing.T, p *Pool, before int) {
+		t.Helper()
+		done := make(chan struct{})
+		go func() { p.Close(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("Close did not return: %+v", p.Stats())
+		}
+		deadline := time.Now().Add(3 * time.Second)
+		for runtime.NumGoroutine() > before {
+			if time.Now().After(deadline) {
+				buf := make([]byte, 1<<16)
+				t.Fatalf("%d goroutines, %d before:\n%s", runtime.NumGoroutine(), before, buf[:runtime.Stack(buf, true)])
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	next := func(t *testing.T, p *Pool, source string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		res, err := p.Run(ctx, Job{Source: source, Verbs: whoamiVerbs}, answer)
+		if err != nil || fmt.Sprint(res.(map[string]any)["result"]) != "1" {
+			t.Fatalf("the next program: %v %v (%+v)", res, err, p.Stats())
+		}
+	}
+	t.Run("violation", func(t *testing.T) {
+		before := runtime.NumGoroutine()
+		p := testPool(t, "flood", func(c *Config) { c.Workers = 1; c.Wait = 3 * time.Second })
+		_, err := p.Run(context.Background(), Job{Source: "violate", Verbs: whoamiVerbs}, answer)
+		if code(t, err) != "internal" {
+			t.Fatalf("violation = %v", err)
+		}
+		waitLive(t, p, 0)
+		next(t, p, "return 1")
+		closes(t, p, before)
+	})
+	t.Run("cancel", func(t *testing.T) {
+		before := runtime.NumGoroutine()
+		p := testPool(t, "flood", func(c *Config) { c.Workers = 1; c.Wait = 3 * time.Second })
+		ctx, cancel := context.WithCancel(context.Background())
+		time.AfterFunc(50*time.Millisecond, cancel)
+		_, err := p.Run(ctx, Job{Source: "flood", Verbs: whoamiVerbs}, answer)
+		if e := verbs.AsError(err); e.Code != "unavailable" {
+			t.Fatalf("cancelled = %v", err)
+		}
+		waitLive(t, p, 0)
+		next(t, p, "return 1")
+		closes(t, p, before)
+	})
+	t.Run("real worker", func(t *testing.T) {
+		// A program that logs in a tight loop, its logs limit high enough
+		// that it is still writing when its caller leaves.
+		before := runtime.NumGoroutine()
+		p := testPool(t, "1", func(c *Config) {
+			c.Workers = 1
+			c.Logs = 1 << 30
+			c.LogBytes = 1 << 30
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		time.AfterFunc(200*time.Millisecond, cancel)
+		_, err := p.Run(ctx, Job{Source: "for (;;) console.log('flood')", Verbs: whoamiVerbs}, answer)
+		if e := verbs.AsError(err); e.Code != "unavailable" {
+			t.Fatalf("cancelled = %v", err)
+		}
+		waitLive(t, p, 0)
+		next(t, p, "return 1")
+		closes(t, p, before)
+	})
 }

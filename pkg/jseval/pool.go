@@ -211,6 +211,15 @@ func (p *Pool) Run(ctx context.Context, job Job, call ServerCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A worker Run does not put back is read no further: its reader
+	// discards the rest of its output, so it can be reaped (kill does the
+	// same; this covers every other way out).
+	kept := false
+	defer func() {
+		if !kept {
+			w.discard()
+		}
+	}()
 	logs := &Lines{Lines: []string{}, MaxLines: p.cfg.Logs, MaxBytes: p.cfg.LogBytes}
 	fail := func(e *verbs.Error) (any, error) {
 		e.Extra = map[string]any{"logs": logs.Lines}
@@ -290,7 +299,7 @@ func (p *Pool) Run(ctx context.Context, job Job, call ServerCall) (any, error) {
 		case MsgDone:
 			stop()
 			// A program the worker's own timer ended: retired all the same.
-			p.put(w, m.Heap, m.Error != nil && m.Error.Code == "unavailable")
+			kept = p.put(w, m.Heap, m.Error != nil && m.Error.Code == "unavailable")
 			if m.Error != nil {
 				return fail(m.Error)
 			}
@@ -432,19 +441,21 @@ func retrySeconds(d time.Duration) int {
 	return s
 }
 
-// put takes w back after a job that ended with done, or retires it.
-func (p *Pool) put(w *worker, heap int64, timedOut bool) {
+// put takes w back after a job that ended with done, or retires it; it
+// reports whether w is idle again.
+func (p *Pool) put(w *worker, heap int64, timedOut bool) bool {
 	retire := timedOut || w.jobs >= p.cfg.Jobs || heap > int64(p.cfg.MemoryMB)<<20/2
 	p.mu.Lock()
 	if !retire && !p.closed && w.alive() {
 		p.idle = append(p.idle, w)
 		p.broadcast()
 		p.mu.Unlock()
-		return
+		return true
 	}
 	p.mu.Unlock()
 	p.retired.Add(1)
 	_ = w.stdin.Close() // it exits; its exit frees its place
+	return false
 }
 
 // refill starts workers until Idle are waiting (within Workers).
@@ -539,7 +550,7 @@ func (p *Pool) start() (*worker, error) {
 	cmd.Env = p.WorkerEnv()
 	cmd.Dir = dir
 	cmd.Stdin, cmd.Stdout = inR, outW
-	w := &worker{cmd: cmd, dir: dir, stdin: inW, w: NewWriter(inW), msgs: make(chan *Msg, 16), readDone: make(chan struct{}), exited: make(chan struct{}), stderr: &head{max: 8 << 10}}
+	w := &worker{cmd: cmd, dir: dir, stdin: inW, w: NewWriter(inW), msgs: make(chan *Msg, 16), readDone: make(chan struct{}), dead: make(chan struct{}), exited: make(chan struct{}), stderr: &head{max: 8 << 10}}
 	cmd.Stderr = w.stderr
 	cmd.SysProcAttr = sysProcAttr()
 	err = cmd.Start()
@@ -575,6 +586,8 @@ type worker struct {
 	msgs       chan *Msg // closed when its stdout ends; readErr says why
 	readErr    error
 	readDone   chan struct{}
+	dead       chan struct{} // closed by discard: nobody reads msgs any more
+	deadOnce   sync.Once
 	exited     chan struct{} // closed when the process has exited
 	stderr     *head
 	jobs       int
@@ -593,9 +606,22 @@ func (w *worker) read(out *os.File, max int) {
 			close(w.msgs)
 			return
 		}
-		w.msgs <- m
+		select {
+		case w.msgs <- m:
+		case <-w.dead:
+			// The server stopped reading (a kill, a job it gave up on), and
+			// msgs may be full: a send would block for good, readDone would
+			// not close and the worker would never be waited for. Discard
+			// the rest of its output until it ends instead.
+			_, _ = io.Copy(io.Discard, out)
+			close(w.msgs)
+			return
+		}
 	}
 }
+
+// discard says nobody reads w's messages any more (see read).
+func (w *worker) discard() { w.deadOnce.Do(func() { close(w.dead) }) }
 
 func (w *worker) pid() int {
 	if w.cmd.Process == nil {
@@ -604,8 +630,10 @@ func (w *worker) pid() int {
 	return w.cmd.Process.Pid
 }
 
-// kill ends the worker's process group at once.
+// kill ends the worker's process group at once; nothing it sent after is
+// read.
 func (w *worker) kill() {
+	w.discard()
 	select {
 	case <-w.exited:
 		return
