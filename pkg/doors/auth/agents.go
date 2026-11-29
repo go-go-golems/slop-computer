@@ -295,7 +295,7 @@ button.go{background:#1a1a1a;color:#fff}fieldset{border:1px solid #d6d6d6;paddin
 label{display:inline-block;margin:0 14px 8px 0;font-size:12px;color:#737373}label input,label select{display:block;margin-top:2px;padding:5px 6px;border:1px solid #d6d6d6;font:inherit;color:#1a1a1a}
 .code{border:2px solid #1a1a1a;padding:12px 16px;margin:12px 0}.code b{font:600 22px monospace;letter-spacing:2px}</style>
 <h1>People and agents</h1>
-<p class="dim">Signed in as <b>{{.Who}}</b> {{.Email}} ({{.Role}}). Every delegate below acts as you, within its limits.</p>
+<p class="dim">Signed in as <b>{{.Who}}</b> {{.Email}} ({{.Role}}). Every delegate below acts as you, within its limits. Changes apps asked to make for you from the CLI wait for you under <a href="/confirm">Confirmations</a>.</p>
 {{if .Done}}<p class="ok" role="status">{{.Done}}</p>{{end}}
 {{if .Problem}}<p class="err" role="alert">{{.Problem}}</p>{{end}}
 {{with .Paired}}<div class="code" role="status"><p>Give this code to the agent <b>{{.Name}}</b>: <b>{{.Code}}</b></p>

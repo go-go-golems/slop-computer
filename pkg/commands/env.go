@@ -65,7 +65,10 @@ type (
 		kernelEnv
 		A *actor.Manager // nil in tests without actors
 	}
-	confirmEnv struct{ Confirm *verbs.Confirmations }
+	confirmEnv struct {
+		Confirm *verbs.Confirmations
+		Cfg     *config.Config
+	}
 	// evalEnv runs programs whose calls go to Verbs as the caller; Cfg says
 	// who may (eval.access).
 	evalEnv struct {

@@ -3,6 +3,9 @@ package host
 // Tests from SLOP3-002 phase W6 (confirmations for governance writes); formerly w6_test.go.
 
 import (
+	"io"
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -38,8 +41,12 @@ func TestConfirmations(t *testing.T) {
 	// The CLI path: fail, approve (in a browser session), repeat.
 	e := h.fail(admin, "actor.call", letIn(pat), "confirmation_required")
 	id1 := confirmID(e)
-	if msg := e["message"].(string); !strings.Contains(msg, "people.role") || !strings.Contains(msg, pat) || !strings.Contains(msg, "confirmation "+id1) || !strings.Contains(msg, "signed in in a browser") {
+	page := "/confirm/" + id1
+	if msg := e["message"].(string); !strings.Contains(msg, "people.role") || !strings.Contains(msg, pat) || !strings.Contains(msg, h.cfg.MainURL()+page) || !strings.Contains(msg, "signed in in a browser") {
 		t.Fatalf("message = %q", msg)
+	}
+	if x := e["extra"].(map[string]any); x["url"] != h.cfg.MainURL()+page || !strings.Contains(x["fix"].(string), "repeat the call") {
+		t.Fatalf("extra = %v", x)
 	}
 	if again := confirmID(h.fail(admin, "actor.call", letIn(pat), "confirmation_required")); again != id1 {
 		t.Fatalf("a waiting call got a new confirmation: %s vs %s", again, id1)
@@ -68,10 +75,40 @@ func TestConfirmations(t *testing.T) {
 	if st, out := bmia.verb("confirm.approve", map[string]any{"id": id1}); st != 404 { // not hers
 		t.Fatalf("another person's session approved: %d %v", st, out)
 	}
+	// The page the error names (G3b): signed out it sends you to sign in;
+	// another person sees nothing; the person sees what the app asks and
+	// allows it with the form, which needs the session's CSRF token.
+	main := h.cfg.Hosts.Main
+	body := func(r *http.Response) string { defer r.Body.Close(); b, _ := io.ReadAll(r.Body); return string(b) }
+	if r := h.browser().do("GET", page, main, nil, nil); r.StatusCode != http.StatusSeeOther || !strings.Contains(r.Header.Get("Location"), "/auth/login") {
+		t.Fatalf("signed out: %d %s", r.StatusCode, r.Header.Get("Location"))
+	}
+	if r := bmia.do("GET", page, main, nil, nil); r.StatusCode != 404 {
+		t.Fatalf("another person's page: %d", r.StatusCode)
+	}
 	badmin := h.browser()
 	badmin.signIn("admin@example.com")
-	if st, out := badmin.verb("confirm.approve", map[string]any{"id": id1}); st != 200 {
-		t.Fatalf("the person's session: %d %v", st, out)
+	if r := badmin.do("GET", page, main, nil, nil); r.StatusCode != 200 || !strings.Contains(body(r), "people.role") {
+		t.Fatalf("the person's page: %d", r.StatusCode)
+	}
+	if r := badmin.do("GET", "/confirm", main, nil, nil); r.StatusCode != 200 || !strings.Contains(body(r), `href="/confirm/`+id1+`"`) {
+		t.Fatal("the list does not show it")
+	}
+	form := func(csrf, decision string) *http.Response {
+		v := url.Values{"csrf": {csrf}, "decision": {decision}}
+		return badmin.do("POST", page, main, strings.NewReader(v.Encode()), map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
+	}
+	if r := form("not-the-token", "allow"); r.StatusCode != 403 {
+		t.Fatalf("a form without the session's token: %d", r.StatusCode)
+	}
+	h.fail(admin, "actor.call", letIn(pat), "confirmation_required") // still waiting
+	csrf, _ := readJSON(t, badmin.do("GET", "/auth/session", main, nil, nil))["csrf"].(string)
+	if r := form(csrf, "decline"); r.StatusCode != 200 || !strings.Contains(body(r), "Not allowed") {
+		t.Fatalf("decline: %d", r.StatusCode)
+	}
+	h.fail(admin, "actor.call", letIn(pat), "confirmation_required") // declining allows nothing
+	if r := form(csrf, "allow"); r.StatusCode != 200 || !strings.Contains(body(r), "Allowed.") {
+		t.Fatalf("allow: %d", r.StatusCode)
 	}
 	if got := h.call(admin, "actor.call", letIn(pat)).(map[string]any); got["role"] != "member" {
 		t.Fatalf("after approval: %v", got)

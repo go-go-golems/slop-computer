@@ -20,6 +20,9 @@ type Door struct {
 	People *identity.Accounts
 	// Verbs are what the People and agents page calls, as the person.
 	Verbs *verbs.Table
+	// Confirm is the confirmations book the confirmation page reads
+	// (its approvals go through the confirm.approve verb).
+	Confirm *verbs.Confirmations
 
 	// oidcLogin starts an OIDC sign-in (nil until Setup configures OIDC).
 	oidcLogin func(w http.ResponseWriter, r *http.Request, ret string)

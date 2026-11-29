@@ -23,7 +23,10 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
 
-func actorErr(err error) error {
+// actorErr is an actor's error as a verb's. A confirmation the call needs
+// names the page where the person allows it (main: the main host's URL):
+// a delegate cannot allow one.
+func actorErr(err error, main string) error {
 	var ae *actor.Error
 	if errors.As(err, &ae) {
 		e := &verbs.Error{Code: ae.Code, Message: ae.Message}
@@ -31,12 +34,21 @@ func actorErr(err error) error {
 			e.Extra = ae.Extra // an action that rethrows a verb's error keeps its details
 		}
 		if ae.Confirm != "" {
-			e.Message += "; only the person, signed in in a browser, allows it (confirmation " + ae.Confirm + "): make the call from the app's page, where slop asks, or call the verb directly"
-			e.Extra = map[string]any{"confirm": ae.Confirm}
+			page := main + "/confirm/" + ae.Confirm
+			e.Message += "; only the person, signed in in a browser, allows it: open " + page + ", allow it, then repeat the call"
+			e.Extra = map[string]any{"confirm": ae.Confirm, "url": page, "fix": "open " + page + " in the browser you are signed in with, allow it, and repeat the call within two minutes"}
 		}
 		return e
 	}
 	return err
+}
+
+// mainURL is the main host's URL, for the links errors give.
+func (e kernelEnv) mainURL() string {
+	if e.K == nil || e.K.Cfg == nil {
+		return ""
+	}
+	return e.K.Cfg.MainURL()
 }
 
 func actorVerbs(e actorEnv) []*verbs.Verb {
@@ -83,7 +95,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				vis := e.A.VisitorOf(ctx, caller, in.Store)
 				vis.CameWith(p) // --as: the admin's credential, not the person's
 				v, err := e.A.Call(ctx, in.Store, in.Action, args, caller, vis, via)
-				return v, actorErr(err)
+				return v, actorErr(err, e.mainURL())
 			}}.Verb(),
 		verbs.Def[AppLogsIn, AppLogsOut]{Name: "app.logs", Doc: "The recent log of a store's actor (console.log, ctx.log).", Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in AppLogsIn) (AppLogsOut, error) {
@@ -320,7 +332,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				start := time.Now().UnixMilli()
 				if err := e.A.FireAt(ctx, in.Store, in.Name, at); err != nil {
-					return AlarmFireOut{}, actorErr(err)
+					return AlarmFireOut{}, actorErr(err, e.mainURL())
 				}
 				out := AlarmFireOut{Fired: in.Name, Status: "running"}
 				if at != 0 {

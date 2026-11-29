@@ -19,6 +19,7 @@ import (
 func (s *Door) Routes(m *http.ServeMux) {
 	s.deviceRoutes(m)
 	s.agentsRoutes(m)
+	s.confirmRoutes(m)
 	m.HandleFunc("GET /auth/login", s.loginPage)
 	m.HandleFunc("POST /auth/local", s.localSignIn)
 	m.HandleFunc("POST /auth/logout", s.logout)

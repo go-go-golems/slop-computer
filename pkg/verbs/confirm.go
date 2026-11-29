@@ -97,6 +97,22 @@ func (c *Confirmations) Get(id, person string) (*Confirmation, bool) {
 	return &cp, true
 }
 
+// Pending lists a person's unexpired confirmations not yet allowed, the
+// soonest to expire first.
+func (c *Confirmations) Pending(person string) []Confirmation {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := time.Now().UnixMilli()
+	var out []Confirmation
+	for _, x := range c.m {
+		if x.Person == person && !x.Approved && x.Expires >= now {
+			out = append(out, *x)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Expires < out[j].Expires })
+	return out
+}
+
 // Spend ends an approved confirmation once what it allowed was done, for a
 // call that must be allowed every time (pairing an agent), not for two
 // minutes.

@@ -17,8 +17,12 @@ func confirmVerbs(e confirmEnv) []*verbs.Verb {
 				// asks for that person, an agent its own person's pairing sheet
 				// among them.
 				if !p.IsSession() {
+					page := "/confirm/" + in.ID
+					if e.Cfg != nil {
+						page = e.Cfg.MainURL() + page
+					}
 					return nil, &verbs.Error{Code: "permission_denied", Message: "only you, signed in in a browser, may allow a confirmation; this call comes with a delegate, which may be an agent's",
-						Extra: map[string]any{"fix": "allow it in the sheet slop shows in the app's page (make the call from the page), or call the verb directly: a direct call is not confirmed"}}
+						Extra: map[string]any{"fix": "open " + page + " in your browser and allow it there, or allow it in the sheet slop shows in the app's page (make the call from the page); a direct call of the verb is not confirmed", "url": page}}
 				}
 				x, ok := e.Confirm.Approve(in.ID, p.ID())
 				if !ok {
