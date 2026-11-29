@@ -57,16 +57,19 @@ func schemaBefore(t *testing.T, before string, seed ...string) *sysdb.DB {
 
 // The grant issuer migration (015): a link grant's issuer is the link's
 // creator, any other grant's its created_by, and the kernel's the system.
+// A direct grant made by its own subject (a claimed guest grant, whose
+// created_by MoveGrants used to overwrite) is the system's.
 func TestGrantsMigrateWithIssuers(t *testing.T) {
 	db := schemaBefore(t, "015",
-		`INSERT INTO people (id, kind, email, role, created_at, last_seen_at) VALUES ('usr_olga', 'user', 'o@x', 'member', 1, 1), ('usr_ana', 'user', 'a@x', 'member', 1, 1), ('vis_1', 'guest', NULL, 'guest', 1, 1)`,
+		`INSERT INTO people (id, kind, email, role, created_at, last_seen_at) VALUES ('usr_olga', 'user', 'o@x', 'member', 1, 1), ('usr_ana', 'user', 'a@x', 'member', 1, 1), ('usr_cleo', 'user', 'c@x', 'member', 1, 1), ('vis_1', 'guest', NULL, 'guest', 1, 1)`,
 		`INSERT INTO stores (id, owner, created_at) VALUES ('notes', 'usr_olga', 1)`,
 		`INSERT INTO links (id, store, level, token_hash, created_by, created_at) VALUES ('lnk_1', 'notes', 'view', 'h', 'usr_ana', 1)`,
 		`INSERT INTO grants (store, subject, level, via, created_by, created_at) VALUES
 			('notes', 'usr_ana', 'admin', 'direct', 'usr_olga', 1),
 			('notes', 'vis_1', 'view', 'lnk_1', 'vis_1', 1),
 			('notes', '@member', 'view', 'direct', NULL, 1),
-			('notes', 'usr_olga', 'view', 'direct', '', 1)`)
+			('notes', 'usr_olga', 'view', 'direct', '', 1),
+			('notes', 'usr_cleo', 'interact', 'direct', 'usr_cleo', 1)`)
 	got := map[string]string{}
 	rows, err := db.Query(`SELECT subject, issuer FROM grants`)
 	if err != nil {
@@ -80,7 +83,7 @@ func TestGrantsMigrateWithIssuers(t *testing.T) {
 		}
 		got[s] = i
 	}
-	want := map[string]string{"usr_ana": "usr_olga", "vis_1": "usr_ana", "@member": "system", "usr_olga": "system"}
+	want := map[string]string{"usr_ana": "usr_olga", "vis_1": "usr_ana", "@member": "system", "usr_olga": "system", "usr_cleo": "system"}
 	for s, i := range want {
 		if got[s] != i {
 			t.Fatalf("issuers: %v, want %v", got, want)
