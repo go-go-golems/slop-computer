@@ -435,27 +435,43 @@ func (m *Manager) VisitorOf(ctx context.Context, p access.Principal, storeID str
 }
 
 // CameWith sets how the caller proved who they are (ctx.visitor.via.kind
-// and token) from p. A call made as someone else (actor.call --as) keeps the
-// credential of whoever made it, so an admin's token never passes for a
-// person's session.
+// and delegate) from p. A call made as someone else (actor.call --as) keeps
+// the credential of whoever made it, so an admin's delegate never passes
+// for a person's session.
 func (v *Visitor) CameWith(p access.Principal) {
 	v.Cred = credOf(p)
-	v.TokenID, v.TokenName = p.Token()
+	v.Delegate = nil
+	id, name := p.Token()
+	if id == "" {
+		return
+	}
+	c := &CredentialChain{ID: id, Name: name}
+	for _, d := range p.Chain() {
+		if d.ID() == "" {
+			continue // a transient link: no row, no claims
+		}
+		c.Links = append(c.Links, ChainLink{ID: d.ID(), Claims: d.Claims()})
+		if d.ID() == id {
+			c.Parent = d.Parent()
+			break // links after the credential are a store passing it on
+		}
+	}
+	v.Delegate = c
 }
 
 // credOf is how p proved who they are, for ctx.visitor.via.kind.
 func credOf(p access.Principal) string {
 	switch {
 	case p.ID() == "":
-		return "anonymous"
+		return "none"
 	case p.Subject().Kind == access.SubjectStore:
 		return "store" // a store acting as itself, through a binding's link or not
 	case p.Cred().Kind == access.CredDelegate || len(p.Chain()) > 0:
-		return "token" // a delegate, or a person narrowed by a transient link
+		return "delegate" // a delegate, or a person narrowed by a transient link
 	case p.Subject().Kind == access.SubjectSystem:
 		return "system"
 	case p.Subject().Person == nil:
-		return "anonymous"
+		return "none"
 	}
 	return "session"
 }

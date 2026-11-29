@@ -25,16 +25,30 @@ function memLab() {
   const as = who => grove.create({ call: (action, a) => action === 'adopt' ? ops.dispatch(env, ctxOf(who), 'adopt', a) : ops.dispatch(env, ctxOf(who), a.op, a.args) });
   return { docs, env, as, write(p, d) { docs.set(p, d); rev++; } };
 }
-const session = { id: 'usr_m', name: 'Manuel', level: 'owner', guest: false, via: { door: 'page', kind: 'session', token: null, tokenName: null } };
-const myToken = { id: 'usr_m', name: 'Manuel', level: 'owner', guest: false, via: { door: 'cli', kind: 'token', token: 'tok_me', tokenName: 'laptop' } };
-const tokenOf = id => ({ id: 'usr_m', name: 'Manuel', level: 'owner', guest: false, via: { door: 'mcp', kind: 'token', token: id, tokenName: id } });
-const guest = { id: 'vis_g', level: 'view', guest: true, via: { door: 'page', kind: 'session', token: null, tokenName: null } };
+const session = { id: 'usr_m', name: 'Manuel', level: 'owner', guest: false, claims: null, via: { door: 'page', kind: 'session' } };
+const guest = { id: 'vis_g', level: 'view', guest: true, claims: null, via: { door: 'page', kind: 'session' } };
+// delegates as slop shows them to the actor (ctx.visitor.via.delegate and
+// ctx.visitor.claims): each {name, parent, grove} with grove its Grove claims
+const DELEGATES = {};
+function asDelegate(id, door) {
+  const chain = [];
+  for (let d = id; d; d = DELEGATES[d].parent) chain.unshift(d);
+  const claims = chain.map(d => DELEGATES[d].grove || null);
+  const nearest = claims.filter(Boolean).pop() || null;
+  return { id: 'usr_m', name: 'Manuel', level: 'owner', guest: false, claims: nearest,
+    via: { door: door || 'mcp', kind: 'delegate', delegate: { id, name: DELEGATES[id].name, parent: DELEGATES[id].parent || null, chain, claims } } };
+}
+// mint records a delegate (slop delegate new … --claims grove='{…}') and returns its caller
+function mint(L, id, o) { DELEGATES[id] = Object.assign({ name: id }, o); return L.as(asDelegate(id)); }
+DELEGATES.dlg_me = { name: 'laptop' };
+const myDelegate = asDelegate('dlg_me', 'cli');   // the person's own delegate, without Grove claims
+const astra = { provider: 'OpenAI', model: 'gpt-6.2-astra', client: 'Codex CLI', effort: 'medium' };
 const code = (fn, c) => assert.throws(fn, e => { assert.equal(e.code, c, e.message); return true; });
 const BACKLOG = path.join(__dirname, 'testdata', 'BACKLOG.md');
 
 function seeded() {
   const L = memLab();
-  const me = L.as(myToken);
+  const me = L.as(myDelegate);
   me.question('T', { title: 'Tensor track' });
   me.question('T6', { parent: 'T', title: 'Exact tiled contractions' });
   return Object.assign(L, { me });
@@ -42,7 +56,7 @@ function seeded() {
 
 test('the backlog imports dry, then for real, and exports a tree', () => {
   const L = memLab();
-  const me = L.as(myToken);
+  const me = L.as(myDelegate);
   const p = backlog.parse(fs.readFileSync(BACKLOG, 'utf8'), { root: 'CW' });
   const dry = me.import(p);
   assert.equal(dry.dry, true);
@@ -63,66 +77,106 @@ test('the backlog imports dry, then for real, and exports a tree', () => {
   assert.equal(me.records({ kind: 'decision' }).length, p.counts.settled);
 });
 
-test('who is calling: a person, a registered identity, a guest', () => {
+test('who is calling: a person, an identity by its Grove claims, a guest', () => {
   const L = seeded();
-  assert.equal(L.me.whoami().kind, 'person');
+  const me = L.me.whoami();
+  assert.deepEqual([me.kind, me.session, me.delegate], ['person', false, 'dlg_me']);   // a delegate without Grove claims is its person
   assert.equal(L.as(session).whoami().session, true);
   assert.equal(L.as(guest).whoami().kind, 'guest');
   code(() => L.as(guest).question('X', { parent: 'T', title: 'x' }), 'permission_denied');
-  L.me.register('tok_cellb', { name: 'IRWB-033-B', role: 'implementation', questions: ['T6'], disclose: { provider: 'OpenAI', name: 'gpt-6.2-astra', client: 'Codex CLI', effort: 'medium' } });
-  const b = L.as(tokenOf('tok_cellb')).whoami();
-  assert.deepEqual([b.kind, b.label, b.role], ['identity', 'IRWB-033-B', 'implementation']);
-  code(() => L.me.register('tok_me', { name: 'self', role: 'review', disclose: { name: 'x' } }), 'invalid_argument');
+  const b = mint(L, 'dlg_cellb', { name: 'IRWB-033-B', parent: 'dlg_me', grove: Object.assign({ role: 'implementation', questions: ['T6'] }, astra) }).whoami();
+  assert.deepEqual([b.kind, b.label, b.role, b.parent], ['identity', 'IRWB-033-B', 'implementation', 'dlg_me']);
+  assert.deepEqual(b.claims, Object.assign({ role: 'implementation', questions: ['T6'] }, astra));   // lab whoami shows the claims
+  assert.deepEqual(b.disclose, { provider: 'OpenAI', name: 'gpt-6.2-astra', client: 'Codex CLI', effort: 'medium' });
+  assert.equal(b.lineage.join(','), 'usr_m,dlg_me,dlg_cellb');
+  // a child without claims of its own is its parent's identity
+  assert.equal(mint(L, 'dlg_sub', { parent: 'dlg_cellb' }).whoami().role, 'implementation');
+  // claims for another app make no identity here: slop shows Grove only its own
+  assert.equal(L.as(Object.assign({}, myDelegate, { claims: null })).whoami().kind, 'person');
 });
 
 test('an identity files with its disclosure, inside its questions and its role', () => {
   const L = seeded();
-  L.me.register('tok_cellb', { name: 'IRWB-033-B', role: 'implementation', questions: ['T6'], disclose: { provider: 'OpenAI', name: 'gpt-6.2-astra', client: 'Codex CLI' } });
-  const cell = L.as(tokenOf('tok_cellb'));
+  const cell = mint(L, 'dlg_cellb', { name: 'IRWB-033-B', grove: { role: 'implementation', questions: ['T6'], provider: 'OpenAI', model: 'gpt-6.2-astra', client: 'Codex CLI' } });
   const r = cell.record('result', 'T6', { title: 'Schedule IR with six checked passes', outcome: 'implementation', claims: { exact: true } });
-  assert.equal(r.by[0].id, 'tok_cellb');
+  assert.equal(r.by[0].id, 'dlg_cellb');
   assert.equal(r.by[0].label, 'IRWB-033-B');
   assert.equal(r.ai_use, 'used');
   assert.equal(r.tools[0].name, 'gpt-6.2-astra');
-  assert.equal(r.via, 'mcp:tok_cellb');
+  assert.equal(r.via, 'mcp:dlg_cellb');
   code(() => cell.record('result', 'T', { title: 'x', outcome: 'design' }), 'permission_denied');               // outside its questions
   code(() => cell.record('review', 'T6', { title: 'x', target: r.id, verdict: 'supports' }), 'permission_denied'); // not its role
-  code(() => cell.record('result', 'T6', { title: 'x', outcome: 'design', tools: [] }), 'invalid_argument');      // tools come from the registration
+  code(() => cell.record('result', 'T6', { title: 'x', outcome: 'design', tools: [] }), 'invalid_argument');      // tools come from the claims
   code(() => cell.question('T7', { parent: 'T', title: 'x' }), 'permission_denied');                             // question.put is not its role's
   code(() => cell.adopt('T6', 'r0001'), 'permission_denied');
   code(() => cell.record('result', 'T6', { title: 'x', outcom: 'design' }), 'invalid_argument');
   assert.throws(() => cell.recrod, /did you mean 'record'/);
 });
 
+test('claims narrow down the chain: a child with wider claims is refused', () => {
+  const L = seeded();
+  L.me.question('T7', { parent: 'T', title: 'other' });
+  const disclose = { provider: 'Anthropic', model: 'Claude Opus 5.5' };
+  mint(L, 'dlg_co', { name: 'coordinator', grove: Object.assign({ role: 'coordinator', questions: ['T6'] }, disclose) });
+  const refused = (id, grove, why, parent) => {
+    const w = mint(L, id, { parent: parent || 'dlg_co', grove });
+    assert.match(w.whoami().invalid || '', why);
+    code(() => w.record('attempt', 'T6', { title: 'x' }), 'permission_denied');
+    assert.equal(w.node('T6').id, 'T6');   // it still reads, at its level
+  };
+  refused('dlg_c2', Object.assign({ role: 'coordinator', questions: ['T6'] }, disclose), /cannot hand out/);   // the same role
+  refused('dlg_out', Object.assign({ role: 'research', questions: ['T7'] }, disclose), /outside its parent's questions/);
+  refused('dlg_all', Object.assign({ role: 'research' }, disclose), /whole lab/);
+  refused('dlg_sub', Object.assign({ role: 'research', questions: ['T6'], subtree: true }, disclose), /subtree/);
+  refused('dlg_typo', Object.assign({ role: 'research', question: ['T6'] }, disclose), /did you mean 'questions'/);
+  refused('dlg_nomodel', { role: 'research', questions: ['T6'] }, /discloses the model/);
+  // inside its parent's: allowed
+  const ok = mint(L, 'dlg_ok', { parent: 'dlg_co', grove: Object.assign({ role: 'research', questions: ['T6'] }, disclose) });
+  assert.equal(ok.whoami().invalid, undefined);
+  assert.ok(ok.record('attempt', 'T6', { title: 'x' }));
+  // and below a research cell nothing more can be handed out
+  refused('dlg_under', Object.assign({ role: 'evaluator', questions: ['T6'] }, disclose), /cannot hand out/, 'dlg_ok');
+});
+
 test('adoption: sessions only, a supporting review by someone independent', () => {
   const L = seeded();
-  const disclose = { provider: 'OpenAI', name: 'gpt-6.2-astra' };
-  L.me.register('tok_coord', { name: 'coordinator', role: 'coordinator', disclose: { provider: 'Anthropic', name: 'Claude Opus 5.5' } });
-  const coord = L.as(tokenOf('tok_coord'));
-  coord.register('tok_cellb', { name: 'IRWB-033-B', role: 'implementation', questions: ['T6'], disclose });
-  coord.register('tok_judge', { name: 'judge', role: 'review', questions: ['T6'], disclose });
-  const cell = L.as(tokenOf('tok_cellb')), judge = L.as(tokenOf('tok_judge'));
+  const disclose = { provider: 'OpenAI', model: 'gpt-6.2-astra' };
+  const coord = mint(L, 'dlg_coord', { name: 'coordinator', grove: { role: 'coordinator', provider: 'Anthropic', model: 'Claude Opus 5.5' } });
+  // the coordinator mints its workers from its own delegate (slop delegate new … --claims grove=…)
+  const cell = mint(L, 'dlg_cellb', { name: 'IRWB-033-B', parent: 'dlg_coord', grove: Object.assign({ role: 'implementation', questions: ['T6'] }, disclose) });
+  const judge = mint(L, 'dlg_judge', { name: 'judge', parent: 'dlg_coord', grove: Object.assign({ role: 'review', questions: ['T6'] }, disclose) });
   const res = cell.record('result', 'T6', { title: 'it works', outcome: 'implementation' });
-  // a review by the coordinator, which registered the author: an ancestor
+  // a review by the coordinator, which minted the author: an ancestor
   const selfReview = coord.record('review', 'T6', { title: 'mine', target: res.id, verdict: 'supports' });
   const d0 = coord.record('decision', 'T6', { title: 'resolve', action: 'resolve', basis: [res.id, selfReview.id] });
   const page = L.as(session);
   // an ancestor's review counts (design 12.4)
   assert.equal(page.adopt('T6', d0.id).state, 'settled');
-  // reopen, then try a decision whose only review is by a reviewer the author registered
+  // a reviewer minted by the same coordinator as the author does not count
+  L.me.question('T8', { parent: 'T', title: 'tiles' });
+  const cell8 = mint(L, 'dlg_cell8', { name: 'cell-8', parent: 'dlg_coord', grove: Object.assign({ role: 'implementation', questions: ['T8'] }, disclose) });
+  const judge8 = mint(L, 'dlg_judge8', { name: 'judge-8', parent: 'dlg_coord', grove: Object.assign({ role: 'review', questions: ['T8'] }, disclose) });
+  const r8 = cell8.record('result', 'T8', { title: 'tiled', outcome: 'implementation' });
+  const v8 = judge8.record('review', 'T8', { title: 'ok', target: r8.id, verdict: 'supports' });
+  const d8 = coord.record('decision', 'T8', { title: 'resolve', action: 'resolve', basis: [r8.id, v8.id] });
+  assert.throws(() => page.adopt('T8', d8.id), e => e.code === 'invalid_argument' && /judge-8, who wrote r\d+, was minted under dlg_coord, the delegate that minted cell-8/.test(e.message));
+  // a person's review does
+  const v8p = page.record('review', 'T8', { title: 'checked by hand', target: r8.id, verdict: 'reproduced' });
+  const d8p = coord.record('decision', 'T8', { title: 'resolve', action: 'resolve', basis: [r8.id, v8p.id] });
+  assert.equal(page.adopt('T8', d8p.id).state, 'settled');
+  // a decision whose only review is by a reviewer the author minted
   L.me.question('T9', { parent: 'T', title: 'timing' });
-  L.me.register('tok_c2', { name: 'cell-2', role: 'coordinator', disclose });
-  const c2 = L.as(tokenOf('tok_c2'));
-  c2.register('tok_mine', { name: 'my reviewer', role: 'review', disclose });
+  const c2 = mint(L, 'dlg_c2', { name: 'cell-2', grove: Object.assign({ role: 'coordinator' }, disclose) });
+  const mine = mint(L, 'dlg_mine', { name: 'my reviewer', parent: 'dlg_c2', grove: Object.assign({ role: 'review' }, disclose) });
   const r2 = c2.record('result', 'T9', { title: 'timed', outcome: 'computation' });
-  const v2 = L.as(tokenOf('tok_mine')).record('review', 'T9', { title: 'ok', target: r2.id, verdict: 'reproduced' });
+  const v2 = mine.record('review', 'T9', { title: 'ok', target: r2.id, verdict: 'reproduced' });
   const d2 = c2.record('decision', 'T9', { title: 'resolve', action: 'resolve', basis: [r2.id, v2.id] });
-  assert.throws(() => page.adopt('T9', d2.id), e => e.code === 'invalid_argument' && /registered by cell-2/.test(e.message));
-  // from the CLI (the person's own token), adopt is refused unless the lab allows it
+  assert.throws(() => page.adopt('T9', d2.id), e => e.code === 'invalid_argument' && /was minted by cell-2/.test(e.message));
+  // from the CLI (the person's own delegate), adopt is refused unless the lab allows it
   const v3 = judge.record('review', 'T6', { title: 'independent', target: res.id, verdict: 'supports' });
   assert.ok(v3);
   code(() => L.me.adopt('T9', d2.id), 'permission_denied');
-  assert.equal(judge.whoami().lineage.join(','), 'usr_m,tok_coord,tok_judge');
+  assert.equal(judge.whoami().lineage.join(','), 'usr_m,dlg_coord,dlg_judge');
 });
 
 test('flags: disputed, decision-waiting, fresh-review-needed', () => {

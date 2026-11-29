@@ -22,7 +22,7 @@ function schema() { return cli.run(a => a.schema().ops.map(o => ({ op: o.name, l
 __verb__('schema', { parents: ['lab'], short: 'The operations agents can call, with who may' });
 
 function whoami() { return cli.run(a => a.whoami()); }
-__verb__('whoami', { parents: ['lab'], short: 'How this lab sees you: a person, an identity (role, questions), or a guest' });
+__verb__('whoami', { parents: ['lab'], short: "How this lab sees you: a person, an identity (your delegate's Grove claims: role, questions, model), or a guest" });
 
 function brief(question) { return cli.run(a => a.brief(question)); }
 __verb__('brief', { parents: ['lab'], short: 'The Markdown brief an agent is given for a question', output: 'text', fields: { question: { argument: true, help: 'The question' } } });

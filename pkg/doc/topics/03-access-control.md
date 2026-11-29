@@ -119,8 +119,11 @@ ceiling: a delegate never holds more than its person.
 | can delegate | `--canDelegate` | Making delegates of its own |
 | lifetime | `--days N` or `--hours N` | Default 30 days; `--days 0` never expires (not with `--admin`) |
 
-`--claims app='{json}'` stores facts for one app (the app named by the key
-reads them; slop itself never does).
+`--claims app='{json}'` stores facts for one app: its actor sees them as
+`ctx.visitor.claims` (the nearest link of the chain with claims for it), and
+no other app sees them. slop itself never reads them, so a child's claims are
+whatever its maker wrote: an app that gives them meaning checks that each link
+narrows the one before (`slop help actors`, `ctx.visitor.via.delegate`).
 
 Limits do not change what a person *owns*: an admin's delegate without
 `admin` is still the owner of the admin's own stores, so it cannot stand in

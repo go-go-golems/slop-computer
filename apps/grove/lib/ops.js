@@ -1,7 +1,8 @@
 // Grove's operations: one table (design 9.3) that the actor's call action,
 // plans (apply), the import and the schema all read. Each entry says the
-// level it needs, whether only a person may run it, and its arguments; a
-// registered identity may run what its role lists (rules.ROLE).
+// level it needs, whether only a person may run it, and its arguments; an
+// identity (a delegate with Grove claims) may run what its role lists
+// (rules.ROLE).
 'use strict';
 const R = require('./rules.js');
 const { fail, unknown, clone } = R;
@@ -18,7 +19,7 @@ const read = (name, args, run, doc) => op(name, { read: true, args, run, doc });
 
 // ---- reads
 read('schema', {}, () => schema(), 'The operations, their arguments and who may run them.');
-read('whoami', {}, t => publicWho(t.who), 'How Grove sees the caller: person, identity (with its role and questions) or guest.');
+read('whoami', {}, t => publicWho(t.who), "How Grove sees the caller: person, identity (its delegate's Grove claims: role, questions, model) or guest.");
 read('config', {}, t => clone(t.L.config), "The lab's vocabulary: states, outcomes, verdicts, fields.");
 read('q.get', { id: 'string' }, (t, a) => R.node(t.L, a.id), 'A question with its flags, path, children, links, directions and record counts.');
 read('q.find', { filter: 'object?' }, (t, a) => R.find(t.L, a.filter), 'Questions matching {state, flag, parent, under, …}.');
@@ -29,7 +30,6 @@ read('directions', {}, t => Object.values(t.L.directions).map(clone), 'Who point
 read('brief', { question: 'string' }, (t, a) => R.brief(t.L, a.question), 'The Markdown brief an agent is given for a question.');
 read('lab.check', {}, t => R.check(t.L), 'What breaks the invariants: errors and warnings.');
 read('lab.export', { format: 'string?', root: 'string?' }, (t, a) => R.exportText(t.L, a, t.meta), 'The lab or a subtree as Markdown: format tree (default), page or pages.');
-read('identity.ls', {}, t => Object.values(t.L.identities).map(clone), 'Registered identities: tokens with a role.');
 
 // ---- writes
 op('question.put', { level: 'interact', args: { id: 'string', set: 'object' }, run: R.questionPut, doc: 'Add a question (set needs title and parent) or change one.' });
@@ -39,8 +39,6 @@ op('record.withdraw', { level: 'interact', args: { id: 'string', why: 'string' }
 op('link.add', { level: 'interact', args: { origin: 'string', verb: 'string', target: 'string', reason: 'string', source: 'string?' }, run: R.linkAdd, doc: 'Link two questions, with the reason it holds.' });
 op('link.rm', { level: 'interact', args: { origin: 'string', verb: 'string', target: 'string' }, run: R.linkRm, doc: 'Remove a link.' });
 op('direction.add', { level: 'interact', person: true, args: { id: 'string', person: 'string', date: 'string?', role: 'string?', quote: 'string?', title: 'string?', account: 'string?', questions: 'array?' }, run: R.directionAdd, doc: 'Record who pointed the work where (people only).' });
-op('identity.register', { level: 'admin', args: { token: 'string', name: 'string', role: 'string', questions: 'array?', subtree: 'bool?', targets: 'array?', disclose: 'object?' }, run: R.identityRegister, doc: "Give an agent's token a role, questions and the model it discloses." });
-op('identity.rm', { level: 'admin', args: { token: 'string' }, run: R.identityRm, doc: 'Forget a registered identity.' });
 op('config.set', { level: 'admin', person: true, args: { set: 'object' }, run: R.setConfig, doc: "Change the lab's vocabulary (people only)." });
 op('apply', { level: 'interact', args: { ops: 'array', dry: 'bool?' }, plan: true, doc: 'Run a plan of operations in one turn: all or nothing; dry: only report.' });
 op('lab.import', { level: 'admin', person: true, args: { ops: 'array', dry: 'bool?' }, plan: true, doc: 'A plan that may set states and keep timestamps (people only; dry unless dry: false).' });
@@ -53,25 +51,69 @@ function schema() {
 }
 
 // ------------------------------------------------------------------ who is calling
-// identify: a person (in a session, or with their own token), a registered
-// identity (a token in identities/), the store itself, or a guest.
+// identify: a person (in a session, or with one of their delegates that
+// carries no Grove claims), an identity (a delegate whose chain carries
+// Grove claims: ctx.visitor.claims, the nearest link's), the store itself,
+// or a guest.
 function identify(ctx, L) {
   const v = ctx.visitor || {};
-  const via = v.via || { door: '', kind: 'anonymous' };
-  const door = via.door + (via.token ? ':' + via.token : '');
-  if (via.kind === 'token') {
-    const reg = L.identities[via.token];
-    if (reg) return { kind: 'identity', id: via.token, label: reg.name, role: reg.role, scope: reg, disclose: reg.disclose, lineage: reg.lineage.concat([via.token]), person: v.id, token: via.token, session: false, via: door };
-    return { kind: 'person', id: v.id, label: v.name || v.id, role: 'person', person: v.id, token: via.token, session: false, lineage: [v.id], via: door };
+  const via = v.via || { door: '', kind: 'none' };
+  const dlg = via.kind === 'delegate' ? via.delegate || null : null;
+  const door = via.door + (dlg ? ':' + dlg.id : '');
+  if (via.kind === 'delegate') {
+    if (dlg && v.claims) return identity(v, dlg, door, L);
+    return { kind: 'person', id: v.id, label: v.name || v.id, role: 'person', person: v.id, token: dlg && dlg.id, session: false, lineage: [v.id], via: door };
   }
   if (via.kind === 'session' && v.id && !v.guest) return { kind: 'person', id: v.id, label: v.name || v.id, role: 'person', person: v.id, token: null, session: true, lineage: [v.id], via: door };
   if (via.kind === 'store') return { kind: 'store', id: v.id, label: v.id, role: 'store', lineage: [v.id], via: door };
   return { kind: 'guest', id: v.id || 'anonymous', label: v.name || 'a guest', role: 'guest', lineage: [], via: door };
 }
+
+// identity is the caller as its delegate's Grove claims describe it. The
+// claims are whatever their maker wrote (slop never reads them), so each
+// link that carries them must narrow the one before, as registering an
+// identity did: a lower role, inside its questions. A delegate that fails
+// is an identity that may only read (invalid says why).
+function identity(v, dlg, door, L) {
+  const scopeOf = c => ({ questions: c.questions || [], subtree: !!c.subtree, targets: c.targets || [] });
+  const links = (dlg.claims || []).map((c, i) => ({ id: dlg.chain[i], c })).filter(x => x.c);
+  let invalid = null;
+  for (let i = 0; i < links.length && !invalid; i++) {
+    invalid = claimsProblem(links[i].c);
+    if (invalid) { invalid = `${links[i].id}: ${invalid}`; break; }
+    if (i === 0) continue;
+    const up = links[i - 1].c, c = links[i].c;
+    if (!(R.RANK[c.role] < R.RANK[up.role])) invalid = `${links[i].id} claims the role ${c.role}, which its parent's claims (${up.role}) cannot hand out`;
+    else if (c.subtree && !up.subtree && (up.questions || []).length) invalid = `${links[i].id} claims a subtree its parent's claims do not`;
+    else if ((up.questions || []).length && !(c.questions || []).length) invalid = `${links[i].id} claims the whole lab; its parent's claims cover only ${up.questions.join(', ')}`;
+    else for (const q of c.questions || []) if (!R.covers(L, scopeOf(up), q)) { invalid = `${links[i].id} claims ${q}, outside its parent's questions`; break; }
+  }
+  const c = v.claims && typeof v.claims === 'object' && !Array.isArray(v.claims) ? v.claims : {};
+  const disclose = c.model ? clean({ provider: c.provider, name: c.model, client: c.client, effort: c.effort }) : null;
+  const parent = dlg.parent || null;
+  return { kind: 'identity', id: dlg.id, label: dlg.name || dlg.id, role: R.ROLES.includes(c.role) ? c.role : 'invalid', scope: scopeOf(c), disclose,
+    claims: clone(c), invalid, lineage: [v.id].concat(dlg.chain || []), parent, person: v.id, token: dlg.id, session: false, via: door };
+}
+
+const CLAIM_TYPES = { role: 'string', questions: 'array', subtree: 'boolean', targets: 'array', provider: 'string', model: 'string', client: 'string', effort: 'string' };
+// claimsProblem: why c is not Grove's claims, or null.
+function claimsProblem(c) {
+  if (c === null || typeof c !== 'object' || Array.isArray(c)) return 'Grove claims are an object {role, questions, …}';
+  for (const k of Object.keys(c)) {
+    if (!(k in CLAIM_TYPES)) { const n = R.near(k, Object.keys(CLAIM_TYPES)); return `Grove claims have no '${k}'${n ? `; did you mean '${n}'?` : ''}`; }
+    const ok = CLAIM_TYPES[k] === 'array' ? Array.isArray(c[k]) && c[k].every(x => typeof x === 'string') : typeof c[k] === CLAIM_TYPES[k];
+    if (!ok) return `the claim ${k} is ${CLAIM_TYPES[k] === 'array' ? 'a list of strings' : 'a ' + CLAIM_TYPES[k]}`;
+  }
+  if (!R.ROLES.includes(c.role)) return `the role ${c.role === undefined ? 'is missing' : `'${c.role}' is not one of ${R.ROLES.join(', ')}`}`;
+  if (c.role !== 'evaluator' && !c.model) return `a ${c.role} discloses the model behind it (claims model, and provider, client, effort)`;
+  return null;
+}
+const clean = o => { const out = {}; for (const [k, x] of Object.entries(o)) if (x !== undefined && x !== null && x !== '') out[k] = x; return out; };
+
 function publicWho(w) {
   const o = { kind: w.kind, id: w.id, label: w.label, role: w.role, via: w.via };
-  if (w.kind === 'identity') Object.assign(o, { questions: w.scope.questions, subtree: w.scope.subtree, targets: w.scope.targets, disclose: w.disclose, lineage: w.lineage });
-  if (w.kind === 'person') o.session = w.session;
+  if (w.kind === 'identity') Object.assign(o, { questions: w.scope.questions, subtree: w.scope.subtree, targets: w.scope.targets, disclose: w.disclose, claims: w.claims, parent: w.parent, lineage: w.lineage }, w.invalid ? { invalid: w.invalid } : {});
+  if (w.kind === 'person') Object.assign(o, { session: w.session }, w.token ? { delegate: w.token } : {});
   return o;
 }
 
@@ -80,11 +122,12 @@ function authorize(def, who, level, L) {
   if (who.kind === 'guest' || who.kind === 'store') fail('permission_denied', `${def.name} writes; sign in`);
   if ((RANKS[level] || 0) < RANKS[def.level]) fail('permission_denied', `${def.name} needs ${def.level}; ${who.label} has ${level || 'no level'}`);
   if (who.kind === 'identity') {
-    if (def.person) fail('permission_denied', `${def.name} is for a person; ${who.label} is a registered ${who.role}`, def.name === 'adopt' ? { fix: 'record a decision and ask the person to adopt it in the workbench' } : undefined);
+    if (who.invalid) fail('permission_denied', `${who.label}'s Grove claims do not hold: ${who.invalid}`, { fix: "mint it again with claims inside its parent's: slop delegate new … --claims grove='{…}'" });
+    if (def.person) fail('permission_denied', `${def.name} is for a person; ${who.label} is a ${who.role} (by its delegate's Grove claims)`, def.name === 'adopt' ? { fix: 'record a decision and ask the person to adopt it in the workbench' } : undefined);
     if (!R.ROLE[who.role].ops.includes(def.name)) fail('permission_denied', `the role '${who.role}' may not run ${def.name}`, { fix: `the role ${who.role} runs: ${R.ROLE[who.role].ops.join(', ')}` });
   }
   if (def.person === 'adopt' && !who.session && L.config.adopters !== 'people') {
-    fail('permission_denied', 'adopt is for a person in the page: this lab adopts from sessions only', { fix: 'adopt in the workbench, or set config adopters: people to allow your own token' });
+    fail('permission_denied', 'adopt is for a person in the page: this lab adopts from sessions only', { fix: 'adopt in the workbench, or set config adopters: people to allow your own delegate' });
   }
 }
 

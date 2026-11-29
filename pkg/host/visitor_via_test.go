@@ -20,8 +20,9 @@ defineActor({
 });`
 
 // ctx.visitor.via says which door and which credential an event came with
-// (SLOP3-027 P1): the token's id and name for a token, session for a
-// person in a browser, store for the store's own events.
+// (SLOP3-027 P1, SLOP3-028 slice E): the delegate's id and name for a
+// delegate, session for a person in a browser, store for the store's own
+// events.
 func TestVisitorVia(t *testing.T) {
 	h := newHarness(t)
 	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
@@ -39,17 +40,22 @@ func TestVisitorVia(t *testing.T) {
 	}
 	ada := h.tokenFor("ada@example.com") // named "test"
 	adaTok := h.call(ada, "delegate.ls", nil).([]any)[0].(map[string]any)["id"].(string)
-	want := func(what string, got any, door, kind string, token, name any) {
+	want := func(what string, got any, door, kind string, delegate, name any) {
 		t.Helper()
 		m, _ := got.(map[string]any)
-		if m == nil || m["door"] != door || m["kind"] != kind || m["token"] != token || m["tokenName"] != name {
-			t.Errorf("%s: via = %v; want door %s, kind %s, token %v, tokenName %v", what, got, door, kind, token, name)
+		d, _ := m["delegate"].(map[string]any)
+		var id, dname any
+		if d != nil {
+			id, dname = d["id"], d["name"]
+		}
+		if m == nil || m["door"] != door || m["kind"] != kind || id != delegate || dname != name || (delegate == nil) != (d == nil) {
+			t.Errorf("%s: via = %v; want door %s, kind %s, delegate %v named %v", what, got, door, kind, delegate, name)
 		}
 	}
 	who := map[string]any{"store": "via", "action": "who"}
 
 	// A token over /api/v1, and the same with the CLI's header.
-	want("http", h.call(ada, "actor.call", who), "http", "token", adaTok, "test")
+	want("http", h.call(ada, "actor.call", who), "http", "delegate", adaTok, "test")
 	body, _ := json.Marshal(who)
 	req, _ := http.NewRequest("POST", h.ts.URL+"/api/v1/actor.call", bytes.NewReader(body))
 	req.Host = h.cfg.Hosts.Main
@@ -59,22 +65,22 @@ func TestVisitorVia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want("cli", readJSON(t, resp)["result"], "cli", "token", adaTok, "test")
+	want("cli", readJSON(t, resp)["result"], "cli", "delegate", adaTok, "test")
 
 	// MCP, eval, and an admin's call as an anonymous visitor.
 	res := mcpResult(t, mcpPost(t, h, ada, map[string]any{"id": 1, "method": "tools/call",
 		"params": map[string]any{"name": "actor_call", "arguments": who}}, nil))
-	want("mcp", res["structuredContent"], "mcp", "token", adaTok, "test")
+	want("mcp", res["structuredContent"], "mcp", "delegate", adaTok, "test")
 	ev := h.call(ada, "eval", map[string]any{"source": `return slop.actor.call({ store: 'via', action: 'who' })`}).(map[string]any)
-	want("eval", ev["result"], "eval", "token", adaTok, "test")
+	want("eval", ev["result"], "eval", "delegate", adaTok, "test")
 	// A call as someone else carries the admin's credential, not the person's:
-	// an admin's token never passes a check for kind === 'session'.
+	// an admin's delegate never passes a check for kind === 'session'.
 	adminTok := h.call(admin, "delegate.ls", nil).([]any)[0].(map[string]any)["id"].(string)
-	want("--as anonymous", h.call(admin, "actor.call", map[string]any{"store": "via", "action": "who", "as": "anonymous"}), "cli", "token", adminTok, "test")
-	want("--as ada", h.call(admin, "actor.call", map[string]any{"store": "via", "action": "who", "as": "ada@example.com"}), "cli", "token", adminTok, "test")
+	want("--as anonymous", h.call(admin, "actor.call", map[string]any{"store": "via", "action": "who", "as": "anonymous"}), "cli", "delegate", adminTok, "test")
+	want("--as ada", h.call(admin, "actor.call", map[string]any{"store": "via", "action": "who", "as": "ada@example.com"}), "cli", "delegate", adminTok, "test")
 
-	// Without the profile scope the token's name is hidden, like the visitor's.
-	want("no profile", h.call(ada, "actor.call", map[string]any{"store": "via-noname", "action": "who"}), "http", "token", adaTok, nil)
+	// Without the profile scope the delegate's name is hidden, like the visitor's.
+	want("no profile", h.call(ada, "actor.call", map[string]any{"store": "via-noname", "action": "who"}), "http", "delegate", adaTok, nil)
 
 	// A page: a signed-in person is a session, and so is a visitor who is not
 	// signed in, who gets a guest account (ctx.visitor.guest says which).
@@ -89,7 +95,7 @@ func TestVisitorVia(t *testing.T) {
 	want("page, guest", rpc(g, gv, "slop.call", map[string]any{"action": "who"})["result"], "page", "session", nil, nil)
 
 	// A reactor: the store itself.
-	want("poke", h.call(ada, "actor.call", map[string]any{"store": "via", "action": "poke"}), "http", "token", adaTok, "test")
+	want("poke", h.call(ada, "actor.call", map[string]any{"store": "via", "action": "poke"}), "http", "delegate", adaTok, "test")
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		st, out := api(t, h, admin, "docs.get", map[string]any{"store": "via", "path": "seen/reactor"})

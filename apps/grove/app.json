@@ -12,7 +12,6 @@
         { "path": "withdrawals", "read": "view", "write": "self" },
         { "path": "links", "read": "view", "write": "self" },
         { "path": "directions", "read": "view", "write": "self" },
-        { "path": "identities", "read": "view", "write": "self" },
         { "path": "flags", "read": "view", "write": "self" }
       ]
     },

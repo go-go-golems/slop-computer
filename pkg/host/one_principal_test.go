@@ -208,9 +208,9 @@ func TestStoreCallsActAsTheCaller(t *testing.T) {
 	}
 
 	// Bea is given view on c: as the caller the callee sees Bea herself,
-	// not a person in a page (kind token), at her own level.
+	// not a person in a page (kind delegate), at her own level.
 	h.call(admin, "grant.set", map[string]any{"store": "c", "subject": beaID, "level": "view"})
-	if out := act("who"); out["id"] != beaID || out["cause"] != nil || out["kind"] != "token" || out["door"] != "actor" || out["level"] != "view" {
+	if out := act("who"); out["id"] != beaID || out["cause"] != nil || out["kind"] != "delegate" || out["door"] != "actor" || out["level"] != "view" {
 		t.Errorf("as the caller: %v", out)
 	}
 	if got := boolAct("read"); got != true {

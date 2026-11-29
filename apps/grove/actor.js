@@ -1,9 +1,10 @@
 // Grove's actor (SLOP3-027 G1, design section 9). Two actions:
 //   call  {op, args}       any operation of lib/ops.js, checked there for the
-//                           caller (person, registered identity or guest);
+//                           caller (person, identity by its delegate's
+//                           Grove claims, or guest);
 //   adopt {question, decision}  the one way a question settles.
 // The lab lives in documents (lab/config, q/, records/, withdrawals/, links/,
-// directions/, identities/); app.json makes them writable only through this
+// directions/); app.json makes them writable only through this
 // actor. flags/ is derived: a reactor keeps it current.
 const db = use('db');
 const R = require('./lib/rules.js');

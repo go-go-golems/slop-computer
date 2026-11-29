@@ -40,7 +40,6 @@ const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
 const pad = (n, w) => String(n).padStart(w, '0');
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 const VERB = /^[a-z][a-z-]{0,31}$/;
-const TOKEN = /^(tok|dlg)_[A-Za-z0-9]{1,64}$/; // a delegate's id: tok_ for tokens migrated to delegates, dlg_ since
 
 const DEFAULT_CONFIG = {
   title: 'Untitled lab',
@@ -50,7 +49,7 @@ const DEFAULT_CONFIG = {
   verdicts: ['supports', 'reproduced', 'challenged'],
   fields: [],
   // who passes adopt: sessions (a person in the page; the default) or
-  // people (also a person's own unregistered token, from the CLI)
+  // people (also a person's own delegate without Grove claims, from the CLI)
   adopters: 'sessions',
   // a state for questions that only group others (a track, a section): the
   // tree shows how many under them are settled instead of the state
@@ -60,10 +59,11 @@ const KINDS = ['question', 'attempt', 'result', 'review', 'decision'];
 const QFIELDS = ['parent', 'title', 'state', 'summary', 'next', 'source', 'issue'];
 const ROLES = ['coordinator', 'research', 'implementation', 'review', 'evaluator'];
 const RANK = { person: 4, coordinator: 3, research: 1, implementation: 1, review: 1, evaluator: 1 };
-// What a registered identity's role may do (design 12.1). Persons may do
+// What an identity's role may do (design 12.1): an identity is a delegate
+// whose chain carries Grove claims (ops.js identify). Persons may do
 // everything; adoption, directions, config and import are theirs alone.
 const ROLE = {
-  coordinator: { ops: ['question.put', 'link.add', 'link.rm', 'record.add', 'record.correct', 'record.withdraw', 'identity.register', 'identity.rm', 'apply'], kinds: KINDS },
+  coordinator: { ops: ['question.put', 'link.add', 'link.rm', 'record.add', 'record.correct', 'record.withdraw', 'apply'], kinds: KINDS },
   research: { ops: ['record.add', 'record.correct', 'record.withdraw', 'link.add', 'apply'], kinds: ['attempt', 'result', 'question'], own: true },
   implementation: { ops: ['record.add', 'record.correct', 'record.withdraw', 'link.add', 'apply'], kinds: ['attempt', 'result', 'question'], own: true },
   review: { ops: ['record.add', 'record.correct', 'record.withdraw', 'apply'], kinds: ['review'], own: true },
@@ -84,7 +84,7 @@ const IMPORT_FIELDS = ['at', 'imported'];
 // ------------------------------------------------------------------ the model
 function empty() {
   return { rev: 0, config: clone(DEFAULT_CONFIG), seq: { records: 0, questions: 0 }, q: {}, order: [], records: {}, rorder: [],
-    succ: {}, withdrawn: {}, links: {}, directions: {}, identities: {} };
+    succ: {}, withdrawn: {}, links: {}, directions: {} };
 }
 
 // load builds a model from the store: list(coll) gives a collection's
@@ -102,7 +102,6 @@ function load(list, get, rev) {
   for (const w of list('withdrawals')) L.withdrawn[w.record] = w;
   for (const l of list('links')) L.links[linkKey(l.origin, l.verb, l.target)] = l;
   for (const d of list('directions')) L.directions[d.id] = d;
-  for (const i of list('identities')) L.identities[i.token] = i;
   return L;
 }
 
@@ -285,12 +284,15 @@ function exportText(L, o, meta) {
 
 // ------------------------------------------------------------------ who may
 // independent: may the reviews by V count for the result by A? Not the same
-// contributor, and not one A registered (directly or below). Returns null,
-// or why not.
+// contributor, not one minted from A (directly or below: a person's own
+// delegates, a delegate's children), and not one minted under the delegate
+// that minted A (a sibling, or below one: the same coordinator's team).
+// An ancestor's review counts (design 12.4). Returns null, or why not.
 function dependence(A, V) {
   for (const a of A.by || []) for (const v of V.by || []) {
     if (a.id === v.id) return `${a.label || a.id} wrote both ${A.id} and ${V.id}`;
-    if ((v.lineage || []).includes(a.id)) return `${v.label || v.id}, who wrote ${V.id}, was registered by ${a.label || a.id}, who wrote ${A.id}`;
+    if ((v.lineage || []).includes(a.id)) return `${v.label || v.id}, who wrote ${V.id}, was minted by ${a.label || a.id}, who wrote ${A.id}`;
+    if (a.parent && (v.lineage || []).includes(a.parent)) return `${v.label || v.id}, who wrote ${V.id}, was minted under ${a.parent}, the delegate that minted ${a.label || a.id}, who wrote ${A.id}`;
   }
   return null;
 }
@@ -362,7 +364,9 @@ function questionPut(t, a) {
 }
 
 function contributor(who, roles) {
-  return { id: who.id, label: who.label, roles: roles || [who.role], lineage: (who.lineage || []).filter(x => x !== who.id) };
+  const c = { id: who.id, label: who.label, roles: roles || [who.role], lineage: (who.lineage || []).filter(x => x !== who.id) };
+  if (who.parent) c.parent = who.parent;
+  return c;
 }
 
 function recordAdd(t, a) {
@@ -408,7 +412,7 @@ function recordAdd(t, a) {
     by = [contributor(who)];
     const role = ROLE[who.role];
     if (role.aiUse === 'none') { ai = 'none'; tools = a.tools || []; } else { ai = 'used'; tools = [Object.assign({ kind: 'model' }, who.disclose)]; }
-    if (a.tools || (a.ai_use && a.ai_use !== ai)) fail('invalid_argument', `${who.label}'s tools and AI use come from its registration`, { fix: 'leave tools and ai_use out' });
+    if (a.tools || (a.ai_use && a.ai_use !== ai)) fail('invalid_argument', `${who.label}'s tools and AI use come from its delegate's Grove claims`, { fix: 'leave tools and ai_use out' });
   } else {
     by = a.by ? a.by.map(b => typeof b === 'string' ? { id: b, roles: [] } : { id: String(b.id), label: b.label, roles: b.roles || [] }) : [contributor(who, t.imp ? ['import'] : ['person'])];
     if (!ai) ai = (tools || []).length ? 'used' : 'none';
@@ -511,32 +515,6 @@ function directionAdd(t, a) {
   return clone(d);
 }
 
-function identityRegister(t, a) {
-  const L = t.L, who = t.who;
-  if (!TOKEN.test(a.token || '')) fail('invalid_argument', `register a delegate by its id (dlg_… or tok_…), never its secret (got '${a.token}')`, { fix: 'slop delegate ls shows the ids' });
-  if (who.token && who.token === a.token) fail('invalid_argument', 'you are calling with that token: registering it would take away your own permissions', { fix: 'register the agent’s token from your own session or token' });
-  if (!ROLES.includes(a.role)) unknown('role', a.role, ROLES);
-  if (who.kind === 'identity' && !(RANK[a.role] < RANK[who.role])) fail('permission_denied', `a ${who.role} cannot register a ${a.role}`);
-  if (!a.name) fail('invalid_argument', 'an identity needs a name (the ticket or cell, e.g. IRWB-033-B)');
-  for (const q of a.questions || []) qOr(L, q);
-  if (who.kind === 'identity') for (const q of a.questions || []) if (!covers(L, who.scope, q)) fail('permission_denied', `${q} is outside ${who.label}'s questions`);
-  if (a.role !== 'evaluator' && !(a.disclose && a.disclose.name)) fail('invalid_argument', `a ${a.role} discloses the model behind it`, { fix: "disclose: { provider: 'OpenAI', name: 'gpt-6.2-astra', client: 'Codex CLI', effort: 'medium' }" });
-  const i = { token: a.token, name: a.name, role: a.role, questions: a.questions || [], subtree: !!a.subtree, targets: a.targets || [],
-    disclose: a.disclose || null, lineage: (who.lineage || []).slice(), by: who.id, at: t.now };
-  L.identities[a.token] = i;
-  t.put('identities/' + a.token, i);
-  return clone(i);
-}
-
-function identityRm(t, a) {
-  const i = t.L.identities[a.token];
-  if (!i) unknown('identity', a.token, Object.keys(t.L.identities));
-  if (t.who.kind === 'identity' && !i.lineage.includes(t.who.id)) fail('permission_denied', `${t.who.label} did not register ${i.name}`);
-  delete t.L.identities[a.token];
-  t.del('identities/' + a.token);
-  return { removed: a.token };
-}
-
 // adopt: the one way to settle a question (design 9.7). The caller checks
 // that who may adopt at all; this checks the decision.
 function adopt(t, a) {
@@ -559,7 +537,7 @@ function adopt(t, a) {
       return !why;
     });
     if (!ok) fail('invalid_argument', `decision ${d.id} cannot resolve ${q.id}: ${reasons.length ? reasons.join('; ') : 'its basis has no current supporting review of a current result it cites'}`,
-      { fix: 'cite a current result and a supporting review of it by an independent contributor (not its author, and not registered by its author)' });
+      { fix: 'cite a current result and a supporting review of it by an independent contributor (not its author, not minted from its author, and not minted under the delegate that minted its author)' });
   }
   q.adopted = { decision: d.id, by: t.who.id, at: t.now };
   q.state = d.action === 'resolve' ? L.config.settled : L.config.reopened;
@@ -570,5 +548,5 @@ function adopt(t, a) {
 module.exports = {
   fail, near, unknown, clone, DEFAULT_CONFIG, KINDS, ROLES, ROLE, RANK, ID,
   empty, load, flags, node, find, records, links, brief, check, page, exportText, current, isCurrent, covers, dependence,
-  tx, setConfig, questionPut, recordAdd, recordCorrect, recordWithdraw, linkAdd, linkRm, directionAdd, identityRegister, identityRm, adopt,
+  tx, setConfig, questionPut, recordAdd, recordCorrect, recordWithdraw, linkAdd, linkRm, directionAdd, adopt,
 };

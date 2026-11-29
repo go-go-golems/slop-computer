@@ -56,14 +56,32 @@ type Visitor struct {
 	// View is the page's view when the event came from one: approvals of
 	// governance calls are per view.
 	View string `json:"-"`
-	// Cred is how the caller proved who they are (session, token, store,
-	// system or anonymous), and TokenID and TokenName the token's id and
-	// name when it is a token (never its secret): ctx.visitor.via.
-	Cred      string `json:"-"`
-	TokenID   string `json:"-"`
-	TokenName string `json:"-"`
+	// Claims is, on the copy a handler sees (ctxObject), what the caller's
+	// chain claims for the running app: the nearest link that has claims
+	// for it wins (a child narrows its parent; the app judges how, slop
+	// never reads them). null without a delegate or without such claims.
+	Claims json.RawMessage `json:"claims"`
+	// Cred is how the caller proved who they are (session, delegate,
+	// store, system or none), and Delegate the credential's delegate when
+	// it is one (never its secret): ctx.visitor.via.
+	Cred     string           `json:"-"`
+	Delegate *CredentialChain `json:"-"`
 	// Via is set only on the copy a handler sees (ctxObject).
 	Via *Via `json:"via,omitempty"`
+}
+
+// CredentialChain is the delegate a caller presented and its stored chain
+// up to the root, with each link's claims for every app; ctx.visitor.via
+// shows the running app's.
+type CredentialChain struct {
+	ID, Name, Parent string
+	Links            []ChainLink // root first, the credential's delegate last
+}
+
+// ChainLink is one stored delegate of a credential's chain.
+type ChainLink struct {
+	ID     string
+	Claims map[string]json.RawMessage // by app id
 }
 
 // Via is how an event's caller came in, as ctx.visitor.via shows it. Door
@@ -77,17 +95,30 @@ type Via struct {
 	// alarm, reactor or setup for the store's own events.
 	Door string `json:"door"`
 	// Kind: session (a person in a browser, a guest's account included:
-	// ctx.visitor.guest says which), token, store, system, or anonymous (a
-	// visitor without an id).
+	// ctx.visitor.guest says which), delegate (a delegate's secret; also
+	// an admin's call as someone else, and a person whose call another
+	// store passed on), store, system, or none (a visitor without an id).
 	Kind string `json:"kind"`
-	// Token is the token's id (tok_…), null unless kind is token; TokenName
-	// its name, shown with the profile scope like the visitor's name.
-	Token     *string `json:"token"`
-	TokenName *string `json:"tokenName"`
+	// Delegate is the credential's delegate when kind is delegate and the
+	// caller presented one; omitted otherwise.
+	Delegate *ViaDelegate `json:"delegate,omitempty"`
 }
 
-// viaOf is ev's Via, as v (already Seen) shows it.
-func viaOf(ev *event, v Visitor) *Via {
+// ViaDelegate is ctx.visitor.via.delegate: the delegate the caller
+// presented, its parent, its chain (ids, root first) and the running
+// app's claims at each link (null where a link has none).
+type ViaDelegate struct {
+	ID string `json:"id"`
+	// Name is the name its person gave it, with the profile scope (like
+	// the visitor's name); otherwise null.
+	Name   *string           `json:"name"`
+	Parent *string           `json:"parent"`
+	Chain  []string          `json:"chain"`
+	Claims []json.RawMessage `json:"claims"`
+}
+
+// viaOf is ev's Via, as v (already Seen) shows it, with app's claims.
+func viaOf(ev *event, v Visitor, app string) *Via {
 	root := ev
 	for root.parent != nil {
 		root = root.parent
@@ -98,20 +129,42 @@ func viaOf(ev *event, v Visitor) *Via {
 		case strings.HasPrefix(v.ID, "store:"):
 			kind = "store"
 		case v.ID == "":
-			kind = "anonymous"
+			kind = "none"
 		default:
 			kind = "session"
 		}
 	}
 	out := &Via{Door: door(root), Kind: kind}
-	if kind == "token" && v.TokenID != "" {
-		id, name := v.TokenID, v.TokenName
-		out.Token = &id
-		if name != "" {
-			out.TokenName = &name
+	if c := v.Delegate; kind == "delegate" && c != nil && c.ID != "" {
+		d := &ViaDelegate{ID: c.ID, Chain: []string{}, Claims: []json.RawMessage{}}
+		if c.Name != "" {
+			name := c.Name
+			d.Name = &name
 		}
+		if c.Parent != "" {
+			parent := c.Parent
+			d.Parent = &parent
+		}
+		for _, l := range c.Links {
+			d.Chain = append(d.Chain, l.ID)
+			d.Claims = append(d.Claims, l.Claims[app]) // nil marshals as null
+		}
+		out.Delegate = d
 	}
 	return out
+}
+
+// claimsOf is what v's chain claims for app: the nearest link's.
+func claimsOf(v Visitor, app string) json.RawMessage {
+	if v.Delegate == nil {
+		return nil
+	}
+	for i := len(v.Delegate.Links) - 1; i >= 0; i-- {
+		if c, ok := v.Delegate.Links[i].Claims[app]; ok && len(c) > 0 {
+			return c
+		}
+	}
+	return nil
 }
 
 // door names the door an event came through, from its via label (cli,
@@ -896,7 +949,12 @@ func (v Visitor) Seen(caps rt.Caps, page bool) Visitor {
 		return v
 	}
 	if !caps.Scopes["profile"] {
-		v.Name, v.TokenName = "", ""
+		v.Name = ""
+		if v.Delegate != nil {
+			c := *v.Delegate
+			c.Name = ""
+			v.Delegate = &c
+		}
 	}
 	if page && !caps.Declared["user"] {
 		v.ID = ""
@@ -909,7 +967,8 @@ func (a *Actor) ctxObject(ev *event) *goja.Object {
 	vm := a.vm
 	o := vm.NewObject()
 	seen := ev.visitor.Seen(a.run.Manifest.Caps, false)
-	seen.Via = viaOf(ev, seen)
+	seen.Via = viaOf(ev, seen, a.run.App)
+	seen.Claims = claimsOf(seen, a.run.App)
 	vis := a.toJS(seen)
 	_ = o.Set("visitor", vis)
 	_ = o.Set("principal", vis) // the lab's name for it

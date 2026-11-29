@@ -52,7 +52,6 @@ function create(store, env) {
     brief: question => call('brief', { question }),
     check: () => call('lab.check'),
     export: o => call('lab.export', o || {}),
-    identities: () => call('identity.ls'),
     // layer 1 writes
     question: (id, set) => call('question.put', { id, set: set || {} }),
     record: (kind, question, fields) => call('record.add', Object.assign({}, fields || {}, { kind, question })),
@@ -61,8 +60,6 @@ function create(store, env) {
     link: (origin, verb, target, o) => call('link.add', Object.assign({}, o || {}, { origin, verb, target })),
     unlink: (origin, verb, target) => call('link.rm', { origin, verb, target }),
     direction: (id, o) => call('direction.add', Object.assign({}, o || {}, { id })),
-    register: (token, o) => call('identity.register', Object.assign({}, o || {}, { token })),
-    unregister: token => call('identity.rm', { token }),
     configure: set => call('config.set', { set }),
     adopt: (question, decision) => store.call('adopt', { question, decision }),
     // plans: many operations in one turn

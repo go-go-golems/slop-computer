@@ -32,6 +32,13 @@ interface Visitor {
   llm?: { allowed: boolean; budget?: number; used: number; remaining: number | null; source?: string };
   /** When the store acts as itself (a reactor, another store's call made {as: 'self'}): the id of who made it act. Provenance, not authority. */
   cause?: string;
+  /**
+   * What the caller's delegate chain claims for this app (`slop delegate new … --claims <app>='{…}'`):
+   * the nearest link that has claims for this app. null for a session, the store, or a chain without
+   * claims for this app. Another app's claims are never shown. slop never reads claims; the app decides
+   * what they mean, and may check that each link narrows the one before (via.delegate.claims).
+   */
+  claims: Json | null;
   /** How the caller came in: the door and the credential. */
   via: VisitorVia;
 }
@@ -45,12 +52,24 @@ interface Visitor {
 interface VisitorVia {
   /** cli, http, mcp, eval, office or page for calls (an app verb's calls keep the door the verb was reached by; verb when it had none); route for an HTTP route; actor for a call from another store's actor; alarm, reactor or setup. */
   door: string;
-  /** session (a person in a browser: a guest's account too, which ctx.visitor.guest says), token (also an admin's call as someone else, and a person whose call another store passed on), store (the store itself, or another store's actor acting as itself), system, or anonymous (a visitor without an id). */
-  kind: 'session' | 'token' | 'store' | 'system' | 'anonymous';
-  /** The token's id (tok_…) when kind is token, never its secret; otherwise null. */
-  token: string | null;
-  /** The name its person gave the token, with the profile scope (like name); otherwise null. */
-  tokenName: string | null;
+  /** session (a person in a browser: a guest's account too, which ctx.visitor.guest says), delegate (a delegate's secret from the CLI, MCP or the API; also an admin's call as someone else, and a person whose call another store passed on), store (the store itself: alarms, reactors, setup, or another store's actor acting as itself), system, or none (a visitor without an id). */
+  kind: 'session' | 'delegate' | 'store' | 'system' | 'none';
+  /** The delegate the caller presented, when there is one (kind is delegate); absent otherwise. Never its secret. */
+  delegate?: ViaDelegate;
+}
+
+/** The delegate a caller presented (ctx.visitor.via.delegate). */
+interface ViaDelegate {
+  /** dlg_… (tok_… for tokens made before delegates). */
+  id: string;
+  /** The name its person gave it, with the profile scope (like the visitor's name); otherwise null. */
+  name: string | null;
+  /** The delegate it was minted from; null for a root (minted from a session). */
+  parent: string | null;
+  /** Its chain of delegate ids, root first; the last is id. */
+  chain: string[];
+  /** This app's claims at each link of chain, root first (null where a link has none). */
+  claims: (Json | null)[];
 }
 
 /** What every handler receives first. A turn is one transaction: ctx.now and ctx.rev change after an await. */

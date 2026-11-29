@@ -8,11 +8,13 @@ import (
 	"time"
 )
 
-// Grove's layer 1 on a server (SLOP3-027 G1): a backlog imports through the
-// app's verbs and exports to a tree; an agent's token registered as an
-// implementation cell files a result that carries its disclosure; a
-// reviewer it did not register supports it; a person decides; only the
-// person's session adopts.
+// Grove's layer 1 on a server (SLOP3-027 G1, SLOP3-028 slice E): a backlog
+// imports through the app's verbs and exports to a tree; a delegate Ada
+// mints for an agent, limited to the lab and carrying Grove claims for an
+// implementation cell, files a result that carries its disclosure; a
+// reviewer minted alongside it does not count as independent; one minted
+// from another of her delegates does; a person decides; only the person's
+// session adopts.
 func TestGroveLayerOne(t *testing.T) {
 	h := newHarness(t)
 	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
@@ -28,11 +30,13 @@ func TestGroveLayerOne(t *testing.T) {
 		t.Helper()
 		return h.fail(tok, "app.verb", map[string]any{"store": "lab-cw", "verb": path, "values": values}, code)
 	}
-	tokenID := func(tok string) string {
+	// mint is slop delegate new <name> --store lab-cw --level interact
+	// --hours 24 --claims grove='{…}' from the delegate tok: its secret and id.
+	mint := func(tok, name string, grove map[string]any) (string, string) {
 		t.Helper()
-		who := h.call(tok, "actor.call", map[string]any{"store": "lab-cw", "action": "call", "args": map[string]any{"op": "whoami"}}).(map[string]any)
-		_, id, _ := strings.Cut(who["via"].(string), ":")
-		return id
+		out := h.call(tok, "delegate.new", map[string]any{"name": name, "store": "lab-cw", "level": "interact", "hours": 24,
+			"claims": map[string]any{"grove": grove}}).(map[string]any)
+		return out["secret"].(string), out["info"].(map[string]any)["id"].(string)
 	}
 	flagsOf := func(q string, want string) {
 		t.Helper()
@@ -78,11 +82,14 @@ func TestGroveLayerOne(t *testing.T) {
 		t.Fatalf("lab check: %v", issues)
 	}
 
-	// An agent's token, registered as an implementation cell on T2.
-	agent := h.tokenFor("ada@example.com")
-	agentID := tokenID(agent)
-	verb(ada, "identity register", map[string]any{"token": agentID, "name": "IRWB-033-B", "role": "implementation", "questions": []any{"T2"},
+	// An agent's delegate, minted from Ada's with Grove claims: an
+	// implementation cell on T2, on this lab only.
+	agent, agentID := mint(ada, "IRWB-033-B", map[string]any{"role": "implementation", "questions": []any{"T2"},
 		"provider": "OpenAI", "model": "gpt-6.2-astra", "client": "Codex CLI", "effort": "medium"})
+	who := verb(agent, "lab whoami", map[string]any{}).(map[string]any)
+	if who["kind"] != "identity" || who["role"] != "implementation" || asJSON(who["claims"]) != `{"client":"Codex CLI","effort":"medium","model":"gpt-6.2-astra","provider":"OpenAI","questions":["T2"],"role":"implementation"}` {
+		t.Fatalf("the cell's whoami: %v", who)
+	}
 	res := verb(agent, "rec add", map[string]any{"kind": "result", "question": "T2", "title": "a schedule IR with six checked passes", "outcome": "implementation", "claims": []any{"exact=true"}}).(map[string]any)
 	if res["by"] != "IRWB-033-B" || res["ai"] != "used" {
 		t.Fatalf("the cell's result: %v", res)
@@ -102,27 +109,45 @@ func TestGroveLayerOne(t *testing.T) {
 	if st, out := api(t, h, ada, "docs.set", map[string]any{"store": "lab-cw", "path": "q/T2", "data": map[string]any{"state": "done"}}); st == 200 {
 		t.Fatalf("the owner settled a question directly: %v", out)
 	}
+	// Nor outside the lab: the delegate holds nothing on Ada's other stores,
+	// and it cannot mint (no canDelegate).
+	h.call(ada, "store.new", map[string]any{"id": "ada-notes"})
+	h.call(ada, "docs.set", map[string]any{"store": "ada-notes", "path": "notes/a", "data": map[string]any{"secret": "plans"}})
+	if st, out := api(t, h, agent, "docs.get", map[string]any{"store": "ada-notes", "path": "notes/a"}); st == 200 {
+		t.Fatalf("the agent read another of Ada's stores: %v", out)
+	}
+	h.fail(agent, "delegate.new", map[string]any{"name": "sub", "claims": map[string]any{"grove": map[string]any{"role": "review"}}}, "permission_denied")
 
-	// A reviewer the cell did not register reproduces it; the person decides.
-	reviewer := h.tokenFor("ada@example.com")
-	verb(ada, "identity register", map[string]any{"token": tokenID(reviewer), "name": "judge", "role": "review", "questions": []any{"T2"}, "provider": "Anthropic", "model": "Claude Opus 5.5"})
+	// A reviewer minted from the same delegate as the cell (Ada's, here) is
+	// on the cell's team: its review does not count.
+	sibling, _ := mint(ada, "teammate", map[string]any{"role": "review", "questions": []any{"T2"}, "provider": "Anthropic", "model": "Claude Opus 5.5"})
+	sv := verb(sibling, "rec add", map[string]any{"kind": "review", "question": "T2", "title": "looks right", "target": rid, "verdict": "supports"}).(map[string]any)
+	sd := verb(ada, "rec add", map[string]any{"kind": "decision", "question": "T2", "title": "T2 is done?", "action": "resolve", "basis": []any{rid, sv["id"]}}).(map[string]any)
+	b := h.browser()
+	b.signIn("ada@example.com")
+	live := h.cfg.Hosts.Live[0]
+	h.call(admin, "mount.set", map[string]any{"host": live, "path": "/lab-cw", "store": "lab-cw"})
+	s := h.site(live)
+	signInSite(t, h, s, b, live, "/lab-cw")
+	_, v := openView(s, live, "/lab-cw", "")
+	if out := rpc(s, v, "slop.call", map[string]any{"action": "adopt", "args": map[string]any{"question": "T2", "decision": sd["id"]}}); !strings.Contains(asJSON(out), "was minted under") {
+		t.Fatalf("adopting on a teammate's review: %v", out)
+	}
+
+	// A reviewer minted from another of Ada's delegates reproduces it; the
+	// person decides.
+	other := h.tokenFor("ada@example.com")
+	reviewer, _ := mint(other, "judge", map[string]any{"role": "review", "questions": []any{"T2"}, "provider": "Anthropic", "model": "Claude Opus 5.5"})
 	rv := verb(reviewer, "rec add", map[string]any{"kind": "review", "question": "T2", "title": "reproduced on the GB10", "target": rid, "verdict": "reproduced"}).(map[string]any)
 	dec := verb(ada, "rec add", map[string]any{"kind": "decision", "question": "T2", "title": "T2 is done", "action": "resolve", "basis": []any{rid, rv["id"]}}).(map[string]any)
 	flagsOf("T2", `["decision-waiting"]`)
 
-	// Only a person in the page adopts: not the cell, not the person's own token.
+	// Only a person in the page adopts: not the cell, not the person's own delegate.
 	failVerb(agent, "q adopt", map[string]any{"question": "T2", "decision": dec["id"]}, "permission_denied")
 	e := failVerb(ada, "q adopt", map[string]any{"question": "T2", "decision": dec["id"]}, "permission_denied")
 	if !strings.Contains(asJSON(e), "sessions only") {
-		t.Fatalf("adopt from a token: %v", e)
+		t.Fatalf("adopt from a delegate: %v", e)
 	}
-	live := h.cfg.Hosts.Live[0]
-	h.call(admin, "mount.set", map[string]any{"host": live, "path": "/lab-cw", "store": "lab-cw"})
-	b := h.browser()
-	b.signIn("ada@example.com")
-	s := h.site(live)
-	signInSite(t, h, s, b, live, "/lab-cw")
-	_, v := openView(s, live, "/lab-cw", "")
 	out := rpc(s, v, "slop.call", map[string]any{"action": "adopt", "args": map[string]any{"question": "T2", "decision": dec["id"]}})
 	if q, _ := out["result"].(map[string]any); q == nil || q["state"] != "done" {
 		t.Fatalf("adopt in the page: %v", out)
