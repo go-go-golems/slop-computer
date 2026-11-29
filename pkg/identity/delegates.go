@@ -118,7 +118,24 @@ type DelegateRow struct {
 	// PairExpiresAt is when a pairing delegate's code stops working (ms);
 	// nil once it was exchanged, and for every other holder.
 	PairExpiresAt *int64 `json:"pairExpiresAt,omitempty"`
-	holderRef     string
+	// State is live, revoked, expired or pairing (waiting for its code),
+	// set when it is listed (round g-3 G3-13: a table of delegates showed
+	// revoked ones as if live).
+	State     string `json:"state,omitempty"`
+	holderRef string
+}
+
+// StateAt is the row's state at now (ms).
+func (r DelegateRow) StateAt(now int64) string {
+	switch {
+	case r.RevokedAt != nil:
+		return "revoked"
+	case r.ExpiresAt != nil && now >= *r.ExpiresAt:
+		return "expired"
+	case r.Holder == string(access.HolderPairing):
+		return "pairing"
+	}
+	return "live"
 }
 
 // Live reports a delegate neither revoked nor expired at now (ms).

@@ -73,7 +73,10 @@ type Def[In, Out any] struct {
 	Stream   bool
 	Action   authz.Action
 	StoreArg string
-	Run      func(r Req, in In) (Out, error)
+	// Refused is the fix the gate gives a caller it refuses (an admin-only
+	// verb: what an owner uses instead).
+	Refused string
+	Run     func(r Req, in In) (Out, error)
 }
 
 // Verb is the table entry for d: arguments and schemas derived from In and
@@ -81,7 +84,7 @@ type Def[In, Out any] struct {
 func (d Def[In, Out]) Verb() *Verb {
 	in := schemaOf(reflect.TypeFor[In]())
 	v := &Verb{Name: d.Name, Doc: d.Doc, Effect: d.Effect, Stream: d.Stream,
-		Action: d.Action, StoreArg: d.StoreArg, Input: in, Output: outputSchema(reflect.TypeFor[Out]()),
+		Action: d.Action, StoreArg: d.StoreArg, Refused: d.Refused, Input: in, Output: outputSchema(reflect.TypeFor[Out]()),
 		Args: argsOf(reflect.TypeFor[In](), in)}
 	if v.Effect == "" {
 		v.Effect = access.EffectRead

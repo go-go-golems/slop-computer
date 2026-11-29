@@ -71,8 +71,14 @@ func accessVerbs(e actorEnv, table *verbs.Table) []*verbs.Verb {
 				p := req.Principal
 				who := access.Imagine(p)
 				if s := in.Subject; s != "" {
+					// a store's owner or admin asks about her own store
+					// (round g-3 G3-11: why can Sam not open my lab?)
 					if !p.IsAdmin() && s != p.ID() {
-						return ExplainCanOut{}, verbs.Errf("permission_denied", "only admins explain other people's access")
+						d, err := e.K.Access.Decide(ctx, p, access.Op{Store: in.Store, Need: rt.LevelAdmin, Name: "explaining access", Hidden: true})
+						if err != nil || !d.OK {
+							return ExplainCanOut{}, &verbs.Error{Code: "permission_denied", Message: "only admins, and a store's owner or admins for that store, explain other people's access",
+								Extra: map[string]any{"fix": "ask the store's owner, or explain your own access: slop explain can " + in.Store}}
+						}
 					}
 					q, ok, err := groupWhatIf(s)
 					if !ok {

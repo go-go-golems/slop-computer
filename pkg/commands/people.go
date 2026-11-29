@@ -56,6 +56,16 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 				if !in.All {
 					rows = reachable(p, rows)
 				}
+				now := time.Now().UnixMilli()
+				kept := rows[:0:0]
+				for _, r := range rows {
+					r.State = r.StateAt(now)
+					if in.Live && r.State != "live" && r.State != "pairing" {
+						continue
+					}
+					kept = append(kept, r)
+				}
+				rows = kept
 				if !in.Tree {
 					return rows, nil
 				}
@@ -120,6 +130,7 @@ func peopleVerbs(e peopleEnv) []*verbs.Verb {
 				return DelegateRmOut{Revoked: revoked}, nil
 			}}.Verb(),
 		verbs.Def[PeopleLsIn, []sysdb.Person]{Name: "people.ls", Doc: "List people: users, or guests with --kind guest.", Action: authz.PlatformAdmin,
+			Refused: "a store's owner or admin: slop grant ls <store> lists who holds what there, and slop explain can <store> view --subject <email|usr_…|@member|anonymous> says why someone can or cannot open it",
 			Run: func(req verbs.Req, in PeopleLsIn) ([]sysdb.Person, error) {
 				ctx := req.Context
 				kind := in.Kind
@@ -159,6 +170,7 @@ type WhoamiIn struct {
 // DelegateLsIn is delegate.ls's input.
 type DelegateLsIn struct {
 	All  bool `json:"all,omitempty" jsonschema_description:"every person's delegates (admins)"`
+	Live bool `json:"live,omitempty" jsonschema_description:"only live ones (and ones waiting to be paired), not revoked or expired"`
 	Tree bool `json:"tree,omitempty" jsonschema_description:"each delegate under its parent, with its depth"`
 }
 
@@ -195,7 +207,7 @@ type DelegateShowIn struct {
 // DelegateShowOut is delegate.show's result (round g-2 G2-13: auditing a
 // tree took delegate ls --tree -o json, its claims cut in a table).
 type DelegateShowOut struct {
-	Delegate identity.DelegateRow   `json:"delegate"`
+	Delegate identity.DelegateRow   `json:"info"`  // as delegate new and pair name it (G3-13: one envelope)
 	Above    []identity.DelegateRow `json:"above"` // its chain, root first, without it
 	Below    []identity.DelegateRow `json:"below"` // the live delegates made from it, at any depth (each with depth)
 }
@@ -251,6 +263,7 @@ func (e peopleEnv) showDelegate(req verbs.Req, id string) (DelegateShowOut, erro
 	if !ok {
 		return DelegateShowOut{}, &verbs.Error{Code: "not_found", Message: "no delegate " + id + " of yours", Extra: map[string]any{"fix": "slop delegate ls --tree lists yours"}}
 	}
+	d.State = d.StateAt(time.Now().UnixMilli())
 	out := DelegateShowOut{Delegate: d, Above: []identity.DelegateRow{}, Below: []identity.DelegateRow{}}
 	for cur := d; cur.Parent != ""; {
 		up, ok := byID[cur.Parent]

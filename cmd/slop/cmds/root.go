@@ -68,6 +68,12 @@ func Root() *cobra.Command {
 			err = fmt.Errorf("%w (slop's own commands take -o/--output yaml, json or table; --format is an app verb's, which take -o too)", err)
 		} else if f := camelFlag(c, err); f != "" {
 			err = fmt.Errorf("%w; did you mean --%s? (slop's own flags are camelCase: --dryRun, --canDelegate)", err, f)
+		} else if a := c.Flags().Args(); c.HasSubCommands() && len(a) > 0 {
+			// a group's unknown word with flags after it (delegate set dlg_x
+			// --canDelegate=false): the word, not the flag, is what is wrong
+			if h := groupHint(c, a); h != "" {
+				return fmt.Errorf("unknown command %q for %q%s (%s --help lists them)", a[0], c.CommandPath(), h, c.CommandPath())
+			}
 		}
 		return fmt.Errorf("%w\nusage: %s (slop %s --help)", err, c.UseLine(), strings.TrimPrefix(c.CommandPath(), "slop "))
 	})
@@ -124,7 +130,11 @@ var elsewhere = map[string]string{
 	"slop actor ls":     "slop store show <store>, whose actions lists them",
 	"slop actor show":   "slop store show <store>",
 	"slop app help":     "slop help <app>, or slop on <store> --help for its verbs",
-	"slop delegate get": "slop delegate ls",
+	"slop delegate get": "slop delegate show <id>",
+	// round g-3 G3-12: a delegate cannot be changed in place
+	"slop delegate set":    "a delegate cannot be changed in place: revoke it (slop delegate rm <id>, which ends the ones made from it too; --dryRun lists them) and make or pair it again",
+	"slop delegate narrow": "a delegate cannot be changed in place: revoke it (slop delegate rm <id>, which ends the ones made from it too; --dryRun lists them) and make or pair it again",
+	"slop delegate edit":   "a delegate cannot be changed in place: revoke it (slop delegate rm <id>, which ends the ones made from it too; --dryRun lists them) and make or pair it again",
 }
 
 // suggestFor are the words a verb answers to in "did you mean" (Cobra's
@@ -139,6 +149,9 @@ var suggestFor = map[string][]string{
 // subcommand goes: slop log lab-cw) the group's show or ls with it.
 func groupHint(cmd *cobra.Command, args []string) string {
 	if h, ok := elsewhere[cmd.CommandPath()+" "+args[0]]; ok {
+		if !strings.HasPrefix(h, "slop ") {
+			return "; " + h
+		}
 		return fmt.Sprintf("; did you mean `%s`?", h)
 	}
 	if s := cmd.SuggestionsFor(args[0]); len(s) > 0 {
@@ -358,6 +371,30 @@ func verbCommand(v *verbs.Verb) *cobra.Command {
 			}
 			if len(args) <= len(free) {
 				slots = free
+			}
+			// Fewer arguments than slots fill the required ones first, and
+			// optional ones only as far as there are arguments to spare: the
+			// usage <store> [at] <parent> reads preview url dash <parent>
+			// as store and parent (round g-3 G3-13: it put parent in at).
+			if len(args) < len(slots) {
+				spare := len(args)
+				for _, a := range slots {
+					if a.Required {
+						spare--
+					}
+				}
+				fill := []verbs.Arg{}
+				for _, a := range slots {
+					if a.Required || spare > 0 {
+						if !a.Required {
+							spare--
+						}
+						fill = append(fill, a)
+					}
+				}
+				if len(fill) >= len(args) {
+					slots = fill
+				}
 			}
 			for i, s := range args {
 				in[slots[i].Name] = convert(slots[i], s)

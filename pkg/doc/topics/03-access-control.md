@@ -149,7 +149,17 @@ reviewer, its coordinator or the person's login, nor read their claims
 (`permission_denied: … a delegate revokes only itself and its own
 descendants`). The person sees and revokes all of hers from the People and
 agents page (a session); her CLI login sees what was made from it. Platform
-admins keep `--all`.
+admins keep `--all`. `delegate ls` shows each one's `state` (live, pairing,
+revoked, expired); `--live` hides the ended ones.
+
+**A delegate cannot be changed in place.** To narrow one (no more
+`canDelegate`, a lower level, fewer stores), revoke it (`slop delegate rm
+<id>`; `--dryRun` lists the delegates made from it, which end with it) and
+make or pair it again.
+
+**Why can someone not open my store?** A store's owner or admin asks: `slop
+explain can <store> view --subject <email|usr_…|@member|anonymous>`; `slop
+grant ls <store>` lists who holds what. `people ls` is for platform admins.
 
 **What `--store` covers.** A delegate with a store list acts only on those
 stores: elsewhere it holds no level, and it makes no new store (`store new`,

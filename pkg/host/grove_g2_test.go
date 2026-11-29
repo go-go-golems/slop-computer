@@ -146,7 +146,7 @@ func TestRoundG2SlopCLI(t *testing.T) {
 	kid := h.call(co, "delegate.new", map[string]any{"name": "worker", "hours": 2}).(map[string]any)["info"].(map[string]any)["id"].(string)
 	grand := h.call(co, "delegate.new", map[string]any{"name": "other", "hours": 2}).(map[string]any)["info"].(map[string]any)["id"].(string)
 	sh := h.call(ada, "delegate.show", map[string]any{"id": coID}).(map[string]any)
-	if len(sh["above"].([]any)) != 1 || len(sh["below"].([]any)) != 2 || sh["delegate"].(map[string]any)["claims"] == nil {
+	if len(sh["above"].([]any)) != 1 || len(sh["below"].([]any)) != 2 || sh["info"].(map[string]any)["claims"] == nil {
 		t.Errorf("delegate show: %s", asJSON(sh))
 	}
 	dry := h.call(ada, "delegate.rm", map[string]any{"id": coID, "dryRun": true}).(map[string]any)
@@ -226,5 +226,51 @@ func TestDelegateReachesOnlyItsSubtree(t *testing.T) {
 	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
 	if got := asJSON(h.call(admin, "delegate.ls", map[string]any{"all": true})); !strings.Contains(got, coID) {
 		t.Errorf("admin --all: %s", got)
+	}
+}
+
+// G3-11..G3-13 and G3-5's mount refusal: an owner explains access to her
+// own store; people ls and mount set say what to use instead; delegate ls
+// marks state (and --live hides the ended); delegate show uses delegate
+// new's envelope; store show of an app store names the stores that run it.
+func TestRoundG3SlopCLI(t *testing.T) {
+	h, ada := groveLab(t)
+	cl := &clientCall{h, ada}
+	if _, msg := cl.call("explain.can", map[string]any{"store": "lab-cw", "level": "view", "subject": "@member"}); msg != "" {
+		t.Errorf("the owner explaining @member on her lab: %s", msg)
+	}
+	bob := h.tokenFor("bob@example.com")
+	if _, msg := (&clientCall{h, bob}).call("explain.can", map[string]any{"store": "lab-cw", "level": "view", "subject": "@member"}); !strings.Contains(msg, "permission_denied") {
+		t.Errorf("a stranger explaining lab-cw: %s", msg)
+	}
+	if _, msg := cl.call("people.ls", nil); !strings.Contains(msg, "fix: a store's owner or admin: slop grant ls <store>") {
+		t.Errorf("people ls for a member: %s", msg)
+	}
+	if _, msg := cl.call("mount.set", map[string]any{"host": h.cfg.Hosts.Live[0], "path": "/lab-cw", "store": "lab-cw"}); !strings.Contains(msg, "fix: a server admin mounts it") {
+		t.Errorf("mount set for a member: %s", msg)
+	}
+	out := h.call(ada, "delegate.new", map[string]any{"name": "gone", "hours": 1}).(map[string]any)
+	gone := out["info"].(map[string]any)["id"].(string)
+	h.call(ada, "delegate.rm", map[string]any{"id": gone})
+	var state string
+	for _, r := range h.call(ada, "delegate.ls", nil).([]any) {
+		if r.(map[string]any)["id"] == gone {
+			state, _ = r.(map[string]any)["state"].(string)
+		}
+	}
+	if state != "revoked" {
+		t.Errorf("a revoked delegate's state: %q", state)
+	}
+	if strings.Contains(asJSON(h.call(ada, "delegate.ls", map[string]any{"live": true})), gone) {
+		t.Error("delegate ls --live lists a revoked delegate")
+	}
+	if sh := h.call(ada, "delegate.show", map[string]any{"id": gone}).(map[string]any); sh["info"] == nil {
+		t.Errorf("delegate show's envelope: %v", sh)
+	}
+	if _, msg := cl.call("store.show", map[string]any{"store": "grove"}); !strings.Contains(msg, "grove is the app store of grove, which your stores run (lab-cw)") || !strings.Contains(msg, "fix: slop store show lab-cw says how to use it") {
+		t.Errorf("store show grove for a member: %s", msg)
+	}
+	if _, msg := (&clientCall{h, bob}).call("store.show", map[string]any{"store": "grove"}); !strings.Contains(msg, "not_found: no store grove") {
+		t.Errorf("store show grove for someone without a lab: %s", msg)
 	}
 }

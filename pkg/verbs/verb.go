@@ -6,6 +6,7 @@
 package verbs
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -40,6 +41,7 @@ type Verb struct {
 	// arguments, and Run checks it.
 	Action   authz.Action `json:"action"`
 	StoreArg string       `json:"-"`
+	Refused  string       `json:"-"` // the gate's fix when it refuses (Def.Refused)
 	// Effect is what the verb does: read, write, govern (an app's call
 	// needs the person's confirmation) or program (eval, app.verb: each
 	// verb it runs is checked). A credential's limits cap it; Register
@@ -331,8 +333,8 @@ func (t *Table) gate(ctx context.Context, p access.Principal, v *Verb) error {
 	}
 	if d := t.Access.Allowed(ctx, p, v.Spec(), nil); !d.OK {
 		e := Errf(d.Code, "%s", d.Trace[len(d.Trace)-1])
-		if d.Fix != "" {
-			e.Extra = map[string]any{"fix": d.Fix}
+		if fix := cmp.Or(d.Fix, v.Refused); fix != "" {
+			e.Extra = map[string]any{"fix": fix}
 		}
 		return e
 	}

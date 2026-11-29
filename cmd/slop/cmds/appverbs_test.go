@@ -1,6 +1,9 @@
 package cmds
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -124,5 +127,38 @@ func TestPairedSummaryAndAppPage(t *testing.T) {
 	root.SetErr(&strings.Builder{})
 	if err := root.Execute(); err == nil || !strings.Contains(Explain(err), "grove is an app: slop help grove explains it") {
 		t.Errorf("slop grove --help with no lab: %v", err)
+	}
+}
+
+// Round g-3 G3-13: preview url's usage is <store> [at] <parent>; two
+// arguments are the store and the parent. G3-12: a delegate is not changed
+// in place, and the error says what to do instead.
+func TestPositionalsFillRequiredFirst(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"result":{}}`))
+	}))
+	defer srv.Close()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("SLOP_SERVER", srv.URL)
+	t.Setenv("SLOP_TOKEN", "slp_test")
+	root := Root()
+	root.SetArgs([]string{"preview", "url", "dash", "https://apps.example"})
+	root.SetOut(&strings.Builder{})
+	root.SetErr(&strings.Builder{})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if got["store"] != "dash" || got["parent"] != "https://apps.example" || got["at"] != nil {
+		t.Errorf("preview url dash <parent> sent %v", got)
+	}
+	root = Root()
+	root.SetArgs([]string{"delegate", "set", "dlg_x", "--canDelegate=false"})
+	root.SetOut(&strings.Builder{})
+	root.SetErr(&strings.Builder{})
+	if err := root.Execute(); err == nil || !strings.Contains(Explain(err), "a delegate cannot be changed in place: revoke it (slop delegate rm <id>") {
+		t.Errorf("delegate set: %v", err)
 	}
 }

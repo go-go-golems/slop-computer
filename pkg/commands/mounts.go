@@ -54,7 +54,8 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				return out, nil
 			}}.Verb(),
 		verbs.Def[MountSetIn, MountSetOut]{Name: "mount.set", Doc: "Mount a store (or a :param naming stores) at host+path. A host is live or static, set in configuration.",
-			Effect: access.EffectWrite, Action: authz.PlatformAdmin,
+			Refused: "a server admin mounts it: ask them to run slop mount set <live host> /<store> <store> (slop server hosts lists the live hosts); until then the store's page is not served",
+			Effect:  access.EffectWrite, Action: authz.PlatformAdmin,
 			Run: func(r verbs.Req, in MountSetIn) (MountSetOut, error) {
 				e, p := e, r.Principal
 				m := registry.Mount{Host: in.Host, Path: in.Path, Store: in.Store, StoreParam: in.StoreParam,
@@ -153,7 +154,7 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[StoreShowIn, map[string]any]{Name: "store.show", Doc: "Everything about one store in one answer: the app it runs and where its code is, where it is mounted, its data (collections, SQL tables), grants, aliases, actions and alarms, and what to run next.", Action: authz.StoreRead, StoreArg: "store",
+		verbs.Def[StoreShowIn, map[string]any]{Name: "store.show", Doc: "Everything about one store in one answer: the app it runs and where its code is, where it is mounted, its data (collections, SQL tables), grants, aliases, actions and alarms, and what to run next.", Action: authz.StoreRead, StoreArg: "-", // show opens it, so a refusal can name the stores that run an app store
 			Run: func(req verbs.Req, in StoreShowIn) (map[string]any, error) {
 				return e.show(req.Context, req.Principal, in.Store)
 			}}.Verb(),
@@ -471,6 +472,21 @@ func statusOf(ctx context.Context, e kernelEnv, a *actor.Manager, st *store.Stor
 	return out, nil
 }
 
+// storesRunning are the stores p can see that run app.
+func (e mountEnv) storesRunning(ctx context.Context, p access.Principal, app string) []string {
+	rows, err := e.K.VisibleStores(ctx, p)
+	if err != nil {
+		return nil
+	}
+	out := []string{}
+	for _, r := range rows {
+		if r.App == app && r.ID != app {
+			out = append(out, r.ID)
+		}
+	}
+	return out
+}
+
 // canRead reports whether p may view store id (without a refusal's trace).
 func (e mountEnv) canRead(ctx context.Context, p access.Principal, id string) bool {
 	d, err := e.K.Access.Decide(ctx, p, access.Op{Store: id, Need: rt.LevelView, Name: "reading", Hidden: true})
@@ -627,6 +643,13 @@ type StoreShowIn struct {
 func (e mountEnv) show(ctx context.Context, p access.Principal, id string) (map[string]any, error) {
 	st, d, err := e.open(ctx, p, id, rt.LevelView, "reading")
 	if err != nil {
+		// an app store the caller cannot read, which their stores run
+		// (round g-3 G3-13: app ls lists grove, store show grove said
+		// not_found)
+		if runs := e.storesRunning(ctx, p, id); len(runs) > 0 {
+			return nil, &verbs.Error{Code: "not_found", Message: fmt.Sprintf("%s is the app store of %s, which your stores run (%s); you cannot read the app store itself", id, id, strings.Join(runs, ", ")),
+				Extra: map[string]any{"fix": "slop store show " + runs[0] + " says how to use it: its verbs (slop on " + runs[0] + " --help), their source (slop app verbs " + runs[0] + ") and its guide"}}
+		}
 		return nil, err
 	}
 	row, _ := e.K.Registry.StoreByID(ctx, id)
