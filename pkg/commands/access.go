@@ -42,6 +42,41 @@ func (e kernelEnv) subjectWhatIf(ctx context.Context, subject string) (access.Wh
 	return access.ImaginePerson(p), nil
 }
 
+// personRef reports whether an explain.can subject names a person (an
+// email or a usr_… id), not a group, a store or anonymous.
+func personRef(s string) bool {
+	return !strings.HasPrefix(s, "@") && !strings.HasPrefix(s, "store:") && s != "anonymous"
+}
+
+// holdsOwnGrant reports whether the person subject names exists and owns
+// store or holds a grant on it of their own. A store's admin sees these
+// already (store show's owner, grant ls).
+func (e actorEnv) holdsOwnGrant(ctx context.Context, store, subject string) bool {
+	var per sysdb.Person
+	var err error
+	if strings.Contains(subject, "@") {
+		per, err = e.K.People.PersonByEmail(ctx, subject)
+	} else {
+		per, err = e.K.People.Person(ctx, subject)
+	}
+	if err != nil {
+		return false
+	}
+	if st, err := e.K.Registry.StoreByID(ctx, store); err == nil && st.Owner == per.ID {
+		return true
+	}
+	gs, err := e.K.Registry.Grants(ctx, store)
+	if err != nil {
+		return false
+	}
+	for _, g := range gs {
+		if g.Subject == per.ID {
+			return true
+		}
+	}
+	return false
+}
+
 // groupWhatIf is --subject @member or @admin for explain.can: a person of
 // that role with an id no grant names, so only the group's grants count,
 // "a member with no grants of their own". Four persona agents typed
@@ -66,10 +101,16 @@ func groupWhatIf(s string) (w access.WhatIf, ok bool, err error) {
 func accessVerbs(e actorEnv, table *verbs.Table) []*verbs.Verb {
 	return []*verbs.Verb{
 		verbs.Def[ExplainCanIn, ExplainCanOut]{Name: "explain.can", Doc: "Explain whether someone (you, a person, store:<id> or anonymous) holds a level on a store, or may read/write a document path, with the trace.", Action: authz.Account,
-			Run: func(req verbs.Req, in ExplainCanIn) (ExplainCanOut, error) {
+			Run: func(req verbs.Req, in ExplainCanIn) (out ExplainCanOut, err error) {
 				ctx := req.Context
 				p := req.Principal
 				who := access.Imagine(p)
+				note := ""
+				defer func() {
+					if note != "" && err == nil {
+						out.Trace = append([]string{note}, out.Trace...)
+					}
+				}()
 				if s := in.Subject; s != "" {
 					// a store's owner or admin asks about her own store
 					// (round g-3 G3-11: why can Sam not open my lab?)
@@ -79,7 +120,19 @@ func accessVerbs(e actorEnv, table *verbs.Table) []*verbs.Verb {
 							return ExplainCanOut{}, &verbs.Error{Code: "permission_denied", Message: "only admins, and a store's owner or admins for that store, explain other people's access",
 								Extra: map[string]any{"fix": "ask the store's owner, or explain your own access: slop explain can " + in.Store}}
 						}
+						// a person with no grant of their own on the store
+						// is answered as any member without one, whether or
+						// not the account exists: a store's admin learns
+						// nothing about accounts (no probing by email)
+						if personRef(s) && !e.holdsOwnGrant(ctx, in.Store, s) {
+							q, _, _ := groupWhatIf("@member")
+							who = q
+							note = fmt.Sprintf("no grant of their own on %s (if they have an account): answered for any signed-in member without one; slop grant ls %s lists who holds what", in.Store, in.Store)
+							s = ""
+						}
 					}
+				}
+				if s := in.Subject; s != "" && note == "" {
 					q, ok, err := groupWhatIf(s)
 					if !ok {
 						q, err = e.subjectWhatIf(ctx, s)
@@ -150,7 +203,7 @@ func accessVerbs(e actorEnv, table *verbs.Table) []*verbs.Verb {
 				if need == rt.LevelSelf {
 					d.Trace = append(d.Trace, "only its own person ({self}) may do this")
 				}
-				out := ExplainCanOut{Ok: ok, Level: d.LevelName(), Need: ptr[string](need.String()), Audience: d.Audience, Groups: d.Audience.Groups(), Trace: d.Trace}
+				out = ExplainCanOut{Ok: ok, Level: d.LevelName(), Need: ptr[string](need.String()), Audience: d.Audience, Groups: d.Audience.Groups(), Trace: d.Trace}
 				if !ok {
 					d.Trace = append(d.Trace, fmt.Sprintf("%s < %s", d.Level, need))
 					out.Trace = d.Trace

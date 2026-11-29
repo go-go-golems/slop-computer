@@ -377,3 +377,28 @@ func TestOnlyADeviceLoginReachesItsSiblings(t *testing.T) {
 	h.call(login, "delegate.rm", map[string]any{"id": other.ID})
 	h.call(login, "delegate.rm", map[string]any{"id": look.ID})
 }
+
+// A store's owner cannot probe for accounts through explain can --subject:
+// a person with no grant of their own on her store gets the same answer
+// whether or not the account exists (by email or by id); one she granted
+// is explained. A platform admin still learns that an account is missing.
+func TestExplainDoesNotRevealAccounts(t *testing.T) {
+	h, ada := groveLab(t)
+	bob := h.tokenFor("bob@example.com")
+	bobID := h.call(bob, "whoami", nil).(map[string]any)["person"].(map[string]any)["id"].(string)
+	ask := func(subject string) string {
+		return asJSON(h.call(ada, "explain.can", map[string]any{"store": "lab-cw", "level": "view", "subject": subject}))
+	}
+	if a, b := ask("bob@example.com"), ask("nobody@example.com"); a != b || strings.Contains(a, "bob") {
+		t.Errorf("an account and no account differ:\n%s\n%s", a, b)
+	}
+	if a, b := ask(bobID), ask("usr_000000000000"); a != b {
+		t.Errorf("an id and no such id differ:\n%s\n%s", a, b)
+	}
+	h.call(ada, "grant.set", map[string]any{"store": "lab-cw", "subject": bobID, "level": "interact"})
+	if a := ask("bob@example.com"); !strings.Contains(a, `"ok":true`) || strings.Contains(a, "no grant of their own") {
+		t.Errorf("a granted person: %s", a)
+	}
+	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+	h.fail(admin, "explain.can", map[string]any{"store": "lab-cw", "level": "view", "subject": "nobody@example.com"}, "not_found")
+}

@@ -167,7 +167,11 @@ make or pair it again.
 
 **Why can someone not open my store?** A store's owner or admin asks: `slop
 explain can <store> view --subject <email|usr_…|@member|anonymous>`; `slop
-grant ls <store>` lists who holds what. `people ls` is for platform admins.
+grant ls <store>` lists who holds what. A person with no grant of their own
+on the store is answered as any signed-in member without one, the same
+whether or not that email or id has an account: explain is not a way to
+find out who has one. `people ls` is for platform admins, who are told when
+an account does not exist.
 
 **What `--store` covers.** A delegate with a store list acts only on those
 stores: elsewhere it holds no level, and it makes no new store (`store new`,
