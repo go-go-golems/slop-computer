@@ -49,9 +49,10 @@ for q in qs:
     flags=[f for f in q["flags"].split(",") if f]
     if q["state"]=="done":
         sh=m("q","show",q["id"]); sh=sh[0] if isinstance(sh,list) else sh
-        dec=sh["adopted"]["decision"]
+        st=sh.get("adopted") or sh.get("imported_decision") or {}  # slop-g5: imports are q.imported_decision
+        dec=st["decision"] if isinstance(st,dict) else st
         dr=m("rec","show",dec); dr=dr[0] if isinstance(dr,list) else dr
-        settled.append({"id":q["id"],"title":q["title"],"decision":dec,"decisionTitle":dr["title"],"imported":bool(sh["adopted"].get("imported"))})
+        settled.append({"id":q["id"],"title":q["title"],"decision":dec,"decisionTitle":dr["title"],"imported":bool(sh.get("imported_decision")) or bool((sh.get("adopted") or {}).get("imported"))})
     else:
         open_.append({"id":q["id"],"title":q["title"],"state":q["state"],"flags":flags})
     if "disputed" in flags: disputed.append(q["id"])

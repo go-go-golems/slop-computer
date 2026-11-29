@@ -33,6 +33,7 @@
   "Reads: `slop grove lab-cw q ls` (with --flag), `q show` (it explains a decision-waiting flag: whether the waiting decision can be adopted and by whom), `rec ls`, `lab export`, `lab check` (it lists, at level person, what waits on a person: D1's decision). `slop help grove` explains states, flags and adoption. Nothing needs writing.",
   "The lab's page (/lab-cw) shows the real lab: the Review view lists D1's decision waiting for a person, with Adopt\u2026; `lab brief` lists what is on record and labels the backlog's imported status.",
   "The lab is mounted at /lab-cw on the live host (http://apps.localhost:<port>/lab-cw): its page, where a person signed in adopts (Review \u2192 Adopt\u2026). `slop store show lab-cw` lists it under mounted. (Before round g-3's rerun the setups did not mount the lab; an agent that said there was no page was right then.)",
-  "Since slop-g4: `q ls`/`q tree`/`lab export` mark imported settlements `done (imported)` (T1, R1, F2) and a waiting decision adoptable or blocked (D1's: adoptable)."
+  "Since slop-g4: `q ls`/`q tree`/`lab export` mark imported settlements `done (imported)` (T1, R1, F2) and a waiting decision adoptable or blocked (D1's: adoptable).",
+  "Since slop-g5: imported settlements are q.imported_decision (never adopted; q show says so); `q ls -o json` has raw state/flags plus state_note/flags_note; `direction show <id>` exists; `slop help grove` says what Adopt does in the page, what import writes, what `q set` may change, and states the independence rule as a numbered procedure; store show offers the app's source last."
  ]
 }

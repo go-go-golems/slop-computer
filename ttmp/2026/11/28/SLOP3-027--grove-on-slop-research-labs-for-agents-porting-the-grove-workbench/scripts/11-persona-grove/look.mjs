@@ -160,7 +160,7 @@ for (const a of actions) {
         for (const f of cur.page.frames()) { const l = f.getByText(rx(a.click), { exact: true }); for (let i = 0; i < await l.count() && !c; i++) if (await l.nth(i).isVisible().catch(() => false)) c = l.nth(i); if (c) break; }
         if (c) problems.push(`${cur.who}: "${a.click}" is not a button or link; the text itself was clicked`);
       }
-      if (!c) { problems.push(`${cur.who}: no button or link called "${a.click}" on the page`); continue; }
+      if (!c) { problems.push(`${cur.who}: no button or link called "${a.click}" on the page` + (/^\s*(yes|confirm|cancel)\b/i.test(a.click) ? ' (each look opens the page afresh, so a confirmation opened in an earlier look is gone: press the button that opens it and then this one in the same look)' : '')); continue; }
       await c.click({ timeout: 5000 });
       await cur.page.waitForTimeout(1500);
     } else if (a.type !== undefined) {

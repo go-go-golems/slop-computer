@@ -32,6 +32,7 @@
   "Importing again: questions move only forward (in the order of the lab's states, lab config), settled questions stay settled; the dry run reports per question new, changed, moved, kept, conflicts (a settled question the file disagrees with) and unchanged, and counts only real writes; text fields are updated from the Markdown.",
   "Flags: disputed, decision-waiting, fresh-review-needed; a fresh import has none.",
   "`slop grove \u2026` before any grove store exists answers unknown command and names `slop help grove`. `lab check` lists breaks and, at level person, what waits on a person (decision-state questions, decisions to adopt). The lab's page (its mount, e.g. /lab-cw) shows the real lab live; a new lab is not mounted until an admin mounts it.",
-  "Since slop-g4: `q tree`/`lab export` mark imported settlements `done (imported)`; the 38 done items of this backlog show so."
+  "Since slop-g4: `q tree`/`lab export` mark imported settlements `done (imported)`; the 38 done items of this backlog show so.",
+  "Since slop-g5: imported settlements are q.imported_decision (never adopted; q show says so); `q ls -o json` has raw state/flags plus state_note/flags_note; `direction show <id>` exists; `slop help grove` says what Adopt does in the page, what import writes, what `q set` may change, and states the independence rule as a numbered procedure; store show offers the app's source last."
  ]
 }
