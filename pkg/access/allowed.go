@@ -26,6 +26,11 @@ type VerbSpec struct {
 // when its Run finds the store and checks it. A refusal's last trace line
 // says why.
 func (c *Checker) Allowed(ctx context.Context, p Principal, v VerbSpec, st *sysdb.StoreRow) Decision {
+	return c.allowed(ctx, p, v, st)
+}
+
+// allowed is Allowed, for a principal or a what-if (Explain).
+func (c *Checker) allowed(ctx context.Context, p Principal, v VerbSpec, st *sysdb.StoreRow) Decision {
 	lim, aud := p.Limits(), c.AudienceOf(ctx, p)
 	d := Decision{Audience: aud}
 	deny := func(format string, args ...any) Decision {

@@ -46,11 +46,15 @@ func previewVerbs(e previewEnv) []*verbs.Verb {
 				if err != nil {
 					return PreviewURLOut{}, verbs.Errf("not_found", "no snapshot or ref %s on %s", at, s.ID)
 				}
+				ref, ok := p.Ref()
+				if !ok {
+					return PreviewURLOut{}, verbs.Errf("unauthenticated", "a preview keeps the credential that asked for it; this one cannot be kept (a store's or a call made on someone's behalf)")
+				}
 				b := make([]byte, 12)
 				if _, err := rand.Read(b); err != nil {
 					return PreviewURLOut{}, err
 				}
-				pv := registry.Preview{Label: "p" + hex.EncodeToString(b), Store: s.ID, N: n, Person: p.Subject.Person.ID, Parent: parent,
+				pv := registry.Preview{Label: "p" + hex.EncodeToString(b), Store: s.ID, N: n, Person: p.Subject.Person.ID, Cred: e.K.People.Seal(ref), Parent: parent,
 					ExpiresAt: e.K.Sys.NowMs() + PreviewTTL.Milliseconds()}
 				if err := e.K.Registry.CreatePreview(ctx, pv); err != nil {
 					return PreviewURLOut{}, err

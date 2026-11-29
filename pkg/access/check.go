@@ -297,7 +297,7 @@ func (c *Checker) deadLink(ctx context.Context, g sysdb.Grant, st sysdb.StoreRow
 		return "its link's creator is gone"
 	}
 	need, _ := rt.ParseLevel(g.Link.Level)
-	if c.level(ctx, PersonPrincipal(creator, ""), st, false).Level < need {
+	if c.level(ctx, personRoot(creator, ""), st, false).Level < need {
 		return "its link's creator no longer holds " + g.Link.Level
 	}
 	return ""

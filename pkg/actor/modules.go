@@ -139,12 +139,15 @@ func (a *Actor) Principal() access.Principal { return a.turn().ev.root().princip
 // grants to store:<id>. It is the one way actor-side Go code acts as the
 // app (alarms, reactors, setup, store calls made {as: 'self'}), and it
 // carries its cause: who made it act (provenance, never authority).
-func (a *Actor) Self() access.Principal {
-	p := a.Principal()
-	if p.Subject.Kind == access.SubjectStore && p.Subject.Store() == a.st.ID {
-		return selfPrincipal(a.st.ID, p.Cause) // already itself: the same cause
+func (a *Actor) Self() access.Principal { return selfOf(a.st.ID, a.Principal()) }
+
+// selfOf is store id acting as itself because of p: p's own cause when p
+// is already the store (a reactor's Self keeps what woke it).
+func selfOf(id string, p access.Principal) access.Principal {
+	if p.Subject.Kind == access.SubjectStore && p.Subject.Store() == id {
+		return selfPrincipal(id, p.Cause)
 	}
-	return selfPrincipal(a.st.ID, p.ID())
+	return selfPrincipal(id, p.ID())
 }
 
 // selfPrincipal is store id acting as itself because of cause ("" for

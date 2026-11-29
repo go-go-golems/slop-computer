@@ -15,6 +15,7 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/apps"
 	"github.com/go-go-golems/slop-computer/pkg/apptypes"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
+	"github.com/go-go-golems/slop-computer/pkg/identity"
 	"github.com/go-go-golems/slop-computer/pkg/policy"
 	"github.com/go-go-golems/slop-computer/pkg/registry"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
@@ -52,20 +53,26 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				// visitor: four persona agents had no way to prove what a
 				// guest gets but the page's own RPC (SLOP3-026, round 3).
 				// --as a person runs it with that person's level, audience
-				// and LLM access (and charges them); via names the admin.
+				// and LLM access (and charges them). It is identity.As (D8):
+				// admins only, read-only unless --write, and the admin is the
+				// cause, so the log names both; via names the admin too.
 				caller, via := p, p.ViaLabel()
 				if in.As != "" {
-					if !p.IsAdmin() {
-						return nil, verbs.Errf("permission_denied", "only platform admins call as someone else")
-					}
 					if strings.HasPrefix(in.As, "store:") || strings.HasPrefix(in.As, "@") {
 						return nil, verbs.Errf("invalid_argument", "--as takes anonymous or a person (usr_… or an email), not %s; for a group, name one of its people", in.As)
 					}
-					q, err := e.subjectPrincipal(ctx, in.As)
-					if err != nil {
+					q, err := e.K.People.As(ctx, p, in.As, in.Write)
+					switch {
+					case errors.Is(err, identity.ErrNotAdmin):
+						return nil, verbs.Errf("permission_denied", "only platform admins call as someone else")
+					case errors.Is(err, sysdb.ErrNotFound):
+						return nil, verbs.Errf("not_found", "no person %s (--as takes anonymous, a person's usr_… id or an email)", in.As)
+					case err != nil:
 						return nil, err
 					}
 					caller, via = q, "cli (as "+in.As+", by "+p.ID()+")"
+				} else if in.Write {
+					return nil, verbs.Errf("invalid_argument", "--write goes with --as: a call as yourself writes as you already")
 				}
 				var args any = map[string]any{}
 				if in.Args != nil {
@@ -416,7 +423,8 @@ type ActorCallIn struct {
 	Store  string `json:"store" slop:"pos=1"`
 	Action string `json:"action" slop:"pos=2"`
 	Args   any    `json:"args,omitempty"`
-	As     string `json:"as,omitempty" jsonschema_description:"anonymous, or a person (usr_… or an email): run the action as them, with their level, audience and LLM access (platform admins), to test what they get"`
+	As     string `json:"as,omitempty" jsonschema_description:"anonymous, or a person (usr_… or an email): run the action as them, with their level, audience and LLM access (platform admins), to test what they get; read-only unless --write"`
+	Write  bool   `json:"write,omitempty" jsonschema_description:"with --as: let the action write as them (the log names you as the cause)"`
 }
 
 // AppLogsIn is app.logs's input.

@@ -110,16 +110,19 @@ func (s *Door) newGuest(w http.ResponseWriter, r *http.Request) (access.Principa
 	if err != nil {
 		return access.Principal{}, err
 	}
-	secret, sess, err := s.People.CreateSessionFor(r.Context(), g.ID, r.Host, "", identity.GuestDays)
+	secret, _, err := s.People.CreateSessionFor(r.Context(), g.ID, r.Host, "", identity.GuestDays)
 	if err != nil {
 		return access.Principal{}, err
 	}
 	// The cookie outlives any guest; the session (renewed while the guest
 	// visits) decides how long the identity lasts.
 	s.setSiteCookie(w, s.siteCookie(), secret, 400*24*3600)
-	p := access.PersonPrincipal(g, "page")
-	p.Cred.SessionID = sess.ID // its views resume this session
-	return p, nil
+	// The new session authenticates as any other does (its views resume it).
+	p, sess, err := s.People.Authenticate(r.Context(), identity.Presented{Host: r.Host, Cookie: secret})
+	if err == nil && sess == nil {
+		err = errors.New("a new guest's session does not authenticate")
+	}
+	return p.Via("page"), err
 }
 
 // sameOrigin guards /_site/* calls: they must come from this host's pages.
@@ -279,7 +282,7 @@ func (s *Door) siteOpenView(w http.ResponseWriter, r *http.Request) {
 		// Guests get an id when the store gives guests a level, or when
 		// they bring a share link, so that what they write records who
 		// wrote it.
-		if d, _, _ := s.K.Access.Can(ctx, access.Principal{}, res.store, rt.LevelView, "", true); !d.OK && in.Link == "" {
+		if d, _, _ := s.K.Access.ExplainCan(ctx, access.ImagineAnonymous(), res.store, rt.LevelView, "", true); !d.OK && in.Link == "" {
 			httpx.Fail(w, 401, "unauthenticated", "sign in to open this")
 			return
 		}

@@ -682,11 +682,17 @@ type Res struct {
 	Asset   *AssetRef         `json:"-"` // an uploaded file of a bound store, sent by the server
 }
 
-// AssetRef names an uploaded file of the store bound at alias From.
+// AssetRef names an uploaded file of the store bound at alias From. The
+// route's actor named it, so the server reads it as that store (Self, with
+// the route's caller as cause): Principal says who.
 type AssetRef struct {
 	From string `json:"from"`
 	ID   string `json:"id"`
+	by   access.Principal
 }
+
+// Principal is who reads the file: the route's store acting as itself.
+func (r *AssetRef) Principal() access.Principal { return r.by }
 
 // Route is a matched HTTP route of an actor.
 type Route struct {
@@ -741,7 +747,11 @@ func (m *Manager) Serve(ctx context.Context, a *Actor, route Route, req Req, p a
 	if err != nil {
 		return nil, err
 	}
-	return toRes(v), nil
+	res := toRes(v)
+	if res.Asset != nil {
+		res.Asset.by = selfOf(a.st.ID, p)
+	}
+	return res, nil
 }
 
 func toRes(v any) *Res {
@@ -809,7 +819,13 @@ func (m *Manager) onCommit(c *store.Commit) {
 	}
 	go func() {
 		a, err := m.Get(context.Background(), c.Store)
-		if err != nil || a == nil || len(a.keys("on")) == 0 {
+		if err != nil || a == nil {
+			return
+		}
+		// Only a commit some reactor selects queues one, so the event's
+		// cause is the principal of a commit it delivers (another commit
+		// queued first, the admin's push, named its own principal).
+		if !slices.ContainsFunc(a.keys("on"), func(n string) bool { return !strings.HasPrefix(n, "system:") && selects(n, *c) }) {
 			return
 		}
 		a.mu.Lock()

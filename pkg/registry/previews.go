@@ -15,6 +15,7 @@ type Preview struct {
 	Store     string `json:"store"`
 	N         int64  `json:"n"`
 	Person    string `json:"person"`
+	Cred      string `json:"-"` // the asker's credential, sealed by identity (identity.Accounts.Seal)
 	Parent    string `json:"parent"`
 	ExpiresAt int64  `json:"expiresAt"`
 }
@@ -25,8 +26,8 @@ func (d *Registry) CreatePreview(ctx context.Context, p Preview) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM previews WHERE expires_at < ?`, d.NowMs()); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO previews (label, store, n, person, parent, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
-			p.Label, p.Store, p.N, p.Person, p.Parent, p.ExpiresAt)
+		_, err := tx.ExecContext(ctx, `INSERT INTO previews (label, store, n, person, cred, parent, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			p.Label, p.Store, p.N, p.Person, p.Cred, p.Parent, p.ExpiresAt)
 		return err
 	})
 }
@@ -34,8 +35,8 @@ func (d *Registry) CreatePreview(ctx context.Context, p Preview) error {
 // PreviewByLabel returns a preview that has not expired.
 func (d *Registry) PreviewByLabel(ctx context.Context, label string) (Preview, error) {
 	var p Preview
-	err := d.QueryRowContext(ctx, `SELECT label, store, n, person, parent, expires_at FROM previews WHERE label = ? AND expires_at >= ?`,
-		label, d.NowMs()).Scan(&p.Label, &p.Store, &p.N, &p.Person, &p.Parent, &p.ExpiresAt)
+	err := d.QueryRowContext(ctx, `SELECT label, store, n, person, cred, parent, expires_at FROM previews WHERE label = ? AND expires_at >= ?`,
+		label, d.NowMs()).Scan(&p.Label, &p.Store, &p.N, &p.Person, &p.Cred, &p.Parent, &p.ExpiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = sysdb.ErrNotFound
 	}

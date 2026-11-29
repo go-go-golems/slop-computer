@@ -424,3 +424,60 @@ func TestResume(t *testing.T) {
 	}
 	ended("a disabled person's session", func() access.Ref { r, _ := sess.Ref(); return r }())
 }
+
+// As (actor.call --as, D8): only an admin by audience, read-only unless
+// write, the admin as the cause; a disabled or unknown person is not found.
+func TestAs(t *testing.T) {
+	ctx := context.Background()
+	a, _ := accounts(t)
+	ada := person(t, a, "ada@example.com", true)
+	bea := person(t, a, "bea@example.com", false)
+	cookie, _, err := a.CreateSession(ctx, ada.ID, host, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, _, err := a.Authenticate(ctx, presented("", cookie))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := a.As(ctx, admin, "bea@example.com", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.ID() != bea.ID || q.Cause != ada.ID || q.Limits().Effects != access.EffectRead || q.IsSession() || q.Limits().CanDelegate {
+		t.Fatalf("as bea: id %s, cause %s, limits %+v, session %v", q.ID(), q.Cause, q.Limits(), q.IsSession())
+	}
+	if _, ok := q.Ref(); ok {
+		t.Error("a call as someone else can be kept as a ref")
+	}
+	if w, err := a.As(ctx, admin, bea.ID, true); err != nil || w.Limits().Effects != access.EffectWrite {
+		t.Fatalf("as bea --write: %v %+v", err, w.Limits())
+	}
+	if anon, err := a.As(ctx, admin, "anonymous", false); err != nil || anon.ID() != "" || anon.Cause != ada.ID || anon.Limits().Effects != access.EffectRead {
+		t.Fatalf("as anonymous: %v %s %+v", err, anon.Cause, anon.Limits())
+	}
+	// Not an admin; an admin's delegate without admin power.
+	beaCookie, _, _ := a.CreateSession(ctx, bea.ID, host, "")
+	bp, _, _ := a.Authenticate(ctx, presented("", beaCookie))
+	if _, err := a.As(ctx, bp, ada.ID, false); !errors.Is(err, identity.ErrNotAdmin) {
+		t.Errorf("a member as someone else: %v", err)
+	}
+	_, narrow := mint(t, a, admin, identity.DelegateSpec{Name: "narrow"})
+	np, err := auth(t, a, narrow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.As(ctx, np, bea.ID, false); !errors.Is(err, identity.ErrNotAdmin) {
+		t.Errorf("an admin's delegate without admin power as someone else: %v", err)
+	}
+	// Gone and disabled.
+	if _, err := a.As(ctx, admin, "nobody@example.com", false); !errors.Is(err, sysdb.ErrNotFound) {
+		t.Errorf("as nobody: %v", err)
+	}
+	if _, err := a.SetRole(ctx, ada.ID, "test", bea.ID, sysdb.RoleDisabled); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.As(ctx, admin, bea.ID, false); !errors.Is(err, sysdb.ErrNotFound) {
+		t.Errorf("as a disabled account: %v", err)
+	}
+}

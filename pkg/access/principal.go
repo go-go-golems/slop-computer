@@ -85,6 +85,7 @@ const (
 	HolderPairing HolderKind = "pairing" // a code exchanged once for a bearer secret
 	HolderStore   HolderKind = "store"   // one store's actor, from inside slop
 	HolderApp     HolderKind = "app"     // the actor of every store that runs one app
+	HolderAdmin   HolderKind = "admin"   // an admin acting as someone else (identity.As): transient links only
 )
 
 // Holder names who may present a delegate.
@@ -324,14 +325,23 @@ func (p Principal) Ref() (Ref, bool) {
 // through door: a user, or a guest when the account is a guest's. It does
 // not refuse a disabled account (its audience is none, so it holds
 // nothing); code that authenticates someone refuses one before acting.
-func PersonPrincipal(p sysdb.Person, door string) Principal {
+func PersonPrincipal(p sysdb.Person, door string) Principal { return personRoot(p, door) }
+
+// StorePrincipal is a store acting as itself.
+func StorePrincipal(id, door string) Principal { return storeRoot(id, door) }
+
+// personRoot is a person acting as themselves, as their session does.
+func personRoot(p sysdb.Person, door string) Principal {
 	return Principal{Subject: PersonSubject(p), Cred: Cred{Kind: CredSession}, Door: door}
 }
 
-// StorePrincipal is a store acting as itself.
-func StorePrincipal(id, door string) Principal {
+// storeRoot is a store acting as itself.
+func storeRoot(id, door string) Principal {
 	return Principal{Subject: StoreSubject(id), Cred: Cred{Kind: CredStore}, Door: door}
 }
+
+// anonymousRoot is a visitor who presented no credential.
+func anonymousRoot() Principal { return Principal{} }
 
 // ID is what logs and slop_principal() record: the person (a delegate acts
 // as its person), store:<id> for stores, "system", "" for nobody.

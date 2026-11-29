@@ -174,13 +174,13 @@ func policyVerbs(e policyEnv) []*verbs.Verb {
 			Run: func(req verbs.Req, in LlmUsageIn) (LlmUsageOut, error) {
 				ctx := req.Context
 				p := req.Principal
-				q := p
+				q := access.Imagine(p)
 				if id, ok := strings.CutPrefix(in.Person, "store:"); ok {
 					// a store's own budget (alarms, reactors): admins only
 					if !p.IsAdmin() {
 						return LlmUsageOut{}, verbs.Errf("permission_denied", "only admins look at a store's usage")
 					}
-					q = access.StorePrincipal(id, "")
+					q = access.ImagineStore(id)
 				} else if s := in.Person; s != "" {
 					pp, err := e.personArg(ctx, s)
 					if err != nil {
@@ -189,9 +189,9 @@ func policyVerbs(e policyEnv) []*verbs.Verb {
 					if pp.ID != p.ID() && !p.IsAdmin() {
 						return LlmUsageOut{}, verbs.Errf("permission_denied", "only admins look at other people's usage")
 					}
-					q = access.PersonPrincipal(pp, "")
+					q = access.ImaginePerson(pp)
 				}
-				aud := e.K.Access.AudienceOf(ctx, q)
+				aud := e.K.Access.ExplainAudience(ctx, q)
 				return LlmUsageOut{Person: q.ID(), Audience: aud, Llm: e.K.Ledger.LLMFor(ctx, q.ID(), string(aud))}, nil
 			}}.Verb(),
 		verbs.Def[LlmResetIn, LlmResetOut]{Name: "llm.reset", Effect: access.EffectGovern, Doc: "Set a person's usage this month to zero.", Action: authz.PlatformAdmin,

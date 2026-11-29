@@ -332,8 +332,7 @@ func (s *Door) serveBoundAsset(w http.ResponseWriter, r *http.Request, storeID s
 		notFound(w)
 		return
 	}
-	me := access.StorePrincipal(storeID, "")
-	st, d, err := s.K.Open(ctx, me, b.Target, rt.LevelView, "reading", true)
+	st, d, err := s.K.Open(ctx, ref.Principal(), b.Target, rt.LevelView, "reading", true)
 	if err != nil || !d.OK {
 		notFound(w)
 		return

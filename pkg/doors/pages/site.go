@@ -80,7 +80,7 @@ func (s *Door) serveStatic(w http.ResponseWriter, r *http.Request) {
 		notFound(w)
 		return
 	}
-	d, _, err := s.K.Access.Can(ctx, access.Principal{}, res.store, rt.LevelView, "reading", true)
+	d, _, err := s.K.Access.ExplainCan(ctx, access.ImagineAnonymous(), res.store, rt.LevelView, "reading", true)
 	if err != nil || !d.OK || !res.run.Usable() {
 		notFound(w)
 		return

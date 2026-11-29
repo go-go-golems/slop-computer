@@ -74,7 +74,7 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				e.restartServed(r, before, &m)
 				out := MountSetOut{Mount: m, URL: e.Cfg.Origin(m.Host) + m.Path}
 				if m.Store != "" {
-					if d, _, _ := e.K.Access.Can(r, access.Principal{}, m.Store, rt.LevelView, "", true); !d.OK {
+					if d, _, _ := e.K.Access.ExplainCan(r, access.ImagineAnonymous(), m.Store, rt.LevelView, "", true); !d.OK {
 						out.Note = "guests cannot read " + m.Store + ": signed-in visitors with a grant can; grant @guest view to make it public"
 						if e.Cfg.HostKind(m.Host) == "static" {
 							out.Note = "a static host serves guests only, and guests cannot read " + m.Store + ": grant @guest view to publish it"

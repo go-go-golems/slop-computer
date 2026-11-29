@@ -123,8 +123,7 @@ func billingVerbs(e billingEnv) []*verbs.Verb {
 					return SubShowOut{}, err
 				}
 				pp, _ := e.K.People.Person(ctx, id)
-				q := access.PersonPrincipal(pp, "")
-				return SubShowOut{Person: id, Audience: e.K.Access.AudienceOf(ctx, q), Decision: e.K.Standing(ctx, id), Comps: comps, Subscriptions: subs}, nil
+				return SubShowOut{Person: id, Audience: e.K.Access.ExplainAudience(ctx, access.ImaginePerson(pp)), Decision: e.K.Standing(ctx, id), Comps: comps, Subscriptions: subs}, nil
 			}}.Verb(),
 		verbs.Def[BillingCheckoutIn, BillingCheckoutOut]{Name: "billing.checkout", Doc: "Start a Stripe Checkout for a subscription price; returns its URL.", Effect: access.EffectWrite, Action: authz.Account,
 			Run: func(req verbs.Req, in BillingCheckoutIn) (BillingCheckoutOut, error) {

@@ -17,14 +17,15 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
 
-// subjectPrincipal is the principal explain.can asks about: a person by id
-// or email, store:<id>, or "anonymous" (a visitor without an id).
-func (e kernelEnv) subjectPrincipal(ctx context.Context, subject string) (access.Principal, error) {
+// subjectWhatIf is who explain.can asks about: a person by id or email,
+// store:<id>, or "anonymous" (a visitor without a credential), imagined
+// (access.WhatIf), so the answer can never act.
+func (e kernelEnv) subjectWhatIf(ctx context.Context, subject string) (access.WhatIf, error) {
 	switch {
 	case subject == "anonymous":
-		return access.Principal{}, nil
+		return access.ImagineAnonymous(), nil
 	case strings.HasPrefix(subject, "store:"):
-		return access.StorePrincipal(strings.TrimPrefix(subject, "store:"), ""), nil
+		return access.ImagineStore(strings.TrimPrefix(subject, "store:")), nil
 	}
 	var p sysdb.Person
 	var err error
@@ -35,28 +36,28 @@ func (e kernelEnv) subjectPrincipal(ctx context.Context, subject string) (access
 	}
 	if err != nil {
 		// Agents typed --subject @member and --subject visitor (round 3).
-		return access.Principal{}, verbs.Errf("not_found", "no person %s (--subject takes a person's usr_… id or email, store:<id>, or anonymous; explain can also takes @member or @admin)", subject)
+		return access.WhatIf{}, verbs.Errf("not_found", "no person %s (--subject takes a person's usr_… id or email, store:<id>, or anonymous; explain can also takes @member or @admin)", subject)
 	}
-	return access.PersonPrincipal(p, ""), nil
+	return access.ImaginePerson(p), nil
 }
 
-// groupPrincipal is --subject @member or @admin for explain.can: a person of
+// groupWhatIf is --subject @member or @admin for explain.can: a person of
 // that role with an id no grant names, so only the group's grants count,
 // "a member with no grants of their own". Four persona agents typed
-// --subject @member (SLOP3-026, rounds 3-5). @guest is anonymous (the zero
-// principal); @subscriber needs a real subscription, so it asks for a
-// person. ok is false when s is not a group.
-func groupPrincipal(s string) (p access.Principal, ok bool, err error) {
+// --subject @member (SLOP3-026, rounds 3-5). @guest is anonymous; @subscriber
+// needs a real subscription, so it asks for a person. ok is false when s
+// is not a group.
+func groupWhatIf(s string) (w access.WhatIf, ok bool, err error) {
 	switch s {
 	case "@member", "@admin":
 		role := strings.TrimPrefix(s, "@")
-		return access.PersonPrincipal(sysdb.Person{ID: "usr_any-" + role, Kind: "user", Name: "any " + role, Role: role}, ""), true, nil
+		return access.ImaginePerson(sysdb.Person{ID: "usr_any-" + role, Kind: "user", Name: "any " + role, Role: role}), true, nil
 	case "@subscriber":
-		return p, true, verbs.Errf("invalid_argument", "@subscriber depends on a subscription: name a subscriber (--subject usr_…)")
+		return w, true, verbs.Errf("invalid_argument", "@subscriber depends on a subscription: name a subscriber (--subject usr_…)")
 	case "@guest":
-		return p, true, nil
+		return access.ImagineAnonymous(), true, nil
 	}
-	return p, false, nil
+	return w, false, nil
 }
 
 // accessVerbs are explain.can, share links and the guest sweep; table is
@@ -67,14 +68,14 @@ func accessVerbs(e actorEnv, table *verbs.Table) []*verbs.Verb {
 			Run: func(req verbs.Req, in ExplainCanIn) (ExplainCanOut, error) {
 				ctx := req.Context
 				p := req.Principal
-				who := p
+				who := access.Imagine(p)
 				if s := in.Subject; s != "" {
 					if !p.IsAdmin() && s != p.ID() {
 						return ExplainCanOut{}, verbs.Errf("permission_denied", "only admins explain other people's access")
 					}
-					q, ok, err := groupPrincipal(s)
+					q, ok, err := groupWhatIf(s)
 					if !ok {
-						q, err = e.subjectPrincipal(ctx, s)
+						q, err = e.subjectWhatIf(ctx, s)
 					}
 					if err != nil {
 						return ExplainCanOut{}, err
@@ -107,9 +108,9 @@ func accessVerbs(e actorEnv, table *verbs.Table) []*verbs.Verb {
 					if v == nil {
 						return ExplainCanOut{}, verbs.Errf("invalid_argument", "no verb %q (slop help lists them)", in.Verb)
 					}
-					return explained(e.K.Access.Allowed(ctx, who, v.Spec(), &st), nil), nil
+					return explained(e.K.Access.Explain(ctx, who, v.Spec(), &st), nil), nil
 				}
-				d := e.K.Access.Level(ctx, who, st)
+				d := e.K.Access.ExplainLevel(ctx, who, st)
 				if act := authz.Action(in.Action); act != "" && !authz.Known(act) {
 					return e.explainActorAction(ctx, id, in.Action, d)
 				}
@@ -117,7 +118,7 @@ func accessVerbs(e actorEnv, table *verbs.Table) []*verbs.Verb {
 					// The action's floor through the same gate, asked as a
 					// read: an action names no effect (--verb checks one).
 					spec, _ := authz.Of(act)
-					d := e.K.Access.Allowed(ctx, who, access.VerbSpec{Name: string(act), Effect: access.EffectRead,
+					d := e.K.Access.Explain(ctx, who, access.VerbSpec{Name: string(act), Effect: access.EffectRead,
 						Store: spec.Store, Level: spec.Level, Admin: spec.Admin}, &st)
 					if d.OK {
 						d.Trace = append(d.Trace, fmt.Sprintf("%s: the floor holds", act))

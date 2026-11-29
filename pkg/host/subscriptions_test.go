@@ -17,6 +17,7 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/billing"
 	"github.com/go-go-golems/slop-computer/pkg/billing/stripe"
 	"github.com/go-go-golems/slop-computer/pkg/config"
+	"github.com/go-go-golems/slop-computer/pkg/identity"
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
 
@@ -461,8 +462,12 @@ func TestDisabledAccountActsNowhere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := h.srv.web.PersonAs(ctx, una.ID, "test"); !ok {
-		t.Fatal("an active member should act")
+	ap, _, err := h.k.People.Authenticate(ctx, identity.Presented{HasBearer: true, Bearer: admin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.k.People.As(ctx, ap, una.ID, false); err != nil {
+		t.Fatalf("an active member should act: %v", err)
 	}
 	if _, err := h.k.People.SetRole(ctx, "", "test", una.ID, sysdb.RoleDisabled); err != nil {
 		t.Fatal(err)
@@ -477,7 +482,7 @@ func TestDisabledAccountActsNowhere(t *testing.T) {
 	if st, v2 := openView(s, live, "/club", ""); st == 200 && (v2["user"] != "" || v2["level"] == "interact") {
 		t.Fatalf("reopen as a disabled account: %d %v", st, v2)
 	}
-	if _, ok := h.srv.web.PersonAs(ctx, una.ID, "test"); ok {
+	if _, err := h.k.People.As(ctx, ap, una.ID, false); err == nil {
 		t.Fatal("a disabled account acts")
 	}
 }

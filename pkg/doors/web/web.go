@@ -6,7 +6,6 @@
 package web
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -17,7 +16,6 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/config"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
-	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
 
 // Sessions resolves requests to principals.
@@ -66,19 +64,6 @@ func (w *Sessions) Principal(r *http.Request) (access.Principal, *identity.Sessi
 		return access.Principal{}, nil, err
 	}
 	return p.Via("http"), sess, nil
-}
-
-// PersonAs is the principal person id acts as through door, or false when
-// the person is gone or their account is disabled. Only previews still
-// turn a stored person id into someone who acts here (a preview row keeps
-// no credential yet, SLOP3-028); a disabled account is refused as
-// identity.Authenticate refuses it.
-func (w *Sessions) PersonAs(ctx context.Context, id, door string) (access.Principal, bool) {
-	p, err := w.People.Person(ctx, id)
-	if err != nil || p.Role == sysdb.RoleDisabled {
-		return access.Principal{}, false
-	}
-	return access.PersonPrincipal(p, door), true
 }
 
 // ClientIP is the caller's address (X-Forwarded-For only behind a trusted
