@@ -219,6 +219,9 @@ func toJS(vm *goja.Runtime, v any) goja.Value {
 	if v == nil {
 		return goja.Null()
 	}
+	if raw, ok := v.(json.RawMessage); ok { // a worker's reply: JSON already
+		return jsonToJS(vm, raw)
+	}
 	b, err := json.Marshal(v)
 	if err != nil {
 		return goja.Null()
