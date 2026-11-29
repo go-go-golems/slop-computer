@@ -1,0 +1,22 @@
+{
+  "info": {
+    "admin": false,
+    "budget": -1,
+    "canDelegate": false,
+    "createdAt": 1795912121258,
+    "effects": "read",
+    "expiresAt": 1796516921258,
+    "holder": "bearer",
+    "id": "dlg_05f77a4ccebd1065af54d29b",
+    "issuedBy": "usr_d468b34ed4d888d9d8da8349",
+    "maxLevel": "owner",
+    "name": "bot",
+    "parent": "dlg_5f37020c081eae137dc22d86",
+    "spent": 0,
+    "stores": [
+      "notes"
+    ],
+    "subject": "usr_d468b34ed4d888d9d8da8349"
+  },
+  "secret": "slp_…"
+}

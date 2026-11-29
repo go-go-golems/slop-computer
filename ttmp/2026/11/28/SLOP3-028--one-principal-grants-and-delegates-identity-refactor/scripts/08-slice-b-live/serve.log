@@ -1,0 +1,5 @@
+slop serving on 127.0.0.1:18391
+  main    http://slop.localhost:18391
+  live    [apps.localhost:18391]
+  static  [site.localhost:18391]
+  sandbox *.sbx.localhost:18391
