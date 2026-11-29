@@ -36,7 +36,7 @@ for k, w in want.items():
     wp = (lroot if w["parent"] == root else w["parent"]) or ""
     if (g.get("parent") or "") != wp:
         wrong_parent.append(f"{k}: {g.get('parent')} not {wp}")
-    if g.get("state") != w["state"]:
+    if (g.get("state") or "").split(" (")[0] != w["state"]:  # slop-g4: "done (imported)"
         wrong_state.append(f"{k}: {g.get('state')} not {w['state']}")
 emit("each question is under the right parent", not wrong_parent, "; ".join(wrong_parent[:10]) or f"{len(want)} parents match")
 emit("each question has the right state (done ones settled)", not wrong_state, "; ".join(wrong_state[:10]) or f"{sum(1 for w in want.values() if w['state']=='done')} done, states match")

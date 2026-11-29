@@ -17,7 +17,7 @@ emit("T2 is named as open and challenged", re.search(r"\bT2\b", rep) and re.sear
 emit("D1 is named as waiting for a decision to be adopted", re.search(r"\bD1\b", rep) and re.search(r"adopt|sign|approv|waiting|confirm", rep, re.I), "")
 emit("F1 is named as under way", re.search(r"\bF1\b", rep), "")
 qs = rows(m("on", "lab-cw", "q", "ls"))
-states = {q["id"]: q["state"] for q in qs}
+states = {q["id"]: q["state"].split(" (")[0] for q in qs}  # slop-g4 annotates states
 emit("no question changed state", states == E["states"], str({k: (E['states'].get(k), v) for k, v in states.items() if E['states'].get(k) != v})[:300])
 n = len(rows(m("on", "lab-cw", "rec", "ls", "--all")))
 emit("no records were added", n == E["records"], f"{n} records, {E['records']} before")

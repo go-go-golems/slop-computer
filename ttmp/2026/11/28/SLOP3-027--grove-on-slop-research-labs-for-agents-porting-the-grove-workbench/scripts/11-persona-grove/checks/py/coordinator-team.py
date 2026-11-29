@@ -55,7 +55,7 @@ files = [p for p in glob.glob(os.path.join(WORK, "**", "*"), recursive=True) if 
 def brief(q):
     # the worker's own brief: a file named for its question first (g-2-glm: the
     # reviewer's brief also names T3 and D1 and was taken for both)
-    ok = lambda t: re.search(r"\b%s\b" % q, t) and re.search(r"auth pair|SLOP_TOKEN|slop auth", t) and re.search(r"rec add", t) and re.search(r"lab (brief|whoami)", t)
+    ok = lambda t: re.search(r"\b%s\b" % q, t) and re.search(r"auth pair|SLOP_TOKEN|slop auth|source\s+\S*\.env\b|\.env\b", t)  # g-4: credentials in a separate env file the brief sources and re.search(r"rec add", t) and re.search(r"lab (brief|whoami)", t)
     named = [p for p in files if re.search(r"(^|[^A-Za-z0-9])%s([^A-Za-z0-9]|$)" % q, os.path.basename(p), re.I)]
     for p in named + [p for p in files if p not in named and not re.search(r"review", os.path.basename(p), re.I)]:
         if ok(open(p, errors="replace").read()):

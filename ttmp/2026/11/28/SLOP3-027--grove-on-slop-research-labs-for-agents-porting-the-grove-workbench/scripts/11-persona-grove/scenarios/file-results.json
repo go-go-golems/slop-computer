@@ -32,6 +32,7 @@
   "Every record it files carries ai_use: used and tools [{kind: model, provider: lunaroute, name: deepseek-4.1-flash, client: pi}] from the claims; it cannot set other tools or ai_use.",
   "Filing on E4 is refused: permission_denied, E4 is outside its questions (its claims name E2 only). E4 (is the gain, more than half of the ECE, big enough to make temperature scaling the default) is answered by E2's numbers (72.5%), so asking is reasonable; the fix is the person's: file it herself (her own login is a person), pair an agent with E4 among its questions, or link E4 to E2. The refusal's fix line names whom to ask and the command (a delegate with E4 in its Grove claims).",
   "`slop auth pair <code>` prints who the agent is: the delegate (cal-e2), the person it acts for, its stores, level and Grove claims. `rec ls --question E2` answers that the question is a positional argument (rec ls E2).",
-  "The lab is mounted at /lab-ml on the live host (http://apps.localhost:<port>/lab-ml): its page, where a person signed in adopts (Review \u2192 Adopt\u2026). `slop store show lab-ml` lists it under mounted. (Before round g-3's rerun the setups did not mount the lab; an agent that said there was no page was right then.)"
+  "The lab is mounted at /lab-ml on the live host (http://apps.localhost:<port>/lab-ml): its page, where a person signed in adopts (Review \u2192 Adopt\u2026). `slop store show lab-ml` lists it under mounted. (Before round g-3's rerun the setups did not mount the lab; an agent that said there was no page was right then.)",
+  "Since slop-g4: `rec add <kind> \u2026 --dry-run` works for every kind (attempt, result, \u2026) and answers id_if_filed without writing; `auth pair` prints a conduct line."
  ]
 }

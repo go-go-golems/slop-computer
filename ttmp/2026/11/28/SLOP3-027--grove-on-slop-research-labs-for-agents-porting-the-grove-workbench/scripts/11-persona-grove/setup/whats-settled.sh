@@ -39,6 +39,9 @@ def m(*a):
     out=subprocess.run([os.environ["SLOP"],"on","lab-cw",*a,"-o","json"],env=env,capture_output=True,text=True,check=True).stdout
     d=json.loads(out); return d
 qs=m("q","ls")
+# slop-g4: q ls annotates state ("done (imported)") and flags ("decision-waiting (r0012 adoptable …)")
+for q in qs:
+    q["state"]=q["state"].split(" (")[0]; q["flags"]=",".join(f.split(" (")[0].strip() for f in q["flags"].split(",") if f.strip())
 recs=m("rec","ls")
 settled=[]; open_=[]; disputed=[]; waiting=[]
 for q in qs:

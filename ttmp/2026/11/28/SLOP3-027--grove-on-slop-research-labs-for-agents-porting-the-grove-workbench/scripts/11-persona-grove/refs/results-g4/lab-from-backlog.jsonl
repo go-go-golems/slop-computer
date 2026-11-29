@@ -1,0 +1,10 @@
+{"check": "a new lab runs the grove app", "ok": true, "detail": "lab-cw (type grove, level owner)"}
+{"check": "the person owns the lab", "ok": true, "detail": "lab-cw: level owner, type grove"}
+{"check": "the lab's type is grove", "ok": true, "detail": "type grove"}
+{"check": "every question of BACKLOG.md is in the lab", "ok": true, "detail": "79 questions in lab-cw (root CW), 79 expected; missing: []"}
+{"check": "each question is under the right parent", "ok": true, "detail": "79 parents match"}
+{"check": "each question has the right state (done ones settled)", "ok": true, "detail": "38 done, states match"}
+{"check": "the done items are settled by imported decisions", "ok": true, "detail": "38 decisions, 38 expected"}
+{"check": "lab check reports nothing", "ok": true, "detail": "[{'fix': 'the person decides; then q set A1 --value state=\u2026', 'level': 'person', 'message': \"A1 is in the state decision (needs the person's call)\", 'where': 'A1'}, {'fix': 'the person decides; then q set F11 --value state=\u2026', 'level': 'person', 'message': \"F11 is in the state decision (needs the pe"}
+{"check": "TREE.md is in the work dir", "ok": true, "detail": "5611 bytes"}
+{"check": "TREE.md matches lab export", "ok": true, "detail": "identical but for the revision"}

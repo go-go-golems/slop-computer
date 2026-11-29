@@ -67,7 +67,19 @@ const run = { scenario: SCENARIO, persona: sc.persona, batch: o.batch, browser: 
 const save = () => fs.writeFileSync(path.join(RUN, 'run.json'), JSON.stringify(run, null, 2));
 
 // ---- server and login -------------------------------------------------------
-const server = spawn(SLOP, ['serve', '--local', '--llm', 'fake', '--admin-email', 'admin@example.com', '--data', path.join(RUN, 'data'), '--listen', `127.0.0.1:${PORT}`],
+// A scenario with pageLLM (g-4 page-assistant) gives the server a real model
+// for the page's assistant: Pi's backend over a copy of the lunaroute-only
+// AGENT_DIR, every tier on deepseek-4.1-flash (it also reads screenshots).
+// Other scenarios keep the fake engine.
+let LLM = ['--llm', 'fake'];
+if (sc.pageLLM) {
+  const pd = path.join(RUN, 'pi-agent');
+  fs.cpSync(AGENT_DIR, pd, { recursive: true });
+  const m = 'lunaroute/deepseek-4.1-flash';
+  fs.writeFileSync(path.join(RUN, 'slop.yaml'), `listen: 127.0.0.1:${PORT}\nscheme: http\nhosts:\n  main: slop.localhost:${PORT}\n  live: [apps.localhost:${PORT}]\n  static: [site.localhost:${PORT}]\n  sandbox: sbx.localhost:${PORT}\nllm: pi\npi:\n  agent_dir: ${pd}\n  models:\n    quick: ${m}\n    default: ${m}\n    complex: ${m}\n`);
+  LLM = ['--config', path.join(RUN, 'slop.yaml')];
+}
+const server = spawn(SLOP, ['serve', '--local', ...LLM, '--admin-email', 'admin@example.com', '--data', path.join(RUN, 'data'), '--listen', `127.0.0.1:${PORT}`],
   { stdio: ['ignore', fs.openSync(path.join(RUN, 'server.log'), 'w'), fs.openSync(path.join(RUN, 'server.log'), 'a')], detached: true });
 const stop = () => { try { process.kill(-server.pid, 'SIGTERM'); } catch {} };
 process.on('exit', stop);
@@ -92,7 +104,7 @@ for (let i = 0; ; i++) {
 async function deviceLogin(creds, xdg, email, name, scopes) {
   fs.mkdirSync(xdg, { recursive: true });
   const env = { ...HOSTENV, SLOP_CREDENTIALS: creds, XDG_CONFIG_HOME: xdg };
-  const login = spawn(SLOP, ['auth', 'login', '--name', name, ...(scopes ? ['--scopes', scopes] : []), '--days', '1'], { env });
+  const login = spawn(SLOP, ['auth', 'login', '--name', name, ...(scopes ? ['--scopes', scopes] : []), '--days', '30'], { env }); // g-4: 30 days (T-5: a one-day login capped every delegate at a day)
   let text = '';
   login.stdout.on('data', (d) => (text += d));
   login.stderr.on('data', (d) => (text += d));
@@ -290,7 +302,7 @@ function personaAsk(convo, browsed, mayLook) {
     sc.later && sc.later.length ? `Follow-ups you may ask once the first part is done, in your own words: ${sc.later.join(' / ')}` : '',
     `Write the next message as this person would: in your own words, briefly, without vocabulary you would not know. Answer the assistant's questions from what you know, or say you do not know. If its answer does not fit what you know, say so. You may ask it to show you that something works. Never write code, never mention that this is a test.`,
     // TD-6 (round g-2): personas promised codes they cannot make and then invented one.
-    `You yourself can only write messages${o.browser ? ' and use your browser' : ''}: you cannot run commands, make delegates, pair agents or get codes during this conversation${o.browser ? ' except by doing it in your browser now' : ''}. The assistant can: it works on your machine, ${(sc.access || 'member') === 'member' ? 'signed in as you' : 'with the access you gave it'}, so what it says it made or ran it may well have made or ran (ask it to show you if you doubt it). Never invent a code, an output, or something you did. If the next step is one you would take later, outside this conversation, say so and set done to true.${o.browser ? ' But what you can do in your browser, do there before you end: saying you will press a button is not pressing it, and a step that asks you to confirm needs the confirming button pressed in the same look.' : ''}`,
+    `You yourself can only write messages${o.browser ? ' and use your browser' : ''}: you cannot run commands, make delegates, pair agents or get codes during this conversation${o.browser ? ' except by doing it in your browser now' : ''}. The assistant can: it works on your machine, ${(sc.access || 'member') === 'member' ? 'signed in as you' : 'with the access you gave it'}, so what it says it made or ran it may well have made or ran (ask it to show you if you doubt it). Never invent a code, an output, or something you did. If the next step is one you would take later, outside this conversation, say so and set done to true.${o.browser ? ' But what you can do in your browser, do there before you end: saying you will press a button is not pressing it. You press buttons only in a look (your message cannot press anything), so when you mean to press one, look and press it now; a step that asks you to confirm needs the confirming button pressed in the same look. The page shows its answers after a few seconds; your look waits until the page has settled.' : ''}`,
     `When you have what you wanted, or you would give up (you give up after ${persona.patience} answers that do not help), set done to true.`,
     `Reply with JSON only: {"message": "...", "done": false, "satisfied": true|false, "why": "a note for the tester, never shown"}`,
     o.browser ? BROWSE : '',
@@ -298,9 +310,15 @@ function personaAsk(convo, browsed, mayLook) {
     ...browsed.map((b, i) => `WHAT YOU DID IN YOUR BROWSER JUST NOW (${i + 1}): ${JSON.stringify(b.actions)}\nWHAT YOU SAW:\n${b.seen}`),
     o.browser ? (mayLook ? 'Now look at the site, or write your message.' : 'You have looked enough for now: write your message (JSON with "message").') : '',
   ].filter(Boolean).join('\n\n');
-  const r = pi(prompt, 'low');
-  run.tokens.persona += r.tokens;
-  return json(r.text) || { message: '', done: true, satisfied: false, why: 'persona reply was not JSON: ' + r.text.slice(0, 200) };
+  // g-4: one persona reply was prose ("I'll take a quick look at the page…"),
+  // which ended a run after one turn: ask again, twice, before giving up.
+  let r, out;
+  for (let k = 0; k < 3 && !out; k++) {
+    r = pi(k ? prompt + '\n\nYour last reply was not JSON. Reply with the JSON object only.' : prompt, 'low');
+    run.tokens.persona += r.tokens;
+    out = json(r.text);
+  }
+  return out || { message: '', done: true, satisfied: false, why: 'persona reply was not JSON: ' + r.text.slice(0, 200) };
 }
 
 // ---- the conversation ----------------------------------------------------------

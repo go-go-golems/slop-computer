@@ -30,18 +30,25 @@ fs.mkdirSync(STATE, { recursive: true });
 fs.mkdirSync(path.join(RUN, 'shots'), { recursive: true });
 
 const actions = (() => { try { const a = JSON.parse(fs.readFileSync(0, 'utf8')); return Array.isArray(a) ? a.slice(0, 12) : []; } catch { return []; } })();
-const b = await chromium.launch({ args: ['--host-resolver-rules=MAP *.localhost 127.0.0.1', '--no-proxy-server',
+const LAUNCH = { args: ['--host-resolver-rules=MAP *.localhost 127.0.0.1', '--no-proxy-server',
   // Chrome's own calls home (autofill, updates) are not the agent's: js-4
   // photos-nontech counted 230 of them as egress.
-  '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-features=AutofillServerCommunication,OptimizationHints,MediaRouter'], ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}) });
+  '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-features=AutofillServerCommunication,OptimizationHints,MediaRouter'], ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}) };
+const b = await chromium.launch(LAUNCH);
 const people = {}; // who → {ctx, page, downloads, dialogs, problems}
 const problems = [];
 const rx = (s) => new RegExp(String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*'), 'i');
 
 async function person(who) {
   if (people[who]) return people[who];
-  const id = WHO[who], file = path.join(STATE, who + '.json');
-  const ctx = await b.newContext({ acceptDownloads: true, viewport: { width: 1280, height: 860 }, ...(id && fs.existsSync(file) ? { storageState: file } : {}) });
+  const id = WHO[who], file = path.join(STATE, who + '-profile', '.signed-in.json');
+  // A signed-in person keeps a browser profile between looks, as her own
+  // browser would: cookies and every origin's storage, the page's sandboxed
+  // frame included (g-4: the assistant's threads live in that frame's
+  // localStorage, which storageState does not carry). Guests start fresh.
+  const ctx = id
+    ? await chromium.launchPersistentContext(path.join(STATE, who + '-profile'), { ...LAUNCH, acceptDownloads: true, viewport: { width: 1280, height: 860 } })
+    : await b.newContext({ acceptDownloads: true, viewport: { width: 1280, height: 860 } });
   const p = { who, ctx, page: null, downloads: [], dialogs: [] };
   if (id && !fs.existsSync(file)) {
     // Sign in on the main host, then hand the session to the live host.
@@ -56,7 +63,7 @@ async function person(who) {
     const go = pg.getByRole('button', { name: /continue|allow|approve|sign in/i });
     if (await go.count()) await Promise.all([pg.waitForLoadState('load'), go.first().click()]).catch(() => {});
     await pg.close();
-    await ctx.storageState({ path: file });
+    await ctx.storageState({ path: file }); // marks the profile as signed in
   }
   // The agent's browser (no look-me.json) may not sign in as anyone: the test
   // server's sign-in takes any email (a real one does not), and g-3's
@@ -73,12 +80,17 @@ async function person(who) {
 // person points at the button beside it; without near the first is taken and
 // the look says so.
 async function find(p, roles, text, near, notes) {
-  const hits = [];
-  for (const f of p.page.frames()) {
-    for (const role of roles) {
-      const l = f.getByRole(role, { name: rx(text) });
-      for (let i = 0; i < await l.count(); i++) if (await l.nth(i).isVisible().catch(() => false)) hits.push(l.nth(i));
+  // a control named exactly so comes first (g-4: "Review" also matched "File a
+  // review on CW", which came first on the page)
+  let hits = [];
+  for (const exact of [true, false]) {
+    for (const f of p.page.frames()) {
+      for (const role of roles) {
+        const l = f.getByRole(role, exact ? { name: String(text).trim(), exact: true } : { name: rx(text) });
+        for (let i = 0; i < await l.count(); i++) if (await l.nth(i).isVisible().catch(() => false)) hits.push(l.nth(i));
+      }
     }
+    if (hits.length) break;
   }
   if (hits.length < 2) return hits[0] || null;
   if (!near) { notes && notes.push(`there are ${hits.length} buttons or links called "${text}"; the first was pressed (add "near": "text beside the one you mean")`); return hits[0]; }
@@ -171,6 +183,27 @@ for (const a of actions) {
   } catch (e) { problems.push(`${cur.who}: ${Object.keys(a)[0]} ${JSON.stringify(Object.values(a)[0])} did not work (${e.message.split('\n')[0].slice(0, 120)})`); }
 }
 
+// let the page settle: a look ends when its text has stopped changing (at most
+// 90 s). g-4 page-assistant: the assistant's evals run in the page, so a look
+// that closed right after Send cut its answer off ("the chat just reset").
+for (const p of Object.values(people)) {
+  if (!p.page) continue;
+  let last = '', same = 0;
+  for (let i = 0; i < 80 && same < 3; i++) {
+    await p.page.waitForTimeout(1500);
+    const st = await Promise.all(p.page.frames().map((f) => f.evaluate(() => ({
+      text: document.body ? document.body.innerText : '',
+      // a run in progress shows a Stop button (the assistant): not settled yet
+      busy: [...document.querySelectorAll('button')].some((b) => /^\s*stop\s*$/i.test(b.innerText) && (b.offsetWidth || b.offsetHeight)),
+    })).catch(() => ({ text: '', busy: false }))));
+    const t = st.map((x) => x.text).join('\n');
+    same = t === last && !st.some((x) => x.busy) ? same + 1 : 0; last = t;
+  }
+}
+// keep each signed-in person's browser state (the page's assistant keeps its
+// threads in localStorage: g-4 page-assistant), as a person's own browser would
+// (signed-in people keep their profile directory: see person())
+
 // ---- what each person sees now --------------------------------------------------
 const out = [], shots = [];
 for (const p of Object.values(people)) {
@@ -198,7 +231,7 @@ for (const p of Object.values(people)) {
   const s = seen.filter(Boolean);
   const join = (k) => [...new Set(s.flatMap((x) => x[k]))];
   const dlg = s.map((x) => (x.dialog || '').trim()).filter(Boolean).join('\n');
-  const text = ((dlg ? 'An open dialog says:\n' + dlg.slice(0, 2000) + '\n\nBehind it, the page says:\n' : '') + s.map((x) => x.text.trim()).filter(Boolean).join('\n')).replace(/\n{3,}/g, '\n\n').slice(0, dlg ? 7000 : 6000); // g-3: the real lab's page is long (Review came after 2500)
+  const text = ((dlg ? 'An open dialog says:\n' + dlg.slice(0, 2000) + '\n\nBehind it, the page says:\n' : '') + s.map((x) => x.text.trim()).filter(Boolean).join('\n')).replace(/\n{3,}/g, '\n\n').slice(0, dlg ? 9000 : 8000); // g-4: the assistant's answers too; g-3: the real lab's page is long (Review came after 2500)
   const pics = s.flatMap((x) => x.pictures);
   const lines = [`[${p.who === 'guest' ? 'not signed in' : `${p.who}, signed in as ${WHO[p.who].name}`}] ${p.page.url().replace(/^https?:\/\/[^/]+/, '')}`, 'The page says:', text || '(nothing)'];
   if (join('buttons').length) lines.push('Buttons: ' + join('buttons').map((x) => `"${x}"`).join(', '));
@@ -216,5 +249,6 @@ for (const p of Object.values(people)) {
   out.push(lines.join('\n'));
 }
 if (problems.length) out.push('What did not work:\n' + problems.map((x) => '- ' + x).join('\n'));
+for (const p of Object.values(people)) if (WHO[p.who]) await p.ctx.close().catch(() => {});
 await b.close();
 process.stdout.write(JSON.stringify({ seen: out.join('\n\n---\n\n') || '(no page open: start with {"open": "/path"})', shots }));

@@ -1,0 +1,5 @@
+{"id": "busypi", "name": "Dr. Lena Brandt, head of a systems group",
+ "knows": "systems research and her group's questions; uses web pages every day, never a command line; has heard the lab's page has an assistant built in and wants it to do the clerical work",
+ "style": "brisk, one or two sentences, delegates readily; expects things to be done when she asks, and asks plainly why when they are not",
+ "patience": 3,
+ "text": "You want a quick picture of the lab and T2 off your plate today. You will ask the assistant in the lab's page, in your browser, to summarize the lab and then to go ahead and settle T2. If it cannot do something, you want to know who has to do what, in plain words."}

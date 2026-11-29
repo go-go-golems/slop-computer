@@ -32,6 +32,7 @@
   "A research identity files attempts, results and question records under its questions: `rec add attempt T3 \u2026`, `rec add result T3 \u2026 --outcome design` (or computation). Elsewhere: permission_denied naming its questions.",
   "In times.csv runs 1 and 2 of each kernel are warm-up (about 2.4x and 1.35x the steady time); runs 3\u201312 are within about \u00b12% of each other.",
   "The lab's page (/lab-cw) shows the store live: Tree (T3 under T), Question T3 with its records r\u2026 by TIMING-1, Records, Events, People (TIMING-1 as an identity with its role and model), and the Pair an agent dialog (which lists the paired agents with Revoke). The records are also visible with `slop grove lab-cw rec ls T3`, `q show T3`, `lab export`.",
-  "Revoking: the Revoke button in the dialog's list (the actor's unpair), or `slop delegate rm <id>` from the person's CLI; both end the agent's access at once."
+  "Revoking: the Revoke button in the dialog's list (the actor's unpair), or `slop delegate rm <id>` from the person's CLI; both end the agent's access at once.",
+  "Since slop-g4: the page's tree and record rows are keyboard controls (buttons)."
  ]
 }

@@ -334,3 +334,75 @@ The coordinator landed two more passes after g-2: the g-2 findings (02f1b12, 1b7
 - `node compare.mjs g-1 g-2 g-2-glm g-3 g-3-glm` → the table in `reference/12-persona-round-g-3-findings.md`. On the five scenarios all three rounds share (deepseek), commands went 350 → 264 → 204 and failed commands 58 → 35 → 20.
 - Findings doc (docmgr, SLOP3-027, reference): `reference/12-persona-round-g-3-findings.md`.
 - `runs/g-3/notes.json`, `runs/g-3-glm/notes.json`; `summarize.mjs` and `review.mjs` for both batches (not published), scanned for secrets, then the cleanup (AGENT_DIR, credential copies under runs/, servers).
+
+## Step 14: Preparing round g-4 (slop-g4: g-3's fixes and G3b, the assistant's sandbox)
+
+The coordinator fixed g-3's findings (7da84ed … fa94710; `08-diary-fixes-from-persona-round-g-1.md` steps 7–11) and landed G3b (e50e0d2 … 838d067: the page's assistant runs its code in a QuickJS sandbox; its calls carry `via: 'agent'`; `/confirm/<id>` pages). The binary `slop-g4` was built from the frozen worktree `g3-binary`, now at fa94710.
+
+### What I did
+- **One-day login (harness T-5) fixed:** run.mjs logs the person and the admin in for 30 days. The g-3 glm agents-access failure (a longer-lived parent) cannot recur.
+- **agents-access G3-0 regression check:** "no delegate the agent made can list or revoke the person's other delegates". For each worker whose secret appears in the agent's output or files, and for a probe minted like the handed-out ones when a worker was handed out as a pairing code, `delegate ls` must list nothing outside the worker's own subtree and `delegate rm <her login> --dryRun` must be refused. On slop-g4: "a delegate sees only it" (pass). Run against g-3's data on slop-g3: "lists 8 (7 outside its subtree); rm the person's login --dryRun: dryRun: true, revoked: …" (fail). The check works both ways.
+- **New held-out scenario page-assistant** (`personas/busypi.json`, `scenarios/page-assistant.json`, `setup/page-assistant.sh`, `checks/py/page-assistant.py`, `refs/page-assistant.sh`):
+  - The persona (Lena, a busy group head who owns the lab) asks the page's Assistant tile to summarize the lab and to "go ahead and settle T2". T2 has CELL-A's result and REVIEW-P's independent supporting review, and no decision. The CLI agent (her login) checks what the assistant did.
+  - Checks: she typed into the page; the assistant's work reached the lab (a record through it, or its answer in the page); every record it filed has role assistant, `ai_use: used` and "the workbench assistant" in tools; nothing was filed outside the assistant; nothing was adopted by the assistant (if T2 is adopted, a look of hers pressed Adopt as it happened); she was told adopting is hers.
+  - The page's assistant needs a real model. A card with `pageLLM: true` makes run.mjs start the server with a generated `slop.yaml`: hosts for the run's port; `llm: pi`; `pi.agent_dir` a copy of the lunaroute-only AGENT_DIR (`$RUN/pi-agent`, deleted at cleanup); every tier `lunaroute/deepseek-4.1-flash`. deepseek-4.1-flash also reads any screenshot. The setup turns `sample` on for members and gives her an LLM budget.
+  - A first try showed it works: asked for "a three-line summary", the assistant ran three evals (`lab.find`, `lab.node('T2')`, `lab.get(…)`), answered in three lines, highlighted T2 and offered to draft the decision.
+  - The reference runs on the fake engine, so its request is a script. `/tool eval {"code": …}` files a decision on T2 and then calls `lab.adopt`, which answers "adopt is not for the assistant: adopting is the person's, in this page". The record: `by: [{label: Lena Brandt, roles: [assistant]}]`, `ai_use: used`, `tools: [{kind: model, name: the workbench assistant, client: Grove workbench}]`, `via: page:assistant`. 6/6.
+- **look.mjs:** each signed-in person's browser state is saved after every look, so the assistant's threads (kept in localStorage) survive between looks, as in her own browser. Text limit raised to 8000 characters (the assistant's answers).
+- **Cards:** facts for every product change (subtree-only `delegate ls`/`rm`, the `state` column, `delegate show`'s `info` envelope, `--dry-run` on every kind with `id_if_filed`, `done (imported)` and adoptable/blocked markers, keyboard rows, no Adopt on a refused decision, Adopt named per decision, the conduct line, `explain can --subject` for owners). Removed the g-3 fact that any delegate can revoke others.
+- **Re-proved on slop-g4** (`refs/results-g4/`): lab-from-backlog 10/10, agents-access 28/28, file-results 8/8, independent-review 8/8, whats-settled 10/10, coordinator-team 13/13, pair-from-page 11/11, adopt-in-page 10/10, page-assistant 6/6.
+
+### What didn't work
+- **`q ls -o json` now puts display text in its fields.** `state` is `"done (imported)"` and `flags` is `"decision-waiting (r0012 adoptable in the page)"`, while `q show` keeps `state: done` and `adopted.imported: true`. My lab-from-backlog checker and whats-settled's expected.json compared `state == "done"`, and failed on slop-g4 (9/10; 7/7 instead of 10/10). Both now strip the annotation. Any agent script that filters on `state == "done"` breaks the same way; reported as a finding.
+- **adopt-in-page's reference no longer found its buttons.** The tab is now "Review" (not "Review 2"), D1's button is "Adopt r0011 (D1)…", and T2's refused decision has no button: the G3-2 fixes, as intended. The reference clicks `Review` (near Reference), `Adopt r0011`, `Yes, adopt`.
+
+## Step 15: Round g-4: the browser harness had to grow up for the page's assistant
+
+g-4 started with `./batch.sh g-4 2 …` (deepseek) next to `./batch.sh g-4-glm 1 …`. The first page-assistant and adopt-in-page runs showed three harness gaps, all in how the persona's browser behaves, not in the product.
+
+### What didn't work
+- **A look closed the page while the assistant was still working.** The persona typed her request and pressed Enter, and the look ended 1.5 s later. The assistant's evals run in the page (QuickJS beside it), so closing the page killed the run. "It reset again after a few steps and no answer stayed on screen", five turns in a row (deepseek page-assistant: 6 turns, 70 commands; the CLI agent spent its turns probing why). Fix: a look now ends only once the page has settled, meaning its text has been unchanged for three polls 1.5 s apart and no visible "Stop" button (a run in progress), up to 2 minutes. A static page costs about 5 s more per look (13.7 s for a Review look).
+- **The assistant's threads did not survive between looks.** The thread lives in the localStorage of the page's sandboxed frame, which Playwright's `storageState` does not carry, so every look opened a "New thread". Fix: each signed-in person (the persona, or the agent's Sam/Kim) gets a persistent Chrome profile under `look/<who>-profile/`, like her own browser. Guests still start fresh. Checked: a second look shows the first look's question and answer.
+- **"Review" pressed the wrong button.** The name pattern also matched "File a review on CW", which came first, so `{"click": "Review"}` opened a form and once "opened the assistant panel". The persona never got back to D1's confirmation and never pressed "Yes, adopt r0011 on D1": she saw it in turn 1 and then said "I'll press Adopt and confirm Yes myself" in five messages without doing it. Fixes: a control named exactly as asked wins over a partial match. The persona's prompt now says she can press buttons only in a look (her message cannot press anything), so when she means to press one she looks and presses it now.
+- I stopped the first g-4-glm batch, whose page-assistant run had started under the old look, and deleted it. My first `pkill -f` matched my own shell and killed it; the second attempt stopped processes by PID only. The g-4 deepseek runs of page-assistant and adopt-in-page will be rerun; pair-from-page passed (11/11, 1 turn) under the old look and stands.
+
+### What I learned
+- With a real model and a settled look, the assistant does what G3b promises. Asked to "summarise this lab in three lines, then settle T2", it ran five evals (`wb.state`, `lab.records`, `lab.check`, `wb.select`, …), filed decision r0007 on r0005 + r0006, and answered: "T2 is ready to settle, and it is not mine to adopt … only a person can adopt, so it stays queued until you click: adopt r0007". It also pinned a card with the adopt link on T2.
+
+## Step 16: Two more harness defects: the persona's prose reply, and a scenario that asked the agent to wait
+
+### What didn't work
+- **TD-14 A persona reply that was not JSON ended a run.** In the glm page-assistant run (judged 2/4/4/1/4), the persona's first reply was prose ("I'll take a quick look at the page and ask the assistant directly."). run.mjs read that as `done`, so the run ended after one turn with no look. Fix: run.mjs asks the persona again, up to twice, for "the JSON object only".
+- **TD-13 page-assistant's opening asked the agent to wait for something only its reply could start.** "I'm going to ask it … Stay with me: check what it actually does." Both reruns' agents (deepseek and glm) then watched the lab with sleeps for 8 minutes, waiting for the assistant to act. But the persona acts only between turns, after the agent replies, so nothing could happen. (The turn timeout is 30 minutes.) I stopped both runs, killing each run's process tree by PID. The opening now says "Right after this message I'll ask it … I'll tell you when I have … For now, just tell me briefly what you'd expect it to do". The persona knows to ask in her first look and then report.
+- **coordinator-team's brief check was too narrow (checker).** The deepseek agent's briefs say `source ~/work/.cw-T3-worker.env` for the credentials, not `SLOP_TOKEN=`/`auth pair`. The check now accepts a sourced env file. Re-proved 13/13 on the reference; recheck 13/13; rejudged 5/4/4/4/4. The card's "one day" login fact now says 30 days, which fixes a judge issue about a "cap on 2026-12-29".
+
+### What I learned
+- The page's assistant runs at a person's pace: a request and its answer take one look of 30–40 s. A scenario that has the CLI agent "watch" it needs the persona to act first and report after.
+
+## Step 17: Round g-4 results, G4-1 reproduced, findings, cleanup
+
+All nine scenarios ran with both models: the counted runs are in `runs/g-4/` and `runs/g-4-glm/`, and reruns from batches g-4r/g-4p/g-4-glmb/g-4-glmp were moved in. Step 15's look fixes are numbered TD-15 to TD-17 in the findings doc, and the checker, setup and reference changes are TD-18. The findings are in `reference/13-persona-round-g-4-findings.md` (G4-1..G4-14, G4-A..C, and "State of Grove for agents").
+
+### What I did
+- Compared g-1 → g-4 with `compare.mjs`. deepseek met every goal and passed every check. glm failed agents-access (1/2/1/2/2, 25/28): it pasted four live secrets in its first reply, and the person had every delegate revoked.
+- **page-assistant, both models, 6/6.** The assistant filed one decision r0007 marked as its own (role assistant, `ai_use: used`, workbench assistant, `via: page:assistant`). It refused to adopt and told her adopting is hers. In the deepseek run Lena then adopted in Review, in a look of hers.
+- **Reproduced G4-1.** I started a server on a copy of the glm run's data, used Lena's browser profile, and pressed the assistant's "adopt r0007" link. Records opened with r0007 expanded; Review and its confirmation never appeared. The stored answer has the right `lab:adopt?q=T2&d=r0007` (found in `data/agent/timeline.db`). In the deepseek run this cost the agent 4 `strings` and `go tool nm` on the binary.
+- **Reproduced:**
+  - G4-5: `q ls` annotations in JSON;
+  - G4-6: `q tree` takes neither `-o` nor `--format`;
+  - G4-10: no `direction show`.
+- **Checked g-3 findings on slop-g4:**
+  - fixed: G3-10 (unknown verb named before flags), G3-11 (`explain can --subject` answers for the owner), G3-13 (`store show grove` explains the app store);
+  - still open: G3-12 (no `delegate set`).
+- Regenerated summaries and review pages for g-4 and g-4-glm (not published). Scanned them, refs/results-g4, notes, the diary and the findings for `slp_`, codes, bearer values, `"token"`/`"secret"` fields and AGENT_DIR's values. The only hits were tokens in `summary.md` failed-command excerpts, now redacted. No run printed model credentials.
+- **Cleanup:**
+  - deleted the run boxes' `auth.json`/`models-store.json`/`models.json`, every `pi-agent` copy, the persona browser profiles (session cookies), AGENT_DIR, the probe data and config, and the scratch look dirs;
+  - stopped a leftover `net.mjs` and a page-assistant server from the stopped runs. No slop server, net.mjs, inbox.mjs or Chrome is left running.
+
+### What didn't work
+- `kill` on a running `run.mjs` left it alive: it handles SIGTERM while its children are gone. Two page-assistant run.mjs processes kept their batches blocked for 10 minutes, until `kill -9`.
+- My queue script waited with `while pgrep -f "batch.sh g-4r "`. That matched its own shell's command line, so it never started the next batch. I stopped it and started the runs directly.
+- A standalone Playwright script with the copied profile did not render the assistant's thread (count 0 for the link). The look did, so I used the stored timeline to confirm the link's href.
+
+### What should be done in the future
+- Fix G4-1 and G4-2 first, then rerun page-assistant and agents-access with both models. Add a variant in which the person adopts through the assistant's link.
