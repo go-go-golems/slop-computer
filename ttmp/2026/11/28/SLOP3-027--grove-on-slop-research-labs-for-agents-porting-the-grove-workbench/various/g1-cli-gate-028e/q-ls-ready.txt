@@ -1,0 +1,12 @@
++-------+-----+--------+-------+-------------------------------------------------------------------------------------------------+
+| flags | id  | parent | state | title                                                                                           |
++-------+-----+--------+-------+-------------------------------------------------------------------------------------------------+
+|       | F1  | F      | ready | one cross-engine check                                                                          |
+|       | F9  | F      | ready | an input grammar                                                                                |
+|       | F15 | F      | ready | the base's tolerance is a fixed bound                                                           |
+|       | F22 | F      | ready | the tolerance's absolute term accepts anything at small scale                                   |
+|       | F28 | F      | ready | a reuse audit of `src/tensor`: domain machinery that duplicates or should be framework concepts |
+|       | F40 | F      | ready | Tix `inline`'s correspondence says `removed` for a merged statement                             |
+|       | F41 | F      | ready | one coverage check for correspondences                                                          |
+|       | M5  | M      | ready | tell designers what is already checked                                                          |
++-------+-----+--------+-------+-------------------------------------------------------------------------------------------------+

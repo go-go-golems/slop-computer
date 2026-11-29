@@ -13,7 +13,10 @@ store (the level a grant gives is at most admin), and an issuer is judged
 by its non-grant sources (the owner column, @admin) plus the grants made
 to it (or to a group it is in) whose own issuer is the store's owner or
 system (an owner's grant counts there while the owner is not disabled).
-A grant with created_by empty or 'system' is the system's (always live). A link
+A grant with created_by empty or 'system' is the system's (always live), and
+so is a direct grant whose created_by is its own subject (before issuers,
+MoveGrants overwrote created_by with the person claiming a guest's grants;
+migration 015 maps those to 'system', slice E). A link
 grant's issuer is the link's creator (today's deadLink), so link grants
 are judged too and reported apart: today deadLink judges the creator
 with every direct grant, the new rule only with owner-issued ones.
@@ -77,7 +80,9 @@ def main():
     def issuer_of(g):
         if g["via"] != "direct" and g["via"] in links:
             return links[g["via"]]["created_by"] or "system"
-        return g["created_by"] or "system"
+        if not g["created_by"] or g["created_by"] == g["subject"]:
+            return "system"  # self-made: a claimed guest grant (MoveGrants overwrote created_by); slice E
+        return g["created_by"]
 
     def matches(subject, pid, aud):
         if subject.startswith("@"):

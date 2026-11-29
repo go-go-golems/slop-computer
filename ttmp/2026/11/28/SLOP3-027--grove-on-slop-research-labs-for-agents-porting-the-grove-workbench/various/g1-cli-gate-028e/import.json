@@ -1,0 +1,19 @@
+[
+{
+  "counts": {
+    "config.set": 1,
+    "direction.add": 2,
+    "link.add": 26,
+    "question.put": 79,
+    "record.add": 38
+  },
+  "parsed": {
+    "directions": 2,
+    "links": 26,
+    "questions": 79,
+    "settled": 38
+  },
+  "steps": 146,
+  "writes": 147
+}
+]

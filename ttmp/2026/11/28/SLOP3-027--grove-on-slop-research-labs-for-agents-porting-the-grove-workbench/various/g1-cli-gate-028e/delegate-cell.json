@@ -1,0 +1,31 @@
+{
+  "admin": false,
+  "budget": 20000,
+  "canDelegate": false,
+  "claims": {
+    "grove": {
+      "client": "Codex CLI",
+      "effort": "medium",
+      "model": "gpt-6.2-astra",
+      "provider": "OpenAI",
+      "questions": [
+        "T6"
+      ],
+      "role": "implementation"
+    }
+  },
+  "createdAt": 1795921841890,
+  "effects": "write",
+  "expiresAt": 1796008241585,
+  "holder": "bearer",
+  "id": "dlg_ef3a59eec95b15ac061aec43",
+  "issuedBy": "usr_4a8b96d881f92ce99f1d9e4a",
+  "maxLevel": "interact",
+  "name": "IRWB-033-B",
+  "parent": "dlg_6d33375dd51281938a58c937",
+  "spent": 0,
+  "stores": [
+    "lab-cw"
+  ],
+  "subject": "usr_4a8b96d881f92ce99f1d9e4a"
+}
