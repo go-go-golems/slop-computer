@@ -826,3 +826,221 @@ ok: true … trace: [no grant of their own on lab-cw (if they have an account): 
 | G3-12 | decided | cannot be changed in place; set/narrow/edit say revoke and pair again |
 | G3-13 | fixed | state + `--live`; `info` envelope; preview url slots; store show grove |
 | G3-A/B | fixed | `conduct` in delegate new, auth pair, help grove, access-control |
+
+## Step 12: the page's adopt link and imported settlements (G4-1..G4-5)
+
+Round g-4 confirmed G3-0 and most g-3 fixes. The page's assistant's `adopt r0007` link did nothing, and both page assistants called imported settlements adopted; those come first.
+
+### Prompt Context
+**User prompt (verbatim):** "Round g-4 ran on fa94710 (findings: SLOP3-027 reference/13-persona-round-g-4-findings.md — read in full; it confirms G3-0 and most g-3 fixes hold). Please do a fourth fix pass on `task/slop3-028-one-principal` (HEAD fa94710), same rules (tests that fail without each fix where testable; all suites green at each commit; no aliases; commit, do not push), new diary steps:" then items 1 (G4-1), 2 (G4-2, G4-3, G4-4), 3 (G4-12), 4 (G4-5, G4-6, G4-9, G4-10), 5 (G4-7, G4-8, G4-11), 6 (G4-13, G4-14), and "Return: commits, status per finding id, tests, and screenshot paths for G4-1/G4-3 (scripts/15-g4-fixes/ in the SLOP3-027 ticket; close browser and servers)."
+**Assistant interpretation:** Items 1, 2 and G4-5 here; the rest in Steps 13-15.
+**Inferred user intent:** What a person meets in the page works and tells the truth.
+**Commit (code):** e16367a — "Grove page and data, round g-4: …"
+
+### What I did
+- **G4-1** Reproduced on a local server (`scripts/15-g4-fixes/serve.sh`, `decisions.sh`): on a fresh load with Review not yet shown, "review it" on D1's page did nothing; `GroveApp.askAdopt` was `undefined` (the toast said "App.askAdopt is not a function"): it was defined inside the Review view's `mount`, which runs only when Review is first shown. `App.askAdopt` is now the app's: it keeps the request in `App.pendingAdopt`, selects the question and focuses Review (which mounts it); the Review view reads `App.pendingAdopt`. A link to a blocked decision focuses its refusal line instead of offering Yes.
+- **G4-3** `byText` adds ` (assistant)` to a contributor with the role `assistant`, everywhere the page names a record's author.
+- **G4-2** An imported settlement is `q.imported_decision = {decision, by, at}`, never `q.adopted`. `importedApart` reads a lab stored before (`adopted: {…, imported: true}`) into the new field at load; the question's next write stores it so. `settlement(q)` (adopted or imported) is what flags, waiting, check, the import's conflicts and re-import use. Brief: `- imported as done: r0001 (the backlog's word, not adopted here; no evidence is recorded in the lab)`; page export: `**done** · imported as done (r0001; not adopted here)`; events: type `import`. The page's Question view: `· imported as settled by r0001 (the backlog's word, not adopted here)`.
+- **G4-4** The assistant's prompt (`agent.js`) and reference (`reference.js`): filing a decision changes no state (say "I filed decision r0012 for you to adopt"); `imported_decision` is "imported as done", never "adopted".
+- **G4-5** `qrow`: `state` and `flags` are the values; `state_note` (`imported (r0003), not adopted`) and `flags_note` (`r0012 adoptable in the page`) carry the annotations.
+- Tests: node `imported settlements are not adopted (round g-4)` (node, brief, page export, qrow, and a legacy-stored question read the new way, check clean); `the backlog imports …` updated; host `TestRoundG3GroveCLI` reads `flags_note`. Without the lib change the node test fails.
+
+### Browser check
+`scripts/15-g4-fixes/`: `serve.sh` (port 18513), `decisions.sh`, `approve-device.sh`. With the Playwright MCP tools:
+- Fresh load, Review not shown: D1's "review it" opens Review with `Adopt r0044 on D1? …` focused (`shots/01-question-review-it-opens-confirm.png`).
+- An assistant reply rendered by `GroveUI.md` with `[adopt r0044](lab:adopt?q=D1&d=r0044)`, right tile on Assistant: clicking it switches to Review with the confirmation (`shots/02-chat-adopt-link-opens-confirm.png`). The reply was put into the page by script (the fake LLM engine does not write such a reply); the probe element shows at the bottom of the shot.
+- A record filed through `GroveLab.assistant('record.add', …)` (the assistant's path, via agent): the contribution log says `admin (assistant)` (`shots/03-contribution-log-assistant.png`).
+- After pushing all of g-4: T1's page says `imported as settled by r0001 (the backlog's word, not adopted here)` (`shots/04-imported-not-adopted.png`), and `q show T1 -o json` on this lab, imported before the change, has `adopted: null`, `imported_decision: {decision: r0001, …}`: the legacy read works on real stored data.
+- Browser closed, server stopped, `.playwright-mcp/g4fix-*` removed.
+
+### Why
+- A separate field, not a flag under `adopted`: a reader who checks `adopted` (an agent, the assistant) is right by construction.
+- Legacy docs are converted on read, not by a separate migration: Grove's documents are written only by its actor, and the actor writes the question in the new form on its next change.
+
+### What worked
+- `settlement(q)` kept every rule that needs "settled by something" in one place.
+
+### What didn't work
+- The finding's guess ("the click … reached the record case") was not it; the view-local `askAdopt` was.
+
+### What I learned
+- Grove's views mount lazily: anything another view or a link calls must live on `App`, not in a view's `mount`.
+
+### What was tricky to build
+- Review re-renders on every lab change; the pending request has to survive that, hence `App.pendingAdopt` rather than a closure variable.
+
+### What warrants a second pair of eyes
+- No committed test clicks the rendered link (no DOM harness in the repo); the browser runs above are the check.
+- A question adopted after an import keeps both `imported_decision` and `adopted`; `adopted` wins everywhere it is shown.
+
+### What should be done in the future
+- A DOM test setup for Grove's page (jsdom or Playwright as a dev dependency) so G3-1/G4-1 style checks run in CI.
+
+### Code review instructions
+- `apps/grove/app.js` `App.askAdopt`, the Review view, `byText`; `apps/grove/lib/rules.js` `importedApart`, `settlement`, `onRecord`, `page`, `events`, `recordAdd`; `apps/grove/lib/cli.js` `qrow`; `agent.js`, `reference.js`.
+
+### Technical details
+
+```text
+before: GroveApp.link('lab:adopt?q=D1&d=r0044') → toast "App.askAdopt is not a function" (Review never shown)
+after:  active tabs Tree, Question, Review; .confirm "Adopt r0044 on D1? "D1 is answered": D1 becomes done. …"
+$ slop grove lab-cw q show T1 -o json   → state done, adopted null, imported_decision {decision r0001}
+```
+
+## Step 13: secrets never go through a chat (G4-12)
+
+### Prompt Context
+**User prompt (verbatim):** see Step 12, item 3: "G4-12: the `conduct` line (and `auth pair`, `slop help grove`, access-control) also says: never paste a delegate secret or pairing code into chat, a brief or a file others read; hand it over by env var or a file only the agent reads. `delegate new -o json` keeps the secret in its own field but adds the same `keep` guidance; add `--secret-file <path>` (written 0600, not printed) if small."
+**Assistant interpretation:** Text in four places, and a client-side flag.
+**Inferred user intent:** The one failure of g-4 (four live secrets pasted) has a rule in every place an agent reads.
+**Commit (code):** 424a607 — "Secrets never go through a chat: …"
+
+### What I did
+- `commands.SecretRule` ("Never paste a delegate's secret or a pairing code into a chat, a brief, an issue or a file others read, and never show it to the person in a reply: hand it to the agent by an environment variable (SLOP_TOKEN) or a file only the agent reads (slop delegate new --secretFile <path> writes one, mode 0600, and prints no secret)") is part of `Conduct` and of `auth pair`'s summary; `SecretKeep` names `--secretFile`.
+- `slop delegate new … --secretFile <path>` (camelCase, as slop's own flags): the CLI writes the secret to the file (created 0600, chmod 0600), and prints `secret: written to <path> (mode 0600); not printed`. If the file cannot be written, the error says the delegate was made and how to revoke it. Client-side only (`secretVerbs`, `writeSecret` in `cmd/slop/cmds/root.go`).
+- Docs: access-control ("Secrets and codes never go through a chat"), the Grove page.
+- Tests: `TestDelegateNewSecretFile` (cmds: file content and mode, no secret in stdout), `TestPairedSummaryAndAppPage`, `TestRoundG2SlopCLI` (`conduct`, `keep`). All fail without the change.
+
+### Why
+- Not "--keep <file> by default when stdout is not a terminal" (the findings' idea): agents pipe output on purpose, and a secret silently written somewhere is a second surprise. The flag is explicit.
+
+### What worked
+- The CLI already funnels every verb through `verbCommand`; one table entry adds the flag.
+
+### What didn't work
+- My first commit of this step went in with `TestRoundG2SlopCLI` failing (it still expected the old `keep` wording): my gate script did not exit non-zero. I amended the commit (not pushed) and the gate script now fails loudly; the full gate passed on the amended commit.
+
+### What I learned
+- Nothing new about the code.
+
+### What was tricky to build
+- Keeping `-o json` output intact with the secret replaced: the result map is edited before printing.
+
+### What warrants a second pair of eyes
+- `--secretFile` overwrites an existing file (O_TRUNC).
+
+### What should be done in the future
+- Nothing pending.
+
+### Code review instructions
+- `pkg/commands/people.go` `Conduct`, `SecretRule`, `SecretKeep`; `cmd/slop/cmds/root.go` `writeSecret`; `cmd/slop/cmds/auth.go` `pairedSummary`.
+
+### Technical details
+
+```text
+$ slop delegate new cell --store lab-cw --level interact --hours 8 --secretFile ~/agent/token -o json
+… "secret": "written to /home/…/agent/token (mode 0600); not printed", "keep": "shown once: …", "conduct": "… Never paste a delegate's secret …"
+```
+
+## Step 14: data the CLI answers (G4-6, G4-9, G4-10)
+
+### Prompt Context
+**User prompt (verbatim):** see Step 12, item 4: "G4-5 (reproduced): `q ls -o json` keeps raw `state` and `flags`; display annotations go in separate fields (`state_note`, `flags_note`) or only in table output. G4-6: `q tree` accepts `-o` (or its error names `q ls -o json`). G4-9: document clearly and consistently (help + `--help`) that app verbs' JSON is a list; if a `show` verb can emit a single object without fighting Glazed, do it for all `show` verbs consistently, otherwise leave and document. G4-10: `direction show <id>`."
+**Assistant interpretation:** G4-5 went with Step 12; the rest here.
+**Inferred user intent:** Scripts and agents read the CLI's JSON without guessing.
+**Commit (code):** a281a1d — "Grove CLI data: …"
+
+### What I did
+- **G4-9** Left as lists (Glazed prints rows; a single-object JSON would need a second output path for `show` verbs). `appverbs.ListNote` is appended to every row verb's `--help` ("-o json prints a JSON list, also for one answer (a one-element list: jq '.[0]')"), and `slop help grove` says it at the top.
+- **G4-6** A verb that prints text (no Glazed `--format`) refuses `-o`/`--output` with `… prints text and has no -o; for data, slop on lab-cw q ls -o json`.
+- **G4-10** `direction show <id>` (all fields, the quote included); an unknown id: `not_found: no direction X` with `fix: direction ls lists them (…)`.
+- Tests: host `TestRoundG4GroveCLI` (fails without: `unknown shorthand flag: 'o'`, help without the note, `unknown command "show"`); `TestRoundG2SlopCLI`'s unknown-verb example is now `direction remove`.
+
+### Why
+- `q tree` stays text: its value is the drawing; `q ls -o json` is the same tree as data (`id`, `parent`).
+
+### What worked
+- Glazed's `-o` is rewritten to `--format` before parsing, so "has a `format` flag" is the test for a row verb.
+
+### What didn't work
+- First version looked up an `output` flag, which no verb has (the help showed no note); the flag is `format`.
+
+### What I learned
+- `outputAsFormat` rewrites `-o`/`--output` only for verbs that have `--format`.
+
+### What was tricky to build
+- Nothing beyond the above.
+
+### What warrants a second pair of eyes
+- The note is appended to every row verb of every app, not only Grove's.
+
+### What should be done in the future
+- A single-object `-o json` for one-row answers, if Glazed gains a way to say so.
+
+### Code review instructions
+- `pkg/appverbs/appverbs.go` `ListNote`, `noteLists`, `flagError`; `apps/grove/verbs/direction.js` `show`.
+
+### Technical details
+
+```text
+$ slop on lab-cw q tree -o json
+Error: unknown shorthand flag: 'o' in -o: slop on lab-cw q tree prints text and has no -o; for data, slop on lab-cw q ls -o json (slop on lab-cw q tree --help)
+```
+
+## Step 15: help that answers instead of the source (G4-7, G4-8, G4-11, G4-13, G4-14)
+
+### Prompt Context
+**User prompt (verbatim):** see Step 12, items 5 and 6: "G4-7: answer in `slop help grove` (and `lab brief`/`--help` where it fits) the three questions agents read source for: what Adopt does in the page (and that it needs the person), what `lab import-backlog` writes (questions, states, imported decisions, directions; dry-run first), and what `q set` may change. Change `store show`'s advice so the app's source is offered last, after the verbs' help and `slop help grove`. G4-8: reword the independence sentence so siblings under a shared root are clearly excluded (match `rules.dependence` exactly). G4-11: the "will not count" warning also appears before filing when `--dry-run` is not used? (at least print it on stdout in the result, not only stderr); `lab brief` says when the caller may not file on that question; `slop grove --help` before any lab exists." and "G4-13: help (access-control and grove) states that delegates limit what the credential can do through slop's API, not what processes running as the same OS user can do; isolation from the person's machine is the person's job (separate user, container). G4-14: leave `delegate set` undecided as before (revoke and pair again) unless trivial."
+**Assistant interpretation:** Help sections and verb help; store show's order; the rule as a procedure; three small CLI changes; an isolation paragraph.
+**Inferred user intent:** Agents stop reading `lib/*.js` through `slop app verbs` to use a lab.
+**Commit (code):** 059dccf — "Grove's help answers what agents read the source for: …"
+
+### What I did
+- **G4-7** `slop help grove`: "What the person sees and presses when she adopts" (Review, Adopt…, the confirmation, what Yes writes, that `lab:adopt` links open it, `q adopt` only with `adopters=people`), "What it writes" under import (vocabulary, root, sections, items, imported decisions, links from "Depends on", directions; dry first; no results or adoptions), "What `q set` may change". `q set --help` and `lab import-backlog --help` say the same in short. `store show`'s `next` and `app.code`: the verbs' help, then `slop help grove (the app's guide: …)`, then `slop app verbs <lab> (the verbs' source: to change the app, not to use it)`; the member's fixes in `files.go` and `store show grove` no longer offer the source.
+- **G4-8** `INDEPENDENT` and the help: a numbered procedure (assistant? same contributor? minted from A? minted from A's minter M?), then "sharing an ancestor above M does not matter", the `team → coordinator → worker` / `team → reviewer` example, and the case the old wording hid: a worker and a reviewer both minted straight from the same login share M, so that reviewer does not count. Checked against `dependence` (`a.parent` is the minting delegate, the login included).
+- **G4-11** A filed record's row has `warning` (stdout) when the lab warned; `lab brief` of a question outside an identity's claims ends `You may read T7, not file on it: it is outside …'s questions (…). To file there, ask …`; `slop grove --help` with no lab adds `No store of yours runs it yet? Make one: slop store new <name> --app grove (slop app ls lists the apps this server has)`. Not done: warning before filing without `--dry-run` (the warning is computed from the filed record; `--dry-run` is the before).
+- **G4-13** access-control: "A delegate limits a secret, not a process" with a recipe (another OS user or a container holding only the `--secretFile` file); the Grove page says it in short.
+- **G4-14** Unchanged: `delegate set|narrow|edit` say revoke and pair again (Step 8).
+- Tests: node `a brief outside the caller's questions says so (round g-4)` (brief, `INDEPENDENT`'s words); host `TestRoundG4GroveHelp` (warning on stdout, `q set --help`, `import-backlog --help`), `TestStoreShowForAMember` (order), `TestRoundG2SlopCLI`; cmds `TestPairedSummaryAndAppPage` (`slop grove --help`). Without the lib, verbs and commands changes: the node test and `TestRoundG4GroveHelp`/`TestStoreShowForAMember` fail.
+
+### Why
+- The source stays offered (it is how one changes the app) but last and labelled, so it no longer reads as the way to use a store.
+
+### What worked
+- Every help answer was checked against the code it describes (`backlog.js` STATES/FIELDS/links/directions, `questionPut`'s guards, `adopt`).
+
+### What didn't work
+- My first wording of rule step 4 said a delegate minted from the login has no M; it does (the login), which is exactly the case the old sentence was ambiguous about. Fixed before commit.
+
+### What I learned
+- For a person's own result, her delegates never count as independent (they are minted from her).
+
+### What was tricky to build
+- Nothing.
+
+### What warrants a second pair of eyes
+- `q set` can move a settled question to another state (only settling is guarded); the help says what the code does.
+
+### What should be done in the future
+- Agent-facing help for the page's other actions (pair, the assistant's modes), if g-5 shows agents still reading source.
+
+### Code review instructions
+- `pkg/doc/applications/02-grove.md` (the new sections, the rule), `pkg/doc/topics/03-access-control.md`; `pkg/commands/mounts.go` `appUse`; `apps/grove/lib/rules.js` `INDEPENDENT`, `filing`; `apps/grove/verbs/rec.js` `file`; `cmd/slop/cmds/appverbs.go` `Explain`.
+
+### Technical details
+
+```text
+$ slop store show lab-cw     # next:
+- slop grove lab-cw --help (the app's verbs, run as you)
+- slop help grove (the app's guide: what each verb and the page do)
+- slop app verbs lab-cw (the verbs' source: to change the app, not to use it)
+```
+
+## Findings by status (round g-4)
+
+| Finding | Status | How |
+| --- | --- | --- |
+| G4-1 | fixed | `App.askAdopt` app-level, `App.pendingAdopt`; browser-verified from the Question view and a chat link |
+| G4-2 | fixed | `imported_decision` apart from `adopted`, legacy docs read so; brief, export, events, page, prompt |
+| G4-3 | fixed | `(assistant)` after the author's name |
+| G4-4 | fixed | prompt and reference: filing a decision changes no state |
+| G4-5 | fixed | `state`/`flags` values; `state_note`, `flags_note` |
+| G4-6 | fixed | text verbs refuse `-o` naming `q ls -o json` |
+| G4-7 | fixed | adopt, import, q set in help and `--help`; source offered last |
+| G4-8 | fixed | numbered procedure matching `dependence`, with the shared-login case |
+| G4-9 | documented | lists kept; `--help` of every row verb and the Grove page say so |
+| G4-10 | fixed | `direction show` |
+| G4-11 | mostly | warning on stdout, brief outside scope, `slop grove --help`; no warning before filing without `--dry-run`; `rec show` Markdown tables not touched |
+| G4-12 | fixed | `SecretRule` in conduct, auth pair, help; `--secretFile` |
+| G4-13 | fixed | isolation paragraph and recipe |
+| G4-14 | unchanged | revoke and pair again |
