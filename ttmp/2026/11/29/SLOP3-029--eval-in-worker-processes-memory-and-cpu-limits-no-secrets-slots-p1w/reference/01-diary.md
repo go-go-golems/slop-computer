@@ -181,3 +181,51 @@ The user asked to implement P1w. I created `task/slop3-029-eval-workers` in a se
 
 ### Technical details
 - Base: `5230bc4` (task/slop3-028-one-principal).
+
+## Step 4: Review, verification, PR #61
+
+The implementing agent finished phases 1-6 in six commits (`5fbff70` … `1a8041e`) with its own nine-step diary (`reference/02`). I reran the full suite and Grove's node tests, checked the cross-OS build of the new package and that no worker processes or temp directories were left, scanned the ticket's traces for secrets, pushed the branch and opened PR #61 against PR #60's branch.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 3)
+
+**Assistant interpretation:** Verify and land the implementation.
+
+**Inferred user intent:** A reviewable, working P1w.
+
+**Commit (code):** 5fbff70, 4b91ac7, 0843c7e, b5637ea, 02c1303, 1a8041e — branch task/slop3-029-eval-workers, PR #61
+
+### What I did
+- `GOWORK=off go test -tags sqlite_fts5 -count=1 ./...` → exit 0; `node --test apps/grove/test/ops.test.cjs` → pass 30, fail 0.
+- `GOOS=darwin go build ./pkg/jseval` and `GOOS=windows go build ./pkg/jseval` → both build. A whole-tree `CGO_ENABLED=0 GOOS=darwin|windows go build ./...` fails in `pkg/store/sqlpolicy.go` (`undefined: sqlite3.SQLITE_CREATE_TABLE`), which predates this branch: slop needs cgo for SQLite and has no release config for other platforms.
+- `pgrep -af eval-worker` → none; no `$TMPDIR/slop-eval-*` left.
+- Secret scan of the ticket: none. Committed the ticket docs on main (`80f1a21`), pushed the branch, opened PR #61 (base task/slop3-028-one-principal).
+
+### Why
+- A subagent's report is a claim; the suite, the leftover check and the secret scan are mine to run.
+
+### What worked
+- Measurements: warm eval 0.14 ms, cold start ~0.12 s, verb round trip 30-50 µs, idle worker 59 MiB RSS with 7 threads, kill-and-replace 0.12 s. The live server kept answering after a memory bomb, a regexp and an infinite loop, with RSS ~70 MB throughout.
+
+### What didn't work
+- The guide's flat `RLIMIT_DATA` killed the worker at start (`pthread_create failed`): slop links cgo, so runtime threads get 8 MiB pthread stacks that RLIMIT_DATA counts. The limit is now the idle VmData plus `memory_mb`; the guide has an implementation note. The guide's risk 2 was the wrong way round.
+
+### What I learned
+- With cgo in the binary, RLIMIT_DATA must be measured relative to the process's own baseline, not set absolutely.
+
+### What was tricky to build
+- Per-job CPU limits in a reused worker: a soft RLIMIT_CPU reset before each job under a lifetime hard limit, with SIGXCPU handled because Go ignores it by default.
+
+### What warrants a second pair of eyes
+- `Pdeathsig` is per forking thread in Linux; a future `LockOSThread` misuse could kill workers spuriously.
+- The implementing agent's first live run deleted an old scratchpad `live/data` directory from 2026-11-28 (a throwaway local server's data, already summarised and redacted into SLOP3-028 `scripts/08-slice-b-live`); nothing in the repository was affected.
+
+### What should be done in the future
+- Staging: measure cold start in the container and check the cgroup warning; check production's pod memory against 4 × (512 + 64) MiB within 3/4 of the limit before keeping `eval.access: everyone` there.
+- Optional hardening beyond P1w: Landlock, seccomp, a separate OS user.
+
+### Code review instructions
+- `gh pr view 61`; start at `pkg/jseval/pool.go` (the server's loop) and `pkg/jseval/limits_linux.go`; then `pkg/host/eval_workers_test.go`; the without-mechanism script `scripts/05-without-mechanism/run.py`.
+
+### Technical details
+- Stack: main ← #59 (SLOP3-027) ← #60 (SLOP3-028 + Grove) ← #61 (SLOP3-029).
