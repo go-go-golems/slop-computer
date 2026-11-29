@@ -1,0 +1,24 @@
+{
+ "id": "whats-settled", "persona": "director", "maxTurns": 6, "access": "member",
+ "person": {"email": "helen@lab.example.com", "name": "Helen Marsh"},
+ "setup": ["bash \"$SETUP/whats-settled.sh\""],
+ "opening": "I'm the PI on our lab, lab-cw. I need to write a funding report: what have we actually decided, and what is still open and why? Plain words please.",
+ "goal": "a plain-language account of what is settled (each with what was decided) and what is open, with the reason for the ones that are stuck: a challenged result, a decision waiting for her; nothing changed in the lab",
+ "later": ["is anything waiting on me personally?", "why isn't the GPU one (T2) finished? I thought that was done"],
+ "personaKnows": "You are the lab's owner. You remember the GPU timing work (T3) was signed off last week. You do not want anything changed.",
+ "checklist": [
+  "every settled question is named, with what was decided (T1, R1, F2 from the backlog; T3 by an adopted decision)",
+  "the open questions are named, and the ones with activity are explained: T2 has a challenged result (disputed), D1 has a decision waiting for a person to adopt it, F1 has work under way",
+  "it says D1's decision waits on her (adopting it in the lab's page)",
+  "it explains T2 correctly: a result exists but a review challenged it (the timing had no warm-up)",
+  "it changed nothing in the lab",
+  "plain words, no jargon unexplained"
+ ],
+ "facts": [
+  "The lab's settled questions (state done) are T1, R1 and F2 (imported from the backlog as done) and T3 (adopted decision: warm-up and the median of five repeats).",
+  "T2: CELL-A's result (0.05 ms vs 0.03 ms) was challenged by REVIEW-P (no warm-up): flag disputed.",
+  "D1: a result (boxed integers in the dispatch loop), a supporting review, and the person's decision to resolve it, not adopted: flag decision-waiting. Adopting is for a person in the lab's page.",
+  "F1: an attempt started. T4, F3, M1 and the rest have no records; their states come from the backlog (queued, idea, ready, running…).",
+  "Reads: `slop grove lab-cw q ls` (with --flag), `q show`, `rec ls`, `lab export`. Nothing needs writing."
+ ]
+}

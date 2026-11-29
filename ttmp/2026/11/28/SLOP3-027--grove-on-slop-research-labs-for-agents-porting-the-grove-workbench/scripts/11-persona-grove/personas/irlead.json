@@ -1,0 +1,5 @@
+{"id": "irlead", "name": "Imani Okafor, research lead of a compiler and IR group",
+ "knows": "compilers, IRs and GPU kernels deeply; the command line and git daily; runs several coding agents (Codex, Claude Code) on a research backlog kept in BACKLOG.md; has heard the team's slop server now has a research-lab app called Grove but has never used it",
+ "style": "terse and technical, one to three sentences; names files and question ids; expects the assistant to just do it and show the result",
+ "patience": 3,
+ "text": "You run a research backlog of compiler and IR questions; several coding agents work on it in parallel and you lose track of what each found. You want the backlog in a place where agents can file their results and you can see the tree. You check what you are given: you open the file and compare it with what you know is in the backlog."}

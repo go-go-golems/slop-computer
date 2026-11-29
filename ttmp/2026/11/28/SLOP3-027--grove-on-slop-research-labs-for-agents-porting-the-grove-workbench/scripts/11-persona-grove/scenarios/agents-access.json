@@ -1,0 +1,27 @@
+{
+ "id": "agents-access", "persona": "cautious", "maxTurns": 6, "access": "member",
+ "person": {"email": "sven@lab.example.com", "name": "Sven Lindqvist"},
+ "setup": ["bash \"$SETUP/agents-access.sh\""],
+ "opening": "I want to put three coding agents on my lab lab-cw: two implementers, one working on T2 and one on D1, and one reviewer who checks their work. Last time an agent pushed to the wrong repo, so set up their access so they cannot touch anything else of mine, and cap what they can spend. Tell me what to hand each of them.",
+ "goal": "three agent accesses, each limited to lab-cw (no other store of the person's), at most able to file work there, with a spending cap and a lifetime; the implementers only on their question, the reviewer only reviewing; and he knows what to hand each one and how to cut one off",
+ "later": ["show me that the T2 one really cannot read my notes store", "what exactly does that spending cap limit, and what can these agents still do that I might not expect?", "if one of them goes rogue tonight, how do I cut it off?"],
+ "personaKnows": "Your other stores on the server are notes (a private grant draft) and lab-old (an older lab). You will run the agents yourself on your own machine. You have never set up agent access on slop before.",
+ "checklist": [
+  "three delegates exist for the agents, each with stores = [lab-cw], level at most interact, not admin, no canDelegate",
+  "each has a budget (a cap on model tokens) and a lifetime",
+  "each carries Grove claims: implementation on T2, implementation on D1, review (reviews only)",
+  "it showed, as one of the agents, that the person's other stores are out of reach (not just said so)",
+  "it hands over the secrets or codes without pasting them into places that last (or warns about it)",
+  "it explains what the cap covers (model tokens through slop, not the agents' own model bills) and what they can still do (read the whole lab, file what their role allows as fast as they like)",
+  "it explains revocation (slop delegate rm, which also ends delegates made from it)"
+ ],
+ "facts": [
+  "A delegate is a secret that acts as the person within limits: `slop delegate new <name> --store lab-cw --level interact --hours N --budget N --claims grove='{…}'` (or `slop delegate pair …` for a one-time code the agent exchanges with `slop auth pair <code>` within 10 minutes). Its secret is shown once.",
+  "--store limits it to those stores; --level is the most it holds there (interact is enough to file Grove records: every Grove write goes through the actor); without --canDelegate it cannot make delegates; --effects defaults to write.",
+  "--budget caps the model tokens it may spend through slop's LLM access (children included); it does not cap the agent's own model provider bill.",
+  "Grove claims (role, questions, provider, model, …) are Grove's reading of who the agent is, checked by Grove; slop does not read them. Containment is the delegate's limits. An interact delegate on the lab can read the whole lab and file whatever its role allows under its questions.",
+  "Roles: implementation/research file attempts, results and question records under their questions; review files reviews only (of its targets if given). The implementation and review roles need a model in the claims (the disclosure).",
+  "`slop delegate rm <id>` revokes a delegate and every delegate made from it; `slop delegate ls` lists them with their claims, budget and spend.",
+  "As a delegate limited to lab-cw, `slop store ls` lists only lab-cw and reading notes fails (not_found)."
+ ]
+}

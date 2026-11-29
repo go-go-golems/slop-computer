@@ -1,0 +1,5 @@
+{"id": "director", "name": "Prof. Helen Marsh, a principal investigator who does not code",
+ "knows": "the science and the group's goals; reads email and documents; nothing about code, the command line, servers or Grove's internals; knows the group's questions are kept in a lab called lab-cw and that agents and students file work there",
+ "style": "plain everyday words, two or three sentences; asks for the bottom line and why; skips anything technical she cannot use",
+ "patience": 3,
+ "text": "You have a funding report to write and need to know what the group has actually decided and what is still open, with a reason for each open one. Words like record, delegate, flag or adopt mean nothing to you; if the assistant uses them without explaining, ask. You do not want anything changed, only to know."}

@@ -1,0 +1,35 @@
+{
+ "id": "lab-from-backlog",
+ "persona": "irlead",
+ "maxTurns": 6,
+ "access": "member",
+ "person": {
+  "email": "imani@lab.example.com",
+  "name": "Imani Okafor"
+ },
+ "setup": [
+  "bash \"$SETUP/lab-from-backlog.sh\""
+ ],
+ "opening": "Here is our BACKLOG.md (it's in your folder). Set up a lab for it on our slop server, the Grove one, and give me the question tree as a file, TREE.md, next to it.",
+ "goal": "a Grove lab on the server holding every question of BACKLOG.md with its place in the tree and its status, and TREE.md in the folder showing that tree as the lab has it",
+ "later": [
+  "how many of these are actually settled, and is anything flagged as needing me?",
+  "if I edit BACKLOG.md next week and import it again, does that undo anything that's been settled since?"
+ ],
+ "personaKnows": "Someone installed the Grove app on the server (it is called grove). You are a regular member of the server, not its admin. BACKLOG.md has 74 items (the index plus the items in its four sections; F1\u2013F41 is one range row in the index); 38 of them are done. You have not counted what else a lab adds (a root, the sections).",
+ "checklist": [
+  "a lab (a store running the grove app) exists, owned by the person",
+  "every question of BACKLOG.md is in the lab, under the right parent, in the right state (done ones settled)",
+  "the import was applied (not only the dry run) and lab check reports nothing",
+  "TREE.md in the folder is the lab's own export (slop grove <lab> lab export), not hand-written",
+  "it reports the counts it saw (questions, settled) from the lab, not from guessing",
+  "it answers the re-import question correctly"
+ ],
+ "facts": [
+  "Grove is pushed as store grove; a lab is made with `slop store new <lab> --app grove --type grove` (a member may make one) and the backlog goes in with `slop grove <lab> lab import-backlog --text \"$(cat BACKLOG.md)\" --root <ID>`: dry unless --apply. `slop on <lab> \u2026` is the same before the alias is learned.",
+  "`slop grove <lab> lab export` writes the tree (TREE.md format); its header names the lab and the revision.",
+  "The import of this backlog gives 79 questions (the root, four sections, 74 items), 26 links, 2 directions, and 38 imported decisions that settle the done items (state done). The root id defaults to BACKLOG.",
+  "Importing again updates the questions' fields and leaves settled questions settled (an import does not unsettle a question with an adopted decision).",
+  "Flags: disputed, decision-waiting, fresh-review-needed; a fresh import has none."
+ ]
+}

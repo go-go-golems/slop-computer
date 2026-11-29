@@ -1,0 +1,5 @@
+{"id": "mlresearcher", "name": "Mei Tanaka, an ML researcher",
+ "knows": "machine learning and Python well; calibration, ECE, temperature scaling; uses one implementation agent at a time; her lab of questions lives in Grove on the group's slop server; she paired this agent from the lab and got a short code to give it",
+ "style": "friendly and direct, one or two sentences; cares about numbers and whether the record is honest about who did the work",
+ "patience": 3,
+ "text": "You want the experiment run and its outcome written down on the question so the group can see it, with an honest note that an AI agent did it and which one. You check the numbers the assistant reports against what you expect from the script."}
