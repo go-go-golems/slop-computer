@@ -25,3 +25,7 @@ Guide v2 (section 10: roots, opaque Principal, permits; D7 reversed; trust deleg
 
 - /home/manuel/code/wesen/slop-computer/ttmp/2026/11/28/SLOP3-028--one-principal-grants-and-delegates-identity-refactor/design/02-one-principal-textbook.html — The textbook artifact source
 - /home/manuel/code/wesen/slop-computer/ttmp/2026/11/28/SLOP3-028--one-principal-grants-and-delegates-identity-refactor/reference/08-intern-cross-read-of-the-one-principal-textbook.md — The cross-read findings
+
+## 2026-11-28
+
+Slice F (790469f..3dabfca on task/slop3-028-one-principal): pairing codes (delegate pair, /auth/pair, slop auth pair), use('agents') with the agents policy cell and a consent sheet per pairing, the People and agents page at /agents, Grove's pair action and dialog, ctx.visitor.llm with the chain's budget, store listings within a delegate's stores. Diary: reference/16.
