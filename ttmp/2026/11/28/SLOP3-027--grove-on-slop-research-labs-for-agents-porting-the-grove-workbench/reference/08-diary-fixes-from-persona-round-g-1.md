@@ -14,13 +14,17 @@ Intent: long-term
 Owners: []
 RelatedFiles:
     - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-028/apps/grove/lib/ops.js
-      Note: P-3 schema, P-4 adoptNeeds, import moved/kept
+      Note: |-
+        P-3 schema, P-4 adoptNeeds, import moved/kept
+        G2-3 adoptLine, G2-4 dry branch, G2-7 claimsCheck, G2-8 importReport
     - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-028/apps/grove/lib/rules.js
       Note: P-2 reviewProblem/adoptProblems/independentReview, P-8 forward, P-9 brief filing
     - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-028/apps/grove/verbs/rec.js
       Note: P-5/P-6 per-kind rec add, positional rec ls
     - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-028/cmd/slop/cmds/root.go
       Note: P-14 groupHint and the --format hint
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-028/pkg/access/allowed.go
+      Note: G2-10 Outside verbs refused to a store-limited chain
     - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-028/pkg/appverbs/appverbs.go
       Note: P-1 jsError/unwrapException keep extra
     - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-028/pkg/client/client.go
@@ -33,8 +37,12 @@ RelatedFiles:
       Note: H-1 the Grove page
     - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-028/pkg/host/grove_g1_test.go
       Note: the round g-1 tests through the CLI client
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-028/pkg/host/grove_g2_test.go
+      Note: round g-2 tests
     - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-028/pkg/identity/pairing.go
       Note: P-11 NewPairCode
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-028/pkg/kernel/kernel.go
+      Note: G2-10 CreateStore refuses a store-limited chain
 ExternalSources: []
 Summary: 'Fixing what persona round g-1 found in Grove, its verbs, slop''s CLI and delegates, and the help (findings P-1..P-14, H-1..H-3 of reference/07), on the SLOP3-028 worktree (PR #60).'
 LastUpdated: 2026-11-28T23:51:00.886303394-05:00
@@ -310,3 +318,212 @@ $ slop app ls -o json                # as a member
 | H-1 | fixed | `slop help grove`, linked from `store show` and the verbs' help |
 | H-2 | fixed | agent-quickstart's login section |
 | H-3 | fixed | agent-quickstart and the Grove page |
+
+## Step 4: a delegate limited to stores makes no store (G2-10, round g-2)
+
+Round g-2 ran on 236d3fb (`09-persona-round-g-2-findings.md`) and found a containment bug: a delegate minted `--store lab-cw --level interact` could run `slop store new`, making a store owned by its person, outside its list. The SLOP3-027 plan's open question 1 answered "May a delegate create stores? No." Now every way to a new store refuses a principal whose chain has a store list, and so does every write outside any existing store (mounts, policy, people, LLM access, secrets, trust, comps), even with admin power. The refusal says who may.
+
+The check sits in two places on purpose: the verb gate (`authz.Spec.Outside` on `store.create` and `platform.admin`, read by `access.allowed` for any non-read effect), so a refused verb never runs, and `kernel.CreateStore`, the one function every new store goes through (`store.new`, `import.folder`, whose action is `program` and passes the gate, and a mount's create on the live door). Grove's half of the finding (`docs set lab-cw scratch/foo` at interact succeeded) is one rule in `app.json`: a root rule `{path: "", read: view, write: self}`, so nothing but the actor writes anywhere in a lab, the owner included, as for Grove's own collections.
+
+### Prompt Context
+**User prompt (verbatim, the coordinator's message during this task):**
+
+> Round g-2 ran on your fixes (findings: SLOP3-027 reference/09-persona-round-g-2-findings.md; read it in full, evidence per finding). Your fixes cut commands 350→264, failures 58→35 and removed `strings` on the binary. Please do a second fix pass on the same branch (`task/slop3-028-one-principal`, HEAD 236d3fb), same rules as before (tests that fail without each fix, suite + node tests green at each commit, no aliases, commit but do not push), and continue your diary with new steps:
+>
+> 1. **G2-10 first, it is a containment bug.** A delegate minted with `--store lab-cw --level interact` can run `store new`. The SLOP3-027 plan's open question 1 answered "May a delegate create stores? No." Make store creation (and any verb that creates a store or binds/mounts another store) refused for a principal whose chain has a store list, with a fix line saying a person's session or a delegate without a store list can create stores. Check other verbs that act outside any existing store the same way (`store.new`, mounts, bindings, invites to new stores, app push to a new store…) and list them in the diary. Writing `docs set lab-cw scratch/foo` at interact is within the delegate's store and level; decide whether Grove labs should refuse writes outside Grove's collections for non-person callers (a lab rule in app.json is enough, e.g. default write: self for unknown paths), and do it if it is a one-line rule.
+> 2. G2-2 `lab brief` stale picture (records and current state first, backlog status labelled as imported); G2-3 `lab check`/`lab whoami` say what waits on a person and whether this caller can adopt; G2-4 `rec add review --dry-run` (and `decision --dry-run`) preflight that files nothing and reports whether it would count, plus a mechanical statement of the independence rule with one worked tree in `slop help grove`; G2-5 scope refusals say how to get past the boundary (who can mint a delegate with that question); G2-6 removed flags (`--question`, `--root`) give a pointer to the positional form instead of a bare unknown flag; G2-7 validate Grove claims when a delegate is minted through Grove's pair action and offer a Grove verb or `lab check` line that validates a delegate's claims before use (slop itself still does not read claims); G2-8 import dry run shows conflicts with settled questions and counts only real changes; G2-9 `agents.ls` refusal gets a fix line.
+> 3. slop: G2-11 `slop pull <lab>` for a member points where `store show` now does; G2-12 `slop auth pair` (and `whoami` for a delegate) lead with the delegate, its stores/level/effects and its claims, and warn not to paste the secret into chat or files; G2-13/G2-14 `slop delegate show <id>`, `delegate rm --dry-run` (lists what the cascade would revoke), `explain can … adopt` not failing with "unknown level", `direction show` not silently printing group help, and decide the one-element `-o json` lists (leave as is if Glazed forces it, but say so in the help). G2-16: `slop grove --help` before any lab exists names `slop help grove`.
+> 4. Not in this pass: G2-1 (the lab's page showing the real lab) — that is milestone G3a and comes next as its own task; do not add a banner.
+>
+> Return the same kind of report: commits, status per finding id, tests, and the exact new messages for G2-10, G2-4 and G2-12.
+
+**Assistant interpretation:** A second fix pass on the same branch, G2-10 first, each fix with a test.
+**Inferred user intent:** Close the containment gap before the next round, then the knowledge gaps the round measured.
+**Commit (code):** 02f1b12 — "A delegate limited to some stores acts only on them: …"
+
+### What I did
+- `pkg/authz/actions.go`: `Spec.Outside`, true for `StoreCreate` and `PlatformAdmin`.
+- `pkg/access/allowed.go`: `VerbSpec.Outside`; `allowed` denies a non-read, non-program verb that is `Outside` when `lim.Stores != nil`, with `Decision.Fix = OutsideFix`; `pkg/access/check.go` `Decision.Fix`.
+- `pkg/verbs/verb.go`: `Spec()` passes `Outside`; `gate` puts `d.Fix` in the error's `extra.fix`.
+- `pkg/kernel/kernel.go`: `ErrStoresLimited`, checked first in `CreateStore`; `pkg/commands/env.go` `storesLimited` maps it (in `store.new`, `import.folder`).
+- `apps/grove/app.json`: the root db rule `write: self`.
+- `pkg/commands/people.go` (`--store`'s description) and `pkg/doc/topics/03-access-control.md` ("What `--store` covers").
+- Test: `pkg/host/grove_g2_test.go` `TestStoreLimitedDelegateMakesNoStore` (store new, import folder, mount set from an admin delegate limited to lab-cw; store ls still reads; a login without a list still makes a store; scratch/foo refused for the cell and the owner).
+
+### Why
+- The verbs that act outside any existing store (listed from every verb's `Action`): `store.new` (store.create); `import.folder` (program, creates a store: kernel check); a live mount's create (`pages/live.go`, kernel check); and the platform-admin writes `mount.set`, `mount.rm`, `mount.undo`, `store.type`, `policy.set`, `people.role`, `llm.set`, `llm.rm`, `llm.reset`, `secret.set`, `secret.rm`, `app.trust`, `app.untrust`, `sub.grant`, `sub.revoke`, `guest.sweep`. All refused to a store-limited chain now. Not refused: `account` writes (`delegate.new/pair/code/rm` make narrower children that inherit the store list; `billing.*`; `confirm.approve`), and `eval` (each step it runs is gated).
+- Bindings (`link`/`alias` set) and invites are store-scoped (`store.admin` on a store in the list) and need the caller's level on the target, which a store-limited chain does not have outside its list; app push needs an existing store. None needed a change.
+- Grove: a lab is the actor's; a root `write: self` rule is the one line the prompt allowed. It refuses persons too (they use the verbs), which is consistent with every Grove collection already being `self`.
+
+### What worked
+- `TestStoreLimitedDelegateMakesNoStore` passes; before the change `store.new` from the cell succeeded (the finding's reproduction). Full suite green.
+
+### What didn't work
+- No failures in this step.
+
+### What I learned
+- The gate (`access.allowed`) knew effects, admin and guests but not store lists: a store list was only a ceiling on levels, which does nothing for an action that has no store.
+
+### What was tricky to build
+- `import.folder` is `authz.Program` (it passes the gate like eval), so a gate rule alone would have missed it; the kernel check catches every creation path, including the live door's.
+
+### What warrants a second pair of eyes
+- `confirm.approve` (Account) from a store-limited delegate: it approves an app's pending request for the person. Not changed here; worth a look against the SLOP3-028 guide.
+- A platform admin's delegate with `--admin --store X` now cannot do any platform write. That follows the rule; nothing in the suite relied on it.
+
+### What should be done in the future
+- N/A.
+
+### Code review instructions
+- `pkg/access/allowed.go` (the `Outside` case), `pkg/kernel/kernel.go` `CreateStore`, `apps/grove/app.json`.
+- `GOWORK=off go test -tags sqlite_fts5 ./pkg/host -run TestStoreLimitedDelegateMakesNoStore`.
+
+### Technical details
+
+```text
+$ SLOP_TOKEN=<lab-cw interact delegate> slop store new probe-store
+error: permission_denied: store.new acts outside the stores this delegate is limited to (lab-cw)
+  fix: a delegate limited to stores (--store) acts only on them: a store is made, mounted or the platform changed from a person's session (the browser) or a delegate without a store list (slop auth login)
+```
+
+## Step 5: Grove's second pass (G2-2..G2-9)
+
+The round showed where agents still filed to learn: the independence rule had no preflight (one agent filed and withdrew three records in the person's lab), the brief said "none recorded" beside a result and a challenge, an empty `lab check` read as "nothing needs you", and a scope refusal restated the boundary. Each now answers before anything is written.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 4.
+**Assistant interpretation:** Item 2 of the coordinator's message.
+**Inferred user intent:** No source reads or test records to learn Grove's rules.
+**Commit (code):** 1b7691d — "Grove answers round g-2's questions before an agent has to file to learn: …"
+
+### What I did
+- **G2-2** `rules.brief`: the header gives the state and flags; `### On record` (`onRecord`) lists current results (outcome), reviews (verdict, target), attempts, waiting decisions with adoptability, the adoption and the independent-review line, before the backlog's fields; `fieldLabel` heads `status` as "from the backlog, at import" and adds "the lab's state is now X" when it moved.
+- **G2-3** `rules.check` adds `level: 'person'` entries (an adoptable waiting decision; a question in the state `decision`); `whoami` adds `adopt` (`adoptLine`, from `adoptNeeds`; read ops now get the caller's level).
+- **G2-4** `record.add` with `dry: true` runs the rules in a transaction it never commits and returns `rules.preflight`: `counts` (yes, with why the authors are independent, or no, with the reason) and `rule` (`INDEPENDENT_RULE`, the mechanical statement). Verbs: `rec add review|decision --dry-run`. `slop help grove`: the rule mechanically and a worked tree.
+- **G2-5** `rules.beyondScope`: the fix names whom to ask (the identity's coordinator, i.e. the nearest chain link with Grove claims, `identity().coordinator`, or the person) and the `delegate pair … --claims grove=` to run; the message keeps the boundary: `T3 is outside cal-e2's questions (T2)`.
+- **G2-6** `pkg/appverbs` `flagError`: an unknown flag that is one of the verb's positional arguments (from the jsverbs registry) answers `ls takes the question as an argument: slop on lab-cw rec ls <question>`; other unknown flags point at the command's help.
+- **G2-7** op `claims.check` and verb `lab check-claims '<json>'`: `claimsProblem`, unknown questions, and narrowing under the caller's own claims; ok answers `reads_as` and the mint command. Grove's pair action already checked claims (`pairSpec` → `claimsProblem`, questions and targets exist); a pair is a root under a session, so there is nothing to narrow. `slop help grove` has one valid claims object per role and says `subtree` is a field.
+- **G2-8** `ops.importReport`: `writes` counts only documents that differ from the lab before (a stable JSON compare); `questions` has `new`, `changed` (fields), `moved`, `kept`, `conflicts` (settled in the lab, not done in the backlog) and `unchanged`. To make an unchanged backlog report nothing: done items import with state done (the imported decision still adopts them), a re-recorded direction keeps its first `by`/`at`, and an imported decision does not replace any adopted one (it used to re-adopt a question a person had settled by hand).
+- **G2-9** `pkg/doors/actors/agents.go`: the agents action's refusal carries `fix: … slop delegate ls …, slop delegate rm <id> …`.
+- Tests: node G2-2, G2-3, G2-4, G2-7, G2-8 (21 in all); `grove_g2_test.go` `TestGroveRoundG2Verbs` (the review dry run through the CLI, `--question`/`--root`, `lab check-claims`, the agents refusal through the client). Updated my own pass-1 assertions where G2-5/G2-8 changed what they assert: the scope fix (now the remedy; the boundary moved into the message) and the import's `kept`/`moved` (now under `questions`).
+
+### Why
+- The dry run lives in `record.add` (an argument the actor strips) rather than in a new op, so it runs exactly the checks a real filing runs (role, scope, target, basis), then answers instead of committing.
+- `person` is a new `lab check` level, not `warning`: these break nothing, they are work for a person. The import dry run filters `check` to errors, so it is unaffected.
+- **Design choice:** "questions in a decision state" means the state named `decision` when the lab has one (the backlog's vocabulary: "needs the person's call"); other labs have no such state.
+
+### What worked
+- `node --test`: 21/21. `go test ./pkg/host -run 'Grove|StoreShow|StoreLimited'`, full suite green.
+
+### What didn't work
+- `TestGroveRoundG2Verbs` failed three times on its first run:
+  - `rec ls --question: unknown flag: --question (slop on lab-cw rec ls --help lists its flags)`: Glazed's cobra `Use` has no argument names, so reading `<question>` from `c.Use` found nothing. The positional names now come from the jsverbs registry (`VerbSpec.Fields[…].Argument`), keyed by command path.
+  - `agents from the CLI: unavailable: this server does not let Grove pair agents`: the test lab had no `agents` policy; the test turns it on.
+- The P-1 node test and `TestGroveErrorsCarryTheirFix` asserted the old scope fix (`its questions: T6`): changed as above, deliberately.
+- First draft of the brief printed "independent review: no: no current result yet" under a question with no records, so "nothing yet" never showed; the line is printed only when there is a result.
+
+### What I learned
+- `who.parent` is not "the coordinator": a worker minted from the person's login has the login as parent, which carries no Grove claims. The nearest link with claims is the identity that minted it.
+
+### What was tricky to build
+- Counting real writes: the transaction rewrites every document an import touches. Comparing each write with the pre-transaction model (`before(L, path)`) needed stable key order (`stable`), since `Object.assign` keeps the original key order but a new document's order differs.
+
+### What warrants a second pair of eyes
+- Done backlog items are now put as `state: done` before their imported decision in the same plan (import may settle; checks run after the whole plan). On a first import nothing changes for the user; on a re-import a settled question no longer reports a conflict for its own done items.
+- An imported decision no longer replaces a non-imported adoption.
+
+### What should be done in the future
+- G2-1 (the page showing the real lab) is milestone G3a, next, as its own task; no banner was added.
+
+### Code review instructions
+- `apps/grove/lib/rules.js` `onRecord`, `fieldLabel`, `preflight`, `beyondScope`, `check`; `apps/grove/lib/ops.js` `importReport`, `claimsCheck`, `adoptLine`, dispatch's dry branch; `pkg/appverbs/appverbs.go` `flagError`.
+
+### Technical details
+
+```text
+$ SLOP_TOKEN=<REVIEW-B> slop grove lab-cw rec add review T2 --target r0004 --verdict supports --title ok --dry-run -o json
+[{ "counts": "no: REVIEW-B, who wrote r0005, was minted under dlg_…, the delegate that minted CELL-A, who wrote r0004",
+   "dry": true, "kind": "review", "question": "T2", "would_be": "r0005",
+   "rule": "Let A be the result's author and M the delegate that minted A (A's parent). A supporting review by V does not count if V is A, if A is in V's chain (V was minted from A, at any depth), or if M is in V's chain (V was minted from M at any depth: A's siblings and everything below them). Everything else counts: M itself, M's ancestors, the person, and delegates on other branches." }]
+# an independent reviewer: "counts": "yes: it would count for adopting r0004 (REVIEW-C is not CELL-A, not minted from it, and not minted under dlg_…, the delegate that minted it)"
+$ slop grove lab-cw rec add decision T2 --action resolve --basis r0004,r0007 --title done --dry-run
+# counts: "yes: a person could adopt it in the lab's page" | "no: it could not be adopted: …"
+```
+
+## Step 6: slop's CLI second pass (G2-11..G2-14, G2-16)
+
+The rest of the round's CLI misses, one step each: `slop pull <lab>` still sent a member to `slop pull grove`; `slop auth pair` said "Paired … as Imani Okafor", so an agent reported being the person; auditing a delegate tree took JSON; and a few forms printed help or failed without a next step.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 4.
+**Assistant interpretation:** Item 3 of the coordinator's message.
+**Inferred user intent:** Agents know who they are after pairing, and can audit what they minted.
+**Commit (code):** 2182184 — "slop's CLI as round g-2 found it: …"
+
+### What I did
+- **G2-11** `pkg/commands/files.go` `noSnapshot(ctx, p, …)`: a caller who cannot read the app store gets `… it runs the app grove, whose store you cannot read` and `fix: slop store show lab-cw says how to use it; slop app verbs lab-cw is its verbs' source, slop on lab-cw --help its verbs`.
+- **G2-12** `cmd/slop/cmds/auth.go` `pairedSummary` (from `/auth/pair`'s `delegate` row); `whoami` adds `about` (first in JSON, first in YAML's sorted keys) and `claims` (per app, the nearest link's); `delegate.new` adds `keep` (`SecretKeep`).
+- **G2-13** `delegate.show <id>` (`showDelegate`: the row, `above` root first, `below` live descendants with depth; one's own, or anyone's for an admin) and `delegate.rm --dryRun` (what it would revoke, nothing revoked). slop's own flags are camelCase (`--canDelegate`), so it is `--dryRun`; the root's flag error now suggests the camelCase flag for a kebab-case one (`--dry-run` → `did you mean --dryRun?`).
+- **G2-14** `explain.can`: `unknown level "adopt": the levels are view, interact, admin and owner` with `fix: an actor's action is --action: …`. `pkg/appverbs` `strictVerbGroups`: an app's verb group refuses an unknown word (`direction show X1` → `unknown command "show" for "slop on lab-cw direction": its verbs are add, ls`). One-element `-o json` lists: left as Glazed writes them; `using-app-verbs` and the Grove page say so (`jq '.[0]'`).
+- **G2-16** `Explain`: an unknown top-level word that names a help page answers `grove is an app: slop help grove explains it, …`.
+- Docs: agent-quickstart (auth pair's output, `about`, never paste a secret), access-control (`delegate show`, `rm --dryRun`), using-app-verbs, the Grove page.
+- Tests: `TestRoundG2SlopCLI` (host), `TestPairedSummaryAndAppPage` (cmds).
+
+### Why
+- `--dryRun`, not `--dry-run`: one flag style per CLI; the suggestion covers the form agents type. App verbs keep jsverbs' kebab-case (`--dry-run`), which is that framework's convention.
+- Not done from the findings' G2-14 list (not in the coordinator's): `--limit` on `log`/`app logs`, and a hint for `slop call <lab> apply`.
+
+### What worked
+- `go test ./cmd/slop/cmds`, `./pkg/host -run TestRoundG2SlopCLI`, full suite and node tests green; gofmt, vet, untagged build clean.
+
+### What didn't work
+- `go build` failed once: `cmd/slop/cmds/auth.go:247:3: undefined: sort` and `undefined: json` (imports added after).
+- The client decodes with `UseNumber`, so `expiresAt` is a `json.Number`, not a float; `pairedSummary` parses `fmt.Sprint(…)` instead of asserting float64.
+
+### What I learned
+- The CLI's YAML output sorts map keys, so "lead with" a field means naming it to sort first (`about`); JSON keeps the struct's order.
+
+### What was tricky to build
+- N/A beyond the above.
+
+### What warrants a second pair of eyes
+- `whoami`'s `claims` exposes the chain's claims to the delegate itself; they were already visible to it through `delegate ls` and every app it calls.
+
+### What should be done in the future
+- `delegate new --secret-file <path>` (from G2-12's related note) was not built; `keep` says where the secret should go.
+
+### Code review instructions
+- `cmd/slop/cmds/auth.go` `pairedSummary`; `pkg/commands/people.go` `aboutDelegate`, `showDelegate`, `delegate.rm`; `pkg/appverbs/appverbs.go` `strictVerbGroups`.
+
+### Technical details
+
+```text
+$ slop auth pair K7QM-2PXD --server https://slop.example
+You are now TIMING-1 (dlg_…), a delegate of Imani Okafor on https://slop.example: lab-cw, at most interact, effects write, until 2026-11-30T04:10Z.
+Claims for grove: {"model":"Claude Opus 5.5","provider":"Anthropic","questions":["T3"],"role":"research"} (the app reads them: slop help grove; Grove: slop grove <lab> lab whoami).
+Its secret is stored in your credentials file (slop auth status). Do not paste it into a chat or a file; slop whoami shows this again.
+$ slop whoami
+about: 'you are TIMING-1, a delegate of Imani Okafor: lab-cw at most interact, effects write, until 2026-11-30T04:10Z; claims for grove: {…}'
+$ slop delegate new … → keep: shown once: hand it to the agent's environment (SLOP_TOKEN, or a file only it reads), not into a chat, a brief or a committed file; anyone holding it acts as this delegate until it is revoked (slop delegate rm)
+```
+
+## Findings by status (round g-2)
+
+| Finding | Status | How |
+| --- | --- | --- |
+| G2-1 | not in this pass | milestone G3a, its own task; no banner |
+| G2-2 | fixed | brief: state and flags, On record first, imported status labelled |
+| G2-3 | fixed | `lab check` `person` entries; `lab whoami` `adopt` |
+| G2-4 | fixed | `rec add review|decision --dry-run`; the rule mechanically and a worked tree in the help |
+| G2-5 | fixed | scope fix names whom to ask and the command |
+| G2-6 | fixed | unknown flag that is a positional names the positional form |
+| G2-7 | fixed | `lab check-claims`; pair already validated; per-role claims in the help |
+| G2-8 | fixed | real writes only; per-question new/changed/moved/kept/conflicts/unchanged |
+| G2-9 | fixed | agents refusal fix line |
+| G2-10 | fixed | gate `Outside` + kernel `CreateStore`; Grove root rule `write: self` |
+| G2-11 | fixed | `noSnapshot` for a member |
+| G2-12 | fixed | `auth pair` summary, `whoami` `about`/`claims`, `delegate new` `keep` (no `--secret-file`) |
+| G2-13 | fixed | `delegate show`, `delegate rm --dryRun` |
+| G2-14 | mostly | explain can, verb groups, JSON lists documented; not `--limit`, not `call … apply` |
+| G2-15 | n/a | help pointing at the source stays; G2-4/G2-8 remove the reasons measured |
+| G2-16 | fixed | `slop <app>` names `slop help <app>` |
