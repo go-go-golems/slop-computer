@@ -229,3 +229,51 @@ The implementing agent finished phases 1-6 in six commits (`5fbff70` … `1a8041
 
 ### Technical details
 - Stack: main ← #59 (SLOP3-027) ← #60 (SLOP3-028 + Grove) ← #61 (SLOP3-029).
+
+## Step 5: Codex review on PR #61, and a race the stress runs found
+
+Codex left two findings on #61, both real: a killed worker's reader could block forever on a full channel (P1), and a call refused inside the worker skipped a call number, which the server then treated as a protocol violation (P2). The implementing agent fixed both (`d79ee9b`, `8aee817`, diary `reference/02` steps 10-11). It reported one unexplained `-race` failure of the package without the output. I reran the package under `-race` 15 times keeping every output, found the failing test, and fixed a separate ordering bug in the pool (`ba963dc`).
+
+### Prompt Context
+**User prompt (verbatim):** "look at acodex code review comments"
+
+**Assistant interpretation:** Verify each Codex finding against the code, fix the real ones, reply on the threads.
+
+**Inferred user intent:** Close real review findings before merging the stack.
+
+**Commit (code):** d79ee9b, 8aee817, 9a529c5 (merge of #60's review fixes), ba963dc — branch task/slop3-029-eval-workers
+
+### What I did
+- Merged `task/slop3-028-one-principal` (Codex fixes `cedeb1c`, `c09090a`) into #61's branch instead of rebasing, so the pushed branch is not rewritten.
+- Full suite → exit 0; Grove node tests 33/33.
+- `go test -race -count=1 ./pkg/jseval` 15 times: 1 failure, `--- FAIL: TestPoolClose (1.05s) pool_test.go:414: after Close: {Started:2 Retired:0 Killed:1 Live:1 Idle:0 Running:0}`.
+- Cause: the waiter goroutine ran `close(w.exited)` before `p.exited(w)`, so `Close` (waiting on `w.exited`) could return before the pool removed the worker. Under `-race` a worker can miss Close's one-second grace and be killed, which widens the window.
+- Fix: `p.exited` updates the books and reports whether the pool is closed; the waiter calls it, then closes `w.exited`, then refills (refill starts a process synchronously, so it must not delay the close).
+- After: `TestPoolClose` `-race -count=40` pass; package `-race` 10/10; full suite exit 0; untagged build ok. Pushed; replied on both Codex threads.
+
+### Why
+- The subagent's "one failure, output lost" was not something to merge on.
+
+### What worked
+- Keeping each run's full output made the failure identifiable on the first hit.
+
+### What didn't work
+- The failing run is intermittent (about 1 in 15); there is no deterministic without-fix reproduction, only the rate before and after.
+
+### What I learned
+- Anything announced by closing a channel must be fully done before the close; side work (refill) belongs after it.
+
+### What was tricky to build
+- Not making `close(w.exited)` wait on a process start, since `ended` also waits on it with a one-second timeout.
+
+### What warrants a second pair of eyes
+- `pkg/jseval/pool.go` waiter goroutine and `exited`.
+
+### What should be done in the future
+- Merge the stack (#59 ← #60 ← #61).
+
+### Code review instructions
+- `git show ba963dc`; `GOWORK=off go test -tags sqlite_fts5 -race -count=40 -run 'TestPoolClose$' ./pkg/jseval`.
+
+### Technical details
+- Before: 1/15 package `-race` runs failed. After: 0/10 package runs, 0/40 `TestPoolClose` runs.

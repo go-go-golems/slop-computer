@@ -576,3 +576,147 @@ Running the eval packages with `-race` found no data race, but two `pkg/host` te
 - The pre-existing loss of `.trace` on an uncaught verb error (step 1).
 - Section 11.3's further hardening (Landlock, seccomp, a separate user) is not part of P1w.
 - `eval.access: admins` on staging/production can now be reconsidered; that is an operator decision, not made here.
+
+## Step 10: Review P1, a killed worker's reader could block forever
+
+Codex's review of PR #61 found that a worker the server stopped reading could never be reaped. `worker.read` delivered each message with a plain `w.msgs <- m` on a channel of 16; when `Run` gave up on a job (timeout, cancel, protocol violation: kill and return) while the worker's stdout still held more than 16 further messages, the send blocked for good. Killing the process does not unblock a channel send, so `readDone` never closed, the goroutine waiting on it never called `cmd.Wait()` / `p.exited(w)`, the dead worker kept its place in the pool, and `Pool.Close()` hung on `w.exited`. I reproduced it with three subtests (each fails without the fix, nine runs out of nine), fixed it with a cancellation path for delivery, and committed it as `d79ee9b`.
+
+The fix is a `dead` channel per worker, closed once by `discard()`. `kill` calls it, and `Run` calls it on every way out that does not put the worker back in the pool; `read` selects between the send and `dead`, and on `dead` copies the rest of the worker's stdout to `io.Discard` until it ends, so the pipe drains and `Wait` proceeds. A worker put back after a normal `done` is untouched.
+
+### Prompt Context
+**User prompt (verbatim):** "look at acodex code review comments"
+**Assistant interpretation:** The coordinator verified two Codex findings on PR #61 and asked for each to be fixed in the SLOP3-029 worktree, with a test that fails without the fix, one commit per finding, not pushed, and the diary continued here.
+**Inferred user intent:** Close the review's real defects before the PR merges, with evidence that each test catches its defect.
+**Commit (code):** d79ee9b — "eval: a killed worker's reader no longer blocks, so it is reaped (SLOP3-029, review P1)"
+
+### What I did
+- Read `pkg/jseval/pool.go` (`Run`, `start`, `worker.read`, `kill`, `put`, `Close`) and `serve.go`.
+- Wrote the test first (`pkg/jseval/pool_test.go`):
+  - `floodWorker`, a fake worker mode `flood` that answers each job by its source: `violate` writes `{"t":"principal",…}` and 10000 `log` lines in **one** `os.Stdout.WriteString`; `flood` sends logs until it is killed; anything else is `done` with `1`. It loops over jobs, so the same pool can run the following eval.
+  - `TestKilledWorkerIsReaped` with subtests `violation`, `cancel` (fake flood, context cancelled at 50 ms) and `real worker` (`for (;;) console.log('flood')` in a real worker with `Logs`/`LogBytes` at 1<<30, cancelled at 200 ms). Each, with `Workers: 1`, then requires `Live == 0` within 3 s (`waitLive`), a next program `return 1` to run, `Close()` to return within 5 s, and `runtime.NumGoroutine()` to come back to its count before the pool was made.
+- Ran it with the old `pool.go` (`git show HEAD:pkg/jseval/pool.go > pkg/jseval/pool.go`, then the fixed copy back from the scratchpad).
+- The fix in `pool.go`: `worker.dead`, `worker.deadOnce`, `(*worker).discard()`; `read` selects on `w.msgs <- m` and `<-w.dead`; `kill` calls `discard` first; `Run` defers `if !kept { w.discard() }`; `put` returns whether the worker is idle again (`kept = p.put(...)`).
+
+### Why
+- The finding suggested this shape (a channel closed by `kill` and by `Run`'s exit paths). Draining rather than just returning matters for the case where the worker is not killed but retired (stdin closed after `done`): a worker that keeps writing would block on a full pipe and never see its stdin end; draining lets it run to its exit.
+- The deferred `discard` in `Run` makes the invariant local: a worker `Run` does not put back is never read again. Every non-`done` path already kills or has seen the reader finish, so it is belt and braces, but it does not depend on each future exit path remembering to kill.
+- Closing `msgs` after the drain keeps the reader's contract (msgs closed when stdout ends). `readErr` is left nil there, which `ended` treats as an ordinary end: it then reports the context's error, or `killedByUs` as "the eval worker was stopped" (the `Close`-while-running case), as before.
+
+### What worked
+- With the fix: `go test -run TestKilledWorkerIsReaped -count=20` ok (6.6 s); with `-race -count=20` ok (70 s).
+- Gates at `d79ee9b`: `gofmt -l pkg cmd internal` empty; `go vet -tags sqlite_fts5 ./...` clean; `go build ./...` untagged ok; `internal/archtest` ok; `GOWORK=off go test -tags sqlite_fts5 -count=1 ./...` green (1:54 wall); `-race` on `pkg/jseval` ok (16.7 s) and on `pkg/host -run Eval` ok (25.5 s).
+
+### What didn't work
+- Without the fix, every subtest fails the same way (three runs each, `-timeout 8s`/`15s`), e.g. for `violation`:
+  ```
+  === RUN   TestKilledWorkerIsReaped/violation
+      pool_test.go:465: live workers: {Started:1 Retired:0 Killed:1 Live:1 Idle:0 Running:0}, want 0
+  panic: test timed out after 15s
+  goroutine 36 [chan send]:
+  github.com/go-go-golems/slop-computer/pkg/jseval.(*worker).read(...)
+  	.../pkg/jseval/pool.go:596 +0x18c
+  goroutine 12 [chan receive]:
+  github.com/go-go-golems/slop-computer/pkg/jseval.(*Pool).start.func2()
+  	.../pkg/jseval/pool.go:559 +0x4a
+  goroutine 9 [chan receive]:
+  github.com/go-go-golems/slop-computer/pkg/jseval.(*Pool).Close(...)
+  ```
+  `cancel` fails at `pool_test.go:478` and `real worker` at `pool_test.go:497` with the same `Live:1`. The panic is the test's own timeout: `waitLive`'s `t.Fatalf` runs the cleanup `p.Close`, which hangs on `w.exited`, which is the finding's last symptom. The dump shows the whole chain: the reader on `chan send` at `pool.go:596`, the waiter on `<-w.readDone` at `:559`, `Close` on `<-w.exited`.
+- The first version of `violation` sent the 10000 logs one `Send` at a time and passed once without the fix: the server's kill can land before the worker has written 17 messages. Writing the violation and all the logs in one write puts ~400 KB behind the violation at once (64 KiB in the pipe, the rest blocking the writer), so the reader always has more than 16 to deliver however soon the kill lands. After that change it failed 3/3 without the fix.
+- My first `real worker` variant used a 300 ms timeout instead of a cancel. It passed without the fix: the worker's own timer ends the loop with a clean `done`, so `Run` reads every log up to `done` and never stops early. Cancelling from the caller is what leaves a writer behind.
+- My first run of the test without the fix had no `-timeout`; it hung past the 2-minute tool limit. I then ran `pkill -f 'jseval.test'`, which matched the shell running the command itself and killed it (exit 144). No test process was left (checked with `ps`). Later runs used `go test -timeout`.
+- The hung runs without the fix ended in a test-timeout panic, so `Close` never removed the pool's directory: 15 empty `/tmp/slop-eval-*` directories (17:36 to 17:45). I removed them by that time window; none contained files.
+
+### What I learned
+- A kill is not a cancellation for in-process goroutines: anything that relays a process's output through a bounded channel needs its own way out, or the process's death is never observed.
+- Reproducing "more than the buffer behind the stop" needs the bytes to be in flight before the stop; a fast server can otherwise stop the writer before the backlog forms.
+
+### What was tricky to build
+- The lifetime chain is reader → `readDone` → `cmd.Wait` → `close(exited)` → `p.exited` (frees `n`). The fix must not break the case it lives beside: a kill from `context.AfterFunc` while `Run` is still selecting on `msgs`. There the reader may close `msgs` (after the drain) before `Run` sees `jctx.Done()`; `Run` then gets `!ok` and `ended` checks `ctx.Err()`/`jctx.Err()` first, which `AfterFunc` guarantees are set, so the answer is still "eval cancelled"/"eval timed out".
+- `discard` can be called by `kill` (from `AfterFunc`, `violation`, `ended`, `Close`) and by `Run`'s defer, possibly concurrently: hence `sync.Once`. `kill` calls it before its early return on an exited worker, which is harmless.
+
+### What warrants a second pair of eyes
+- Messages are dropped once `dead` is closed. That only happens after the server gave up on the job, with one exception: `Close` killing a worker still running a job after its 1 s grace now drops the logs that worker sent after the kill. The job fails as "the eval worker was stopped" either way.
+- The drain waits for EOF, i.e. for every holder of the stdout pipe's write end to close it. The worker is a Go process with no children and is killed by process group, so this holds; a future worker that could spawn a child outside its group would keep the reader (and `Wait`) alive.
+
+### What should be done in the future
+- N/A for this finding.
+
+### Code review instructions
+- `git show d79ee9b`; in `pkg/jseval/pool.go` read `(*worker).read`, `discard`, `kill`, the deferred `discard` near the top of `Run`, and `put`'s new return value.
+- `GOWORK=off go test -tags sqlite_fts5 -count=20 -run TestKilledWorkerIsReaped ./pkg/jseval/` and the same with `-race`.
+- To see the failure: `git show 1a8041e:pkg/jseval/pool.go > pkg/jseval/pool.go`, run the test with `-timeout 15s -v`, then `git checkout pkg/jseval/pool.go`.
+
+### Technical details
+- `read`'s loop now ends with:
+  ```go
+  select {
+  case w.msgs <- m:
+  case <-w.dead:
+      _, _ = io.Copy(io.Discard, out)
+      close(w.msgs)
+      return
+  }
+  ```
+- Test workers use the pool's `testPool` defaults (128 MiB, `Workers: 1` here). No worker process and no `slop-eval-*` directory was left after the fixed runs.
+
+## Step 11: Review P2, a call refused in the worker skipped a call number
+
+The second finding: in `runJob`'s `call` (`pkg/jseval/serve.go`), `n++` ran before the arguments were serialized and their size checked, and both refusals throw a catchable `invalid_argument` without sending anything. A program that caught one and then made a valid call sent it with a skipped number; the server's `m.N != calls` check took that for a protocol violation, killed the worker and failed the eval with `internal`. The test reproduced exactly that message without the fix; the fix advances `n` only after the local checks, just before the send, and is committed as `8aee817`.
+
+The quota now counts what the server counts: calls sent. A call refused in the worker (the quota itself, arguments that are not JSON, arguments over the message limit) takes no number and does not count toward `max_calls`. That is user-visible, so the CLI reference's limits table says so.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 10
+**Assistant interpretation:** Fix P2 with its own test and commit; decide and document whether a locally refused call counts toward `max_calls`.
+**Inferred user intent:** A program that handles a bad argument and goes on must keep working, and the worker's and server's counts must agree.
+**Commit (code):** 8aee817 — "eval: a call refused in the worker takes no call number (SLOP3-029, review P2)"
+
+### What I did
+- Wrote `TestRefusedCallKeepsTheSequence` (`pkg/jseval/pool_test.go`), a real worker with `MaxCalls: 3`, `MaxMessage: 1 MiB`: `slop.whoami({n: NaN})` (not JSON: `json: unsupported value: NaN`) and `slop.whoami({big: 'x'.repeat(2 << 20)})` (too large) are caught, then three valid calls, then a fourth. Expected `[["invalid_argument","invalid_argument","quota_exceeded"],["usr_1","usr_1","usr_1"]]`, no kill, the worker idle again.
+- `serve.go`: the quota check is `n >= lim.Calls` before the checks, `n++` moved to just before `w.Send(&Msg{T: MsgCall, … N: n …})`, with a comment that `n` is the calls sent, the sequence the server checks and the count `lim.Calls` bounds.
+- `pkg/doc/topics/02-cli-reference-guide.md`, the "Verb calls" row: "a call refused for its arguments (not JSON, or over 16 MiB) is not sent and does not count".
+
+### Why
+- Counting refused calls would need the server to know about calls it never received; keeping one number on both sides is simpler and is what the server already does (`calls++` per received call, `calls > MaxCalls` as its own backstop). A refused call costs the server nothing, and a loop of refused calls is still bounded by the program's timeout.
+- My first draft of the test used `MaxCalls: 2`, which under the old code hit `quota_exceeded` on the first valid call (the two refusals had used the quota) and so never sent the skipped number. With 3 the old code sends call 3 as the first message, which is the reported failure.
+
+### What worked
+- With the fix: the test passes, `-count=20` ok (2.2 s); `TestServe*` and `TestPoolRunsAJob` unchanged; `TestEvalCallCap` in `pkg/host` (1000 calls then `quota_exceeded`) still passes in the full suite.
+- Gates at `8aee817`: `gofmt -l` empty; `go vet -tags sqlite_fts5 ./...` clean; untagged `go build ./...` ok; archtest ok; `GOWORK=off go test -tags sqlite_fts5 -count=1 ./...` green (1:09 wall); `-race` on `pkg/host -run Eval` ok (25.5 s); `-race` on `pkg/jseval`: see below.
+
+### What didn't work
+- Without the fix (`MaxCalls: 3`):
+  ```
+  === RUN   TestRefusedCallKeepsTheSequence
+  2026/11/29 17:51:34 eval worker 2494569: protocol violation: call 3 after 0
+      pool_test.go:518: err = internal: the eval worker broke the protocol: call 3 after 0
+  --- FAIL: TestRefusedCallKeepsTheSequence (0.10s)
+  ```
+- The first `-race` run of the whole `pkg/jseval` package after this change ended `FAIL github.com/go-go-golems/slop-computer/pkg/jseval 17.715s`; I had kept only the last two lines, so which test failed is not recorded. An immediate rerun printing any `--- FAIL`/`DATA RACE` lines printed nothing; the next 30 runs (5, then 25 with `-v`, stopping on the first failure) all passed. It was most likely one of the timing-sensitive pool tests under `-race` (step 9 describes the same class in `pkg/host`), but that is a guess.
+
+### What I learned
+- A sequence number and a quota counter are different things only if some attempts are not transmitted; once they are the same number, it must advance only on transmission.
+
+### What was tricky to build
+- Choosing the test's numbers so the old code fails on the sequence rather than the quota (see Why).
+
+### What warrants a second pair of eyes
+- The one unexplained `-race` failure of `pkg/jseval` (1 of 31 runs).
+- The quota check now comes before the argument checks, so at the quota a call with bad arguments reports `quota_exceeded` rather than `invalid_argument`; either is a refusal, and neither is sent.
+
+### What should be done in the future
+- If the `pkg/jseval` `-race` flake shows again, keep the full `-v` output to see which test it is.
+
+### Code review instructions
+- `git show 8aee817`; `pkg/jseval/serve.go` `runJob`'s `call`; the server side is `Run`'s `case MsgCall` in `pool.go` (unchanged).
+- `GOWORK=off go test -tags sqlite_fts5 -count=1 -run 'TestRefusedCallKeepsTheSequence|TestServe' -v ./pkg/jseval/`
+
+### Technical details
+
+**Review commits** (branch `task/slop3-029-eval-workers`, after `1a8041e`, not pushed):
+
+| Commit | Subject |
+| --- | --- |
+| d79ee9b | eval: a killed worker's reader no longer blocks, so it is reaped (review P1) |
+| 8aee817 | eval: a call refused in the worker takes no call number (review P2) |
