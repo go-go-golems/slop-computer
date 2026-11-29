@@ -347,3 +347,80 @@ func TestTokensMigrateToDelegates(t *testing.T) {
 		t.Fatalf("child: %+v", child)
 	}
 }
+
+// Resume: a ref loads its rows again. A session ends with its row, a
+// delegate with its revocation or its parent's, a person when disabled; a
+// ref names the chain it was made from, and nobody is nobody.
+func TestResume(t *testing.T) {
+	ctx := context.Background()
+	a, _ := accounts(t)
+	ada := person(t, a, "ada@example.com", false)
+	bob := person(t, a, "bob@example.com", false)
+	resume := func(ref access.Ref) (access.Principal, error) { return a.Resume(ctx, ref) }
+	ended := func(what string, ref access.Ref) {
+		t.Helper()
+		if _, err := resume(ref); !errors.Is(err, identity.ErrUnauthenticated) {
+			t.Errorf("%s: want ErrUnauthenticated, got %v", what, err)
+		}
+	}
+
+	if p, err := resume(access.Ref{}); err != nil || p.ID() != "" {
+		t.Fatalf("nobody: %v %v", p, err)
+	}
+
+	cookie, _, err := a.CreateSession(ctx, ada.ID, host, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, _, _ := a.Authenticate(ctx, presented("", cookie))
+	ref, ok := sess.Ref()
+	if !ok || ref.Kind != access.CredSession || ref.SessionID == "" {
+		t.Fatalf("a session's ref: %v %v", ref, ok)
+	}
+	if p, err := resume(ref); err != nil || p.ID() != ada.ID || !p.IsSession() || p.Cred.SessionID != ref.SessionID {
+		t.Fatalf("a live session: %v %v", p, err)
+	}
+	other := ref
+	other.Subject = bob.ID
+	ended("a session of someone else", other)
+	if err := a.DeleteSession(ctx, cookie); err != nil {
+		t.Fatal(err)
+	}
+	ended("a signed-out session", ref)
+
+	cookie, _, _ = a.CreateSession(ctx, ada.ID, host, "")
+	sess, _, _ = a.Authenticate(ctx, presented("", cookie))
+	root, rootSecret := mint(t, a, sess, identity.DelegateSpec{Limits: access.Limits{CanDelegate: true}})
+	parent, _ := auth(t, a, rootSecret)
+	child, childSecret := mint(t, a, parent, identity.DelegateSpec{})
+	cp, _ := auth(t, a, childSecret)
+	cref, ok := cp.Ref()
+	if !ok || cref.Kind != access.CredDelegate || len(cref.Chain) != 2 || cref.Chain[0] != root.ID || cref.Chain[1] != child.ID {
+		t.Fatalf("a delegate's ref: %v %v", cref, ok)
+	}
+	p, err := resume(cref)
+	if err != nil || p.ID() != ada.ID || p.Cred.Delegate != child.ID || len(p.Chain) != 2 || p.Limits().CanDelegate {
+		t.Fatalf("a live delegate: %+v %v", p, err)
+	}
+	short := cref
+	short.Chain = cref.Chain[1:]
+	ended("a chain that is not the delegate's", short)
+	if _, err := a.Revoke(ctx, sess, root.ID); err != nil {
+		t.Fatal(err)
+	}
+	ended("a delegate whose root was revoked", cref)
+
+	// A transient link has no row: such a principal has no ref.
+	link := access.Delegate{Name: "s via c", Subject: sess.Subject, Limits: access.NoLimits}
+	if q, err := sess.Narrow(link); err != nil {
+		t.Fatal(err)
+	} else if _, ok := q.Ref(); ok {
+		t.Fatal("a principal with a transient link has a ref")
+	}
+
+	admin := person(t, a, "admin@example.com", true)
+	if _, err := a.SetRole(ctx, admin.ID, "test", ada.ID, sysdb.RoleDisabled); err != nil {
+		t.Fatal(err)
+	}
+	ended("a disabled person's session", func() access.Ref { r, _ := sess.Ref(); return r }())
+}

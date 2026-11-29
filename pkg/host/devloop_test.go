@@ -235,7 +235,7 @@ func personView(t *testing.T, h *harness, email, path string) (*site, map[string
 // origin frame it and names the tool as the runtime's parent; a dev embed
 // (admin only) adds data-src lines and the probe; tokens are bound to
 // their origin; a renew is for the person and the tool that opened the
-// view. A caller with a token gets neither: the view would shed its scopes.
+// view. A caller with a delegate gets both: the view resumes the delegate.
 func TestEmbeddedViews(t *testing.T) {
 	h := newHarness(t)
 	admin := h.tokenFor("admin@example.com", "read", "write", "admin")

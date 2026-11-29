@@ -699,11 +699,12 @@ func (a *Actor) storesModule() goja.Value {
 			rules := a.m.K.Rules(cx, target)
 			return cx, me, d.Level, func(path string) bool { return rules.CanRead(path, me.ID(), d.Level) }
 		}
+		// read is the handle's own check; nothing is checked at open, so a
+		// handle opened as the caller may still call {as: 'self'}.
 		read := func() (context.Context, func(string) bool) {
 			cx, _, _, may := fresh(self)
 			return cx, may
 		}
-		read()
 		ts, err := a.m.K.Store(ctx, target)
 		a.check(err)
 		r := a.vm.NewObject()
@@ -784,7 +785,10 @@ func (a *Actor) storesModule() goja.Value {
 			_ = r.Set("assets", assets)
 		}
 		// rev is the target's latest rev: whether it changed since a read.
-		_ = r.Set("rev", func() int64 { return ts.Head() })
+		_ = r.Set("rev", func() int64 {
+			read()
+			return ts.Head()
+		})
 		_ = r.Set("log", func(after int64) goja.Value {
 			ctx, _ := read()
 			cs, err := ts.Log(ctx, after, 100)
@@ -796,6 +800,12 @@ func (a *Actor) storesModule() goja.Value {
 		// sees who that is in ctx.visitor (the cause of a call as self).
 		_ = r.Set("call", func(action string, args, opts goja.Value) goja.Value {
 			ctx, me, _, _ := fresh(self || a.asSelf(opts))
+			// An action may write as its store's actor, which is why the
+			// actor.call verb is a write: a caller whose delegate may only
+			// read cannot call one through this store either.
+			if !access.EffectWrite.Within(me.Limits().Effects) {
+				a.throw(fail("permission_denied", "this token lacks the write scope (calling %s's action %s may write)", target, action))
+			}
 			payload := a.fromJS(args)
 			return a.io(func() (any, error) {
 				return a.m.Call(ctx, target, action, payload, me, a.m.VisitorOf(ctx, me, target), "store:"+a.st.ID)

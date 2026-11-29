@@ -567,7 +567,9 @@ mine: { requires: 'view', async run(ctx) {
 ```
 
 `call(action, args, {as: 'self'})` makes one call as the store from a
-handle opened as the caller.
+handle opened as the caller. Calling an action as the caller needs a caller
+who may write, as `slop call` does (an action may write as its actor): a
+read-only delegate behind the event may read through the handle, not call.
 
 The handle also has `t.docs.query(coll, q)`, `t.files.text(path)`,
 `t.files.list()` (the target's published `main` tree), `t.rev()`, `t.log(after)`
