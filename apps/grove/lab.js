@@ -27,40 +27,7 @@ const near = (k, list) => {
   return best && best[0] <= Math.max(2, Math.floor(String(k).length / 3)) ? best[1] : null;
 };
 
-// yaml: a compact printer for the assistant's eval results
-function yaml(v, depth = 0, seen = new WeakSet()) {
-  const ind = '  '.repeat(depth);
-  const scalar = x => {
-    if (x === null || x === undefined) return 'null';
-    if (typeof x === 'number') return Number.isFinite(x) ? String(Math.round(x * 1e5) / 1e5) : String(x);
-    if (typeof x === 'boolean') return String(x);
-    if (typeof x === 'function') return `[function ${x.name || ''}]`.replace(' ]', ']');
-    if (typeof x === 'string') {
-      if (x.includes('\n')) return '|\n' + x.split('\n').map(l => ind + '  ' + l).join('\n');
-      return /^[\w .,:/()+\-·×→%'’]{0,120}$/.test(x) && x.trim() === x && x !== '' && !/^(true|false|null|-?\d)/.test(x) ? x : JSON.stringify(x);
-    }
-    return null;
-  };
-  const s = scalar(v); if (s !== null) return s;
-  if (seen.has(v)) return '[circular]';
-  if (depth > 5) return Array.isArray(v) ? `[array ${v.length}]` : '{…}';
-  seen.add(v);
-  if (Array.isArray(v)) {
-    if (!v.length) return '[]';
-    if (v.every(x => typeof x === 'number')) return '[' + v.slice(0, 64).map(scalar).join(', ') + (v.length > 64 ? `, … ${v.length - 64} items` : '') + ']';
-    const items = v.slice(0, 60).map(x => ind + '- ' + yaml(x, depth + 1, seen).trimStart());
-    if (v.length > 60) items.push(ind + `# … ${v.length - 60} more`);
-    return '\n' + items.join('\n');
-  }
-  const keys = Object.keys(v);
-  if (!keys.length) return '{}';
-  const lines = keys.slice(0, 80).map(k => {
-    const y = yaml(v[k], depth + 1, seen);
-    return y.startsWith('\n') ? `${ind}${k}:${y}` : `${ind}${k}: ${y}`;
-  });
-  if (keys.length > 80) lines.push(ind + `# … ${keys.length - 80} more keys`);
-  return (depth ? '\n' : '') + lines.join('\n');
-}
+const yaml = window.GroveDSL.yaml;   // the printer for the assistant's eval results (ui.js)
 
 // refusal: an actor's error as the page shows it (message, then the fix)
 function refusal(e) {
@@ -153,5 +120,16 @@ const Lab = window.GroveLab = {
   correct: (id, set) => Lab.write(a => a.correct(id, set)),
   withdraw: (id, why) => Lab.write(a => a.withdraw(id, why)),
   adopt: (q, d) => Lab.write(a => a.adopt(q, d)),
+
+  // assistant runs an operation for the assistant (its sandbox's lab.call,
+  // bridge.js): always tagged via 'agent', so the actor holds it to less
+  // than the person and discloses what it files. The assistant cannot
+  // reach slop.call, so it cannot leave the tag off.
+  async assistant(op, args) {
+    if (!this.slop) throw new GroveError('no lab: this page is not open on slop');
+    const v = await this.slop.call('call', { op, args: args || {} }, { via: 'agent' });
+    if (!/^(schema|whoami|claims\.check|config|q\.|records|record\.get|links|directions|brief|lab\.(check|snapshot|export))/.test(op) && !(args && args.dry)) await this.pull();
+    return v === undefined ? null : v;
+  },
 };
 })();

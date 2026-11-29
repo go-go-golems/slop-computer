@@ -4,11 +4,11 @@
    thread, tier and effort, kept on the server, which runs the tool loop; this page runs eval and keeps its
    own record of the steps. Without the agent capability it falls back to sample.
    The assistant writes as the person, with less: it cannot adopt, add directions, change the vocabulary or
-   import, and the records it files disclose AI use. Its eval runs in the page (G3b moves it into a sandbox,
-   which is what makes these refusals hold against code that goes around the library). */
+   import, and the records it files disclose AI use. Its eval runs in a QuickJS sandbox (G3b), and every call
+   it makes to the lab is tagged via 'agent', so the actor holds these refusals whatever the code tries. */
 (function () {
 'use strict';
-const { h, md, hl, ui } = GroveUI;
+const { h, md, hl } = GroveUI;
 const G = GroveLab;
 const App = window.GroveApp;
 const store = App.store;
@@ -31,79 +31,60 @@ function persist() {
 }
 
 // ------------------------------------------------------------------ eval
-// The assistant's library: Grove's, over the actor, with the person-only calls refused and every
-// record it files disclosing that AI was used. Read-only mode refuses every write.
-const PERSON_ONLY = ['adopt', 'direction.add', 'config.set', 'lab.import'];
-const WRITES = ['question.put', 'record.add', 'record.correct', 'record.withdraw', 'link.add', 'link.rm', 'apply'].concat(PERSON_ONLY);
-const ASSISTANT_TOOL = () => ({ kind: 'model', name: 'the workbench assistant' + (S.settings.tier && S.settings.tier !== 'default' ? ' (' + S.settings.tier + ')' : ''), client: 'Grove workbench', contribution: 'filed from the lab\'s page for its person' });
-function agentLab(ro) {
-  const refuse = (op, why) => { throw new G.GroveError(`${op} is not for the assistant: ${why}`, op === 'adopt' ? 'file a decision and give the person a link in your answer: [adopt r0012](lab:adopt?q=T6&d=r0012); the page asks them' : 'say what you would do; the person does it in the page'); };
-  const check = (op, args) => {
-    if (op === 'adopt') refuse('adopt', 'adopting is the person\'s, in this page');
-    if (PERSON_ONLY.includes(op)) refuse(op, 'it is for a person');
-    if (ro && WRITES.includes(op)) throw new G.GroveError(`read-only mode: ${op} is off`, 'say what you would change instead');
-    if (op === 'apply') for (const st of (args && args.ops) || []) check(st && st.op, st && st.args);
-    if (op === 'record.add' && args && !args.tools && !args.dry) { args.tools = [ASSISTANT_TOOL()]; args.ai_use = 'used'; }
-  };
-  const store = {
-    call: async (action, args) => {
-      if (action === 'adopt') refuse('adopt', 'adopting is the person\'s, in this page');
-      if (action !== 'call') throw new G.GroveError(`the assistant calls the lab's operations only (lab.call), not the action '${action}'`);
-      args = JSON.parse(JSON.stringify(args || {}));
-      check(args.op, args.args);
-      const before = G.S && G.S.rev;
-      const v = await G.slop.call('call', args);
-      if (WRITES.includes(args.op) && !(args.args && args.args.dry)) await G.pull();
-      return v === undefined && before ? null : v;
-    },
-  };
-  return GroveLib.create(store);
+// The assistant's code runs in slop's QuickJS sandbox (sandbox/, built from web/sandbox), in a worker: no
+// window, no DOM, no claude or slop. Its scope is bridge.js's prelude (lab, wb, ui, yaml, console); each lab
+// or wb call comes back here, to bridge.js's handler, which runs the operations through Lab.assistant (tagged
+// via 'agent': the actor refuses what is the person's own and discloses what the assistant files) and the
+// workbench methods it allows. Read-only mode refuses every write.
+let SB = null;
+const source = async path => { const r = await fetch(new URL(path, document.baseURI)); if (!r.ok) throw new Error(`could not read ${path} for the sandbox (${r.status})`); return r.text(); };
+function sandbox() {
+  if (!SB) SB = window.QuickSandbox.create({
+    worker: new URL('sandbox/worker.js', document.baseURI).href,
+    prelude: async () => window.GroveBridge.prelude({ grove: await source('lib/grove.js'), ui: await source('ui.js') }),
+    call: (name, args, ctx) => ctx.handle(name, args),
+    limits: { cpuMs: 4000, wallMs: 25000, memoryBytes: 48 * 1024 * 1024 },
+  });
+  return SB;
 }
 function fmt(v) { return typeof v === 'string' ? v : G.yaml(v).replace(/^\n/, ''); }
 async function runEval(code, o = {}) {
-  const logs = [];
-  const cons = { log: (...a) => logs.push(a.map(fmt).join(' ')), warn: (...a) => logs.push('warn: ' + a.map(fmt).join(' ')), error: (...a) => logs.push('error: ' + a.map(fmt).join(' ')) };
   if (!G.slop) return { text: 'Error: this page is not open on a lab', error: true, ms: 0 };
-  const scope = { lab: agentLab(o.readOnly), wb: App.wb({ readOnly: o.readOnly, agent: true }), ui, yaml: G.yaml, console: cons, log: cons.log };
-  const names = Object.keys(scope);
-  const t0 = performance.now(); let value, error = null;
-  try {
-    const fn = new Function(...names, '"use strict";\nreturn (async () => {\n' + code + '\n})();\n//# sourceURL=agent-eval.js');
-    value = await Promise.race([fn(...names.map(k => scope[k])), new Promise((_, rej) => setTimeout(() => rej(new Error('eval timed out after 25 s')), 25000))]);
-  } catch (e) { error = e; }
-  const ms = Math.round(performance.now() - t0);
+  const handle = window.GroveBridge.handler({ lab: (op, args) => G.assistant(op, args), wb: App.wb({ readOnly: o.readOnly, agent: true }), readOnly: !!o.readOnly });
+  const r = await sandbox().run(String(code), { handle });
+  const logs = (r.logs || []).map(l => (l.level === 'log' ? '' : l.level + ': ') + l.text);
   let text;
-  if (error) {
-    const m = String(error.stack || '').match(/agent-eval\.js:(\d+)/);
-    const line = m ? ` (line ${Math.max(1, +m[1] - 4)})` : '';
-    const fix = error.fix || (error.extra && error.extra.fix);
-    text = `${error.name && error.name !== 'Error' ? error.name : error.code || 'Error'}: ${error.message}${fix ? `\n  fix: ${fix}` : ''}${line}`;
+  if (!r.ok) {
+    const e = r.error || {};
+    const line = e.line ? ` (line ${e.line})` : '';
+    text = `${e.name && e.name !== 'Error' ? e.name : e.code || 'Error'}: ${e.message}${e.fix ? `\n  fix: ${e.fix}` : ''}${line}`;
+    if (logs.length) text = 'logs:\n' + logs.join('\n') + '\n---\n' + text;
   } else {
-    const v = value === undefined ? '(no value returned: use return)' : fmt(value);
+    const v = r.value === null ? '(no value returned: use return)' : fmt(r.value);
     text = logs.length ? 'logs:\n' + logs.join('\n') + '\n---\n' + v : v;
   }
   if (text.length > 9000) text = text.slice(0, 9000) + `\n… cut (${text.length} chars). Return less: pick fields, slice arrays.`;
-  return { text, error: !!error, ms };
+  return { text, error: !r.ok, ms: r.ms || 0 };
 }
 
 // ------------------------------------------------------------------ prompt
 function instructions() {
   return `You are the assistant inside Grove, a research workbench, open on one lab: a store on slop. A lab is a tree of questions, append-only records of the work on them (question, attempt, result, review, decision), links between questions that each carry a reason, and directions (who pointed the work where). Agents file work from the CLI and MCP; the person you help reads it in this page and decides what is settled. The person sees these views: ${Object.keys(App.VIEWS).join(', ')}.
 
-You have one tool, eval: it runs an async JavaScript function body in the page and returns the value as YAML, plus anything you console.log. Its scope:
+You have one tool, eval: it runs an async JavaScript function body in a sandbox beside the page (QuickJS: the language only, no window, DOM or network; a few seconds of CPU and some tens of MB per eval; nothing is kept between evals) and returns the value as YAML, plus anything you console.log. Its scope:
 - lab: Grove's client library over the lab's actor. Every call returns a promise: await it. The lab is real and shared: what you write, everyone sees, and records are never deleted.
-- wb: the workbench: state, views, show, select, layout, dock, highlight, filter, pin and unpin widgets, notes (both kept in this browser), link.
-- ui: the widget DSL for wb.pin.
+- wb: the workbench: state, views, show, select, layout, dock, highlight, filter, pin and unpin widgets, notes (both kept in this browser), link. Every wb call returns a promise too: await it.
+- ui: the widget DSL for wb.pin; yaml(value) prints a value as the result does.
 
 Rules of the lab:
 - You act for the person, with less than they may do: you cannot adopt a decision, add directions, change the vocabulary or import. Propose a decision record and give the person a link: [adopt r0012](lab:adopt?q=T6&d=r0012); the page asks them.
-- Records you file say AI was used (the workbench assistant). Records are never edited: lab.correct(id, fields) supersedes one.
+- Records you file name the person with the role assistant and say AI was used (the workbench assistant); the lab sets that, not you. A review you file does not count for adopting: only a person's or an independent agent's does. Records are never edited: lab.correct(id, fields) supersedes one.
 - A link needs a reason, a result an outcome, a review a target and a verdict, a decision an action and a basis on its own question.
 - A refusal says what to do in its fix: read it before you try again.
 
 How to work:
-- Look before you change: wb.state(), await lab.find({...}), await lab.node(id), await lab.records({ question, kind }). Keep results small: pick fields, slice arrays, map to short objects.
-- After you change the lab, show the person where: wb.select(id), wb.show(view), wb.highlight(ids), or pin a widget with wb.pin(ui.card(…).body(…), { title, anchor }).
+- Look before you change: await wb.state(), await lab.find({...}), await lab.node(id), await lab.records({ question, kind }). Keep results small: pick fields, slice arrays, map to short objects.
+- After you change the lab, show the person where: await wb.select(id), wb.show(view), wb.highlight(ids), or pin a widget with await wb.pin(ui.card(…).body(…), { title, anchor }).
 - In Ask mode the person approves each eval; in Read-only mode writes are refused: say what you would do instead.
 - Answer in a few short paragraphs of Markdown. Name questions and records by id and include lab: links the person can click: [T6](lab:select?id=T6), [r0012](lab:record?id=r0012), [the review](lab:show?view=review), [adopt r0012](lab:adopt?q=T6&d=r0012), [ask](lab:ask?q=…).
 

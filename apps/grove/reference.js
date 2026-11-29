@@ -40,7 +40,7 @@ ${'`'}lab${'`'} in the assistant's eval is Grove's client library, ${'`'}lib/gro
 
 ### What the assistant may not do
 
-The assistant writes as the person, so it is held to less than the person: it cannot adopt (${'`'}lab.adopt${'`'}, ${'`'}lab.call('adopt')${'`'}, a ${'`'}lab:adopt${'`'} link), add directions, change the vocabulary or import. Records it files say AI was used (${'`'}ai_use: used${'`'}, the workbench assistant in ${'`'}tools${'`'}). It proposes a decision and gives the person a link: ${'`'}[adopt r0012](lab:adopt?q=T6&d=r0012)${'`'}; the page asks the person before adopting.
+The assistant writes as the person, so it is held to less than the person: it cannot adopt (${'`'}lab.adopt${'`'}, ${'`'}lab.call('adopt')${'`'}, a plan with adopt, a ${'`'}lab:adopt${'`'} link), add directions, change the vocabulary or import, or say who a record is by. The lab holds this, not the page: every call the assistant makes reaches the lab tagged as the assistant's (${'`'}via.agent${'`'}). Records it files name the person with the role assistant and say AI was used (${'`'}ai_use: used${'`'}, the workbench assistant in ${'`'}tools${'`'}), and a review it files does not count for adopting: it is the assistant's work, not the person's review. It proposes a decision and gives the person a link: ${'`'}[adopt r0012](lab:adopt?q=T6&d=r0012)${'`'}; the page asks the person before adopting.
 
 ## The workbench (wb)
 
@@ -79,5 +79,7 @@ ${'`'}[text](lab:action?param=value)${'`'} in an answer or a record body. Action
 
 ## The assistant's eval scope
 
-${'`'}lab${'`'}, ${'`'}wb${'`'}, ${'`'}ui${'`'}, ${'`'}yaml${'`'}, ${'`'}console${'`'}, ${'`'}log${'`'}. The code is the body of an async function: ${'`'}await${'`'} the library and ${'`'}return${'`'} what you want to see; keep it small (pick fields, slice arrays).
+${'`'}lab${'`'}, ${'`'}wb${'`'}, ${'`'}ui${'`'}, ${'`'}yaml${'`'}, ${'`'}console${'`'}, ${'`'}log${'`'}. The code is the body of an async function: ${'`'}await${'`'} the library and the workbench (every ${'`'}lab${'`'} and ${'`'}wb${'`'} call returns a promise) and ${'`'}return${'`'} what you want to see; keep it small (pick fields, slice arrays).
+
+It runs in a sandbox beside the page: QuickJS in a worker, with the language and this scope only (no ${'`'}window${'`'}, ${'`'}document${'`'}, ${'`'}fetch${'`'}, ${'`'}claude${'`'} or ${'`'}slop${'`'}), about 4 s of CPU and 48 MB per eval, 25 s in all; nothing is kept from one eval to the next. Each ${'`'}lab${'`'} and ${'`'}wb${'`'} call goes to the page, which runs the lab's operations for the assistant (the lab sees them as the assistant's: it refuses what is the person's own and discloses what the assistant files) and the workbench calls listed above. A widget's functions (${'`'}ui.matrix${'`'}'s cell, a column's key) run in the sandbox when it is pinned; the page gets data.
 `;

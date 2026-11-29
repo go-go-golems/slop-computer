@@ -42,7 +42,11 @@
       el('h2', {}, 'Pair an agent'),
       el('p', { class: 'dim' }, 'The agent acts as you on this lab, at most interact, with the role and questions you give it. slop asks you to allow it, then shows a code the agent exchanges once.'),
       form, out, el('h3', {}, 'Your agents in Grove'), list);
-    document.body.append(dlg, el('button', { class: 'btn pair-open', type: 'button', on: { click: () => { dlg.showModal(); refresh(); } } }, 'Pair an agent'));
+    // the button sits in the header, before the layouts menu (it floated over the tree's last rows)
+    const open = el('button', { class: 'btn sm pair-open', type: 'button', title: 'Pair an agent: give an agent its own delegate on this lab, with a role', on: { click: () => { dlg.showModal(); refresh(); } } }, el('span', { class: 'long' }, 'Pair an agent'), el('span', { class: 'short' }, 'Pair'));
+    document.body.append(dlg);
+    const bar = document.querySelector('.bar'), menu = bar && bar.querySelector('.rel');
+    if (menu) bar.insertBefore(open, menu); else document.body.append(open);
 
     async function refresh() {
       let rows = [];

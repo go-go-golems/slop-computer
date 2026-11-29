@@ -486,7 +486,7 @@ function contributors(L) {
       if (atMs(r.at) >= atMs(c.last)) c.last = r.at;
     }
   }
-  return Object.values(C).map(c => Object.assign(c, { kind: c.roles.some(x => x === 'person' || x === 'import') ? 'person' : ROLES.some(x => c.roles.includes(x)) ? 'identity' : 'other' }));
+  return Object.values(C).map(c => Object.assign(c, { kind: c.roles.some(x => x === 'person' || x === 'import' || x === 'assistant') ? 'person' : ROLES.some(x => c.roles.includes(x)) ? 'identity' : 'other' }));
 }
 
 // ------------------------------------------------------------------ transactions

@@ -1,4 +1,4 @@
-.PHONY: lint fmt-check test test-ci build run-local runtime runtime-test admin conformance blocks blocks-push pinup pinup-push deploy-apps bench
+.PHONY: lint fmt-check test test-ci build run-local runtime runtime-test admin conformance blocks blocks-push pinup pinup-push deploy-apps bench sandbox sandbox-test
 
 SLOP ?= slop
 
@@ -54,6 +54,14 @@ admin:
 # index.html,sandbox.js}, beside its app.json and actor.js.
 bench:
 	cd web/bench && npm ci --no-audit --no-fund && node build.mjs
+
+# slop's eval sandbox (SLOP3-027 G3b): web/sandbox (QuickJS in a worker, and
+# the page's side) → apps/grove/sandbox/{worker.js,host.js}.
+sandbox:
+	cd web/sandbox && npm ci --no-audit --no-fund && node build.mjs
+
+sandbox-test:
+	cd web/sandbox && npm test
 
 # The runtime conformance page on a running --local server, with the app
 # pushed and mounted (see web/runtime/conformance/run.mjs); needs playwright

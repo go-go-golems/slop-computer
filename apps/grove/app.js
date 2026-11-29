@@ -349,7 +349,7 @@ const VIEWS = {
     el.append(h('div', { class: 'toolbar' }, f, s.el, h('span', { class: 'lbl' }, 'read from the records, links, directions and adoptions')), body);
     function up() {
       const es = Lab.S.events.filter(e => (type === 0 || e.type === types[type]) && (!text || ((e.by || '') + ' ' + e.text).toLowerCase().includes(text))).slice(-500).reverse();
-      body.replaceChildren(...es.map(e => h('div', { class: 'evrow' }, h('span', { class: 't' }, Lab.when(e.at)), whoEl(e.by), h('span', { class: 'k' }, e.type),
+      body.replaceChildren(...es.map(e => h('div', { class: 'evrow' }, h('span', { class: 't' }, Lab.when(e.at)), e.assistant ? h('span', { title: 'the assistant in the lab\'s page, for this person' }, whoEl(e.by), ' ', h('span', { class: 'chip' }, 'assistant')) : whoEl(e.by), h('span', { class: 'k' }, e.type),
         h('span', { class: 'x' }, e.ref && Lab.S.byId[e.ref] ? h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:record?id=' + e.ref }, e.text) : e.question ? h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:select?id=' + e.question }, e.text) : e.text))));
       if (!es.length) body.append(h('p', { class: 'empty padded' }, 'No events yet.'));
     }
@@ -365,12 +365,12 @@ const VIEWS = {
         h('p', null, h('b', null, w.label || w.id), ` · ${w.kind}${w.role && w.role !== w.kind ? ' (' + w.role + ')' : ''} · ${w.level || 'no level'} on ${S.store}${w.session ? ' · in the page' : ''}`),
         h('p', { class: 'note' }, w.writes ? 'You can file records, add questions and link them here.' : 'You can read this lab.', ' Adopt: ', w.adopt));
       const cs = S.contributors.slice().sort((a, b) => b.records - a.records);
-      body.replaceChildren(you, cs.length ? h('div', { class: 'pad' }, h('table', { class: 'rt' }, h('thead', null, h('tr', null, ['who', 'kind', 'roles', 'discloses', 'records', 'questions', 'last'].map(x => h('th', null, x)))),
+      body.replaceChildren(you, cs.length ? h('div', { class: 'pad people-table' }, h('table', { class: 'rt' }, h('thead', null, h('tr', null, ['who', 'kind', 'roles', 'discloses', 'records', 'questions', 'last'].map(x => h('th', null, x)))),
         h('tbody', null, cs.map(c => h('tr', null, h('td', null, h('b', null, c.label), c.label !== c.id ? h('div', { class: 'mono dim' }, c.id) : null, c.parent ? h('div', { class: 'note' }, 'minted by ', c.parent) : null),
-          h('td', null, c.kind), h('td', null, c.roles.join(', ')), h('td', null, c.model || (c.kind === 'identity' ? '—' : '')),
+          h('td', null, c.kind), h('td', null, c.roles.join(', ')), h('td', null, c.model || (c.kind === 'identity' ? '—' : ''), c.assisted ? h('div', { class: 'note' }, `${c.assisted} with the page's assistant`) : null),
           h('td', { class: 'num' }, c.records, h('div', { class: 'note' }, Object.entries(c.kinds).map(([k, n]) => `${n} ${k}`).join(', '))),
           h('td', null, c.questions.slice(0, 8).map((q, i) => [i ? ', ' : '', qlink(q)]), c.questions.length > 8 ? ` … ${c.questions.length - 8} more` : ''), h('td', { class: 'mono' }, Lab.when(c.last))))))) : h('p', { class: 'empty padded' }, 'No records yet, so no contributors.'),
-        h('p', { class: 'note padded' }, 'Pair an agent (bottom left) gives an agent its own delegate on this lab with a role; slop delegate ls lists every delegate you made.'));
+        h('p', { class: 'note padded' }, 'Pair an agent (in the header) gives an agent its own delegate on this lab with a role; slop delegate ls lists every delegate you made.'));
     }
     return { update: up };
   } },
@@ -713,7 +713,8 @@ document.addEventListener('click', e => {
 });
 
 // ------------------------------------------------------------------ the workbench API (wb), for the assistant
-// o.readOnly: the writing calls throw; o.agent: the assistant's (lab: links cannot adopt).
+// o.readOnly: the writing calls throw; o.agent: the assistant's (lab: links cannot adopt). The assistant reaches
+// it only through its sandbox's bridge (bridge.js), which allows the methods it lists.
 App.wb = (o = {}) => {
   const off = name => () => { throw new GroveError(`read-only mode: wb.${name}() is off`); };
   const who = o.agent ? 'assistant' : 'you';
@@ -729,6 +730,8 @@ App.wb = (o = {}) => {
     filter: (view, text) => { if (!App.filters?.[view]) throw new GroveError(`view '${view}' has no filter`, 'filters: ' + Object.keys(App.filters || {}).join(', ')); App.focus(view); App.filters[view](String(text || '')); return 'ok'; },
     pin: (widget, p = {}) => {
       const ir = ui.ir(widget); if (!ir || !ir.t) throw new GroveError('pin takes a widget', "wb.pin(ui.card('Title').body(ui.bars(rows)), { title, anchor })");
+      const live = x => !!x && (x.t === 'live' || (x.body || []).some(live));
+      if (live(ir)) throw new GroveError('live widgets are off: a live widget would run code in every viewer\'s page', 'compute the rows now and pin a static widget');
       if (p.anchor && !Lab.S.questions[p.anchor]) throw new GroveError(`no question '${p.anchor}' to anchor to`);
       renderWidget(ir, ctx());
       const ws = local.widgets();
