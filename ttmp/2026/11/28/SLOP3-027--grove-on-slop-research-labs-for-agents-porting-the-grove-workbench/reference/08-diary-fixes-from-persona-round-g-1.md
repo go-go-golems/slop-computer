@@ -1113,3 +1113,49 @@ $ slop grove lab-cw lab overview -o json      # the shape of each row (TestRound
 | G5-4 | fixed | `lab overview`; help and `lab check` point at it |
 | G5-5 | fixed | placeholders and "your own"; `--budget` wording |
 | G5-A | fixed | `CredentialRule` in conduct, auth pair, Grove help, access-control, agent-quickstart |
+
+## Step 17: overview from data, and a person's disclosure on corrections
+
+Two follow-ups from Step 16's review notes.
+
+### Prompt Context
+**User prompt (verbatim):** "Two small follow-ups from your "for review" notes, same rules, one commit, new diary step: (1) `lab overview` must not parse `lab check`'s messages — give rules/ops a read that returns waiting decisions (adoptable or blocked with the reason), decision-state and flagged questions as data, use it in both `lab check` and `lab overview`, and test that overview is unchanged when check's wording changes; (2) `rec correct` takes the same disclosure flags as other kinds (`--ai-use`, `--tools`), defaulting to `none` as now. Return the commit and tests."
+**Assistant interpretation:** A data read shared by check and overview; disclosure flags on correct.
+**Inferred user intent:** No sentence-parsing between verbs; a person can say she used AI on a correction.
+**Commit (code):** 5230bc4 — "lab overview reads the lab's data, not lab check's sentences: …"
+
+### What I did
+- `rules.attention(L)` → `{ waiting: [{decision, question, action, title, adoptable, problems}], decision_state: [q], flagged: [{id, state, flags, title}] }`; the `lab.attention` read op and `lib.attention()`. `check` builds its `warning`/`person` entries from it (same words as before). `lab overview` moved into `lib/cli.js` (`cli.overview(lib, last)`), built from `find`, `config`, `attention` and `records`; from `check` it takes only the number of `error` entries (a count, not words). The page's assistant may call `lab.attention` too (no pull after it).
+- The other kinds did not have disclosure flags either (they were refused only for identities in the lab), so all `rec add` kinds and `rec correct` now take `--ai-use used|none|unknown` and `--tools name=value…` (one model: `provider=…`, `name=…`, `client=…`), for a person; an identity is refused as before. Default `none`.
+- Help: the Grove page's Disclosure paragraph and correction sentence.
+- Tests: node `overview reads attention, not check's words; a correction takes a disclosure (round g-5)` (attention's data; overview's waiting/settled rows; with `check` returning reworded, reversed messages the overview is deep-equal; a correction with `ai_use: used` and a tool); host `TestRecDisclosureFlags` (`rec correct --ai-use used --tools …`, `rec add attempt --ai-use none`, overview through the CLI). Without the change: the node test fails (no `attention`), the host test fails with `unknown flag: --ai-use`.
+
+### Why
+- The count of errors is kept in the overview, from `check`, because invariant errors have no other read; counting entries does not depend on their words.
+
+### What worked
+- `check` and `overview` now share one source for "waits on a person".
+
+### What didn't work
+- Nothing.
+
+### What I learned
+- The other kinds' "same disclosure flags" did not exist; the lab accepted `tools`/`ai_use` from people only through the library.
+
+### What was tricky to build
+- Nothing.
+
+### What warrants a second pair of eyes
+- `--tools` describes one model; a person who used two would need the library.
+
+### What should be done in the future
+- Nothing pending.
+
+### Code review instructions
+- `apps/grove/lib/rules.js` `attention`, `check`; `lib/ops.js` `lab.attention`; `lib/cli.js` `overview`; `verbs/rec.js` `disclosure` and the kinds' fields.
+
+### Technical details
+
+```text
+$ slop grove lab-cw rec correct r0045 --title 'x, measured again' --ai-use used --tools provider=<provider> --tools name=<model>
+```

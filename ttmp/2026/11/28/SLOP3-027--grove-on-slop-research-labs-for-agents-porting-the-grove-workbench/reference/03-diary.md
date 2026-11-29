@@ -754,3 +754,49 @@ SLOP3-028 designed one `Principal` built from grants and delegates; it takes ove
 
 ### Technical details
 - SLOP3-028 branch will be stacked on `task/slop3-027-grove-workbench` (`5f1253a`); origin/main is still `c5c6658`.
+
+## Step 13: Persona testing g-1..g-5, G3a and G3b, and five fix passes
+
+Grove was tested by coding agents playing for simulated researchers in five rounds (g-1 to g-5, deepseek-4.1-flash and from g-2 also glm-5.3), each followed by a fix pass on PR #60; G3a (the page on the real lab) and G3b (the assistant's sandbox) were built in between. Every scenario now meets its goal with both models; the rounds found and closed two containment bugs and a consent bypass.
+
+### Prompt Context
+**User prompt (verbatim):** (see SLOP3-028 diary step 9: "Then 027, exercise using cosplay persona testing …") and "then continue with 027"
+
+**Assistant interpretation:** Build a Grove persona harness from SLOP3-026's, run rounds, fix what they find, repeat.
+
+**Inferred user intent:** Grove usable by real researchers' agents without reading source, and safe.
+
+**Commit (code):** 2c7eb7f … 5230bc4 on task/slop3-028-one-principal (25 commits after 3dabfca), PR #60
+
+### What I did
+- Subagents: one tester (harness, rounds, findings: reference/06, 07, 09, 12, 13, 14), one fixer (five passes: reference/08), one each for G3a (reference/10) and G3b (reference/11). I reviewed each report, reran the suite before every push, scanned every commit for secrets, and froze each round's binary in a detached worktree (/home/manuel/code/wesen/slop-worktrees/g3-binary) so fixes could proceed in parallel.
+- Redirected or tightened: G3-0 follow-ups (explicit login mark instead of recognising logins by shape; no account probing through explain), confirm.approve made session-only before G3a, lab overview reading data instead of check's wording, the harness's model key moved out of the box after two exposures.
+
+### Why
+- Persona rounds test the help and the product from the outside; the source is withheld so every source read is a measured gap.
+
+### What worked
+- Deepseek, five scenarios shared since g-1: commands 350 → 264 → 204 (g-3); source reads 24 → 13 → 10; strings on the binary 12 → 0.
+- Held-out scenarios passed with both models each round they were introduced (coordinator-team, adopt-in-page, page-assistant, page-assistant-adopt).
+
+### What didn't work
+- The model key inside the box: agents printed it twice (g-3, g-5). Fixed by a forwarder outside the box (adad8d5); the key should be rotated.
+- Many low scores were the tester's (TD-1 … TD-21), as SLOP3-026 warned.
+
+### What I learned
+- The worst bugs came from an agent doing what a person asked, not from an attacker: G3-0 (any delegate could revoke the person's others) was found by an agent asked for containment.
+
+### What was tricky to build
+- Rules that slop cannot judge (claims, independence) must be checked by the app and surfaced before filing (dry runs), or agents learn them by trial in the person's lab.
+
+### What warrants a second pair of eyes
+- PR #60 as a whole; the via:'agent' tag's trust argument; lab overview's attention read.
+
+### What should be done in the future
+- See tasks.md's open item; G2 (runs, matrices) and P1w remain.
+
+### Code review instructions
+- gh pr view 60; reference/14 (closing summary of g-1..g-5).
+
+### Technical details
+- Binaries: slop-g1 … slop-g5 in the session scratchpad; harness scripts/11-persona-grove (runs/ not committed).
