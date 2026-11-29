@@ -1,0 +1,17 @@
+child output (trimmed):
+child: 16 MiB
+child: 80 MiB
+child: 144 MiB
+child: 208 MiB
+fatal error: runtime: out of memory
+
+runtime stack:
+runtime.throw({0x4f6d9f?, 0x2d7c?})
+	/home/manuel/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.11.linux-amd64/src/runtime/panic.go:1229 +0x48 fp=0x7fff3e935dd0 sp=0x7fff3e935da0 pc=0x47cbe8
+…
+nuel/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.11.linux-amd64/src/runtime/asm_amd64.s:1771 +0x1 fp=0x35f3605aa7e8 sp=0x35f3605aa7e0 pc=0x482f01
+created by runtime.createfing in goroutine 1
+	/home/manuel/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.11.linux-amd64/src/runtime/mfinal.go:172 +0x3d
+
+child exit: exit status 2
+parent still running 0s later: yes

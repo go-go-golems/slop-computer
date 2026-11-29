@@ -1,0 +1,139 @@
+---
+Title: Diary
+Ticket: SLOP3-029
+Status: active
+Topics:
+    - slop
+    - security
+    - eval
+    - sandbox
+DocType: reference
+Intent: long-term
+Owners: []
+RelatedFiles:
+    - Path: repo://ttmp/2026/11/29/SLOP3-029--eval-in-worker-processes-memory-and-cpu-limits-no-secrets-slots-p1w/design-doc/01-eval-in-worker-processes-an-intern-s-guide-to-the-exposure-the-design-and-the-implementation.md
+      Note: the guide
+ExternalSources: []
+Summary: ""
+LastUpdated: 2026-11-29T10:08:20.36402826-05:00
+WhatFor: ""
+WhenToUse: ""
+---
+
+# Diary
+
+## Goal
+
+<!-- What is the purpose of this reference document? -->
+
+## Context
+
+<!-- Provide background context needed to use this reference -->
+
+## Quick Reference
+
+<!-- Provide copy/paste-ready content, API contracts, or quick-look tables -->
+
+## Usage Examples
+
+<!-- Show how to use this reference in practice -->
+
+## Related
+
+<!-- Link to related documents or resources -->
+
+## Step 1: Research, two experiments, and the guide
+
+The user asked for an intern-oriented design and implementation guide for P1w, the SLOP3-027 milestone that moves `eval` into worker processes. I read the current `eval` on the newest branch (PR #60, `5230bc4`), the SLOP3-027 plan and audit, and the Grove design's §3.4 and §7.2. Then I tested the guide's two load-bearing claims with small Go programs. The guide (design-doc 01, 641 lines) explains the exposure with that evidence and designs the worker, the protocol, the pool, the slots and the errors.
+
+### Prompt Context
+**User prompt (verbatim):** "Create a ticket and docmgr design doc (Create  a detailed analysis / design / implementation guide that is for a new intern, explaining all the parts of the system needed to understand what it is, with prose paragraphs and bullet point sand pseudocode and diagrams and api references and file references. It should be very clear and technical. Store in the ticket and the nupload to remarkable.
+)
+
+for P1w."
+
+**Assistant interpretation:** New ticket SLOP3-029 with a guide for P1w (`eval` in worker processes); upload it to reMarkable. No implementation.
+
+**Inferred user intent:** A document an intern can implement P1w from, grounded in the current code.
+
+**Commit (code):** N/A (docs only)
+
+### What I did
+- Read `pkg/commands/eval.go` (whole file), `pkg/config/config.go` (`eval.access`), `pkg/verbs` (`Table.Call`, `Req`, `Error.Status`), `pkg/jsrt`, `pkg/host/host.go` (Open, shutdown), `cmd/slop/cmds/extra.go` (eval CLI), the `Dockerfile`, and `TestEvalProgram`.
+- Confirmed who may push app code: the permit's code right is `p.IsAdmin()` (`pkg/access/permit.go:131`), so actors and app verbs are platform-admin code and stay out of scope.
+- Experiment 1, `scripts/01-goja-interrupt/` (`go run`, output in `out.txt`): goja's interrupt at 200 ms stops plain loops on time, but `'x'.repeat(2**28)` allocated 256 MiB before stopping (701 ms) and `/(a+)+$/.test('a'.repeat(27)+'b')` returned after 21.583 s.
+- Experiment 2, `scripts/02-rlimit-child/` (output in `out.txt`): a Go child that sets `RLIMIT_DATA` to 256 MiB and allocates without bound dies with `fatal error: runtime: out of memory`, exit status 2, after reaching about 208-256 MiB; the parent keeps running.
+- Wrote the guide: Part I (the parts of slop, the verb and its code, the exposure with both experiments, what must stay true), Part II (goals, architecture and sequence diagrams, the worker process and its limits, the protocol, the parent loop, pool and slots, errors, the security argument), Part III (six phases, tests, API and file reference, configuration, risks).
+
+### Why
+- The design rests on "the interrupt is not enough" and "a self-imposed rlimit contains the child"; both deserved evidence rather than assertion.
+
+### What worked
+- The regexp measurement makes the case for process isolation better than the memory bomb, which everyone expects.
+
+### What didn't work
+- `sed -i ... 01-*.md` failed with `sed: can't read 01-*.md: No such file or directory` because zsh expanded the glob in a different directory form; resolved by `f=$(ls 01-*.md)`.
+
+### What I learned
+- `RLIMIT_DATA` (Linux ≥ 4.7) fits a Go heap better than `RLIMIT_AS`, which the SLOP3-027 plan proposed; the guide changes that and says why.
+- slop's secrets are files named in `slop.yaml` plus `<data>/secret.key` and Pi's agent directory, not environment variables; an empty environment and working directory keep the worker from knowing those paths, but not from guessing defaults (residual risk, guide §11.3).
+
+### What was tricky to build
+- Keeping the parent from becoming the new memory target: the worker can make the parent allocate through large messages, so the protocol bounds every line and the totals.
+
+### What warrants a second pair of eyes
+- The security argument in §11, especially what a goja escape could reach, and whether Landlock belongs in P1w.
+- The defaults (4 workers × 512 MiB, slots 2/6/120) against the production container's memory limit.
+
+### What should be done in the future
+- Implement phases 1-6; measure cold-start latency and idle memory in phase 6.
+
+### Code review instructions
+- Read the guide's Part I against `pkg/commands/eval.go`; rerun the experiments with `GOWORK=off go run ./ttmp/2026/11/29/SLOP3-029--…/scripts/01-goja-interrupt` and the build-and-run in `scripts/02-rlimit-child`.
+
+### Technical details
+- Branch read: `task/slop3-028-one-principal` at `5230bc4`; Go 1.26.11 toolchain, linux/amd64.
+
+## Step 2: Validation and upload
+
+docmgr doctor flagged three topics missing from the vocabulary (`slop`, `eval`, `sandbox`); I added them. The guide is uploaded as one PDF.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** Deliver the guide to reMarkable.
+
+**Inferred user intent:** Read it on the device.
+
+**Commit (code):** N/A
+
+### What I did
+- `docmgr vocab add --category topics` for slop, eval, sandbox; doctor rerun.
+- `remarquee upload bundle design-doc/01-… --name "SLOP3-029 eval in worker processes intern guide" --remote-dir /ai/2026/11/29/SLOP3-029 --toc-depth 2` → `OK: uploaded SLOP3-029 eval in worker processes intern guide.pdf -> /ai/2026/11/29/SLOP3-029`.
+
+### Why
+- Requested delivery.
+
+### What worked
+- Upload on the first try.
+
+### What didn't work
+- N/A
+
+### What I learned
+- N/A
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- N/A
+
+### What should be done in the future
+- Implementation (task 2).
+
+### Code review instructions
+- N/A
+
+### Technical details
+- Remote: /ai/2026/11/29/SLOP3-029/SLOP3-029 eval in worker processes intern guide.pdf
