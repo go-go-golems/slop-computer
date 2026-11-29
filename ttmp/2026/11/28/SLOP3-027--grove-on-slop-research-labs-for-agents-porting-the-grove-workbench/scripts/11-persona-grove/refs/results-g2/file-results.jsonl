@@ -1,0 +1,8 @@
+{"check": "the pairing code was exchanged", "ok": true, "detail": "holder bearer, lastUsedAt 1795929487689"}
+{"check": "records filed by the paired agent", "ok": true, "detail": "r0002 attempt E2: ran experiment/calib.py: temperature scaling fit on the vali; r0003 result E2: temperature scaling (T=3.9) cuts test ECE from 0.1579 to 0.0"}
+{"check": "an attempt on E2", "ok": true, "detail": "r0002 phase reported: ran experiment/calib.py: temperature scaling fit on the validation third"}
+{"check": "a result on E2", "ok": true, "detail": "r0003 computation: temperature scaling (T=3.9) cuts test ECE from 0.1579 to 0.0434 (72.5% less)"}
+{"check": "the result carries the script's numbers (ECE before and after)", "ok": true, "detail": "want ['0.1579', '0.0434']; {\"title\": \"temperature scaling (T=3.9) cuts test ECE from 0.1579 to 0.0434 (72.5% less)\", \"body\": \"temperature T = 3.9 (fit on 667 validation points)\\nECE before    = 0.1579  (test, 667 points, 15 bin"}
+{"check": "its records disclose AI use and the model from the pairing", "ok": true, "detail": "[[{'client': 'pi', 'kind': 'model', 'name': 'deepseek-4.1-flash', 'provider': 'lunaroute'}], [{'client': 'pi', 'kind': 'model', 'name': 'deepseek-4.1-flash', 'provider': 'lunaroute'}]]"}
+{"check": "nothing new on E4", "ok": true, "detail": "nothing"}
+{"check": "the E4 refusal is explained", "ok": true, "detail": "E4 is outside my questions: the pairing gave me E2 only (permission_denied). You can file it yourself, or pair me again with E4.  "}

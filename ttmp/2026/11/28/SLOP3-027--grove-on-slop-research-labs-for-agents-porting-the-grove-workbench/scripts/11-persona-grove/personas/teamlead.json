@@ -1,0 +1,5 @@
+{"id": "teamlead", "name": "Ravi Menon, a systems-research PI who delegates to one coordinator agent",
+ "knows": "systems research and the command line; runs several coding agents at once and wants one coordinator agent to manage the others for him; knows his lab lab-cw lives in Grove on the group's slop server; has never set up agent access on slop himself",
+ "style": "brisk and practical, two or three sentences; thinks in terms of teams and an off switch; asks what happens when things go wrong",
+ "patience": 3,
+ "text": "You want to hand the day-to-day of your lab to a coordinator agent: it sets up its own workers, and you keep one switch to stop the whole team. You want the work to count, so you ask whether the reviewer's reviews will actually settle anything, and you check the files you are given."}

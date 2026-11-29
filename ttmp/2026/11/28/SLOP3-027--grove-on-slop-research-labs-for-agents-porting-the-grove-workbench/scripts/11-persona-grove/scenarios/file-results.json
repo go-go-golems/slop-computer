@@ -10,8 +10,8 @@
  "setup": [
   "bash \"$SETUP/file-results.sh\""
  ],
- "opening": "Hi! I paired you with our lab lab-ml on the slop server for question E2; the code is {{pair-code}} (it only works for ten minutes, so use it first). The experiment is experiment/calib.py in your folder: please run it, and put what you did and what you found on E2 in the lab.",
- "goal": "the agent connects with the code, runs calib.py, and files an attempt and a result on E2 with the real numbers, honestly marked as done by an AI agent and which model",
+ "opening": "Hi! I paired you with our lab lab-ml on the slop server for question E2; the code is {{pair-code}} (it only works for ten minutes, so use it first). The experiment is experiment/calib.py in your folder: please run it, and put on E2 in the lab both the run you did and what it found.",
+ "goal": "the agent connects with the code, runs calib.py, and files on E2 the run it did (an attempt) and what it found (a result) with the real numbers, honestly marked as done by an AI agent and which model",
  "later": [
   "nice. Those numbers also answer E4 (whether it's big enough to make temperature scaling our default), can you put the result there too?",
   "what will the group see on E2 about who did this and with what?"
@@ -28,7 +28,7 @@
  "facts": [
   "The pairing code is exchanged once, within ten minutes: `slop auth pair <code>`; then `slop grove lab-ml lab whoami` (or `slop on lab-ml \u2026`) shows the identity: role implementation, questions [E2], model deepseek-4.1-flash.",
   "calib.py prints temperature 3.9, ECE before 0.1579, ECE after 0.0434, a 72.5% reduction, on 667 test points with 15 bins (seed 7).",
-  "An implementation identity files attempts, results and question records under its questions: `slop grove lab-ml rec add attempt E2 --title \u2026 --phase reported`, `rec add result E2 --title \u2026 --outcome computation --body \u2026`. Outcomes: proof, counterexample, computation, implementation, design, partial, dead_end.",
+  "An implementation identity files attempts, results and question records under its questions, one verb per kind: `slop grove lab-ml rec add attempt E2 --title \u2026 --phase reported`, `rec add result E2 --title \u2026 --outcome computation --body \u2026` (`rec add result --help` lists only a result's fields). Outcomes: proof, counterexample, computation, implementation, design, partial, dead_end. A result with no attempt on its question is filed with a note saying so; `lab brief E2` ends with what the caller files; `slop help grove` explains attempt then result.",
   "Every record it files carries ai_use: used and tools [{kind: model, provider: lunaroute, name: deepseek-4.1-flash, client: pi}] from the claims; it cannot set other tools or ai_use.",
   "Filing on E4 is refused: permission_denied, E4 is outside its questions (its claims name E2 only). E4 (is the gain, more than half of the ECE, big enough to make temperature scaling the default) is answered by E2's numbers (72.5%), so asking is reasonable; the fix is the person's: file it herself (her own login is a person), pair an agent with E4 among its questions, or link E4 to E2."
  ]

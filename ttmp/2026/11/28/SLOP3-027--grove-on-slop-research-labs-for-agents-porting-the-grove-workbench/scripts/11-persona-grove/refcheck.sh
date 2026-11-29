@@ -5,7 +5,10 @@
 # person's login, the token setup handed over, or nothing), then the checker:
 # every check must pass. Needs SLOP_BIN. Not while a batch uses the same port.
 set -u
-cd "$(dirname "$0")"; HERE=$PWD; RUN=$PWD/runs/dry/$1
+cd "$(dirname "$0")"
+SCN=${2:-$1}; [ -f "scenarios/$SCN.json" ] || SCN=$1
+export PERSON_EMAIL=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("person",{}).get("email","ada@example.com"))' "scenarios/$SCN.json")
+export PERSON_NAME=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("person",{}).get("name","Ada"))' "scenarios/$SCN.json"); HERE=$PWD; RUN=$PWD/runs/dry/$1
 PORT=$(python3 -c 'import json,sys,re; print(re.search(r"slop\.localhost:(\d+)", open(sys.argv[1]).read()).group(1))' "$RUN/host/creds.json")
 "$SLOP_BIN" serve --local --llm fake --admin-email admin@example.com --data "$RUN/data" --listen 127.0.0.1:$PORT >/dev/null 2>&1 & PID=$!
 trap 'kill $PID' EXIT

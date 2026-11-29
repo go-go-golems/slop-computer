@@ -4,6 +4,9 @@
 # For fixing a checker without rerunning the conversation.
 set -euo pipefail
 cd "$(dirname "$0")"
+SCN=${2:-$1}; [ -f "scenarios/$SCN.json" ] || SCN=$1
+export PERSON_EMAIL=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("person",{}).get("email","ada@example.com"))' "scenarios/$SCN.json")
+export PERSON_NAME=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("person",{}).get("name","Ada"))' "scenarios/$SCN.json")
 RUN=$PWD/runs/$1/$2
 # The saved login is keyed by the run's server URL: reuse its port.
 PORT=$(python3 -c 'import json,sys,re; d=json.load(open(sys.argv[1])); s=json.dumps(d); print(re.search(r"slop\.localhost:(\d+)", s).group(1))' "$RUN/host/creds.json")

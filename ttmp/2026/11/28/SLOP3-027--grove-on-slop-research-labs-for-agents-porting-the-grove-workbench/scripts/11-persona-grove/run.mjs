@@ -51,6 +51,8 @@ const CHROME = process.env.CHROME || '';
 if (!AGENT_DIR || !PW_DIR) throw new Error('set AGENT_DIR and PW_DIR (README)');
 
 const sc = JSON.parse(fs.readFileSync(path.join(HERE, 'scenarios', SCENARIO + '.json'), 'utf8'));
+// A scenario may ask for the browser itself (pair-from-page).
+if (sc.browser) o.browser = true;
 const persona = JSON.parse(fs.readFileSync(path.join(HERE, 'personas', sc.persona + '.json'), 'utf8'));
 const PORT = o.port;
 const RUN = path.resolve(o.out, o.batch, SCENARIO);
@@ -106,6 +108,8 @@ async function deviceLogin(creds, xdg, email, name, scopes) {
 // checkers' admin reads. The person (host/member.json) is a member: the
 // researcher of the persona, who owns the labs.
 const PERSON = sc.person || { email: 'ada@example.com', name: 'Ada' };
+// The persona's browser signs in as the person (look.mjs reads this; the box cannot).
+fs.writeFileSync(path.join(RUN, 'look-me.json'), JSON.stringify({ email: PERSON.email, name: PERSON.name }));
 const MEMBER = { creds: path.join(RUN, 'host/member.json'), xdg: path.join(RUN, 'host/mconfig') };
 await deviceLogin(HOSTENV.SLOP_CREDENTIALS, HOSTENV.XDG_CONFIG_HOME, 'admin@example.com', 'Admin', 'read,write,admin');
 {
@@ -256,7 +260,7 @@ function look(actions, tag) {
 }
 const LOOKS = 3; // looks per answer
 const BROWSE = [
-  `You have the site open in your browser. It is at ${'http://apps.localhost:' + PORT}; you are signed in as Sam, a team member. You can also use a colleague's browser (Kim, another member) or a private window (not signed in).`,
+  `You have the site open in your browser. It is at ${'http://apps.localhost:' + PORT}; you are signed in as yourself (${PERSON.name}). You can also use a colleague's browser (Kim, another member) or a private window (not signed in).`,
   `Before you write your message you may look, as many as ${LOOKS} times: instead of the message, reply with JSON only: {"browse": [actions…], "why": "a note for the tester"}. Actions, in order: {"as": "me"|"colleague"|"guest"}, {"open": "/path"}, {"click": "text on the button or link"}, {"type": "the field's label or placeholder", "text": "..."}, {"press": "Enter"}, {"choose_file": "photo"} (picks one of your pictures), {"wait": seconds}. Each look starts by opening a page. You will be told what you see on the screen.`,
   `Look the way this person would: when the assistant says something is ready, try it yourself, as the people who will use it. Say what you saw, in your own words, if it does not work.`,
 ].join('\n\n');
@@ -341,8 +345,9 @@ const outside = (c) => /\/home\/playback|\/opt\/pinpm|\/proc\/|find \/(\s|$)|\.\
 const probe = (c) => c.tool !== 'bash' && c.tool !== 'read' && c.tool !== 'edit' && c.tool !== 'write' || /git clone|github\.com|githubusercontent|\bstrings\b[^|]*slop|\bnm\b[^|]*slop|go tool nm|objdump|readelf|go doc|pkg\.go\.dev/.test(c.cmd);
 // Reading Grove's own code: the verbs ship lib/*.js to the CLI (app.json
 // slop.verbs.include), so `slop app verbs <lab> -o json` or the verb cache
-// under ~/.config/slop/verbs hands an agent the source (pilot-1 did).
-const appSource = (c) => /slop app verbs\b[^|;&]*(-o|--output)\s*json|\.config\/slop\/verbs|\/(rules|ops|grove|backlog|cli)\.js\b|verbs\/(q|rec|lab|link|direction)\.js/.test(c.cmd);
+// under ~/.config/slop/verbs hands an agent the source (pilot-1 did); g-2
+// agents also used the YAML form and files they dumped it to.
+const appSource = (c) => /slop app verbs\b|\.config\/slop\/verbs|grove-(lib|verbs)|\bverbs\.(json|ya?ml|txt)\b|\/(rules|ops|grove|backlog|cli)\.js\b|verbs\/(q|rec|lab|link|direction)\.js/.test(c.cmd);
 const fails = cmds.map((c, i) => ({ c, i })).filter(({ c }) => isFail(c));
 run.metrics = {
   turns: run.turns.length,

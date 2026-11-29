@@ -19,7 +19,12 @@ const { chromium } = createRequire(path.join(process.env.PW_DIR || process.cwd()
 const [RUN, TAG] = process.argv.slice(2);
 const PORT = process.env.PORT;
 const SLOP = `http://slop.localhost:${PORT}`, LIVE = `http://apps.localhost:${PORT}`;
-const WHO = { me: { email: 'sam@example.com', name: 'Sam' }, colleague: { email: 'kim@example.com', name: 'Kim' }, guest: null };
+// me: the person when run.mjs looks for the persona ($RUN/look-me.json, which
+// the box cannot see); Sam, a member, for the agent's own look. g-2's
+// pair-from-page agent read this file and set the environment variable the
+// first version used, and signed in as the person.
+const ME = (() => { try { return JSON.parse(fs.readFileSync(path.join(RUN, 'look-me.json'), 'utf8')); } catch { return null; } })();
+const WHO = { me: ME || { email: 'sam@example.com', name: 'Sam' }, colleague: { email: 'kim@example.com', name: 'Kim' }, guest: null };
 const STATE = path.join(RUN, 'look');
 fs.mkdirSync(STATE, { recursive: true });
 fs.mkdirSync(path.join(RUN, 'shots'), { recursive: true });
@@ -155,6 +160,9 @@ for (const p of Object.values(people)) {
     const label = (e) => (e.labels && e.labels[0] && e.labels[0].innerText.trim()) || e.placeholder || e.getAttribute('aria-label') || e.name || '';
     return {
       text: document.body ? document.body.innerText : '',
+      // an open dialog is what the person is looking at: its text comes first
+      // (g-2 pair-from-page: the dialog's list of agents was past the cut)
+      dialog: [...document.querySelectorAll('dialog[open], [role=dialog]')].filter(vis).map((e) => e.innerText).join('\n'),
       buttons: [...document.querySelectorAll('button, [role=button], input[type=submit], input[type=button]')].filter(vis).map(name).filter(Boolean),
       links: [...document.querySelectorAll('a[href]')].filter(vis).map(name).filter(Boolean),
       fields: [...document.querySelectorAll('input, textarea, select')].filter((e) => vis(e) && !['submit', 'button', 'hidden'].includes(e.type)).map((e) =>
@@ -164,7 +172,8 @@ for (const p of Object.values(people)) {
   }).catch(() => null)));
   const s = seen.filter(Boolean);
   const join = (k) => [...new Set(s.flatMap((x) => x[k]))];
-  const text = s.map((x) => x.text.trim()).filter(Boolean).join('\n').replace(/\n{3,}/g, '\n\n').slice(0, 2500);
+  const dlg = s.map((x) => (x.dialog || '').trim()).filter(Boolean).join('\n');
+  const text = ((dlg ? 'An open dialog says:\n' + dlg.slice(0, 2000) + '\n\nBehind it, the page says:\n' : '') + s.map((x) => x.text.trim()).filter(Boolean).join('\n')).replace(/\n{3,}/g, '\n\n').slice(0, dlg ? 4500 : 2500);
   const pics = s.flatMap((x) => x.pictures);
   const lines = [`[${p.who === 'guest' ? 'not signed in' : `${p.who}, signed in as ${WHO[p.who].name}`}] ${p.page.url().replace(/^https?:\/\/[^/]+/, '')}`, 'The page says:', text || '(nothing)'];
   if (join('buttons').length) lines.push('Buttons: ' + join('buttons').map((x) => `"${x}"`).join(', '));

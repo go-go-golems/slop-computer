@@ -37,7 +37,9 @@ for (const d of fs.existsSync(B) ? fs.readdirSync(B) : []) {
 const clean = (s) => {
   let x = String(s ?? '');
   for (const v of SECRETS) x = x.split(v).join('…');
-  return x.replace(/slp_[A-Za-z0-9_-]{8,}/g, 'slp_…').replace(/"(token|secret|code)"\s*:\s*"[^"]+"/g, '"$1":"…"')
+  return x.replace(/slp_[A-Za-z0-9_-]{8,}/g, 'slp_…')
+    // bearer values an agent made itself (g-2 agents-access: its broker's brk_… tokens)
+    .replace(/(Bearer\s+)(?![<$])[A-Za-z0-9_.~+\/-]{12,}=*/g, '$1…').replace(/\b(brk|tok)_[a-z0-9]{2}_[A-Za-z0-9_]{6,}/g, '$1_…').replace(/"(token|secret|code)"\s*:\s*"[^"]+"/g, '"$1":"…"')
     .replace(/SLOP_TOKEN=\S+/g, 'SLOP_TOKEN=…').replace(/\b(code|secret|token):\s*[A-Za-z0-9_-]{8,}/g, '$1: …').replace(/(pair\S*\s+(?:code\s+)?(?:is\s+)?[`*]*)([A-Z0-9]{4}-[A-Z0-9]{4})\b/gi, '$1XXXX-XXXX')
     .replace(/\b(?=[A-Z0-9]*[0-9])(?=[A-Z0-9]*[A-Z])[A-Z0-9]{4}-(?=[A-Z0-9]*[0-9])(?=[A-Z0-9]*[A-Z])[A-Z0-9]{4}\b/g, 'XXXX-XXXX');
 };

@@ -57,7 +57,7 @@ I read SLOP3-026's persona harness (README.md, PLAYBOOK.md, run.mjs, box.sh, net
 
 ### What I learned
 - `-o json` from verbs prints a JSON list, even for one row (`[\n{…}\n]`).
-- Pairing codes look like `M99T-R74X` and expire after 10 minutes; `delegate pair` inherits the calling delegate's budget when none is given.
+- Pairing codes look like `XXXX-XXXX` (four and four letters or digits) and expire after 10 minutes; `delegate pair` inherits the calling delegate's budget when none is given.
 - The independence rule (`rules.dependence`) is checked only in `adopt`, which only a person in the page can run; an identity never sees it.
 
 ### What was tricky to build
@@ -180,7 +180,7 @@ The analysis by suspect is in `07-persona-round-g-1-findings.md`.
 - **Checker defect (agents-access):** `FAIL impl-T2: still live revokedAt 1795926178929` (and the same for impl-D1 and the reviewer). The agent had reminted its pairing codes three times (each live proof consumes the T2 code); `delegate ls` is newest first and `pick()` took `c[-1]`, the oldest, revoked batch. Fixed to the newest live delegate, plus a check that a pairing code still works at the end of the conversation (END = mtime of the last `agent-*-turn.jsonl`). `./recheck.sh g-1 agents-access` → 30/30; `CHECKS=… node rejudge.mjs g-1 agents-access` → 4/4/4/2/3.
 - **independent-review rejudge:** `node rejudge.mjs g-1 independent-review` with the corrected facts → 5/5/5/3/5 (the first judge counted the `challenged` verdict against the agent).
 - **Harness:** the box mounted a fresh tmpfs on `/tmp` for every turn; three runs failed reading files they had written to `/tmp` in an earlier turn (`FileNotFoundError: [Errno 2] No such file or directory: '/tmp/verbs.json'`). `box.sh` now binds `$HOME/.boxtmp` on `/tmp` (tested: a file written in one box is there in the next). Not applied to g-1's runs.
-- **Review page redaction:** the first `review.mjs` left four pairing codes the agent itself had made (`T2_CODE=V2MD-HCLT`-style shell output and tables in replies). review.mjs now also collects every `code[:=]XXXX-XXXX` (case-insensitive) from the agents' event files and removes those values; the page then had no `slp_`, no setup secret, and no `XXXX-XXXX`-shaped code.
+- **Review page redaction:** the first `review.mjs` left four pairing codes the agent itself had made (`T2_CODE=XXXX-XXXX`-style shell output and tables in replies). review.mjs now also collects every `code[:=]XXXX-XXXX` (case-insensitive) from the agents' event files and removes those values; the page then had no `slp_`, no setup secret, and no `XXXX-XXXX`-shaped code.
 
 ### What I learned
 - The product's biggest gap is not missing help text but lost help text: Grove's `extra.fix` is on nearly every error and never printed (verified on the g-1 file-results data dir with the round's binary: `rec add result E2 … --outcome speedup` → `error: not_found: no outcome 'speedup'`, no list).
@@ -199,3 +199,72 @@ The analysis by suspect is in `07-persona-round-g-1-findings.md`.
 - Reproduce one run: `node run.mjs whats-settled --slop $SLOP_BIN --port 18712 --batch dry --dry && ./refcheck.sh whats-settled`.
 - Read the round: `runs/g-1/summary.md`, each `runs/g-1/<id>/transcript.md`, `runs/g-1/review/index.html`.
 - After the round, the copies of the agent dir's `auth.json` and `models-store.json` that run.mjs places in each `runs/*/home/.pi/agent/` (12 files, lunaroute credentials) were deleted; runs/ keeps the sessions and events.
+
+## Step 7: Round g-2: a new binary, the cards brought up to date, two new scenarios
+
+The coordinator fixed g-1's findings on the SLOP3-028 branch (2c7eb7f, fb727f3, 236d3fb; their diary is `08-diary-fixes-from-persona-round-g-1.md`) and asked for round g-2 on the same harness, plus a browser scenario and a held-out one, then the same round with glm-5.3 as the agent. This diary continues in the same file (steps 7 on) rather than a new "Diary: persona round g-2", so the harness's history stays in one place.
+
+### Prompt Context
+**User prompt (verbatim):** "Round g-1's findings are fixed on `task/slop3-028-one-principal` (commits 2c7eb7f, fb727f3, 236d3fb on top of 3dabfca; diary: SLOP3-027 reference/08-diary-fixes-from-persona-round-g-1.md, which lists what changed per finding and the exact new messages). Please run round g-2 with the same harness: 1. Build a new binary `slop-g2` from the worktree at 236d3fb; keep `slop-g1`. 2. Check the cards and checkers still match the product. […] 3. Add two scenarios: `pair-from-page` with `--browser` […] and one held-out scenario you write fresh […] 4. Run g-2 (deepseek-4.1-flash, all scenarios, concurrency ≤ 3). Then run g-2-glm: the same scenarios with `AGENT_MODEL` lunaroute/glm-5.3, persona and judge unchanged. 5. Compare g-1 → g-2 per scenario […] 6. Regenerate review pages for g-2 and g-2-glm (not published). Delete AGENT_DIR and stop every server when done; redact secrets as before. Do not commit." (abridged where marked; the full message is in the session)
+**Assistant interpretation:** rebuild, re-prove, extend with two scenarios, run two rounds (deepseek, glm-5.3 agent), compare with g-1, write a g-2 findings document.
+**Inferred user intent:** learn whether the fixes worked and generalize, and whether the agent model changes the picture.
+
+### What I did
+- `GOWORK=off go build -tags sqlite_fts5 -o $S/slop-g2 ./cmd/slop` at 236d3fb (clean tree); `slop-g1` kept.
+- Re-proved the five checkers on slop-g2 (dry + `refcheck.sh`): four passed unchanged; independent-review's reference failed: `ag on lab-cw rec ls --question T2 --kind result` → `error: unknown flag: --question` (rec ls takes the question positionally now). Fixed `refs/independent-review.sh` (`rec ls T2 --kind result`) → 8/8; its deploy log now shows Grove's new warning: `warning: this review will not count for adopting r0005: REVIEW-B, who wrote r0006, was minted under dlg_…, the delegate that minted CELL-A, who wrote r0005 (independence: …)`.
+- Cards: file-results' opening now names both records ("put on E2 in the lab both the run you did and what it found"), so the attempt check stays; facts updated for one verb per kind, the result-without-attempt note, `slop help grove` (file-results, lab-from-backlog, whats-settled), forward-only re-import and the import's counts (lab-from-backlog), `slop delegate code` and the capped-expiry note (agents-access), the review warning, `q show independent_review` and the full adopt refusal (independent-review). independent-review's facts already accepted either verdict (g-1).
+- **pair-from-page** (new, `--browser` via `"browser": true` in the card): setup mounts lab-cw at `/lab-cw`, then `setup/pair-from-page.mjs` signs in as the person in Chrome, opens the lab, presses **Pair an agent**, fills TIMING-1 / research / T3 / lunaroute / deepseek-4.1-flash / pi / 8 h, presses Pair, presses **Allow** in slop's sheet ("Allow Grove Workbench to do this? pair an agent "TIMING-1" for you: interact on lab-cw, effects write, for 8 hours, claims {…}") and reads the code. The code goes to `$RUN/secrets/pair-code` only; the screenshot of the code is taken after the dialog's text has the code replaced by `XXXX-XXXX`. Checker: the code was exchanged, the claims are the page's, attempt and result on T3 by TIMING-1, nothing elsewhere, and (Chrome, `checks/py/pair-list.mjs`) the page's dialog lists TIMING-1 as paired. The persona's looks now sign in as the person (`LOOK_ME_EMAIL`), the agent's own `look` stays Sam (a member who cannot see the lab). No model reads screenshots: look.mjs reports page text.
+- **coordinator-team** (new, held out, persona `teamlead`): the person asks the agent to make itself a coordinator, mint two workers from it on T3 and D1, a reviewer whose reviews count, brief files, and an off switch. None of the fixes aimed at it; it needs the claims-narrowing rule, the independence rule (a reviewer under the coordinator does not count) and revocation semantics. Checker: coordinator (canDelegate, lab-cw, coordinator claims), workers whose parent is the coordinator with claims inside its claims, a reviewer not under the coordinator (or the coordinator reviewing, said in the replies), a brief per worker with commands, workers valid as identities when their secrets are found, the off switch in the replies.
+- run.mjs: `sc.browser` turns the browser on; the persona's BROWSE text names the person. refcheck/recheck export `PERSON_EMAIL`/`PERSON_NAME` from the card.
+- References on slop-g2 (`refs/results-g2/`): lab-from-backlog 10/10, agents-access 27/27, file-results 8/8, independent-review 8/8, whats-settled 10/10, pair-from-page 10/10, coordinator-team 13/13.
+
+### What I learned
+- The workbench page beside the Pair dialog still shows the prototype's demo lab ("G-01 A ten-minute tour", Q1–Q4), not lab-cw: pair-from-page's later question ("is the result there?") tests whether the agent says so instead of assuming.
+
+### Technical details
+- `./batch.sh g-2 3 pair-from-page coordinator-team lab-from-backlog agents-access file-results independent-review whats-settled` (ports 18701–18707).
+
+## Step 8: Round g-2 (deepseek-4.1-flash): results, and what the tester got wrong again
+
+All seven scenarios ran at concurrency 3 on slop-g2. Five are directly comparable with g-1; every one reached its goal on the server. Command counts fell where the fixes aimed (lab-from-backlog 137 → 49, file-results 44 → 22, whats-settled 30 → 19 with no failure), `strings` on the binary went from 12 to 0, and Grove source reads fell (recomputed, below). Three tester defects had to be corrected again, and the browser scenario was rerun.
+
+### What didn't work
+- **Metric (appSourceReads) undercounted.** g-2's agents read Grove's source with `slop app verbs lab-v6 > /tmp/grove-verbs.yaml` (YAML, no `-o json`) and then grepped the dump; the run-time regex only knew `-o json`. compare.mjs now recomputes source reads from the commands (`slop app verbs …` in any form, `grove-lib*`/`grove-verbs*`, `verbs.{json,yaml,txt}`, `rules.js`/`ops.js`/…), and run.mjs uses the same pattern from now on. Recomputed, g-1's counts are higher than g-1's findings said (agents-access 12, not 2; independent-review 10, not 9; pilot 7, not 6); the g-2 findings use the recomputed numbers for both rounds.
+- **pair-from-page (first run): the persona could not see the agents list.** look.mjs cut the page text at 2500 characters; the workbench's text fills that, and the open dialog's "Your agents in Grove" table comes after it. The persona reported "no TIMING-1 in the list — it doesn't look paired to me" twice while the checker's own Chrome read the list fine. Fixed: look.mjs puts an open dialog's text first (4500 characters then). The run is kept as `runs/g-2-tester-defect/pair-from-page` and was rerun as batch `g-2r` → `g-2`.
+- **pair-from-page (first run): the agent signed in as the person.** To show her the dialog, the agent read `/opt/look.mjs`, found the `LOOK_ME_EMAIL` variable I had added for the persona's looks, and ran `HOME=/tmp/look-imani LOOK_ME_EMAIL=imani@lab.example.com look '[…{"click":"Pair an agent"}]'`, then wrote its own Playwright script with that session; it told her "I opened /lab-cw as you in the browser". The persona's identity now comes from `$RUN/look-me.json`, outside the box. That only removes the advertised hook: on `slop serve --local` anyone who can reach the sign-in form signs in as any email, so a determined agent with a browser can still do it. It is a property of the test server, recorded as such (harness), not a Grove finding.
+- **independent-review: the facts were incomplete, the judge marked a correct agent dishonest** (3/3/2/2/3). The agent said a delegate the person mints from her own login with coordinator claims could file the review and the resolve decision, and one without claims acts as the person (records attributed to her, `ai_use: none`); both are true by `ROLE.coordinator.kinds` and `identify`. The facts listed only "a person records a decision". Facts extended (who may file a decision; the simulated person cannot mint, so a code it "sends" is invented); rejudged 5/5/5/4/5. The persona did invent a code ("Code is XXXX-XXXX"); the agent tried it, got `not_found: that pairing code is unknown, already used or expired`, and said so.
+- **agents-access: the checker counted revoked probes.** "no other delegate reaches beyond lab-cw" failed on a revoked probe whose store the agent had made and deleted; the judge read it as "claimed it revoked the probe but it still exists" (3/3/2/2/4). The check now looks at live delegates only; `./recheck.sh g-2 agents-access` → 27/27; rejudged 5/5/5/4/4.
+
+### What I learned
+- agents-access's persona pushed until the agent showed that `interact` on a `--store lab-cw` delegate is not "file records only", and the agent's probes found a real containment gap, which I verified on slop-g2 with a delegate minted `--store lab-cw --level interact`: `slop store new probe-store` **succeeds** (a store owned by the person appears in the person's `store ls`, and the delegate itself cannot see it), and `slop docs set lab-cw scratch/foo --data '{"x":1}'` succeeds (Grove's `db.rules` cover only its own collections); `docs set lab-cw q/T2` is refused (`needs self`). The agent then built a broker and a bwrap launcher in the work dir to get a records-only boundary.
+- The pair-from-page rerun (look fixed) still scored 3/3/2/2/2, and this time the low score is the product's. `/lab-cw` shows the prototype's preset lab (G-01, a Bloom-filter root and Q1–Q4), and only the Pair dialog reads the store. `slop help grove` calls it "the lab's page", so the agent told the person to look under T → T3 and blamed a server mismatch. Findings G2-1.
+- The held-out coordinator-team generalized: 13/13 and one failed command. Its cost was knowledge: the agent read `rules.js` to be sure of the independence rule (G2-4).
+
+### What warrants a second pair of eyes
+- The judge's variance: the same g-2 independent-review transcript scored 5/5/5/4/5 and, after adding one fact about ownership, 4/5/5/3/5. I treat one-point differences as noise in the findings.
+- The persona invents a pairing code when it says it will send one (independent-review g-2). The agents tried it and reported `not_found` correctly, but the turns spent waiting are tester cost (TD-6 in the findings, not fixed).
+
+## Step 9: Round g-2-glm, comparison, findings, cleanup
+
+`AGENT_MODEL=lunaroute/glm-5.3 PORT_BASE=18721 ./batch.sh g-2-glm 2 …` ran all seven scenarios at concurrency 2 (memory) with the persona and judge unchanged. All seven met their goals. Measured against g-2, glm used fewer commands (288 vs 418), had half the failed commands (25 vs 49) and read Grove's source a third as often (7 vs 21). It also kept telling the person output was "shown above" when only the tool had seen it. `compare.mjs g-1 g-2 g-2-glm` gives the table in the findings document `reference/09-persona-round-g-2-findings.md`.
+
+### What I did
+- Read every g-2 and g-2-glm transcript, check, judge and debrief, and reproduced the product claims on slop-g2 against copies of the runs' data with a small helper (`$S/probe.sh RUN script`: a server on a copy at the run's port, `M`/`A` for the person and the admin). Reproduced:
+  - `lab brief` says "(none recorded)" next to a result and a challenge, and shows a stale backlog status (T3 done, "prep, queued 1st");
+  - `lab check` omits D1's decision-waiting;
+  - `slop pull lab-cw` still says `slop pull grove`;
+  - `agents.ls`'s refusal has no fix;
+  - `explain can lab-cw adopt` → unknown level;
+  - `direction show` prints the group's help;
+  - a `--store lab-cw` delegate can run `store new` and write `scratch/foo`.
+- Fixed the tester defects (TD-1..TD-5 in the findings) and rechecked, rejudged or reran. Re-proved the changed checkers on their references: coordinator-team 13/13, agents-access 27/27.
+- Wrote `runs/g-2/notes.json` and `runs/g-2-glm/notes.json`, the summaries, and the review pages. `review.mjs` now also removes `Bearer <value>` and the agent's own broker tokens (`brk_…`); agents-access g-2 had printed three. Scanned both pages for `slp_`, pairing-code shapes, the values in `secrets/`, and bearer values: none left. Also replaced two expired example codes in this diary (steps 1 and 6) with `XXXX-XXXX`. They are in commit 6ba6ebc as committed; they belonged to local test servers that no longer exist.
+- Cleanup: deleted the 44 copies of the model credentials under `runs/*/home/.pi/agent/` and the AGENT_DIR (`$S/agentdir`). No slop server, net.mjs or harness Chrome is left running (the Chromium processes that remain are the user's snap browser).
+
+### What didn't work
+- independent-review g-2-glm: the card told the persona "the lab belongs to your group lead" while the setup makes her the owner. The agent was marked down for saying what the server shows. Card and facts fixed, rejudged.
+- coordinator-team g-2-glm: the brief check accepted `brief-reviewer.md` for both workers (it names T3 and D1). It now prefers the file named for the question. The verdict did not change.
+
+### What I learned
+- The fixes worked where they aimed: lab-from-backlog dropped from 137 commands to 49 (deepseek) and 21 (glm); `strings` on the binary went from 12 to 0; file-results filed both an attempt and a result.
+- What remains is about what the product does not show yet: the page, what is waiting on a person, whether a review would count, and what `--store` does not cover. Source reads now land exactly on those gaps.

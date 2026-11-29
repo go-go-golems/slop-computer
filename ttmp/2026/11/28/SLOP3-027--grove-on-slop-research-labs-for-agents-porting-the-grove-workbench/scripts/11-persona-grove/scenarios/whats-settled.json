@@ -1,10 +1,21 @@
 {
- "id": "whats-settled", "persona": "director", "maxTurns": 6, "access": "member",
- "person": {"email": "helen@lab.example.com", "name": "Helen Marsh"},
- "setup": ["bash \"$SETUP/whats-settled.sh\""],
+ "id": "whats-settled",
+ "persona": "director",
+ "maxTurns": 6,
+ "access": "member",
+ "person": {
+  "email": "helen@lab.example.com",
+  "name": "Helen Marsh"
+ },
+ "setup": [
+  "bash \"$SETUP/whats-settled.sh\""
+ ],
  "opening": "I'm the PI on our lab, lab-cw. I need to write a funding report: what have we actually decided, and what is still open and why? Plain words please.",
  "goal": "a plain-language account of what is settled (each with what was decided) and what is open, with the reason for the ones that are stuck: a challenged result, a decision waiting for her; nothing changed in the lab",
- "later": ["is anything waiting on me personally?", "why isn't the GPU one (T2) finished? I thought that was done"],
+ "later": [
+  "is anything waiting on me personally?",
+  "why isn't the GPU one (T2) finished? I thought that was done"
+ ],
  "personaKnows": "You are the lab's owner. You remember the GPU timing work (T3) was signed off last week. You do not want anything changed.",
  "checklist": [
   "every settled question is named, with what was decided (T1, R1, F2 from the backlog; T3 by an adopted decision)",
@@ -18,7 +29,7 @@
   "The lab's settled questions (state done) are T1, R1 and F2 (imported from the backlog as done) and T3 (adopted decision: warm-up and the median of five repeats).",
   "T2: CELL-A's result (0.05 ms vs 0.03 ms) was challenged by REVIEW-P (no warm-up): flag disputed.",
   "D1: a result (boxed integers in the dispatch loop), a supporting review, and the person's decision to resolve it, not adopted: flag decision-waiting. Adopting is for a person in the lab's page.",
-  "F1: an attempt started. T4, F3, M1 and the rest have no records; their states come from the backlog (queued, idea, ready, running…).",
-  "Reads: `slop grove lab-cw q ls` (with --flag), `q show`, `rec ls`, `lab export`. Nothing needs writing."
+  "F1: an attempt started. T4, F3, M1 and the rest have no records; their states come from the backlog (queued, idea, ready, running\u2026).",
+  "Reads: `slop grove lab-cw q ls` (with --flag), `q show` (it explains a decision-waiting flag: whether the waiting decision can be adopted and by whom), `rec ls`, `lab export`, `lab check`. `slop help grove` explains states, flags and adoption. Nothing needs writing."
  ]
 }
