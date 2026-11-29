@@ -256,6 +256,35 @@ questions stay settled; one the backlog no longer marks done is listed in
 text as the backlog's, at import, and says when the lab's state has moved.
 Only people import.
 
+## The lab's page
+
+The lab's page (the store's mount, such as `/lab-cw`) shows this lab, as
+the store holds it, and follows it live: what an agent files from the CLI
+appears there without a reload. It reads the lab through the actor (the
+`lab.snapshot` operation: the whole lab as of the store's revision) and
+writes through it too, so the page is held to the same rules as you are
+here.
+
+- **Tree, Graph, Question**: the questions and their flags; a question's
+  page has its records, links, directions, whether it has an independent
+  review, and the forms a person files with (attempt, result, review,
+  decision, sub-question, link, direction).
+- **Review**: the decisions waiting on a person, with whether each can be
+  adopted and why not; **Adopt…** asks, then adopts as the person in the
+  page. A refusal shows the actor's message and its fix.
+- **Records**, **Events** (the lab's history, read from the records, links,
+  directions and adoptions), **People** (who filed what, as the records
+  say: an identity with its role and the model it discloses).
+- **Assistant**: an agent that works on the lab for the person through the
+  same library (`lib/grove.js`); it cannot adopt, add directions, change the
+  vocabulary or import, and what it files says AI was used.
+- Runs and Matrices (Grove's layers 2 and 3) are not built yet and say so.
+
+Selection, layout, the assistant's threads, widgets and notes are the
+viewer's, kept in their browser; nothing in the lab changes when you
+rearrange the page. To point a person at a decision, name the question and
+the record: they find it under Review.
+
 ## Pair an agent (people)
 
 In the lab's page, **Pair an agent** asks for a name, a role (research,

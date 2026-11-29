@@ -431,6 +431,57 @@ function covers(L, scope, q) {
   return scope.questions.some(s => s === q || (scope.subtree && under(L, q, s)));
 }
 
+// ------------------------------------------------------------------ events and contributors
+// events: the lab's history, derived (design open question 9): every record,
+// correction, withdrawal, question, link, direction and adoption carries
+// when and by whom, so the log is read from them; nothing writes an event.
+// Oldest first. at is what the document holds: ms since 1970, or an
+// imported date as text.
+const atMs = at => typeof at === 'number' ? at : at ? (Date.parse(at) || 0) : 0;
+function events(L) {
+  const E = [];
+  const add = (at, by, type, text, ref, question) => E.push({ at: at == null ? null : at, by: by || null, type, text, ref: ref || null, question: question || null });
+  const byOf = r => (r.by || []).map(b => b.label || b.id).join(', ') || null;
+  for (const id of L.order) {
+    const q = L.q[id];
+    add(q.at, q.by, 'question', `${id} added${q.parent ? ' under ' + q.parent : ''}: ${q.title}`, id, id);
+    if (q.adopted) add(q.adopted.at, q.adopted.by, 'adopt', q.adopted.imported ? `${id} imported as ${q.state} (${q.adopted.decision})` : `adopted ${q.adopted.decision}: ${id} is ${q.state}`, q.adopted.decision, id);
+  }
+  for (const id of L.rorder) {
+    const r = L.records[id];
+    if (r.kind === 'question') continue;   // the question event says it
+    const what = r.outcome || r.verdict || r.action || r.phase;
+    const text = r.supersedes ? `${r.id} corrects ${r.supersedes} (${r.kind} on ${r.question}): ${r.title}`
+      : `${r.kind} ${r.id} on ${r.question}${what ? ' (' + what + (r.target ? ' ' + r.target : '') + ')' : ''}: ${r.title}`;
+    add(r.at, byOf(r), r.supersedes ? 'correct' : 'record', text, r.id, r.question);
+  }
+  for (const w of Object.values(L.withdrawn)) { const r = L.records[w.record]; add(w.at, w.by, 'withdraw', `withdrew ${w.record}: ${w.why}`, w.record, r && r.question); }
+  for (const l of Object.values(L.links)) add(l.at, l.by, 'link', `${l.origin} ${l.verb} ${l.target}: ${l.reason}`, l.origin, l.origin);
+  for (const d of Object.values(L.directions)) add(d.at, d.by, 'direction', `direction ${d.id} from ${d.person}${d.quote ? ': “' + d.quote + '”' : d.title ? ': ' + d.title : ''}`, d.id, (d.questions || [])[0]);
+  return E.map((e, i) => [e, i]).sort((a, b) => atMs(a[0].at) - atMs(b[0].at) || a[1] - b[1]).map(x => x[0]);
+}
+
+// contributors: who filed the lab's records, as the records say (by, and
+// for an identity its delegate's disclosure in tools): the identities a
+// page can show without reading slop's delegates.
+function contributors(L) {
+  const C = {};
+  for (const id of L.rorder) {
+    const r = L.records[id];
+    for (const b of r.by || []) {
+      const c = C[b.id] || (C[b.id] = { id: b.id, label: b.label || b.id, roles: [], parent: b.parent || null, lineage: b.lineage || [], model: null, records: 0, kinds: {}, questions: [], first: r.at, last: r.at });
+      for (const x of b.roles || []) if (!c.roles.includes(x)) c.roles.push(x);
+      c.records++; c.kinds[r.kind] = (c.kinds[r.kind] || 0) + 1;
+      if (!c.questions.includes(r.question)) c.questions.push(r.question);
+      const t = (r.tools || []).find(x => x && x.kind === 'model');
+      // an identity's disclosure is its model; a person's record that used AI (the page's assistant) counts as assisted
+      if (t && r.ai_use === 'used') { if (ROLES.some(x => (b.roles || []).includes(x))) c.model = [t.provider, t.name].filter(Boolean).join(' ') + (t.client ? ' · ' + t.client : ''); else c.assisted = (c.assisted || 0) + 1; }
+      if (atMs(r.at) >= atMs(c.last)) c.last = r.at;
+    }
+  }
+  return Object.values(C).map(c => Object.assign(c, { kind: c.roles.some(x => x === 'person' || x === 'import') ? 'person' : ROLES.some(x => c.roles.includes(x)) ? 'identity' : 'other' }));
+}
+
 // ------------------------------------------------------------------ transactions
 // tx: a copy of L that write rules change, and the writes they made.
 function tx(L, who, now, opts) {
@@ -735,6 +786,7 @@ function adopt(t, a) {
 module.exports = {
   fail, near, unknown, clone, DEFAULT_CONFIG, KINDS, ROLES, ROLE, RANK, ID,
   empty, load, flags, node, find, records, links, brief, check, page, exportText, current, isCurrent, covers, dependence,
+  events, contributors, atMs, waiting,
   reviewProblem, adoptProblems, independentReview, INDEPENDENT, INDEPENDENT_RULE, forward, preflight,
   tx, setConfig, questionPut, recordAdd, recordCorrect, recordWithdraw, linkAdd, linkRm, directionAdd, adopt,
 };

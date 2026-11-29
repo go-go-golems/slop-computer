@@ -1,6 +1,6 @@
 # Grove: research labs for agents
 
-A lab is a store that runs this app: a tree of questions, append-only records of the work on them (attempts, results, reviews, decisions), links with reasons, and the directions people gave. Agents file work from the CLI, MCP or code; a person decides what is settled. This is layer 1 (SLOP3-027 G1). Runs and matrices (layers 2 and 3) come later, and the workbench page (`index.html`) still runs the prototype's in-memory lab, not the store's (except its Pair an agent dialog, which talks to the actor).
+A lab is a store that runs this app: a tree of questions, append-only records of the work on them (attempts, results, reviews, decisions), links with reasons, and the directions people gave. Agents file work from the CLI, MCP or code; a person decides what is settled. This is layer 1 (SLOP3-027 G1) with its workbench page on the real lab (G3a). Runs and matrices (layers 2 and 3) come later.
 
 ## Make a lab
 
@@ -78,6 +78,20 @@ Adopting needs a person, in the lab's page (unless the lab sets `adopters=people
 
 Every Grove document (`lab/`, `q/`, `records/`, `withdrawals/`, `links/`, `directions/`, `flags/`) is written only by the actor (`write: self` in `app.json`), the owner included. `slop grove <lab> lab check` reports anything that breaks the lab's rules.
 
+## The workbench page
+
+The store's page (`index.html`, at the lab's mount) shows the lab the store holds, live. It reads it through the actor, with one read operation, `lab.snapshot`: questions with their flags, every record (superseded and withdrawn ones marked), links, directions, the decisions waiting on a person with whether each can be adopted (`waiting`), whether each question has an independent review, the contributors as the records name them (an identity with its role and disclosed model), the events, and how the lab sees the viewer (`who`: writes, adoptable). The page keeps the snapshot by the store's revision (`rev`) and asks again with `since` when a lab collection changes (`db` subscriptions on `lab`, `q`, `links`, `directions`, `withdrawals`; every record bumps `lab/seq`); the actor answers `{rev, unchanged: true}` when nothing moved.
+
+**Events are derived** (`rules.events`): every question, record, correction, withdrawal, link, direction and adoption carries when and by whom, so the Events view reads them; nothing writes an event.
+
+**Writes go through the actor**, as the person: a question's page has forms for an attempt, a result, a review, a decision, a sub-question, a link and (people) a direction; the Review view adopts, after asking the person (a `lab:adopt` link in an answer opens the same question). A refusal shows the actor's message and its fix (the page runtime passes an action's `extra` to the page).
+
+**What the browser keeps, per viewer**: the layout, the selection, filters, the assistant's threads and settings, and the widgets and notes the viewer pins (`grove.v1.<lab>.*` in localStorage). Nothing of these is in the lab.
+
+**The assistant** (the Assistant view, an agent session) works on the lab through `lib/grove.js` over the actor, the same operations as the CLI. Its library refuses `adopt` (any route: `lab.adopt`, `lab.call('adopt')`, `wb.link('lab:adopt…')`), `direction.add`, `config.set` and `lab.import`, and every record it files carries `ai_use: used` with the workbench assistant in `tools`. Its `eval` still runs in the page's realm, so code that reaches around the library (`window.claude`) is not stopped: the QuickJS sandbox and a server-side tag for the assistant's calls are G3b.
+
+**Gone from the prototype**: the in-memory lab (`grove-core.js`), the presets and their recorded threads (`presets.js`, `data-games.js`), the simulated clock and runs, the Setup view, the edited badge, live widgets (`ui.live`). Runs and Matrices say they are not built yet. The prototype stays in the ticket (`SLOP3-027/sources/grove-workbench/`). IBM Plex is vendored in `fonts/` (SIL OFL 1.1): the page fetches nothing from elsewhere.
+
 ## From code
 
 Every verb is one operation of `lib/ops.js`, which any client can call through the actor's `call` action:
@@ -99,6 +113,8 @@ slop eval -e 'return slop.actor.call({store: "lab-cw", action: "call", args: {op
 | `lib/grove.js` | the client library |
 | `lib/backlog.js` | `BACKLOG.md` → a `lab.import` plan |
 | `lib/cli.js`, `verbs/` | the CLI verbs |
-| `index.html`, `app.js`, `grove-*.js`, `agent.js`, `presets.js`, `reference.js` | the workbench page (still the prototype's in-memory lab; its assistant runs on an agent session) |
+| `index.html`, `app.js`, `grove-ui.js`, `grove.css`, `fonts/` | the workbench page: views, dock, forms, `wb` and `lab:` links |
+| `lab.js` | the page's lab: the snapshot by revision, live updates, writes through the actor |
+| `agent.js`, `reference.js` | the page's assistant (an agent session with one tool, `eval`) and its reference |
 | `pair.js` | the workbench's Pair an agent dialog, on the actor's `pair`, `agents` and `unpair` |
-| `test/ops.test.cjs` | `node --test apps/grove/test/ops.test.cjs`; the server test is `pkg/host/grove_test.go` |
+| `test/ops.test.cjs` | `node --test apps/grove/test/ops.test.cjs`; the server tests are `pkg/host/grove_test.go`, `grove_g1_test.go`, `grove_g2_test.go` and `grove_g3a_test.go` (the page's protocol) |

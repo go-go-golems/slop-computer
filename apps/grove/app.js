@@ -1,17 +1,27 @@
-/* Grove workbench: header, dock, views, the workbench API (wb) and lab: links. */
+/* Grove workbench (SLOP3-027 G3a): the header, the dock, the views of one lab, the workbench API (wb) and lab: links.
+   The lab is GroveLab's snapshot of the store (lab.js), live; every write goes through the lab's actor, and a
+   refusal shows the actor's message and fix. What stays in this browser, per viewer: the layout, the selection,
+   the filters, and the widgets and notes this viewer pins. */
 (function () {
 'use strict';
-const { h, svg, esc, md, hl, ui, renderWidget, stateMark } = GroveUI;
-const G = Grove;
+const { h, svg, md, hl, ui, renderWidget, stateMark } = GroveUI;
+const Lab = GroveLab;
+const { GroveError, near, refusal } = Lab;
 const store = {
   get(k, d) { try { const v = localStorage.getItem('grove.v1.' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('grove.v1.' + k, JSON.stringify(v)); } catch { /* storage unavailable: this page load only */ } },
 };
+// per viewer and per lab, in this browser
+const labKey = k => (Lab.S ? Lab.S.store : '-') + '.' + k;
+const local = {
+  widgets: () => store.get(labKey('widgets'), []),
+  setWidgets: ws => store.set(labKey('widgets'), ws),
+  notes: () => store.get(labKey('notes'), ''),
+  setNotes: t => store.set(labKey('notes'), String(t)),
+};
 
 const App = window.GroveApp = {
-  lab: null, you: null, preset: null, store,
-  sel: { q: null, rec: null, run: null, matrix: null },
-  hl: new Set(), hlNote: '', playing: false, speed: 10, layout: null, layoutName: null, cache: {}, baseVersion: 0, loading: false,
+  store, local, sel: { q: null, rec: null }, hl: new Set(), hlNote: '', layout: null, layoutName: null, cache: {}, pendingAdopt: null,
 };
 
 // ------------------------------------------------------------------ small helpers
@@ -23,34 +33,108 @@ const segc = (labels, on, init = 0) => {
 };
 const tog = (label, on, init) => { const b = h('button', { class: 'tog' + (init ? ' on' : ''), type: 'button' }, label); b.onclick = () => { b.classList.toggle('on'); on(b.classList.contains('on')); }; return b; };
 const markOf = state => {
-  const c = App.lab.S.config;
+  const c = Lab.S.config;
   if (c.marks && c.marks[state]) return c.marks[state];
   if (state === c.settled) return 'filled';
   if (state === 'partial') return 'half';
-  if (state === 'background') return 'dotted';
+  if (state === 'background' || state === c.group) return 'dotted';
   return 'hollow';
 };
-const flagChip = f => ({ running: h('span', { class: 'chip live' }, 'running'), disputed: h('span', { class: 'chip bad' }, 'disputed'), 'fresh-review-needed': h('span', { class: 'chip bad' }, 'fresh review'), 'decision-waiting': h('span', { class: 'chip ink' }, 'decision waiting') }[f] || h('span', { class: 'chip' }, f));
-const whoEl = a => h('span', { class: 'who' + (App.lab.isPerson(a) ? ' person' : '') }, a);
+const flagChip = f => ({ disputed: h('span', { class: 'chip bad' }, 'disputed'), 'fresh-review-needed': h('span', { class: 'chip bad' }, 'fresh review'), 'decision-waiting': h('span', { class: 'chip ink' }, 'decision waiting') }[f] || h('span', { class: 'chip' }, f));
+const byText = r => (r.by || []).map(b => b.label || b.id).join(', ');
+const whoEl = a => h('span', { class: 'who' + (a && Lab.isPerson(a) ? ' person' : ''), title: a || '' }, Lab.label(a) || '—');
 const qlink = (k, text) => h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:select?id=' + encodeURIComponent(k) }, text || k);
+const rlink = (k, text) => h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:record?id=' + encodeURIComponent(k) }, text || k);
 const dfs = () => {
-  const S = App.lab.S; const out = [];
-  const kids = {}; for (const k of S.order) { const p = S.questions[k].parent; (kids[p || ''] = kids[p || ''] || []).push(k); }
-  const walk = (k, d) => { out.push([k, d]); (kids[k] || []).forEach(c => walk(c, d + 1)); };
-  (kids[''] || []).forEach(r => walk(r, 0));
-  return { out, kids };
+  const S = Lab.S; const out = [];
+  const walk = (k, d) => { out.push([k, d]); (S.kids[k] || []).forEach(c => walk(c, d + 1)); };
+  (S.kids[''] || []).forEach(r => walk(r, 0));
+  // a question whose parent is missing still shows, at the root
+  const seen = new Set(out.map(x => x[0])); for (const k of S.order) if (!seen.has(k)) out.push([k, 0]);
+  return { out, kids: S.kids };
 };
+const attention = f => f.includes('decision-waiting') || f.includes('disputed') || f.includes('fresh-review-needed');
+const waitingCount = () => Lab.S.order.filter(k => attention(Lab.flags(k))).length;
 App.toast = (text, bad) => {
   const box = document.querySelector('.toasts'); if (!box) return;
   const t = h('div', { class: 'toast' + (bad ? ' bad' : '') }, text); box.append(t);
-  setTimeout(() => t.remove(), bad ? 5200 : 2600);
+  setTimeout(() => t.remove(), bad ? 6500 : 2600);
 };
 App.markOf = markOf;
+// a refusal as the page shows it: the actor's message, then its fix
+const refusalEl = r => h('div', { class: 'refusal', role: 'alert' }, h('b', null, r.code === 'permission_denied' ? 'Refused' : 'Not done'), ' · ', r.message, r.fix ? h('div', { class: 'fix' }, h('span', { class: 'k' }, 'fix'), ' ', r.fix) : null);
+const notesEl = (list, cls) => (list || []).length ? h('ul', { class: 'said ' + (cls || '') }, list.map(x => h('li', null, x))) : null;
+
+// form: a small form whose submit calls the actor. fields: [{name, label, type, options, value, required, placeholder}].
+// It keeps its own node across refreshes, so a live update never wipes what the person typed.
+function form(title, fields, submit, o = {}) {
+  const out = h('div', { class: 'fout', 'aria-live': 'polite' });
+  const inputs = {};
+  const row = f => {
+    let input;
+    if (f.type === 'select') input = h('select', { name: f.name }, (f.options || []).map(x => { const [v, l] = Array.isArray(x) ? x : [x, x]; return h('option', { value: v, selected: v === f.value ? true : null }, l); }));
+    else if (f.type === 'textarea') input = h('textarea', { name: f.name, rows: 3, placeholder: f.placeholder || null });
+    else if (f.type === 'checks') input = h('div', { class: 'checks' }, (f.options || []).map(x => { const [v, l] = Array.isArray(x) ? x : [x, x]; return h('label', null, h('input', { type: 'checkbox', value: v }), ' ', l); }));
+    else input = h('input', { name: f.name, type: 'text', placeholder: f.placeholder || null, required: f.required ? true : null });
+    if (f.value != null && f.type !== 'select' && f.type !== 'checks') input.value = f.value;
+    inputs[f.name] = { f, input };
+    return f.type === 'checks' ? h('div', { class: 'frow wide', role: 'group', 'aria-label': f.label }, h('span', null, f.label), input) : h('label', { class: 'frow' }, h('span', null, f.label), input);
+  };
+  const el = h('form', { class: 'gform', onsubmit: async e => {
+    e.preventDefault();
+    const v = {};
+    for (const [k, { f, input }] of Object.entries(inputs)) {
+      if (f.type === 'checks') v[k] = [...input.querySelectorAll('input:checked')].map(x => x.value);
+      else { const x = input.value.trim(); if (x !== '') v[k] = x; }
+    }
+    btn.disabled = true; out.replaceChildren(h('p', { class: 'note' }, 'Asking the lab…'));
+    try {
+      const r = await submit(v);
+      out.replaceChildren(h('p', { class: 'ok' }, typeof o.done === 'function' ? o.done(r) : 'Done.'), notesEl(r && r.warnings, 'warn'), notesEl(r && r.notes));
+      if (!(r && r.warnings && r.warnings.length)) for (const { f, input } of Object.values(inputs)) { if (f.type === 'checks') input.querySelectorAll('input').forEach(x => { x.checked = false; }); else if (f.type !== 'select' && f.keep !== true) input.value = f.value || ''; }
+    } catch (err) { out.replaceChildren(refusalEl(refusal(err))); }
+    btn.disabled = false;
+  } }, h('div', { class: 'fhead' }, h('b', null, title), o.sub ? h('span', { class: 'note' }, o.sub) : null), fields.map(row));
+  const btn = h('button', { class: 'btn primary sm', type: 'submit' }, o.submit || 'Save');
+  el.append(h('div', { class: 'actions' }, btn, o.cancel ? h('button', { class: 'btn sm', type: 'button', onclick: o.cancel }, 'Close') : null), out);
+  return el;
+}
+
+// the forms a person (or an identity) writes with, on one question
+function recordForm(qid, kind, close) {
+  const c = Lab.S.config;
+  const recs = Lab.recordsOf(qid).filter(r => r.kind !== 'question');
+  const rank = r => ({ result: 0, review: 1, attempt: 2, decision: 3 }[r.kind] ?? 4);
+  const opts = recs.slice().sort((a, b) => rank(a) - rank(b) || b.seq - a.seq).map(r => [r.id, `${r.id} · ${r.kind} · ${r.title}`.slice(0, 90)]);
+  const F = {
+    attempt: [{ name: 'phase', label: 'phase', type: 'select', options: ['reported', 'started', 'abandoned'] }],
+    result: [{ name: 'outcome', label: 'outcome', type: 'select', options: c.outcomes }],
+    review: [{ name: 'target', label: 'reviews', type: 'select', options: opts.length ? opts : [['', 'no record to review yet']] }, { name: 'verdict', label: 'verdict', type: 'select', options: c.verdicts }],
+    decision: [{ name: 'action', label: 'action', type: 'select', options: ['resolve', 'reopen'] }, { name: 'basis', label: 'basis', type: 'checks', options: opts }],
+  }[kind];
+  return form(`File a ${kind} on ${qid}`, [{ name: 'title', label: 'title', required: true }, ...F, { name: 'body', label: 'body (Markdown)', type: 'textarea' }],
+    v => Lab.record(kind, qid, v), { submit: 'File it', cancel: close, sub: 'as you; the lab checks it', done: r => `Filed ${r.id}.` });
+}
+function questionForm(parent, close) {
+  return form(parent ? `Add a question under ${parent}` : 'Add a question', [{ name: 'id', label: 'id', placeholder: 'T7', required: true }, { name: 'title', label: 'title', required: true }, { name: 'summary', label: 'summary', type: 'textarea' }],
+    v => Lab.question(v.id, Object.assign({ title: v.title, parent: parent || null }, v.summary ? { summary: v.summary } : {})), { submit: 'Add it', cancel: close, done: q => `Added ${q.id}.` });
+}
+function linkForm(qid, close) {
+  return form(`Link ${qid} to another question`, [{ name: 'verb', label: 'verb', value: 'needs', keep: true }, { name: 'target', label: 'target', type: 'select', options: Lab.S.order.filter(k => k !== qid).map(k => [k, `${k} · ${Lab.S.questions[k].title}`.slice(0, 80)]) },
+    { name: 'reason', label: 'reason', required: true }, { name: 'source', label: 'source' }],
+    v => Lab.link(qid, v.verb, v.target, { reason: v.reason, source: v.source }), { submit: 'Link', cancel: close, done: l => `Linked: ${l.origin} ${l.verb} ${l.target}.` });
+}
+function directionForm(qid, close) {
+  const who = Lab.S.who;
+  return form(`Record a direction for ${qid}`, [{ name: 'id', label: 'id', placeholder: 'dir-2026-11-tiles', required: true }, { name: 'person', label: 'who gave it', value: who.label, keep: true }, { name: 'date', label: 'date', placeholder: '2026-11-29' },
+    { name: 'quote', label: 'what they said' }, { name: 'title', label: 'or a title' }],
+    v => Lab.direction(v.id, Object.assign({}, v, { id: undefined, questions: [qid] })), { submit: 'Record it', cancel: close, sub: 'people only', done: d => `Recorded ${d.id}.` });
+}
 
 // ------------------------------------------------------------------ views
 const VIEWS = {
   tree: { title: 'Tree', about: 'the questions, curated', mount(el) {
-    let mode = 0, text = '';
+    let mode = 0, text = '', adding = null;
     const f = h('input', { class: 'filter', placeholder: 'filter questions', 'aria-label': 'filter questions', oninput: e => { text = e.target.value; up(); } });
     const s = segc(['All', 'Open', 'Flagged'], i => { mode = i; up(); });
     const lbl = h('span', { class: 'lbl' });
@@ -58,22 +142,31 @@ const VIEWS = {
     el.append(h('div', { class: 'toolbar' }, f, s.el, lbl), body);
     App.filters = App.filters || {}; App.filters.tree = t => { f.value = t; text = t; up(); };
     function up() {
-      const L = App.lab, S = L.S, c = S.config; const { out } = dfs();
+      const S = Lab.S, c = S.config; const { out } = dfs();
+      if (!S.order.length) {
+        lbl.textContent = '0 questions';
+        if (!adding && S.who.writes) adding = questionForm(null);
+        body.replaceChildren(h('div', { class: 'doc padded' }, h('h2', { style: { marginTop: 0 } }, 'This lab has no questions yet'),
+          h('p', null, 'Import a backlog from the CLI, or add the first question here. Agents then file their work on it from the CLI or MCP, and it shows here as they do.'),
+          h('pre', { class: 'src', style: { whiteSpace: 'pre-wrap' } }, `slop grove ${S.store} lab import-backlog --text "$(cat BACKLOG.md)" --root CW          # dry: what it would write\nslop grove ${S.store} lab import-backlog --text "$(cat BACKLOG.md)" --root CW --apply\nslop grove ${S.store} q add T --title 'A first question'`),
+          S.who.writes ? adding : h('p', { class: 'note' }, 'You can read this lab; adding questions needs interact on it.')));
+        return;
+      }
       const t = text.trim().toLowerCase(); const keep = new Set();
       if (t) for (const [k] of out) { const q = S.questions[k]; if (k.toLowerCase().includes(t) || q.title.toLowerCase().includes(t)) { let p = k; while (p) { keep.add(p); p = S.questions[p]?.parent; } } }
       const rows = out.filter(([k]) => {
         const q = S.questions[k]; if (t && !keep.has(k)) return false;
-        if (mode === 1) return q.state !== c.settled && q.state !== 'background';
-        if (mode === 2) return L.flags(k).length > 0;
+        if (mode === 1) return q.state !== c.settled && q.state !== 'background' && q.state !== c.group;
+        if (mode === 2) return Lab.flags(k).length > 0;
         return true;
       });
-      const nrec = {}; for (const r of S.records) nrec[r.question] = (nrec[r.question] || 0) + 1;
+      const nrec = {}; for (const r of S.records) if (Lab.current(r) && r.kind !== 'question') nrec[r.question] = (nrec[r.question] || 0) + 1;
       body.replaceChildren(...rows.map(([k, d]) => {
-        const q = S.questions[k]; const fl = L.flags(k);
+        const q = S.questions[k]; const fl = Lab.flags(k);
         return h('div', { class: 'trow' + (App.sel.q === k ? ' sel' : '') + (App.hl.has(k) ? ' hl' : ''), style: { paddingLeft: (12 + d * 16) + 'px' }, onclick: () => App.select(k), title: `${k} · ${q.state}` },
           stateMark(q.state, { markOf }), h('span', { class: 'qid' }, k), h('span', { class: 'tt' }, q.title), fl.map(flagChip), nrec[k] ? h('span', { class: 'n' }, nrec[k]) : null);
       }));
-      if (!rows.length) body.append(h('p', { class: 'empty padded' }, S.order.length ? 'No question matches.' : 'No questions yet. Ask the agent to set up a tree, or call lab.question(id, { title }) in its eval.'));
+      if (!rows.length) body.append(h('p', { class: 'empty padded' }, 'No question matches.'));
       const settled = S.order.filter(k => S.questions[k].state === c.settled).length;
       lbl.textContent = `${S.order.length} questions · ${settled} ${c.settled}`;
     }
@@ -82,37 +175,56 @@ const VIEWS = {
 
   question: { title: 'Question', about: 'the selected question, as a page', mount(el) {
     const body = h('div', { class: 'scroll' }); el.append(body);
-    let showBrief = false;
+    let brief = null, briefFor = null, open = null;   // open: { key, el } survives live updates
+    const opener = (key, make) => () => { open = open && open.key === key + App.sel.q ? null : { key: key + App.sel.q, el: make(App.sel.q, () => { open = null; up(); }) }; up(); };
     function up() {
-      const L = App.lab, S = L.S, id = App.sel.q;
-      if (!id || !S.questions[id]) { body.replaceChildren(h('p', { class: 'empty padded' }, 'Select a question in the Tree or the Graph, or follow a link in an answer.')); return; }
-      const q = S.questions[id]; const n = App.you.node(id); const c = S.config;
+      const S = Lab.S, id = App.sel.q;
+      if (!id || !S.questions[id]) { body.replaceChildren(h('p', { class: 'empty padded' }, S.order.length ? 'Select a question in the Tree or the Graph, or follow a link in an answer.' : 'No questions yet: the Tree says how to add some.')); return; }
+      if (open && !open.key.endsWith(id)) open = null;
+      const q = S.questions[id]; const c = S.config; const who = S.who;
       const doc = h('div', { class: 'doc' });
-      const path = n.path();
-      doc.append(h('div', { class: 'note' }, path.slice(0, -1).map((k, i) => [qlink(k), ' › ']), h('span', { class: 'qid' }, id)));
+      const path = Lab.path(id);
+      doc.append(h('div', { class: 'note' }, path.slice(0, -1).map(k => [qlink(k), ' › ']), h('span', { class: 'qid' }, id)));
       doc.append(h('h1', null, q.title));
-      doc.append(h('div', { class: 'qhead' }, h('span', { class: 'st' }, stateMark(q.state, { markOf }), q.state), h('span', { class: 'note' }, c.states[q.state] || ''), S.adopted[id] ? h('span', { class: 'note' }, '· settled by ', h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:record?id=' + S.adopted[id] }, S.adopted[id])) : null, n.flags.map(flagChip)));
+      doc.append(h('div', { class: 'qhead' }, h('span', { class: 'st' }, stateMark(q.state, { markOf }), q.state), h('span', { class: 'note' }, c.states[q.state] || ''),
+        q.adopted ? h('span', { class: 'note' }, q.adopted.imported ? '· imported as settled by ' : '· settled by ', rlink(q.adopted.decision)) : null, (q.flags || []).map(flagChip)));
       if (q.summary) doc.append(h('p', { html: GroveUI.inline(q.summary) }));
-      for (const f of c.fields) if (q[f] != null && q[f] !== '' && !(Array.isArray(q[f]) && !q[f].length)) doc.append(h('h3', null, f), Array.isArray(q[f]) ? h('ul', null, q[f].map(x => h('li', { html: GroveUI.inline(String(x)) }))) : h('p', { html: GroveUI.inline(String(q[f])) }));
+      for (const f of c.fields || []) if (q[f] != null && q[f] !== '' && !(Array.isArray(q[f]) && !q[f].length)) doc.append(h('h3', null, f), Array.isArray(q[f]) ? h('ul', null, q[f].map(x => h('li', { html: GroveUI.inline(String(x)) }))) : h('p', { html: GroveUI.inline(String(q[f])) }));
       if (q.next) doc.append(h('h3', null, 'Next'), h('p', { html: GroveUI.inline(q.next) }));
-      doc.append(h('div', { class: 'actions' },
-        h('button', { class: 'btn sm', onclick: () => { showBrief = !showBrief; up(); } }, showBrief ? 'Hide the brief' : 'Brief for an agent'),
-        h('button', { class: 'btn sm', onclick: () => App.link('lab:ask?q=' + encodeURIComponent(`What is the state of ${id}, and what should happen next?`)) }, 'Ask the agent about this'),
-        q.source ? h('span', { class: 'note', style: { alignSelf: 'center' } }, 'source · ', h('code', null, q.source)) : null));
-      if (showBrief) doc.append(h('pre', { class: 'src', style: { whiteSpace: 'pre-wrap' } }, App.you.brief(id)));
-      const kids = n.children(); if (kids.length) doc.append(h('h2', null, 'Questions under it'), h('ul', null, kids.map(k => h('li', null, stateMark(k.state, { markOf }), ' ', qlink(k.id), ' ', k.title, ' · ', h('span', { class: 'dim' }, k.state), ' ', k.flags.map(flagChip)))));
-      const ls = n.links(); if (ls.length) doc.append(h('h2', null, 'Relevant work'), h('ul', null, ls.map(l => h('li', null, l.origin === id ? h('b', null, id) : qlink(l.origin), ' ', h('b', null, l.verb), ' ', l.target === id ? h('b', null, id) : qlink(l.target), ' · ', l.reason, l.source ? h('span', { class: 'dim' }, ' (', l.source, ')') : null))));
-      const ds = n.directions(); if (ds.length) doc.append(h('h2', null, 'Where the direction came from'), h('ul', null, ds.map(d => h('li', null, h('b', null, d.person), d.date ? ' · ' + d.date : '', d.role ? ' · ' + d.role : '', d.quote ? h('span', null, ' · “', d.quote, '”') : d.title ? ' · ' + d.title : ''))));
-      const rs = App.you.records({ question: id, all: true });
+      if (S.independent[id]) doc.append(h('p', { class: 'note' }, 'independent review: ', S.independent[id]));
+      const acts = h('div', { class: 'actions' },
+        h('button', { class: 'btn sm', onclick: async () => {
+          if (briefFor === id) { briefFor = null; brief = null; up(); return; }
+          briefFor = id; brief = 'Asking the lab…'; up();
+          try { brief = await Lab.app.brief(id); } catch (e) { const r = refusal(e); brief = r.message + (r.fix ? '\nfix: ' + r.fix : ''); }
+          up();
+        } }, briefFor === id ? 'Hide the brief' : 'Brief for an agent'),
+        h('button', { class: 'btn sm', onclick: () => App.link('lab:ask?q=' + encodeURIComponent(`What is the state of ${id}, and what should happen next?`)) }, 'Ask the assistant'),
+        q.source ? h('span', { class: 'note', style: { alignSelf: 'center' } }, 'source · ', h('code', null, q.source)) : null);
+      doc.append(acts);
+      if (briefFor === id && brief) doc.append(h('pre', { class: 'src', style: { whiteSpace: 'pre-wrap' } }, brief));
+      if (who.writes) {
+        doc.append(h('div', { class: 'actions writes' }, h('span', { class: 'note' }, 'write:'),
+          ['attempt', 'result', 'review', 'decision'].map(k => h('button', { class: 'btn sm' + (open && open.key === 'rec-' + k + id ? ' on' : ''), onclick: opener('rec-' + k, (qq, close) => recordForm(qq, k, close)) }, k)),
+          h('button', { class: 'btn sm', onclick: opener('q', (qq, close) => questionForm(qq, close)) }, 'sub-question'),
+          h('button', { class: 'btn sm', onclick: opener('link', (qq, close) => linkForm(qq, close)) }, 'link'),
+          who.person ? h('button', { class: 'btn sm', onclick: opener('dir', (qq, close) => directionForm(qq, close)) }, 'direction') : null));
+        if (open) doc.append(open.el);
+      }
+      const ws = S.waiting[id];
+      if (ws) doc.append(h('h2', null, 'Waiting for a person'), h('ul', null, ws.map(d => h('li', null, rlink(d.id), ` ${d.action} · `, d.problems.length ? h('span', { class: 'bad' }, 'cannot be adopted: ' + d.problems.join('; ')) : 'a person can adopt it', ' · ', h('a', { href: '#', class: 'lablink', 'data-lab': `lab:adopt?q=${id}&d=${d.id}` }, 'review it')))));
+      const kids = Lab.children(id); if (kids.length) doc.append(h('h2', null, 'Questions under it'), h('ul', null, kids.map(k => h('li', null, stateMark(k.state, { markOf }), ' ', qlink(k.id), ' ', k.title, ' · ', h('span', { class: 'dim' }, k.state), ' ', (k.flags || []).map(flagChip)))));
+      const ls = Lab.linksOf(id); if (ls.length) doc.append(h('h2', null, 'Relevant work'), h('ul', null, ls.map(l => h('li', null, l.origin === id ? h('b', null, id) : qlink(l.origin), ' ', h('b', null, l.verb), ' ', l.target === id ? h('b', null, id) : qlink(l.target), ' · ', l.reason, l.source ? h('span', { class: 'dim' }, ' (', l.source, ')') : null))));
+      const ds = Lab.directionsOf(id); if (ds.length) doc.append(h('h2', null, 'Where the direction came from'), h('ul', null, ds.map(d => h('li', null, h('b', null, d.person), d.date ? ' · ' + d.date : '', d.role ? ' · ' + d.role : '', d.quote ? h('span', null, ' · “', d.quote, '”') : d.title ? ' · ' + d.title : ''))));
+      const rs = Lab.recordsOf(id, true).filter(r => r.kind !== 'question');
       if (rs.length) {
         doc.append(h('h2', null, 'Contribution log'));
         doc.append(h('div', { class: 'tablewrap' }, h('table', { class: 'rt' }, h('thead', null, h('tr', null, ['record', 'when', 'kind', 'title', 'result', 'by'].map(x => h('th', null, x)))),
-          h('tbody', null, rs.map(r => h('tr', { class: 'click' + (r.superseded_by || r.withdrawn ? ' dimrow' : r.verdict === 'challenged' ? ' badrow' : ''), onclick: () => { App.select(r.id); App.focus('records'); } },
-            h('td', { class: 'mono' }, r.id), h('td', { class: 'mono' }, r.when), h('td', null, r.kind), h('td', { class: 't' }, r.title, r.superseded_by ? h('span', { class: 'note' }, ` → ${r.superseded_by}`) : null),
-            h('td', null, r.outcome || r.verdict || r.action || r.phase || ''), h('td', null, (r.by || []).map(b => b.id).join(', '))))))));
-      }
-      const runs = n.runs(); if (runs.length) doc.append(h('h2', null, 'Runs'), h('ul', null, runs.map(r => h('li', null, h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:run?id=' + r.ticket }, r.ticket), ` · ${r.harness} ${r.model} ${r.effort} · ${r.state}${r.state === 'running' ? ' ' + Math.round(r.progress * 100) + '%' : ''}`))));
-      const ws = S.widgets.filter(w => w.anchor === id); if (ws.length) { doc.append(h('h2', null, 'Widgets about it')); ws.forEach(w => doc.append(widgetCard(w))); }
+          h('tbody', null, rs.map(r => h('tr', { class: 'click' + (r.superseded_by || r.withdrawn ? ' dimrow' : r.verdict === 'challenged' ? ' badrow' : ''), onclick: () => { App.select(r.id); } },
+            h('td', { class: 'mono' }, r.id), h('td', { class: 'mono' }, Lab.when(r.at)), h('td', null, r.kind), h('td', { class: 't' }, r.title, r.superseded_by ? h('span', { class: 'note' }, ` → ${r.superseded_by}`) : null, r.withdrawn ? h('span', { class: 'note' }, ' (withdrawn)') : null),
+            h('td', null, r.outcome || r.verdict || r.action || r.phase || ''), h('td', null, byText(r))))))));
+      } else doc.append(h('p', { class: 'note' }, 'No records on it yet.'));
+      const ws2 = local.widgets().filter(w => w.anchor === id); if (ws2.length) { doc.append(h('h2', null, 'Widgets about it')); ws2.forEach(w => doc.append(widgetCard(w))); }
       const st = body.scrollTop; body.replaceChildren(doc); body.scrollTop = st;
     }
     return { update: up };
@@ -123,7 +235,7 @@ const VIEWS = {
     const body = h('div', { class: 'scroll' });
     el.append(h('div', { class: 'toolbar' }, tog('Links', v => { links = v; up(); }, true), tog('Titles', v => { titles = v; up(); }, true), h('span', { class: 'lbl' }, 'Columns are depth. Solid lines: parent to child. Dashed: links, by verb.')), body);
     function up() {
-      const L = App.lab, S = L.S; const { kids } = dfs();
+      const S = Lab.S; const { kids } = dfs();
       const pos = {}; let leaf = 0, maxd = 0;
       const place = (k, d) => { maxd = Math.max(maxd, d); const ks = kids[k] || []; if (!ks.length) pos[k] = { d, y: leaf++ }; else { ks.forEach(c => place(c, d + 1)); pos[k] = { d, y: (pos[ks[0]].y + pos[ks[ks.length - 1]].y) / 2 }; } };
       (kids[''] || []).forEach(r => place(r, 0));
@@ -141,8 +253,8 @@ const VIEWS = {
         if (titles && on) g.append(svg('text', { class: 'vb', x: Math.max(x1, x2) + bend * 0.75 + 4, y: (y1 + y2) / 2 + 3 }, l.verb));
       }
       for (const k of S.order) {
-        const q = S.questions[k], p = pos[k]; if (!p) continue; const fl = L.flags(k);
-        const cls = 'n' + (q.state === S.config.settled ? ' settled' : '') + (fl.includes('running') ? ' running' : '') + (fl.includes('disputed') || fl.includes('fresh-review-needed') ? ' bad' : '') + (App.hl.has(k) ? ' hl' : '') + (App.sel.q === k ? ' sel' : '');
+        const q = S.questions[k], p = pos[k]; if (!p) continue; const fl = Lab.flags(k);
+        const cls = 'n' + (q.state === S.config.settled ? ' settled' : '') + (fl.includes('disputed') || fl.includes('fresh-review-needed') ? ' bad' : '') + (App.hl.has(k) ? ' hl' : '') + (App.sel.q === k ? ' sel' : '');
         const gg = svg('g', { class: cls, transform: `translate(${X(p.d)},${Y(p.y)})` });
         gg.addEventListener('click', () => App.select(k));
         gg.append(svg('rect', { width: nw, height: 22, rx: 4 }), svg('title', null, `${k} · ${q.title} · ${q.state}`));
@@ -165,193 +277,169 @@ const VIEWS = {
     const s = segc(kinds, i => { kind = i; up(); }); const lbl = h('span', { class: 'lbl' });
     const body = h('div', { class: 'scroll' }); el.append(h('div', { class: 'toolbar' }, f, s.el, lbl), body);
     function up() {
-      const rs = App.you.records({ all: true }).filter(r => (kind === 0 || r.kind === kinds[kind]) && (!text || (r.id + ' ' + r.title + ' ' + r.question + ' ' + (r.by || []).map(b => b.id).join(' ')).toLowerCase().includes(text))).reverse();
+      const rs = Lab.S.records.filter(r => (kind === 0 || r.kind === kinds[kind]) && (!text || (r.id + ' ' + r.title + ' ' + r.question + ' ' + byText(r)).toLowerCase().includes(text))).slice().reverse();
       lbl.textContent = `${rs.length} shown · newest first · never edited, only superseded`;
       const rows = [];
       for (const r of rs) {
-        rows.push(h('tr', { class: 'click' + (App.sel.rec === r.id ? ' sel' : '') + (r.superseded_by || r.withdrawn ? ' dimrow' : r.verdict === 'challenged' ? ' badrow' : ''), onclick: () => { App.sel.rec = App.sel.rec === r.id ? null : r.id; up(); } },
-          h('td', { class: 'mono' }, r.id), h('td', { class: 'mono' }, r.when), h('td', null, r.kind), h('td', null, h('span', { class: 'qid' }, r.question)), h('td', { class: 't' }, r.title), h('td', null, r.outcome || r.verdict || r.action || r.phase || ''), h('td', null, (r.by || []).map(b => b.id).join(', '))));
+        rows.push(h('tr', { class: 'click' + (App.sel.rec === r.id ? ' sel' : '') + (r.superseded_by || r.withdrawn ? ' dimrow' : r.verdict === 'challenged' ? ' badrow' : ''), onclick: () => { App.sel.rec = App.sel.rec === r.id ? null : r.id; saveSel(); up(); } },
+          h('td', { class: 'mono' }, r.id), h('td', { class: 'mono' }, Lab.when(r.at)), h('td', null, r.kind), h('td', null, h('span', { class: 'qid' }, r.question)), h('td', { class: 't' }, r.title), h('td', null, r.outcome || r.verdict || r.action || r.phase || ''), h('td', null, byText(r))));
         if (App.sel.rec === r.id) rows.push(h('tr', null, h('td', { colspan: 7, style: { padding: 0 } }, recordDetail(r))));
       }
       const st = body.scrollTop;
-      body.replaceChildren(rs.length ? h('div', { class: 'pad' }, h('table', { class: 'rt' }, h('thead', null, h('tr', null, ['id', 'when', 'kind', 'question', 'title', 'result', 'by'].map(x => h('th', null, x)))), h('tbody', null, rows))) : h('p', { class: 'empty padded' }, 'No records match. Agents and people add them with lab.record(kind, question, fields).'));
+      body.replaceChildren(rs.length ? h('div', { class: 'pad' }, h('table', { class: 'rt' }, h('thead', null, h('tr', null, ['id', 'when', 'kind', 'question', 'title', 'result', 'by'].map(x => h('th', null, x)))), h('tbody', null, rows))) : h('p', { class: 'empty padded' }, 'No records match. Agents file them from the CLI (slop grove <lab> rec add …) or MCP; you file them from a question\'s page.'));
       body.scrollTop = st;
     }
     App.filters = App.filters || {}; App.filters.records = t => { f.value = t; text = t.toLowerCase(); up(); };
     return { update: up };
   } },
 
-  runs: { title: 'Runs', about: 'agent sessions, one per cell', mount(el) {
-    let mode = 0; const s = segc(['All', 'Running', 'Ended'], i => { mode = i; up(); }); const lbl = h('span', { class: 'lbl' });
-    const body = h('div', { class: 'scroll' }); el.append(h('div', { class: 'toolbar' }, s.el, lbl), body);
+  review: { title: 'Review', about: 'what waits for a person', mount(el) {
+    const body = h('div', { class: 'scroll' });
+    const lbl = h('span', { class: 'lbl' });
+    el.append(h('div', { class: 'toolbar' }, lbl), body);
+    let confirm = null;     // { q, d } the person is asked about
+    const results = {};     // decision id → the last refusal or answer, kept across live updates
+    async function adopt(q, d) {
+      results[d] = { pending: true }; confirm = null; up();
+      try { const n = await Lab.adopt(q, d); results[d] = { ok: `Adopted ${d}: ${q} is ${n.state}.` }; App.toast(`Adopted ${d} · ${q} is ${n.state}`); }
+      catch (e) { results[d] = { err: refusal(e) }; }
+      up();
+    }
+    App.askAdopt = (q, d) => { confirm = { q, d }; App.select(q, { focus: false }); App.focus('review'); up(); };
     function up() {
-      const L = App.lab; const all = App.you.runs();
-      const rs = all.filter(r => mode === 0 || (mode === 1 ? r.state === 'running' : r.state !== 'running'));
-      lbl.textContent = all.length ? `${all.filter(r => r.state === 'running').length} running · ${all.length} in all · runs in this page are simulated` : '';
-      if (!all.length) { body.replaceChildren(h('p', { class: 'empty padded' }, 'No runs yet. Start one with lab.run(question, { harness, … }) or launch a matrix; the clock in the header drives them.')); return; }
-      const rows = [];
-      for (const r of rs) {
-        const mins = Math.round((r.ended ?? L.S.clock) - r.started);
-        rows.push(h('tr', { class: 'click' + (App.sel.run === r.ticket ? ' sel' : '') + (r.state === 'cut' ? ' badrow' : ''), onclick: () => { App.sel.run = App.sel.run === r.ticket ? null : r.ticket; up(); } },
-          h('td', { class: 'mono' }, r.ticket), h('td', null, `${r.harness} · ${r.model} · ${r.effort}`), h('td', null, h('span', { class: 'qid' }, r.question)),
-          h('td', null, h('span', { class: 'meter' + (r.state === 'cut' ? ' bad' : r.state === 'running' ? '' : ' ink') }, h('i', { style: { width: Math.round(r.progress * 100) + '%' } })), r.state === 'running' ? h('span', { class: 'chip live' }, Math.round(r.progress * 100) + '%') : r.state),
-          h('td', { class: 'num' }, mins + ' min'), h('td', { class: 'num' }, `+${r.lines.add} −${r.lines.del}`), h('td', { class: 'num' }, r.commits)));
-        if (App.sel.run === r.ticket) rows.push(h('tr', null, h('td', { colspan: 7, style: { padding: 0 } }, runDetail(r))));
+      const S = Lab.S, who = S.who; const items = [];
+      lbl.textContent = who.adoptable ? 'Decisions wait here until you adopt one. A resolve needs a result and a supporting review by an independent contributor.' : `You cannot adopt here: ${who.adopt.replace(/^no: /, '')}`;
+      for (const k of S.order) {
+        const fl = Lab.flags(k), q = S.questions[k];
+        for (const w of S.waiting[k] || []) {
+          const d = S.byId[w.id]; if (!d) continue;
+          const basis = (d.basis || []).map(b => S.byId[b]).filter(Boolean);
+          const res = results[d.id], asking = confirm && confirm.d === d.id;
+          items.push(h('div', { class: 'qitem live' + (asking ? ' asking' : '') }, h('h3', null, h('span', { class: 'chip ink' }, 'decision'), qlink(k), ' ', d.title),
+            h('div', { class: 'note' }, `${d.id} · ${d.action} · by ${byText(d)} · ${Lab.when(d.at)}`),
+            h('ul', { class: 'wlist' }, basis.map(b => h('li', null, rlink(b.id), ` ${b.kind}${b.outcome ? ' (' + b.outcome + ')' : b.verdict ? ' (' + b.verdict + ' ' + b.target + ')' : ''} · ${b.title} · by ${byText(b)}${Lab.current(b) ? '' : ' · not current'}`))),
+            w.problems.length ? h('div', { class: 'ok-line bad' }, 'Adopting will be refused: ' + w.problems.join('; ')) : d.action === 'resolve' ? h('div', { class: 'ok-line' }, 'A current result and an independent supporting review: a person can adopt it.') : null,
+            asking ? h('div', { class: 'confirm' }, h('p', null, h('b', null, `Adopt ${d.id}?`), ` ${k} becomes ${d.action === 'resolve' ? S.config.settled : S.config.reopened}. This is yours to decide: check the basis above.`),
+              h('div', { class: 'actions' }, h('button', { class: 'btn primary sm', onclick: () => adopt(k, d.id) }, `Yes, adopt ${d.id}`), h('button', { class: 'btn sm', onclick: () => { confirm = null; up(); } }, 'Cancel')))
+              : who.person ? h('div', { class: 'actions' }, h('button', { class: 'btn primary sm', disabled: res && res.pending ? true : null, onclick: () => { confirm = { q: k, d: d.id }; up(); } }, 'Adopt…'), h('button', { class: 'btn sm', onclick: () => App.select(k, { focus: true }) }, 'Open the question')) : null,
+            res && res.err ? refusalEl(res.err) : res && res.ok ? h('p', { class: 'ok' }, res.ok) : null));
+        }
+        if (fl.includes('disputed')) {
+          const ch = Lab.recordsOf(k).filter(r => r.kind === 'review' && r.verdict === 'challenged');
+          items.push(h('div', { class: 'qitem bad' }, h('h3', null, h('span', { class: 'chip bad' }, 'disputed'), qlink(k), ' ', q.title), ch.map(c => h('div', { class: 'note' }, rlink(c.id), ` challenges ${c.target}: ${c.title}`))));
+        }
+        if (fl.includes('fresh-review-needed')) items.push(h('div', { class: 'qitem bad' }, h('h3', null, h('span', { class: 'chip bad' }, 'fresh review'), qlink(k), ' ', q.title), h('div', { class: 'note' }, 'Evidence behind the adopted decision was corrected or withdrawn since it was adopted.')));
+      }
+      // an adopt link for a decision that no longer waits (adopted meanwhile, or never a decision)
+      if (confirm && !(S.waiting[confirm.q] || []).some(w => w.id === confirm.d)) {
+        const d = S.byId[confirm.d];
+        items.unshift(h('div', { class: 'qitem bad' }, h('h3', null, 'Nothing to adopt'), h('p', { class: 'note' }, d ? `${confirm.d} is not a decision waiting on ${confirm.q}.` : `There is no record ${confirm.d}.`), h('div', { class: 'actions' }, h('button', { class: 'btn sm', onclick: () => { confirm = null; up(); } }, 'OK'))));
       }
       const st = body.scrollTop;
-      body.replaceChildren(h('div', { class: 'pad' }, h('table', { class: 'rt' }, h('thead', null, h('tr', null, ['ticket', 'cell', 'question', 'state', 'time', 'lines', 'commits'].map((x, i) => h('th', { class: i > 3 ? 'num' : null }, x)))), h('tbody', null, rows))));
+      body.replaceChildren(...(items.length ? items : [h('p', { class: 'empty padded' }, 'Nothing waits for you. Decisions appear here when an agent, a coordinator or you file one.')]));
       body.scrollTop = st;
     }
     return { update: up };
   } },
 
-  matrices: { title: 'Matrices', about: 'one brief, many configurations', mount(el) {
-    const top = h('div', { class: 'toolbar' }); const body = h('div', { class: 'scroll' }); el.append(top, body);
-    function up() {
-      const ms = App.you.matrices();
-      if (!ms.length) { top.replaceChildren(h('span', { class: 'lbl' }, 'A matrix gives one brief to several agent configurations and judges them blind.')); body.replaceChildren(h('p', { class: 'empty padded' }, 'No matrices yet. Ask the agent to set one up, or call lab.matrix(question).cells(…).evaluate(…).launch().')); return; }
-      if (!App.sel.matrix || !ms.find(m => m.id === App.sel.matrix)) App.sel.matrix = ms[ms.length - 1].id;
-      const m = ms.find(x => x.id === App.sel.matrix); const M = App.lab.S.matrices.find(x => x.id === m.id);
-      top.replaceChildren(h('div', { class: 'seg sm' }, ms.map(x => h('button', { class: x.id === m.id ? 'on' : null, onclick: () => { App.sel.matrix = x.id; up(); } }, `${x.id} · ${x.question}`))), h('span', { class: 'lbl' }, `${m.cells} cells · ${m.state}${m.evaluator ? ' · evaluator ' + m.evaluator : ''}`));
-      const rows = m.results(); const by = M.spec.rank?.by; const units = M.spec.evaluate?.units || {};
-      const metricKeys = [...new Set(rows.flatMap(r => Object.keys(r).filter(k => !['letter', 'ticket', 'cell', 'state', 'minutes', 'result', 'review', 'verdict', 'rank'].includes(k))))];
-      const doc = h('div', { class: 'wgrid' });
-      const done = rows.filter(r => r.state === 'done').length, cut = rows.filter(r => r.state === 'cut').length, running = rows.filter(r => r.state === 'running').length;
-      doc.append(renderWidget(ui.stats([{ label: 'cells', value: rows.length }, { label: 'running', value: running }, { label: 'done', value: done }, { label: 'cut', value: cut }, ...(by ? [{ label: `best ${by}`, value: rows[0]?.[by] != null && rows[0].rank ? rows[0][by] + (units[by] || '') : '—', sub: rows[0]?.rank ? rows[0].cell : null }] : [])]), ctx()));
-      doc.append(h('div', { class: 'tablewrap' }, h('table', { class: 'rt' }, h('thead', null, h('tr', null, ['rank', 'cell', 'config', 'state', 'time', ...metricKeys, 'verdict'].map(x => h('th', null, x.replace(/_/g, ' '))))),
-        h('tbody', null, rows.map(r => h('tr', { class: (r.verdict === 'challenged' || r.state === 'cut' ? 'badrow' : '') + (M.merged === r.ticket ? ' sel' : '') + ' click', onclick: () => { App.sel.run = r.ticket; App.focus('runs'); } },
-          h('td', { class: 'num' }, r.rank ?? '—'), h('td', { class: 'mono', title: r.ticket }, r.letter), h('td', { title: r.ticket }, r.cell.replace(/\/default$/, '')), h('td', null, r.state), h('td', { class: 'num' }, r.minutes + ' min'), metricKeys.map(k => h('td', { class: 'num' }, r[k] == null ? '—' : r[k] === true ? '✓' : r[k] === false ? '✗' : r[k] + (units[k] || ''))), h('td', null, r.verdict || '—')))))));
-      if (by && rows.some(r => r[by] != null)) doc.append(renderWidget(ui.card(`${by} against wall time`).sub(metricKeys.includes('worst') ? 'dot: ' + by + ' · tick: worst' : 'dot: ' + by).body(ui.dumbbell(rows.filter(r => r[by] != null)).x('minutes').y(by).y2(metricKeys.includes('worst') ? 'worst' : null).label(r => r.cell.split('/')[1]).group(r => r.cell.split('/')[0]).threshold(M.spec.rank?.threshold ?? null).mark(r => M.merged === r.ticket).xLabel('minutes').yLabel(by)), ctx()));
-      if (m.state === 'evaluated' && !M.merged) doc.append(h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => { try { const d = App.lab.api('coordinator').matrices().find(x => x.id === m.id).top().merge(); App.toast(`Decision ${d.id} written; adopt it in Review`); } catch (e) { App.toast(e.message, true); } } }, 'Propose merging the top cell'), h('span', { class: 'note', style: { alignSelf: 'center' } }, 'writes a decision as the coordinator; adopting it is yours')));
-      if (M.merged) doc.append(h('p', { class: 'note' }, `Merge of ${M.merged} proposed as `, h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:record?id=' + M.decision }, M.decision), App.lab.S.adopted[m.question] === M.decision ? ' · adopted' : h('span', null, ' · ', h('a', { href: '#', class: 'lablink', 'data-lab': `lab:adopt?q=${m.question}&d=${M.decision}` }, 'adopt it'))));
-      const st = body.scrollTop; body.replaceChildren(doc); body.scrollTop = st;
-    }
-    return { update: up };
-  } },
-
-  review: { title: 'Review', about: 'what waits for a person', mount(el) {
-    const body = h('div', { class: 'scroll' });
-    el.append(h('div', { class: 'toolbar' }, h('span', { class: 'lbl' }, 'Decisions wait here until a person adopts them. A resolve needs a result and a supporting review by a different contributor.')), body);
-    function up() {
-      const L = App.lab, S = L.S; const items = [];
-      for (const k of S.order) {
-        const fl = L.flags(k);
-        if (fl.includes('decision-waiting')) {
-          const ds = App.you.records({ question: k, kind: 'decision' }).filter(d => S.adopted[k] !== d.id && !d.superseded_by);
-          for (const d of ds) {
-            const basis = d.basis.map(b => S.records.find(x => x.id === b)).filter(Boolean);
-            const res = basis.find(b => b.kind === 'result'), rev = basis.find(b => b.kind === 'review');
-            const indep = res && rev ? !(res.by || []).some(a => (rev.by || []).some(b => b.id === a.id)) : null;
-            items.push(h('div', { class: 'qitem live' }, h('h3', null, h('span', { class: 'chip ink' }, 'decision'), qlink(k), d.title),
-              h('div', { class: 'note' }, `${d.id} · ${d.action} · by ${(d.by || []).map(b => b.id).join(', ')} · ${L.when(d.at)}`),
-              h('ul', { class: 'wlist' }, basis.map(b => h('li', null, h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:record?id=' + b.id }, b.id), ` ${b.kind} · ${b.title} · by ${(b.by || []).map(x => x.id).join(', ')}`))),
-              d.action === 'resolve' ? h('div', { class: 'ok-line' + (indep ? '' : ' bad') }, indep == null ? 'basis lacks a result or a review' : indep ? 'the review is by a different contributor than the result' : 'the review and the result share a contributor: adoption will be refused') : null,
-              h('div', { class: 'actions' }, h('button', { class: 'btn primary sm', onclick: () => { try { App.you.adopt(k, d.id); App.toast(`Adopted ${d.id} · ${k} is ${S.questions[k].state}`); } catch (e) { App.toast(e.message + (e.fix ? ' · ' + e.fix : ''), true); } } }, 'Adopt'), h('button', { class: 'btn sm', onclick: () => App.select(k) }, 'Open the question'))));
-          }
-        }
-        if (fl.includes('disputed')) {
-          const ch = App.you.records({ question: k, kind: 'review', verdict: 'challenged' });
-          items.push(h('div', { class: 'qitem bad' }, h('h3', null, h('span', { class: 'chip bad' }, 'disputed'), qlink(k), S.questions[k].title), ch.map(c => h('div', { class: 'note' }, h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:record?id=' + c.id }, c.id), ` challenges ${c.target}: ${c.title}`))));
-        }
-        if (fl.includes('fresh-review-needed')) items.push(h('div', { class: 'qitem bad' }, h('h3', null, h('span', { class: 'chip bad' }, 'fresh review'), qlink(k), S.questions[k].title), h('div', { class: 'note' }, 'Evidence behind the adopted decision was corrected or withdrawn since it was adopted.')));
-      }
-      body.replaceChildren(...(items.length ? items : [h('p', { class: 'empty padded' }, 'Nothing waits for you. Decisions appear here when an agent or the coordinator proposes one.')]));
-    }
-    return { update: up };
-  } },
-
-  events: { title: 'Events', about: 'who did what, when', mount(el) {
-    const types = ['All', 'record', 'run', 'adopt', 'question', 'widget']; let type = 0, text = '';
+  events: { title: 'Events', about: 'who did what, when (from the records)', mount(el) {
+    const types = ['All', 'record', 'correct', 'withdraw', 'question', 'link', 'direction', 'adopt']; let type = 0, text = '';
     const f = h('input', { class: 'filter', placeholder: 'filter events', oninput: e => { text = e.target.value.toLowerCase(); up(); } });
     const s = segc(types, i => { type = i; up(); }); const body = h('div', { class: 'scroll' });
-    el.append(h('div', { class: 'toolbar' }, f, s.el), body);
+    el.append(h('div', { class: 'toolbar' }, f, s.el, h('span', { class: 'lbl' }, 'read from the records, links, directions and adoptions')), body);
     function up() {
-      const L = App.lab; const es = L.S.events.filter(e => (type === 0 || e.type === types[type]) && (!text || (e.actor + ' ' + e.text).toLowerCase().includes(text))).slice(-500).reverse();
-      body.replaceChildren(...es.map(e => h('div', { class: 'evrow' }, h('span', { class: 't' }, L.when(e.t)), whoEl(e.actor), h('span', { class: 'k' }, e.type), h('span', { class: 'x' }, e.text))));
+      const es = Lab.S.events.filter(e => (type === 0 || e.type === types[type]) && (!text || ((e.by || '') + ' ' + e.text).toLowerCase().includes(text))).slice(-500).reverse();
+      body.replaceChildren(...es.map(e => h('div', { class: 'evrow' }, h('span', { class: 't' }, Lab.when(e.at)), whoEl(e.by), h('span', { class: 'k' }, e.type),
+        h('span', { class: 'x' }, e.ref && Lab.S.byId[e.ref] ? h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:record?id=' + e.ref }, e.text) : e.question ? h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:select?id=' + e.question }, e.text) : e.text))));
       if (!es.length) body.append(h('p', { class: 'empty padded' }, 'No events yet.'));
     }
     return { update: up };
   } },
 
-  widgets: { title: 'Widgets', about: 'pinned by agents and people', mount(el) {
+  people: { title: 'People', about: 'who works in this lab, as the records say', mount(el) {
     const body = h('div', { class: 'scroll' });
-    el.append(h('div', { class: 'toolbar' }, h('span', { class: 'lbl' }, 'Widgets are data in the lab: wb.pin(ui.card(…)) adds one, and live widgets recompute from the lab.')), body);
+    el.append(h('div', { class: 'toolbar' }, h('span', { class: 'lbl' }, 'Contributors as their records name them; an identity is a delegate with Grove claims (role, questions, the model it discloses).')), body);
     function up() {
-      const ws = App.lab.S.widgets;
-      body.replaceChildren(ws.length ? h('div', { class: 'wgrid' }, ws.slice().reverse().map(widgetCard)) : h('p', { class: 'empty padded' }, 'No widgets pinned. Ask the agent to pin a chart, or call wb.pin(ui.card(title).body(…)).'));
+      const S = Lab.S, w = S.who;
+      const you = h('div', { class: 'doc' }, h('h3', { style: { marginTop: 0 } }, 'You'),
+        h('p', null, h('b', null, w.label || w.id), ` · ${w.kind}${w.role && w.role !== w.kind ? ' (' + w.role + ')' : ''} · ${w.level || 'no level'} on ${S.store}${w.session ? ' · in the page' : ''}`),
+        h('p', { class: 'note' }, w.writes ? 'You can file records, add questions and link them here.' : 'You can read this lab.', ' Adopt: ', w.adopt));
+      const cs = S.contributors.slice().sort((a, b) => b.records - a.records);
+      body.replaceChildren(you, cs.length ? h('div', { class: 'pad' }, h('table', { class: 'rt' }, h('thead', null, h('tr', null, ['who', 'kind', 'roles', 'discloses', 'records', 'questions', 'last'].map(x => h('th', null, x)))),
+        h('tbody', null, cs.map(c => h('tr', null, h('td', null, h('b', null, c.label), c.label !== c.id ? h('div', { class: 'mono dim' }, c.id) : null, c.parent ? h('div', { class: 'note' }, 'minted by ', c.parent) : null),
+          h('td', null, c.kind), h('td', null, c.roles.join(', ')), h('td', null, c.model || (c.kind === 'identity' ? '—' : '')),
+          h('td', { class: 'num' }, c.records, h('div', { class: 'note' }, Object.entries(c.kinds).map(([k, n]) => `${n} ${k}`).join(', '))),
+          h('td', null, c.questions.slice(0, 8).map((q, i) => [i ? ', ' : '', qlink(q)]), c.questions.length > 8 ? ` … ${c.questions.length - 8} more` : ''), h('td', { class: 'mono' }, Lab.when(c.last))))))) : h('p', { class: 'empty padded' }, 'No records yet, so no contributors.'),
+        h('p', { class: 'note padded' }, 'Pair an agent (bottom left) gives an agent its own delegate on this lab with a role; slop delegate ls lists every delegate you made.'));
     }
     return { update: up };
   } },
 
-  setup: { title: 'Setup', about: 'the script that built this preset', mount(el) {
-    const body = h('div', { class: 'scroll' });
-    el.append(h('div', { class: 'toolbar' }, h('span', { class: 'lbl' }, 'The preset is built by this script, through the same API the agent uses. Its recorded threads then ran in the Agent tab.'), h('span', { class: 'sp' }), h('button', { class: 'btn sm', onclick: () => App.load(App.preset.id) }, 'Run it again')), body);
-    function up() {
-      const p = App.preset; if (!p) return;
-      const src = dedent(p.build.toString().replace(/^[^{]*\{\n?/, '').replace(/\}\s*$/, ''));
-      const helpers = [].concat(p.uses || []).map(f => [h('h3', null, 'Helper it calls: ', h('code', null, f.name)), h('pre', { class: 'src', style: { maxHeight: 'none' }, html: hl(dedent(f.toString())) })]);
-      body.replaceChildren(h('div', { class: 'doc', style: { maxWidth: 'none' } }, h('h3', { style: { marginTop: 0 } }, `${p.id} · ${p.title}`), h('p', { class: 'note' }, p.about), h('pre', { class: 'src', style: { maxHeight: 'none' }, html: hl(src) }), helpers.flat()));
-    }
-    return { update: up, once: true };
+  runs: { title: 'Runs', about: 'agent sessions, one per cell (not built yet)', mount(el) {
+    el.append(h('div', { class: 'scroll' }, h('div', { class: 'doc padded' }, h('h2', { style: { marginTop: 0 } }, 'Runs are not built yet'),
+      h('p', null, 'Runs (layer 2 of Grove) will list the agent sessions working on the lab\'s questions, with their briefs, progress and what they filed, read from the store. Until they exist, agents file attempts and results directly; the Records and Events views show them as they arrive.'),
+      h('p', { class: 'note' }, 'The prototype\'s simulated runs are gone: nothing in this view was ever real.'))));
+    return { update() {}, once: true, always: true };
   } },
 
-  notes: { title: 'Notes', about: 'what this preset is about', mount(el) {
+  matrices: { title: 'Matrices', about: 'one brief, many configurations (not built yet)', mount(el) {
+    el.append(h('div', { class: 'scroll' }, h('div', { class: 'doc padded' }, h('h2', { style: { marginTop: 0 } }, 'Matrices are not built yet'),
+      h('p', null, 'A matrix (layer 3 of Grove) will give one brief to several agent configurations, judge them blind and rank them. It needs runs first. Until then, a coordinator can brief several identities on one question by hand (slop help grove: coordinators) and the Review view shows what they decide.'))));
+    return { update() {}, once: true, always: true };
+  } },
+
+  widgets: { title: 'Widgets', about: 'pinned in this browser', mount(el) {
+    const body = h('div', { class: 'scroll' });
+    el.append(h('div', { class: 'toolbar' }, h('span', { class: 'lbl' }, 'Widgets the assistant or you pinned (wb.pin), kept in this browser for this lab. Others do not see them.')), body);
+    function up() {
+      const ws = local.widgets();
+      body.replaceChildren(ws.length ? h('div', { class: 'wgrid' }, ws.slice().reverse().map(widgetCard)) : h('p', { class: 'empty padded' }, 'No widgets pinned. Ask the assistant to pin a chart.'));
+    }
+    return { update: up };
+  } },
+
+  notes: { title: 'Notes', about: 'yours, in this browser', mount(el) {
     let edit = false; const s = segc(['Read', 'Edit'], i => { edit = i === 1; up(true); }); const body = h('div', { class: 'scroll' });
-    el.append(h('div', { class: 'toolbar' }, s.el, h('span', { class: 'lbl' }, 'Notes belong to the lab; the agent reads them with wb.notes().')), body);
+    el.append(h('div', { class: 'toolbar' }, s.el, h('span', { class: 'lbl' }, 'Your notes on this lab, kept in this browser; the assistant reads them with wb.notes().')), body);
     function up(force) {
-      if (edit) { if (!force && body.querySelector('textarea')) return; const ta = h('textarea', { style: { width: '100%', height: '100%', border: 0, padding: '14px 18px', font: '400 12px/1.6 var(--code)', background: 'var(--code-bg)', outline: 'none', resize: 'none' } }); ta.value = App.lab.S.notes; ta.oninput = () => { App.lab.S.notes = ta.value; }; ta.onblur = () => App.lab.bump(); body.replaceChildren(ta); return; }
-      body.replaceChildren(h('div', { class: 'doc', html: md(App.lab.S.notes || '_No notes._', { toc: true, prefix: 'n-' }) }));
+      if (edit) { if (!force && body.querySelector('textarea')) return; const ta = h('textarea', { style: { width: '100%', height: '100%', border: 0, padding: '14px 18px', font: '400 12px/1.6 var(--code)', background: 'var(--code-bg)', outline: 'none', resize: 'none' } }); ta.value = local.notes(); ta.oninput = () => local.setNotes(ta.value); body.replaceChildren(ta); return; }
+      body.replaceChildren(h('div', { class: 'doc', html: md(local.notes() || '_No notes._', { toc: true, prefix: 'n-' }) }));
     }
     return { update: up };
   } },
 
-  reference: { title: 'Reference', about: 'the API, one page', mount(el) {
+  reference: { title: 'Reference', about: 'the library, one page', mount(el) {
     const body = h('div', { class: 'scroll' }); el.append(body);
     body.append(h('div', { class: 'doc', html: md(window.GROVE_REFERENCE || '', { toc: true, prefix: 'ref-' }) }));
-    return { update() {}, once: true };
+    return { update() {}, once: true, always: true };
   } },
 
-  agent: { title: 'Agent', about: 'a general agent with an eval tool', mount(el) { return window.GroveAgent.mount(el); } },
+  agent: { title: 'Assistant', about: 'an agent with an eval tool, acting for you', mount(el) { const v = window.GroveAgent.mount(el); v.always = true; return v; } },
 };
 App.VIEWS = VIEWS;
-const ctx = () => ({ lab: App.lab.api('you'), views: App.lab.views, markOf });
-function dedent(s) { const ls = s.replace(/^\n+|\s+$/g, '').split('\n'); const ind = Math.min(...ls.filter(l => l.trim()).map(l => l.match(/^\s*/)[0].length)); return ls.map(l => l.slice(ind)).join('\n'); }
-App.dedent = dedent;
+// what widgets see: the lab now, read only
+const ctx = () => ({ lab: { node: k => { const q = Lab.S.questions[k]; if (!q) throw new GroveError('no question ' + k); return Object.assign({}, q, { children: () => Lab.children(k) }); } }, markOf });
 function widgetCard(w) {
   let inner; try { inner = renderWidget(w.ir, ctx()); } catch (e) { inner = h('div', { class: 'fail' }, e.message); }
-  return h('section', { class: 'wcard' }, h('header', null, h('b', null, w.title), h('span', { class: 'sub' }, `${w.id} · by ${w.by}${w.anchor ? ' · about ' : ''}`, w.anchor ? qlink(w.anchor) : null), h('span', { class: 'sp' }), h('button', { class: 'linkbtn', title: 'Unpin this widget', onclick: () => { App.wb(false).unpin(w.id); } }, 'unpin')), h('div', { class: 'wbody' }, inner));
+  return h('section', { class: 'wcard' }, h('header', null, h('b', null, w.title), h('span', { class: 'sub' }, `${w.id} · by ${w.by}${w.anchor ? ' · about ' : ''}`, w.anchor ? qlink(w.anchor) : null), h('span', { class: 'sp' }), h('button', { class: 'linkbtn', title: 'Unpin this widget', onclick: () => { App.wb().unpin(w.id); refresh(); } }, 'unpin')), h('div', { class: 'wbody' }, inner));
 }
 function recordDetail(r) {
   const kv = h('dl', { class: 'kv' });
   const add = (k, v) => { if (v == null || v === '' || (Array.isArray(v) && !v.length)) return; kv.append(h('dt', null, k), h('dd', null, v)); };
-  add('kind', r.kind); add('question', qlink(r.question)); add('when', r.when); add('by', (r.by || []).map(b => `${b.id}${b.roles?.length ? ' (' + b.roles.join(', ') + ')' : ''}`).join('; '));
+  add('kind', r.kind); add('question', qlink(r.question)); add('when', Lab.when(r.at)); add('by', (r.by || []).map(b => `${b.label || b.id}${b.label && b.label !== b.id ? ' (' + b.id + ')' : ''}${b.roles?.length ? ' · ' + b.roles.join(', ') : ''}`).join('; '));
+  add('via', r.via ? h('code', null, r.via) : null);
   add('outcome', r.outcome); add('phase', r.phase); add('verdict', r.verdict);
-  if (r.target) add('target', h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:record?id=' + r.target }, r.target));
-  add('action', r.action); if (r.basis) add('basis', r.basis.map((b, i) => [i ? ', ' : '', h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:record?id=' + b }, b)]));
+  if (r.target) add('target', rlink(r.target));
+  add('action', r.action); if (r.basis) add('basis', r.basis.map((b, i) => [i ? ', ' : '', rlink(b)]));
   add('source', r.source ? h('code', null, r.source) : null); add('revision', r.revision ? h('code', null, r.revision) : null); add('ai use', r.ai_use);
-  if (r.tools) add('tools', h('div', null, r.tools.map(t => h('div', null, h('b', null, [t.provider, t.name].filter(Boolean).join(' · ')), t.client ? ` · ${t.client}` : '', t.effort && t.effort !== 'default' ? ` · ${t.effort}` : '', t.contribution ? h('div', { class: 'note' }, 'contributed: ' + t.contribution) : null, t.check ? h('div', { class: 'note' }, 'checked: ' + t.check) : null))));
+  if (r.tools && r.tools.length) add('tools', h('div', null, r.tools.map(t => h('div', null, h('b', null, [t.provider, t.name].filter(Boolean).join(' · ')), t.client ? ` · ${t.client}` : '', t.effort && t.effort !== 'default' ? ` · ${t.effort}` : ''))));
   if (r.metrics) add('metrics', Object.entries(r.metrics).map(([k, v]) => `${k} ${v}`).join(' · '));
-  if (r.claims) add('claims', Object.entries(r.claims).map(([k, v]) => `${k} ${v}`).join(' · '));
-  if (r.run) add('run', `${r.run.id} · ${r.run.minutes} min · ${r.run.commits} commits · ${r.run.lines}`);
-  if (r.supersedes) add('supersedes', h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:record?id=' + r.supersedes }, r.supersedes));
-  if (r.superseded_by) add('superseded by', h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:record?id=' + r.superseded_by }, r.superseded_by));
+  if (r.claims) add('claims', Array.isArray(r.claims) ? r.claims.join(' · ') : Object.entries(r.claims).map(([k, v]) => `${k} ${v}`).join(' · '));
+  if (r.imported) add('imported', 'from the backlog');
+  if (r.supersedes) add('supersedes', rlink(r.supersedes));
+  if (r.superseded_by) add('superseded by', rlink(r.superseded_by));
   if (r.withdrawn) add('withdrawn', r.withdrawn);
   return h('div', { class: 'detail' }, kv, r.body ? h('div', { class: 'doc-inline', html: md(r.body) }) : null);
-}
-function runDetail(r) {
-  const L = App.lab; const kv = h('dl', { class: 'kv' });
-  const add = (k, v) => { if (v == null || v === '') return; kv.append(h('dt', null, k), h('dd', null, v)); };
-  add('question', qlink(r.question)); add('harness', `${r.harness} · ${r.model} · ${r.effort}`); add('base', h('code', null, r.base)); add('policy', r.policy ? h('code', null, r.policy) : null);
-  add('started', L.when(r.started)); add('ended', r.ended != null ? L.when(r.ended) : null); add('cap', r.cap ? r.cap + ' min' : null); add('turns', r.turns); add('matrix', r.matrix);
-  add('records', r.records.length ? r.records.map((id, i) => [i ? ', ' : '', h('a', { href: '#', class: 'lablink', 'data-lab': 'lab:record?id=' + id }, id)]) : null);
-  if (r.cutWhy) add('cut', r.cutWhy === 'stream' ? 'upstream stream failed before completion' : 'time cap reached');
-  const acts = h('div', { class: 'actions' });
-  const act = (label, fn) => acts.append(h('button', { class: 'btn sm', onclick: () => { try { fn(); } catch (e) { App.toast(e.message, true); } } }, label));
-  const R = App.you.runs({ ticket: r.ticket })[0];
-  if (r.state === 'running') act('Stop', () => R.stop('stopped from the Runs view'));
-  if (r.state !== 'running' && !r.records.length) act('Collect the report', () => R.collect());
-  if (r.state !== 'running') act('Resume the session', () => R.resume({ prompt: 'resumed from the Runs view' }));
-  return h('div', { class: 'detail' }, kv, acts, r.brief ? h('details', null, h('summary', { class: 'note' }, 'the brief this run received'), h('pre', { class: 'src', style: { whiteSpace: 'pre-wrap' } }, r.brief)) : null);
 }
 
 // ------------------------------------------------------------------ layouts and the dock
@@ -359,10 +447,10 @@ const T = (views, size) => ({ t: 'tile', views, active: views[0], size });
 const SPLIT = (dir, kids) => ({ t: 'split', dir, kids });
 const ALL = Object.keys(VIEWS);
 const LAYOUTS = {
-  'Tree, page and agent': () => SPLIT('row', [T(['tree', 'graph'], .23), T(['question', 'records', 'runs', 'matrices', 'events', 'widgets', 'setup', 'notes'], .44), T(['agent', 'review', 'reference'], .33)]),
-  'Runs and matrices': () => SPLIT('row', [SPLIT('col', [T(['runs', 'records'], .55), T(['events', 'tree'], .45)]), T(['matrices', 'question', 'graph', 'widgets'], .38), T(['agent', 'review', 'setup', 'notes', 'reference'], .3)]),
-  'Graph first': () => SPLIT('row', [T(['graph', 'tree'], .58), SPLIT('col', [T(['question', 'records', 'notes'], .55), T(['agent', 'review', 'widgets', 'events'], .45)])]),
-  'Reading': () => SPLIT('row', [T(['tree'], .22), T(['question', 'notes', 'setup', 'reference', 'records'], .46), T(['agent', 'widgets', 'review'], .32)]),
+  'Tree, page and agent': () => SPLIT('row', [T(['tree', 'graph'], .23), T(['question', 'records', 'events', 'people', 'widgets', 'notes', 'runs', 'matrices'], .44), T(['agent', 'review', 'reference'], .33)]),
+  'Review first': () => SPLIT('row', [T(['review', 'tree'], .3), T(['question', 'records', 'events'], .4), T(['agent', 'people', 'reference'], .3)]),
+  'Graph first': () => SPLIT('row', [T(['graph', 'tree'], .58), SPLIT('col', [T(['question', 'records', 'notes'], .55), T(['agent', 'review', 'events', 'people'], .45)])]),
+  'Reading': () => SPLIT('row', [T(['tree'], .22), T(['question', 'notes', 'reference', 'records'], .46), T(['agent', 'widgets', 'review'], .32)]),
   'Everything in one tile': () => T(ALL.slice()),
 };
 App.LAYOUTS = LAYOUTS;
@@ -415,10 +503,9 @@ function tileEl(t) {
   return el;
 }
 function badge(v) {
-  const L = App.lab; if (!L) return null;
-  if (v === 'runs') { const n = L.S.runs.filter(r => r.state === 'running').length; return n ? h('span', { class: 'count live' }, n) : null; }
-  if (v === 'review') { const n = L.S.order.filter(k => { const f = L.flags(k); return f.includes('decision-waiting') || f.includes('disputed') || f.includes('fresh-review-needed'); }).length; return n ? h('span', { class: 'count bad' }, n) : null; }
-  if (v === 'widgets') { const n = L.S.widgets.length; return n ? h('span', { class: 'count' }, n) : null; }
+  const S = GroveLab.S; if (!S) return null;
+  if (v === 'review') { const n = waitingCount(); return n ? h('span', { class: 'count bad' }, n) : null; }
+  if (v === 'widgets') { const n = local.widgets().length; return n ? h('span', { class: 'count' }, n) : null; }
   return null;
 }
 function drawStrip(t) {
@@ -546,13 +633,13 @@ function startDrag(e, src, label) {
   window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel); window.addEventListener('keydown', key, true);
 }
 App.dock = (view, o = {}) => {
-  if (!VIEWS[view]) throw new G.GroveError(`no view '${view}'${G.near(view, ALL) ? `; did you mean '${G.near(view, ALL)}'?` : ''}`, 'views: ' + ALL.join(', '), 'LookupError');
-  if (App.layout.narrow) throw new G.GroveError('the screen is narrow, so every view shares one tile', 'wb.show(view) brings one forward');
+  if (!VIEWS[view]) throw new GroveError(`no view '${view}'${near(view, ALL) ? `; did you mean '${near(view, ALL)}'?` : ''}`, 'views: ' + ALL.join(', '), 'LookupError');
+  if (App.layout.narrow) throw new GroveError('the screen is narrow, so every view shares one tile', 'wb.show(view) brings one forward');
   const sides = ['center', 'left', 'right', 'top', 'bottom'];
-  if (o.edge) { if (!sides.slice(1).includes(o.edge)) throw new G.GroveError(`edge is one of left, right, top, bottom`); if (!App.tiles().some(t => t.views.includes(view))) App.focus(view); dockDrop({ view }, { root: o.edge }); return App.visible(); }
-  const side = o.side || 'center'; if (!sides.includes(side)) throw new G.GroveError(`side is one of ${sides.join(', ')}`);
-  if (!o.to) throw new G.GroveError('say where: { to: view, side } or { edge }', "wb.dock('graph', { to: 'question', side: 'right' })");
-  const tile = App.tiles().find(t => t.views.includes(o.to)); if (!tile) throw new G.GroveError(`view '${o.to}' is not open`, 'wb.show(view) opens it first');
+  if (o.edge) { if (!sides.slice(1).includes(o.edge)) throw new GroveError(`edge is one of left, right, top, bottom`); if (!App.tiles().some(t => t.views.includes(view))) App.focus(view); dockDrop({ view }, { root: o.edge }); return App.visible(); }
+  const side = o.side || 'center'; if (!sides.includes(side)) throw new GroveError(`side is one of ${sides.join(', ')}`);
+  if (!o.to) throw new GroveError('say where: { to: view, side } or { edge }', "wb.dock('graph', { to: 'question', side: 'right' })");
+  const tile = App.tiles().find(t => t.views.includes(o.to)); if (!tile) throw new GroveError(`view '${o.to}' is not open`, 'wb.show(view) opens it first');
   if (!App.tiles().some(t => t.views.includes(view))) App.focus(view);
   dockDrop({ view }, side === 'center' ? { tile, zone: 'center' } : { tile, zone: side });
   return App.visible();
@@ -562,11 +649,11 @@ function showActive(t) {
   let c = App.cache[t.active];
   if (!c) { const el = h('div', { class: 'view' }); c = App.cache[t.active] = { el, inst: VIEWS[t.active].mount(el) }; }
   if (c.el.parentNode !== t.body) t.body.replaceChildren(c.el);
-  if (App.lab) try { c.inst.update(); } catch (e) { console.error(e); }
+  if (GroveLab.S || c.inst.always) try { c.inst.update(); } catch (e) { console.error(e); }
 }
 App.visible = () => App.tiles().map(t => t.active).filter(Boolean);
 App.focus = v => {
-  if (!VIEWS[v]) throw G.near ? new G.GroveError(`no view '${v}'${G.near(v, ALL) ? `; did you mean '${G.near(v, ALL)}'?` : ''}`, 'views: ' + ALL.join(', '), 'LookupError') : new Error('no view ' + v);
+  if (!VIEWS[v]) throw new GroveError(`no view '${v}'${near(v, ALL) ? `; did you mean '${near(v, ALL)}'?` : ''}`, 'views: ' + ALL.join(', '), 'LookupError');
   let t = App.tiles().find(x => x.views.includes(v));
   if (!t) { const ts = App.tiles(); t = ts.find(x => x.views.includes('question')) || ts.sort((a, b) => b.views.length - a.views.length)[0]; t.views.push(v); }
   t.active = v; drawStrip(t); showActive(t); saveLayout(); return v;
@@ -574,7 +661,7 @@ App.focus = v => {
 function saveLayout() { if (App.layout.narrow) return; store.set('layout', { name: App.layoutName, tree: strip(App.layout) }); }
 const strip = n => n.t === 'tile' ? { t: 'tile', views: n.views, active: n.active, size: n.size } : { t: 'split', dir: n.dir, size: n.size, kids: n.kids.map(strip) };
 App.setLayout = (nameOrTree, quiet) => {
-  if (typeof nameOrTree === 'string') { if (!LAYOUTS[nameOrTree]) throw new G.GroveError(`no layout '${nameOrTree}'`, 'layouts: ' + Object.keys(LAYOUTS).join(', '), 'LookupError'); App.layout = LAYOUTS[nameOrTree](); App.layoutName = nameOrTree; }
+  if (typeof nameOrTree === 'string') { if (!LAYOUTS[nameOrTree]) throw new GroveError(`no layout '${nameOrTree}'`, 'layouts: ' + Object.keys(LAYOUTS).join(', '), 'LookupError'); App.layout = LAYOUTS[nameOrTree](); App.layoutName = nameOrTree; }
   else { App.layout = clean(nameOrTree); App.layoutName = 'custom'; }
   renderDock(); if (!quiet) saveLayout(); return App.layoutName;
 };
@@ -587,85 +674,78 @@ function clean(n) {
     if (!kids.length) return null; if (kids.length === 1) return Object.assign(kids[0], { size: x.size });
     return { t: 'split', dir: x.dir === 'col' ? 'col' : 'row', kids, size: x.size };
   };
-  const r = walk(n); if (!r) throw new G.GroveError('that layout has no known views', 'views: ' + ALL.join(', '));
+  const r = walk(n); if (!r) throw new GroveError('that layout has no known views', 'views: ' + ALL.join(', '));
   return r;
 }
 
-// ------------------------------------------------------------------ selection, highlight, links
+
+// ------------------------------------------------------------------ selection, highlight, links (per viewer)
+function saveSel() { if (Lab.S) store.set(labKey('sel'), { q: App.sel.q, rec: App.sel.rec }); }
 App.select = (id, o = {}) => {
-  const S = App.lab.S;
-  if (S.questions[id]) { App.sel.q = id; refresh(); setTimeout(() => { try { App.graphReveal?.(); } catch {} }, 60); if (o.focus) App.focus('question'); return { question: id, title: S.questions[id].title }; }
-  if (S.records.find(r => r.id === id)) { App.sel.rec = id; const r = S.records.find(x => x.id === id); App.sel.q = r.question; refresh(); if (o.focus !== false) App.focus('records'); return { record: id }; }
-  const run = S.runs.find(r => r.id === id || r.ticket === id); if (run) { App.sel.run = run.ticket; refresh(); if (o.focus !== false) App.focus('runs'); return { run: run.ticket }; }
-  const m = S.matrices.find(x => x.id === id); if (m) { App.sel.matrix = id; refresh(); if (o.focus !== false) App.focus('matrices'); return { matrix: id }; }
-  throw new G.GroveError(`nothing called '${id}'${G.near(id, S.order) ? `; did you mean '${G.near(id, S.order)}'?` : ''}`, 'select takes a question id, a record (r12), a run ticket or a matrix (m1)', 'LookupError');
+  const S = Lab.S;
+  if (S.questions[id]) { App.sel.q = id; saveSel(); refresh(); setTimeout(() => { try { App.graphReveal?.(); } catch {} }, 60); if (o.focus) App.focus('question'); return { question: id, title: S.questions[id].title }; }
+  const r = S.byId[id];
+  if (r) { App.sel.rec = id; App.sel.q = r.question; saveSel(); refresh(); if (o.focus !== false) App.focus('records'); return { record: id, question: r.question }; }
+  throw new GroveError(`nothing called '${id}'${near(id, S.order) ? `; did you mean '${near(id, S.order)}'?` : ''}`, 'select takes a question id or a record (r0012)', 'LookupError');
 };
-App.link = (href) => {
+// link follows a lab: link. from: 'agent' when the assistant follows one itself: it cannot adopt.
+App.link = (href, from) => {
   let u; try { u = new URL(String(href).replace(/^lab:/, 'lab://x/')); } catch { App.toast('unknown lab link ' + href, true); return; }
   const a = u.pathname.replace(/^\//, ''); const p = Object.fromEntries(u.searchParams);
   try {
     switch (a) {
       case 'select': case 'node': App.select(p.id, { focus: true }); break;
       case 'record': App.select(p.id); break;
-      case 'run': App.select(p.id); break;
-      case 'matrix': App.select(p.id); break;
       case 'show': case 'tile': App.focus(p.view); break;
       case 'layout': App.setLayout(p.name); break;
-      case 'preset': App.load(p.id); break;
-      case 'adopt': { const n = App.you.adopt(p.q, p.d); App.toast(`Adopted ${p.d} · ${p.q} is ${n.state}`); break; }
+      case 'adopt':
+        if (from === 'agent') throw new GroveError('adopting is the person\'s: the assistant cannot follow an adopt link', `put [adopt ${p.d}](lab:adopt?q=${p.q}&d=${p.d}) in your answer; the page asks the person`);
+        App.askAdopt(p.q, p.d); break;    // the person confirms in the Review view: a link's text can say anything
       case 'ask': window.GroveAgent.prefill(p.q || ''); App.focus('agent'); break;
-      case 'highlight': App.wb(false).highlight((p.ids || '').split(',').filter(Boolean)); break;
-      case 'advance': App.lab.tick(+p.minutes || 30); break;
-      default: App.toast('unknown lab link ' + href, true);
+      case 'highlight': App.wb().highlight((p.ids || '').split(',').filter(Boolean)); break;
+      default: throw new GroveError('unknown lab link ' + href, 'links: select, record, show, layout, highlight, ask, adopt');
     }
-  } catch (e) { App.toast(e.message, true); }
+  } catch (e) { if (from === 'agent') throw e; App.toast(e.message, true); }
 };
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-lab]'); if (a) { e.preventDefault(); App.link(a.getAttribute('data-lab')); return; }
   const j = e.target.closest('[data-jump]'); if (j) { e.preventDefault(); const t = document.getElementById(j.getAttribute('data-jump')); if (t) t.scrollIntoView({ block: 'start' }); }
 });
 
-// ------------------------------------------------------------------ the workbench API (wb), for the agent and for setups
-App.wb = (ro) => {
-  const off = name => () => { throw new G.GroveError(`read-only mode: wb.${name}() is off`); };
+// ------------------------------------------------------------------ the workbench API (wb), for the assistant
+// o.readOnly: the writing calls throw; o.agent: the assistant's (lab: links cannot adopt).
+App.wb = (o = {}) => {
+  const off = name => () => { throw new GroveError(`read-only mode: wb.${name}() is off`); };
+  const who = o.agent ? 'assistant' : 'you';
   const W = {
-    state: () => ({ preset: App.preset?.id, layout: App.layoutName, visible: App.visible(), selection: Object.fromEntries(Object.entries(App.sel).filter(([, v]) => v)), highlight: [...App.hl], clock: App.lab.when(), playing: App.playing, speed: App.speed + ' min/s' }),
+    state: () => ({ lab: Lab.S && Lab.S.store, rev: Lab.S && Lab.S.rev, layout: App.layoutName, visible: App.visible(), selection: Object.fromEntries(Object.entries(App.sel).filter(([, v]) => v)), highlight: [...App.hl] }),
     views: () => ALL.map(v => ({ id: v, title: VIEWS[v].title, about: VIEWS[v].about, visible: App.visible().includes(v) })),
     show: v => App.focus(v),
     select: id => App.select(id, { focus: false }),
     layout: x => App.setLayout(x),
-    dock: (view, o) => App.dock(view, o),
+    dock: (view, d) => App.dock(view, d),
     layouts: () => Object.keys(LAYOUTS),
-    highlight: (ids = [], note) => { ids = [].concat(ids); for (const k of ids) if (!App.lab.S.questions[k]) throw new G.GroveError(`no question '${k}'`); App.hl = new Set(ids); App.hlNote = note || ''; refresh(); return ids.length ? `highlighted ${ids.length}` : 'cleared'; },
-    filter: (view, text) => { if (!App.filters?.[view]) throw new G.GroveError(`view '${view}' has no filter`, 'filters: ' + Object.keys(App.filters || {}).join(', ')); App.focus(view); App.filters[view](String(text || '')); return 'ok'; },
-    pin: (widget, o = {}) => {
-      const ir = ui.ir(widget); if (!ir || !ir.t) throw new G.GroveError('pin takes a widget', "wb.pin(ui.card('Title').body(ui.bars(rows)), { title, anchor })");
-      if (o.anchor && !App.lab.S.questions[o.anchor]) throw new G.GroveError(`no question '${o.anchor}' to anchor to`);
+    highlight: (ids = [], note) => { ids = [].concat(ids); for (const k of ids) if (!Lab.S.questions[k]) throw new GroveError(`no question '${k}'`); App.hl = new Set(ids); App.hlNote = note || ''; refresh(); return ids.length ? `highlighted ${ids.length}` : 'cleared'; },
+    filter: (view, text) => { if (!App.filters?.[view]) throw new GroveError(`view '${view}' has no filter`, 'filters: ' + Object.keys(App.filters || {}).join(', ')); App.focus(view); App.filters[view](String(text || '')); return 'ok'; },
+    pin: (widget, p = {}) => {
+      const ir = ui.ir(widget); if (!ir || !ir.t) throw new GroveError('pin takes a widget', "wb.pin(ui.card('Title').body(ui.bars(rows)), { title, anchor })");
+      if (p.anchor && !Lab.S.questions[p.anchor]) throw new GroveError(`no question '${p.anchor}' to anchor to`);
       renderWidget(ir, ctx());
-      const id = 'w' + (App.lab.S.widgets.reduce((m, w) => Math.max(m, +w.id.slice(1)), 0) + 1);
-      App.lab.S.widgets.push({ id, title: o.title || ir.title || 'Widget', anchor: o.anchor || null, by: o.by || W._actor || 'you', at: App.lab.S.clock, ir });
-      App.lab.log(W._actor || 'you', 'widget', `pinned ${id}: ${o.title || ir.title || 'Widget'}`, id);
+      const ws = local.widgets();
+      const id = 'w' + (ws.reduce((m, w) => Math.max(m, +w.id.slice(1)), 0) + 1);
+      ws.push({ id, title: p.title || ir.title || 'Widget', anchor: p.anchor || null, by: who, at: Date.now(), ir });
+      local.setWidgets(ws); refresh();
       return id;
     },
-    unpin: id => { const S = App.lab.S; const i = S.widgets.findIndex(w => w.id === id); if (i < 0) throw new G.GroveError(`no widget '${id}'`); S.widgets.splice(i, 1); App.lab.log(W._actor || 'you', 'widget', `unpinned ${id}`, id); return id; },
-    widgets: () => App.lab.S.widgets.map(w => ({ id: w.id, title: w.title, anchor: w.anchor, by: w.by, type: w.ir.t })),
+    unpin: id => { const ws = local.widgets(); const i = ws.findIndex(w => w.id === id); if (i < 0) throw new GroveError(`no widget '${id}'`); ws.splice(i, 1); local.setWidgets(ws); refresh(); return id; },
+    widgets: () => local.widgets().map(w => ({ id: w.id, title: w.title, anchor: w.anchor, by: w.by, type: w.ir.t })),
     toast: t => { App.toast(String(t)); return 'shown'; },
-    notes: () => App.lab.S.notes,
-    setNotes: m => { App.lab.S.notes = String(m); App.lab.bump(); return App.lab.S.notes.length; },
-    appendNotes: m => { App.lab.S.notes += '\n\n' + String(m); App.lab.bump(); return App.lab.S.notes.length; },
-    clock: {
-      now: () => ({ minutes: Math.round(App.lab.S.clock * 10) / 10, when: App.lab.when(), playing: App.playing, speed: App.speed }),
-      play: (speed) => { if (speed) App.setSpeed(speed); App.play(true); return 'playing'; },
-      pause: () => { App.play(false); return 'paused'; },
-      advance: (m = 30) => { App.lab.tick(G.minutes(m)); return App.lab.when(); },
-      to: (t) => { const S2 = App.lab.S; const m = typeof t === 'number' ? t : (new Date(t).getTime() - new Date(S2.config.t0).getTime()) / 60000; if (!Number.isFinite(m)) throw new G.GroveError(`cannot read a time from '${t}'`, "an ISO time ('2026-11-24T09:00:00Z') or minutes since the lab's start"); if (m >= S2.clock) App.lab.tick(m - S2.clock); else { S2.clock = m; App.lab.bump(); } return App.lab.when(); },
-    },
-    presets: () => (window.GrovePresets || []).map(p => ({ id: p.id, group: p.group, title: p.title, about: p.about })),
-    preset: id => { if (!(window.GrovePresets || []).find(p => p.id === id)) throw new G.GroveError(`no preset '${id}'`, 'wb.presets() lists them'); setTimeout(() => App.load(id), 0); return `loading ${id}; this thread ends with it`; },
-    link: href => { App.link(href); return 'followed'; },
+    notes: () => local.notes(),
+    setNotes: m => { local.setNotes(String(m)); refresh(); return String(m).length; },
+    appendNotes: m => { const t = (local.notes() ? local.notes() + '\n\n' : '') + String(m); local.setNotes(t); refresh(); return t.length; },
+    link: href => { App.link(href, o.agent ? 'agent' : undefined); return 'followed'; },
   };
-  if (ro) for (const k of ['pin', 'unpin', 'setNotes', 'appendNotes']) W[k] = off(k);
-  if (ro) { W.clock = Object.assign({}, W.clock, { advance: off('clock.advance'), to: off('clock.to') }); }
+  if (o.readOnly) for (const k of ['pin', 'unpin', 'setNotes', 'appendNotes']) W[k] = off(k);
   return W;
 };
 
@@ -673,33 +753,26 @@ App.wb = (ro) => {
 let H = {};
 function header() {
   const bar = document.querySelector('.bar');
-  const projbtn = h('button', { class: 'projbtn', title: 'Load a preset', onclick: e => { e.stopPropagation(); openMenu(projbtn, presetMenu(), false); } });
-  const pills = h('div', { style: { display: 'flex', gap: '6px' } });
-  const t = h('span', { class: 't' });
-  const playBtn = h('button', { class: 'ibtn', title: 'Run the clock: agents progress while it runs (Space)', onclick: () => App.play(!App.playing) });
-  const speed = segc(['1×', '10×', '60×'], i => App.setSpeed([1, 10, 60][i]), 1);
-  const adv = h('button', { class: 'btn sm', title: 'Advance the clock 30 minutes', onclick: () => App.lab.tick(30) }, '+30 min');
+  const title = h('div', { class: 'labtitle' });
+  const pills = h('div', { class: 'pills' });
+  const you = h('div', { class: 'you' });
   const lay = h('button', { class: 'ibtn', title: 'Layouts', onclick: e => { e.stopPropagation(); openMenu(lay, layoutMenu(), true); } }, '▦');
-  bar.replaceChildren(h('div', { class: 'brand' }, 'Grove', h('i', null, 'research workbench')), h('div', { class: 'rel' }, projbtn), h('span', { class: 'sp' }), pills, h('div', { class: 'clock' }, playBtn, t, h('span', { class: 'seg-wrap' }, speed.el), adv), lay);
-  H = { projbtn, pills, t, playBtn, speed };
+  bar.replaceChildren(h('div', { class: 'brand' }, 'Grove', h('i', null, 'research workbench')), title, h('span', { class: 'sp' }), pills, you, h('div', { class: 'rel' }, lay));
+  H = { title, pills, you };
 }
 function updateHeader() {
-  const L = App.lab, p = App.preset; if (!p || !L) return; const S = L.S;
-  H.projbtn.replaceChildren(...[h('span', { class: 'pcode' }, p.id), h('span', { class: 'ptitle' }, p.title), S.version !== App.baseVersion && !App.loading ? h('span', { class: 'ed' }, 'edited') : null, h('span', { class: 'note' }, '▾')].filter(Boolean));
+  const S = Lab.S;
+  const banner = document.querySelector('.banner');
+  if (Lab.error) { banner.hidden = false; banner.replaceChildren(refusalEl(Lab.error)); } else banner.hidden = true;
+  if (!S) { H.title.replaceChildren(h('span', { class: 'ptitle' }, Lab.error ? 'No lab' : 'Opening the lab…')); return; }
+  H.title.replaceChildren(h('span', { class: 'ptitle' }, S.config.title || S.store), h('span', { class: 'pcode', title: 'the store and its revision: the page follows it live' }, `${S.store} · rev ${S.rev}`));
   const settled = S.order.filter(k => S.questions[k].state === S.config.settled).length;
-  const running = S.runs.filter(r => r.state === 'running').length;
-  const waiting = S.order.filter(k => { const f = L.flags(k); return f.includes('decision-waiting') || f.includes('disputed') || f.includes('fresh-review-needed'); }).length;
+  const waiting = waitingCount();
   H.pills.replaceChildren(
     h('button', { class: 'pill', title: 'Questions; settled ones have an adopted decision', onclick: () => App.focus('tree') }, h('b', null, S.order.length), h('span', null, `questions · ${settled} ${S.config.settled}`)),
-    h('button', { class: 'pill' + (running ? ' live' : ''), title: 'Agent runs', onclick: () => App.focus('runs') }, h('b', null, running), h('span', null, `running · ${S.runs.length} runs`)),
     h('button', { class: 'pill' + (waiting ? ' bad' : ''), title: 'Questions that wait for a person', onclick: () => App.focus('review') }, h('b', null, waiting), h('span', null, 'for review')));
-  H.t.textContent = L.when(); H.playBtn.textContent = App.playing ? '❚❚' : '▶';
-}
-function presetMenu() {
-  const out = []; let g = null;
-  for (const p of window.GrovePresets || []) { if (p.group !== g) { g = p.group; out.push(h('div', { class: 'grp' }, g)); } out.push(h('button', { class: App.preset?.id === p.id ? 'on' : null, onclick: () => App.load(p.id) }, h('span', { class: 'code' }, p.id), h('span', { class: 't' }, p.title), h('small', null, p.about))); }
-  out.push(h('div', { class: 'note' }, 'Each preset is built by its Setup script, then its recorded agent threads run. Your changes last until you load another preset.'));
-  return out;
+  const w = S.who;
+  H.you.replaceChildren(h('button', { class: 'pill', title: `adopt: ${w.adopt}`, onclick: () => App.focus('people') }, h('b', null, w.label || w.id), h('span', null, w.level || 'guest'), w.adoptable ? h('span', { class: 'chip ink' }, 'can adopt') : w.writes ? null : h('span', { class: 'chip' }, 'read only')));
 }
 function layoutMenu() { return [h('div', { class: 'grp' }, 'Layouts'), ...Object.keys(LAYOUTS).map(n => h('button', { class: 'plain' + (App.layoutName === n ? ' on' : ''), onclick: () => App.setLayout(n) }, h('span', { class: 't' }, n))), h('div', { class: 'note' }, 'Drag a tab, or a tile by its ⠿ grip, onto another tile: its middle merges, an edge splits; the dock’s edges put it beside everything. Drag a gutter to resize; + opens a view. The layout is kept in this browser.')]; }
 let openM = null;
@@ -709,45 +782,18 @@ function openMenu(anchor, items, right) {
 }
 function closeMenu() { if (openM) { openM.remove(); openM = null; } }
 document.addEventListener('click', e => { if (openM && !openM.contains(e.target)) closeMenu(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); if (e.key === ' ' && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement?.tagName || '')) { e.preventDefault(); App.play(!App.playing); } });
-
-
-// ------------------------------------------------------------------ clock
-let timer = null;
-App.play = on => { App.playing = !!on; clearInterval(timer); if (on) timer = setInterval(() => App.lab.tick(App.speed * 0.25), 250); updateHeader(); };
-App.setSpeed = s => { App.speed = +s; H.speed && H.speed.set([1, 10, 60].indexOf(+s) >= 0 ? [1, 10, 60].indexOf(+s) : 1); updateHeader(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
 
 // ------------------------------------------------------------------ refresh
 let rq = false;
-function refresh() { if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; updateHeader(); for (const t of App.tiles()) { drawStrip(t); const c = t.active && App.cache[t.active]; if (c && !c.inst.once) try { c.inst.update(); } catch (e) { console.error(e); } } }); }
+function refresh() {
+  if (rq) return; rq = true;
+  requestAnimationFrame(() => {
+    rq = false; updateHeader();
+    for (const t of App.tiles()) { drawStrip(t); const c = t.active && App.cache[t.active]; if (c && !c.inst.once && (Lab.S || c.inst.always)) try { c.inst.update(); } catch (e) { console.error(e); } }
+  });
+}
 App.refresh = refresh;
-
-// ------------------------------------------------------------------ presets
-App.load = async (id) => {
-  const P = (window.GrovePresets || []).find(p => p.id === id) || window.GrovePresets[0];
-  App.loading = true; App.play(false);
-  const lab = G.createLab(P.config || {});
-  App.lab = lab; App.you = lab.api('you'); App.preset = P;
-  App.sel = { q: null, rec: null, run: null, matrix: null }; App.hl = new Set();
-  for (const k of Object.keys(App.cache)) if (k !== 'agent') { App.cache[k].el.remove(); delete App.cache[k]; }
-  lab.S.notes = P.notes || '';
-  const wbs = App.wb(false); wbs._actor = 'you';
-  try { P.build({ lab: App.you, wb: wbs, ui, views: lab.views, harness: G.harness }); } catch (e) { console.error(e); App.toast(`${P.id} setup failed: ${e.message}`, true); }
-  if (P.select) App.sel.q = P.select;
-  await window.GroveAgent.loadPreset(P);
-  if (P.after) try { P.after({ lab: App.you, wb: wbs, ui, views: lab.views, harness: G.harness }); } catch (e) { console.error(e); }
-  if (P.select) App.sel.q = P.select;
-  if (P.highlight) App.hl = new Set(P.highlight);
-  App.baseVersion = lab.S.version;
-  lab.onChange(() => refresh());
-  if (P.layout) App.setLayout(P.layout, true); else renderDock();
-  if (P.focus) [].concat(P.focus).forEach(v => App.focus(v));
-  App.setSpeed(P.speed || 10);
-  App.loading = false; store.set('preset', P.id);
-  refresh();
-  setTimeout(() => { try { App.graphReveal?.(); } catch {} }, 120);
-  if (P.play) App.play(true);
-};
 
 // ------------------------------------------------------------------ boot
 function boot() {
@@ -756,8 +802,21 @@ function boot() {
   try { if (saved && saved.tree) { App.layout = clean(saved.tree); App.layoutName = saved.name; } } catch { App.layout = null; }
   if (!App.layout) { App.layout = LAYOUTS['Tree, page and agent'](); App.layoutName = 'Tree, page and agent'; }
   renderDock();
-  const want = decodeURIComponent(location.hash.slice(1)) || store.get('preset', null);
-  App.load((window.GrovePresets || []).some(p => p.id === want) ? want : 'G-01');
+  let first = true;
+  Lab.onChange(S => {
+    if (S && first) {
+      first = false;
+      const sel = store.get(labKey('sel'), {});
+      const want = decodeURIComponent(location.hash.slice(1));
+      App.sel.q = S.questions[want] ? want : S.questions[sel.q] ? sel.q : (S.kids[''] || [])[0] || null;
+      App.sel.rec = S.byId[sel.rec] ? sel.rec : null;
+      setTimeout(() => { try { App.graphReveal?.(); } catch {} }, 120);
+    }
+    if (S && App.sel.q && !S.questions[App.sel.q]) App.sel.q = null;
+    refresh();
+  });
+  refresh();
+  Lab.connect();
 }
 window.addEventListener('DOMContentLoaded', boot);
 })();

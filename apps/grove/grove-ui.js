@@ -1,5 +1,5 @@
 /* Grove UI kit: a DOM helper, Markdown, code highlighting, and the widget DSL (ui.*) with its renderer.
-   Widgets are data (IR); a live widget keeps the source of a function and is evaluated at render. */
+   Widgets are data (IR); live widgets (stored code run at render) are off on a real lab. */
 (function (global) {
 'use strict';
 
@@ -153,7 +153,8 @@ const ui = {
   progress: (rows) => builder('progress', { rows, label: 'label', value: 'value', note: null }, ['label', 'value', 'note'], st => ({ t: 'progress', rows: st.rows.map(r => ({ label: String(pick(r, st.label)), value: Math.max(0, Math.min(1, +pick(r, st.value) || 0)), note: st.note ? String(pick(r, st.note) ?? '') : '' })) })),
   matrix: (rows, cols, cell) => ({ [IR]: true, toJSON: () => ({ t: 'matrix', cols: cols.map(String), rows: rows.map(r => ({ label: String(r.label ?? r), cells: cols.map(c => { const v = cell(r, c); return v == null ? { text: '—' } : typeof v === 'object' ? { text: String(v.text ?? ''), tone: v.tone || null } : { text: String(v) }; }) })) }) }),
   tree: (root, depth) => ({ [IR]: true, toJSON: () => ({ t: 'tree', root: String(root), depth: depth ?? 3 }) }),
-  live: (fn) => { if (typeof fn !== 'function') throw new Error('ui.live takes a function (lab, ui) => widget'); return { [IR]: true, toJSON: () => ({ t: 'live', src: fn.toString() }) }; },
+  // live widgets ran stored code in every viewer's page as that viewer: off on a real lab (SLOP3-027 G3a)
+  live: () => { throw new Error('ui.live is off: a live widget would run code in every viewer\'s page. Compute the rows now and pin a static widget.'); },
 };
 ui.ir = norm;
 
@@ -184,12 +185,7 @@ function renderWidget(ir, ctx, depth = 0) {
       const walk = (k, d) => { let n; try { n = lab.node(k); } catch { return; } out.append(h('div', { class: 'trow', style: { paddingLeft: (d * 14) + 'px' } }, stateMark(n.state, ctx), h('a', { href: '#', class: 'qid', 'data-lab': 'lab:select?id=' + k }, k), ' ', n.title)); if (d < ir.depth) n.children().forEach(c => walk(c.id, d + 1)); };
       walk(ir.root, 0); return out;
     }
-    case 'live': {
-      try {
-        const fn = new Function('lab', 'ui', 'views', '"use strict"; return (' + ir.src + ')(lab, ui, views);');
-        return R(fn(ctx.lab, ui, ctx.views));
-      } catch (e) { return h('div', { class: 'fail' }, 'live widget failed: ' + e.message); }
-    }
+    case 'live': return h('div', { class: 'fail' }, 'live widgets are off on a real lab');
     default: return h('div', { class: 'fail' }, `unknown widget type '${ir.t}'`);
   }
 }

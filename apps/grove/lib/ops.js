@@ -30,6 +30,7 @@ read('links', { origin: 'string?', verb: 'string?', target: 'string?' }, (t, a) 
 read('directions', {}, t => Object.values(t.L.directions).map(clone), 'Who pointed the work where.');
 read('brief', { question: 'string' }, (t, a) => R.brief(t.L, a.question, t.who), 'The Markdown brief an agent is given for a question, ending with how the caller files its work there.');
 read('lab.check', {}, t => R.check(t.L), 'What breaks the invariants: errors and warnings.');
+read('lab.snapshot', { since: 'number?' }, (t, a) => snapshot(t, a), "The whole lab for a page, as of the store's revision (rev): questions with flags, every record, links, directions, the decisions waiting and whether each can be adopted, contributors and the events derived from them. since: a revision you hold; unchanged: true when it is still current.");
 read('lab.export', { format: 'string?', root: 'string?' }, (t, a) => R.exportText(t.L, a, t.meta), 'The lab or a subtree as Markdown: format tree (default), page or pages.');
 
 // ---- writes
@@ -49,6 +50,33 @@ const IMPORT_STEPS = ['config.set', 'question.put', 'record.add', 'link.add', 'd
 
 function schema() {
   return { version: 1, ops: ops.map(d => ({ name: d.name, doc: d.doc, level: d.level, read: !!d.read, person: !!d.person, session: d.person === 'adopt', args: d.args === 'record' ? 'see rules.recordAdd' : d.args })), roles: clone(R.ROLE) };
+}
+
+// snapshot: what the workbench page renders, in one read (G3a). The page
+// keeps it by rev and asks again with since when the store changes.
+function snapshot(t, a) {
+  const L = t.L, rev = t.meta.rev;
+  if (a.since !== undefined && a.since === rev) return { rev, unchanged: true };
+  const who = t.who;
+  const lacks = adoptNeeds(who, t.level, L);
+  const writes = who.kind === 'identity' ? !who.invalid : who.kind === 'person' && (RANKS[t.level] || 0) >= RANKS.interact;
+  const waiting = {}, independent = {};
+  for (const k of L.order) {
+    if (L.q[k].state !== L.config.group) independent[k] = R.independentReview(L, k);
+    const ds = R.waiting(L, k);
+    if (ds.length) waiting[k] = ds.map(d => ({ id: d.id, action: d.action, problems: R.adoptProblems(L, d) }));
+  }
+  return {
+    rev, store: t.meta.store, config: clone(L.config),
+    who: Object.assign(publicWho(who), { level: t.level || '', person: who.kind === 'person', writes, adopt: lacks.length ? `no: adopt needs ${lacks.join('; ')}` : 'yes', adoptable: !lacks.length }),
+    questions: L.order.map(k => Object.assign(clone(L.q[k]), { flags: R.flags(L, k) })),
+    records: R.records(L, { all: true }),
+    links: R.links(L, {}),
+    directions: Object.values(L.directions).map(clone),
+    waiting, independent,
+    contributors: R.contributors(L),
+    events: R.events(L),
+  };
 }
 
 // ------------------------------------------------------------------ who is calling

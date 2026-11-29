@@ -1,117 +1,83 @@
 window.GROVE_REFERENCE = String.raw`# Reference
 
-Grove keeps a lab: a tree of questions, append-only records, links with reasons, directions, runs and matrices. One API reads and writes it. People use it as **you**, the general agent as **agent**, a coordinator as **coordinator**, and a research agent through **research(actor)**. Every call below works in the agent's eval and in a preset's Setup.
+This page is a view of one lab: a store that runs Grove. The lab is a tree of questions, append-only records of the work on them (attempts, results, reviews, decisions), links with reasons, and the directions people gave. Everything here reads the store, and every write goes through the lab's actor, which applies the rules for whoever writes: agents from the CLI or MCP, you in this page, the assistant in this page (as you, with less it may do). The page updates when the store changes.
 
-## Layer 1 · the record
+## The library (lab)
+
+${'`'}lab${'`'} in the assistant's eval is Grove's client library, ${'`'}lib/grove.js${'`'}, the same one the CLI verbs use. **Every call returns a promise: ${'`'}await${'`'} it.**
 
 | call | does |
 |---|---|
-| ${'`'}lab.question(id, fields)${'`'} | creates or updates a question. Fields: parent, title, state, summary, next, source, issue, plus the lab's extra fields. Returns the node. |
-| ${'`'}lab.link(origin, verb, target, { reason, source })${'`'} | a link between two questions. The verb is free text; a reason is required. |
-| ${'`'}lab.direction(id, { person, date, role, title, quote, questions })${'`'} | who pointed the work where. Credits the direction, not authorship. |
-| ${'`'}lab.record(kind, question, fields)${'`'} | appends a record. Kinds: question, attempt, result, review, decision. Returns it with its id (r01, r02, …). |
-| ${'`'}lab.correct(id, fields)${'`'} | appends a record that supersedes ${'`'}id${'`'}. Records are never edited. |
-| ${'`'}lab.withdraw(id, why)${'`'} | marks a record withdrawn. |
-| ${'`'}lab.adopt(question, decisionId)${'`'} | people only. Sets the state: resolve gives the settled state, reopen the reopened one. |
-| ${'`'}lab.node(id)${'`'} | the question with ${'`'}state${'`'}, ${'`'}flags${'`'}, ${'`'}adopted${'`'}, and ${'`'}children() records(f) links() directions() runs() path()${'`'}. |
-| ${'`'}lab.find(filter or predicate)${'`'} | questions; ${'`'}{ state: 'open' }${'`'}, ${'`'}{ parent: 'T' }${'`'}, ${'`'}{ flag: 'disputed' }${'`'}, or ${'`'}n => …${'`'}. |
-| ${'`'}lab.records(filter)${'`'} | current records; filter by kind, question, by, outcome, verdict; ${'`'}{ all: true }${'`'} adds superseded ones; ${'`'}{ last: 5 }${'`'}. |
-| ${'`'}lab.links(filter)${'`'}, ${'`'}lab.directions()${'`'}, ${'`'}lab.events({ type, actor, last })${'`'} | the rest of the lab. |
-| ${'`'}lab.as(actor)${'`'} | the same API, every write attributed to ${'`'}actor${'`'}. |
-| ${'`'}lab.render(view, arg)${'`'} | Markdown from a view: ${'`'}views.tree({ root })${'`'}, ${'`'}views.page()${'`'} with a question id, ${'`'}views.directions()${'`'}, ${'`'}views.table({ columns, where })${'`'}. |
-| ${'`'}lab.check()${'`'} | problems: links without reasons, unknown states, undisclosed tools, disputed questions. |
-| ${'`'}lab.config()${'`'} | states, settled state, outcomes, verdicts, extra fields, people. |
+| ${'`'}await lab.find(filter)${'`'} | questions with their flags; ${'`'}{ state: 'ready' }${'`'}, ${'`'}{ parent: 'T' }${'`'}, ${'`'}{ under: 'T' }${'`'}, ${'`'}{ flag: 'decision-waiting' }${'`'} |
+| ${'`'}await lab.node(id)${'`'} | one question: flags, path, children, links, directions, record counts, ${'`'}independent_review${'`'}, and for a waiting decision whether it can be adopted |
+| ${'`'}await lab.records({ question, kind, by, all, last })${'`'} | current records (all: with superseded and withdrawn ones) |
+| ${'`'}await lab.get(id)${'`'} | one record |
+| ${'`'}await lab.links({ origin, verb, target })${'`'}, ${'`'}await lab.directions()${'`'} | the rest of the lab |
+| ${'`'}await lab.brief(question)${'`'} | the Markdown brief an agent gets for a question |
+| ${'`'}await lab.check()${'`'} | what breaks the lab's rules, and what waits on a person |
+| ${'`'}await lab.export({ format, root })${'`'} | the lab or a subtree as Markdown: format tree (default), page or pages |
+| ${'`'}await lab.config()${'`'}, ${'`'}await lab.schema()${'`'}, ${'`'}await lab.whoami()${'`'} | the vocabulary; the operations and who may run them; how the lab sees the caller |
+| ${'`'}await lab.question(id, { title, parent, state, summary, next, … })${'`'} | adds a question (title and parent) or changes one |
+| ${'`'}await lab.record(kind, question, fields)${'`'} | files a record: attempt, result, review, decision or question. Returns it with its id (r0001, …) |
+| ${'`'}await lab.correct(id, fields)${'`'}, ${'`'}await lab.withdraw(id, why)${'`'} | a record that supersedes one; a withdrawal with its reason. Records are never edited |
+| ${'`'}await lab.link(origin, verb, target, { reason, source })${'`'}, ${'`'}await lab.unlink(origin, verb, target)${'`'} | links between questions; a reason is required |
+| ${'`'}lab.plan()${'`'} … ${'`'}await p.apply({ dry: true })${'`'} | many writes in one turn, all or nothing; each step returns a reference to its result for later steps |
+| ${'`'}await lab.snapshot()${'`'} | the whole lab as this page holds it, with its revision |
 
 ### Record fields
 
-- Every record: ${'`'}title${'`'} (required), ${'`'}source${'`'}, ${'`'}body${'`'} (Markdown), ${'`'}by: [{ id, roles }]${'`'} (defaults to the actor), ${'`'}ai_use${'`'} (used, none, unknown, undisclosed), ${'`'}tools: [{ kind, provider, name, client, effort, contribution, check }]${'`'}, ${'`'}revision${'`'}, ${'`'}claims${'`'}, ${'`'}metrics${'`'}.
-- result: ${'`'}outcome${'`'} from the lab's outcomes (proof, counterexample, computation, implementation, design, partial, dead_end by default).
-- review: ${'`'}target${'`'} (a record id, or the question id with a ${'`'}revision${'`'} when a note is reviewed as it stood) and ${'`'}verdict${'`'}: supports, reproduced or challenged.
-- attempt: ${'`'}phase${'`'}: started, reported, finished or abandoned.
-- decision: ${'`'}action${'`'} (resolve or reopen) and ${'`'}basis${'`'} (record ids).
-- question: creates a question under the parent given as ${'`'}question${'`'}; fields ${'`'}title${'`'}, ${'`'}criterion${'`'}, optional ${'`'}id${'`'}.
+- Every record: ${'`'}title${'`'} (required), ${'`'}body${'`'} (Markdown), ${'`'}source${'`'}, ${'`'}revision${'`'}, ${'`'}claims${'`'}.
+- attempt: ${'`'}phase${'`'} (started, reported, abandoned). result: ${'`'}outcome${'`'} from the lab's outcomes.
+- review: ${'`'}target${'`'} (a record on the same question) and ${'`'}verdict${'`'} (supports, reproduced, challenged), ${'`'}metrics${'`'}.
+- decision: ${'`'}action${'`'} (resolve or reopen) and ${'`'}basis${'`'} (record ids on the same question).
+- question: a new question under ${'`'}question${'`'}, with ${'`'}id${'`'} and ${'`'}summary${'`'}.
 
 ### The rules
 
-- **Settling.** A question reaches the settled state only through ${'`'}lab.adopt${'`'}, and only a person adopts. A resolve decision needs, in its basis, a result and a review of it (supports or reproduced) whose contributors differ from the result's. Some labs settle by curation (${'`'}settleBy: 'curation'${'`'}): there a person may set the state directly, an agent still may not.
-- **Flags** are derived, never stored: ${'`'}running${'`'} (a run is active), ${'`'}disputed${'`'} (a challenged review stands unanswered), ${'`'}decision-waiting${'`'} (a decision newer than the adopted one), ${'`'}fresh-review-needed${'`'} (evidence behind the adopted decision was corrected or withdrawn).
-- **Errors name the fix.** A wrong field, state or id throws with a suggestion: ${'`'}LookupError: no question field 'stat'; did you mean 'state'?${'`'}
+- **Settling.** A question settles only when a person adopts a decision, in this page. A resolve needs, in its basis, a current result and a current supporting review of it (supports or reproduced) by someone independent of the result's author. ${'`'}lab.node(q).waiting${'`'} and the Review view say whether a waiting decision can be adopted.
+- **Flags** are derived: ${'`'}disputed${'`'} (a challenge stands), ${'`'}decision-waiting${'`'} (a decision newer than the adopted one), ${'`'}fresh-review-needed${'`'} (the evidence behind the adopted decision changed).
+- **Errors name the fix.** A refusal has a ${'`'}code${'`'}, a ${'`'}message${'`'} and usually ${'`'}extra.fix${'`'}: read it before trying again.
 
-## Layer 2 · runs
+### What the assistant may not do
 
-| call | does |
-|---|---|
-| ${'`'}harness.codex(model, effort)${'`'}, ${'`'}harness.claude(model, effort)${'`'}, ${'`'}harness.pi(model, effort)${'`'}, ${'`'}harness.sim(model)${'`'} | a harness spec. ${'`'}harness.list()${'`'} gives clients and typical minutes. |
-| ${'`'}lab.brief(question, { fixed })${'`'} | Markdown for an agent: path, summary, extra fields, next, links, directions, dead ends. Reviews are left out. |
-| ${'`'}lab.run(question, { harness, ticket, base, policy, brief, cap, expect })${'`'} | starts a run. ${'`'}cap${'`'} as minutes or '4h'. |
-| ${'`'}lab.runs(filter)${'`'} | runs; ${'`'}.print()${'`'} gives one line each. A run has ${'`'}collect()${'`'}, ${'`'}resume({ prompt })${'`'}, ${'`'}stop(why)${'`'}. |
-
-Runs here are **simulated**. Their length comes from the harness (Codex 4 to 40 min, Claude and Pi 40 to 120) or from ${'`'}expect.minutes${'`'}; ${'`'}expect.cut: 'stream'${'`'} ends one early at ${'`'}expect.cutAt${'`'}; ${'`'}expect.result${'`'} sets the report it files (title, outcome, claims); ${'`'}expect.metrics${'`'} is what an evaluator will measure. When a run ends it files a result (or an attempt, if cut) with its tool disclosure filled in. The clock in the header drives them; ${'`'}wb.clock.advance(minutes)${'`'} moves it.
-
-## Layer 3 · matrices
-
-${'```'}js
-const m = lab.matrix('T6')
-  .brief(lab.brief('T6')).base('t6-base').policy('policy-v3r.md').cap('4h')
-  .cells(c => c.codex('gpt-6.2-sol', 'medium').claude('fable').pi('glm-5.3', 'high'))
-  .blind({ tickets: 'IRWB-033-{letter}' })
-  .evaluate('hidden-t6-eval', { units: { geomean: '×' } })
-  .rank({ require: ['exact'], by: 'geomean', threshold: 1 })
-  .launch()
-${'```'}
-
-- Cell helpers: ${'`'}c.codex(model, effort, expect)${'`'}, ${'`'}c.claude(model, expect, effort)${'`'}, ${'`'}c.pi(model, effort, expect)${'`'}, ${'`'}c.sim(model, expect)${'`'}.
-- When every cell has ended, the evaluator files one review per result (reproduced, or challenged when a required metric fails) with the cell's ${'`'}metrics${'`'}.
-- ${'`'}m.status()${'`'}, ${'`'}m.results()${'`'} (ranked rows), ${'`'}m.print()${'`'}, ${'`'}m.top()${'`'} and ${'`'}m.top().merge()${'`'}, which writes a resolve decision for a person to adopt.
-- ${'`'}lab.matrices()${'`'} lists them; ${'`'}lab.scores({ question })${'`'} gives every cell of every matrix as rows.
-
-## Research agents
-
-${'`'}research(actor)${'`'} is the surface a research agent gets in its own session: ${'`'}node, find, records, links, brief, record, correct, link, question, events${'`'}. Anything else throws a PermissionError. Use it to write as a cell (${'`'}research('IRWB-033-B').record('attempt', 'T6', …)${'`'}) or to check what a research agent can reach.
+The assistant writes as the person, so it is held to less than the person: it cannot adopt (${'`'}lab.adopt${'`'}, ${'`'}lab.call('adopt')${'`'}, a ${'`'}lab:adopt${'`'} link), add directions, change the vocabulary or import. Records it files say AI was used (${'`'}ai_use: used${'`'}, the workbench assistant in ${'`'}tools${'`'}). It proposes a decision and gives the person a link: ${'`'}[adopt r0012](lab:adopt?q=T6&d=r0012)${'`'}; the page asks the person before adopting.
 
 ## The workbench (wb)
 
 | call | does |
 |---|---|
-| ${'`'}wb.state()${'`'} | preset, layout, visible views, selection, highlight, clock. |
-| ${'`'}wb.views()${'`'}, ${'`'}wb.show(view)${'`'} | lists views; brings one forward (opens it if closed). |
-| ${'`'}wb.select(id)${'`'} | selects a question, a record (r12), a run ticket or a matrix (m1). |
-| ${'`'}wb.layouts()${'`'}, ${'`'}wb.layout(name or tree)${'`'} | a named layout, or a tree: ${'`'}{ t: 'split', dir: 'row', kids: [{ views: ['tree'], size: .3 }, { views: ['question', 'agent'] }] }${'`'}. |
-| ${'`'}wb.dock(view, { to, side })${'`'}, ${'`'}wb.dock(view, { edge })${'`'} | moves a view as a drag would: into the tile that holds ${'`'}to${'`'} (side ${'`'}center${'`'}), or beside it (${'`'}left${'`'}, ${'`'}right${'`'}, ${'`'}top${'`'}, ${'`'}bottom${'`'}); ${'`'}edge${'`'} puts it along an edge of the whole dock. |
-| ${'`'}wb.highlight(ids, note)${'`'} | washes questions in the Tree and the Graph; ${'`'}wb.highlight([])${'`'} clears. |
-| ${'`'}wb.filter(view, text)${'`'} | sets the filter of tree or records. |
-| ${'`'}wb.pin(widget, { title, anchor })${'`'} | pins a widget; returns its id (w1, w2, …). ${'`'}wb.unpin(id)${'`'}, ${'`'}wb.widgets()${'`'}. |
-| ${'`'}wb.notes()${'`'}, ${'`'}wb.setNotes(md)${'`'}, ${'`'}wb.appendNotes(md)${'`'} | the lab's notes. |
-| ${'`'}wb.clock.now()${'`'}, ${'`'}.play(speed)${'`'}, ${'`'}.pause()${'`'}, ${'`'}.advance(minutes)${'`'}, ${'`'}.to(time)${'`'} | simulated time; speed is minutes per second (1, 10, 60). |
-| ${'`'}wb.presets()${'`'}, ${'`'}wb.preset(id)${'`'} | lists or loads a preset (the thread ends with it). |
-| ${'`'}wb.toast(text)${'`'}, ${'`'}wb.link(href)${'`'} | a notice; follows a lab: link. |
+| ${'`'}wb.state()${'`'} | the lab's revision, layout, visible views, selection, highlight |
+| ${'`'}wb.views()${'`'}, ${'`'}wb.show(view)${'`'} | lists views; brings one forward |
+| ${'`'}wb.select(id)${'`'} | selects a question or a record |
+| ${'`'}wb.layouts()${'`'}, ${'`'}wb.layout(name or tree)${'`'}, ${'`'}wb.dock(view, { to, side } or { edge })${'`'} | arranges the views |
+| ${'`'}wb.highlight(ids, note)${'`'}, ${'`'}wb.filter(view, text)${'`'} | washes questions in the Tree and the Graph; filters tree or records |
+| ${'`'}wb.pin(widget, { title, anchor })${'`'}, ${'`'}wb.unpin(id)${'`'}, ${'`'}wb.widgets()${'`'} | widgets, kept in this browser for this lab |
+| ${'`'}wb.notes()${'`'}, ${'`'}wb.setNotes(md)${'`'}, ${'`'}wb.appendNotes(md)${'`'} | notes, kept in this browser for this lab |
+| ${'`'}wb.toast(text)${'`'}, ${'`'}wb.link(href)${'`'} | a notice; follows a lab: link |
 
-Views: tree, question, graph, records, runs, matrices, review, events, widgets, setup, notes, reference, agent.
+Views: tree, question, graph, records, review, events, people, runs, matrices, widgets, notes, reference, agent. Runs and matrices (layers 2 and 3) are not built yet.
 
 ## Widgets (ui)
 
-Widgets are data. Builders are fluent; ${'`'}wb.pin${'`'} stores the result in the lab.
+Widgets are data: ${'`'}wb.pin${'`'} keeps them in this browser.
 
 | builder | shows |
 |---|---|
 | ${'`'}ui.card(title).sub(text).body(...widgets)${'`'} | a titled box |
 | ${'`'}ui.stats([{ label, value, sub }])${'`'} | big numbers |
-| ${'`'}ui.bars(rows).label(key).value(key).max(n).unit(u).mark(key).threshold(v)${'`'} | horizontal bars; marked rows in red |
+| ${'`'}ui.bars(rows).label(key).value(key).max(n).unit(u).mark(key).threshold(v)${'`'} | horizontal bars |
 | ${'`'}ui.table(rows).columns([key or { key, label, align }]).limit(n)${'`'} | a table |
-| ${'`'}ui.dumbbell(rows).x(k).y(k).y2(k).label(k).group(k).threshold(v).xLabel(s).yLabel(s).mark(k)${'`'} | points with a range; groups by shape |
-| ${'`'}ui.progress(rows).label(k).value(k).note(k)${'`'} | progress, 0 to 1 |
-| ${'`'}ui.matrix(rows, cols, (row, col) => ({ text, tone }))${'`'} | a grid; tone ink, live, bad or none |
+| ${'`'}ui.dumbbell(rows).x(k).y(k).y2(k).label(k).group(k)${'`'}, ${'`'}ui.progress(rows)${'`'}, ${'`'}ui.matrix(rows, cols, fn)${'`'} | charts |
 | ${'`'}ui.kv(object)${'`'}, ${'`'}ui.list(items)${'`'}, ${'`'}ui.md(text)${'`'}, ${'`'}ui.stack(...)${'`'}, ${'`'}ui.row(...)${'`'} | the rest |
-| ${'`'}ui.tree(rootId, depth)${'`'} | the live subtree of a question |
-| ${'`'}ui.live((lab, ui, views) => widget)${'`'} | recomputed from the lab every time it is drawn |
+| ${'`'}ui.tree(rootId, depth)${'`'} | the subtree of a question, as the lab is now |
 
-A key can be a function: ${'`'}ui.bars(rows).label(r => r.id + ' ' + r.title)${'`'}. Keep ${'`'}ui.live${'`'} functions self-contained: they are stored as source.
+Live widgets (${'`'}ui.live${'`'}) are off: they would run code in every viewer's page.
 
 ## lab: links
 
-${'`'}[text](lab:action?param=value)${'`'} in an answer, a note or a record body. Actions: ${'`'}select?id${'`'}, ${'`'}record?id${'`'}, ${'`'}run?id${'`'}, ${'`'}matrix?id${'`'}, ${'`'}show?view${'`'}, ${'`'}layout?name${'`'}, ${'`'}preset?id${'`'}, ${'`'}adopt?q&d${'`'} (the person adopts with one click), ${'`'}ask?q${'`'} (puts a question in the composer; never sends it), ${'`'}highlight?ids=a,b${'`'}, ${'`'}advance?minutes${'`'}.
+${'`'}[text](lab:action?param=value)${'`'} in an answer or a record body. Actions: ${'`'}select?id${'`'}, ${'`'}record?id${'`'}, ${'`'}show?view${'`'}, ${'`'}layout?name${'`'}, ${'`'}highlight?ids=a,b${'`'}, ${'`'}ask?q${'`'} (puts a question to the assistant), ${'`'}adopt?q&d${'`'} (asks the person, then adopts).
 
-## The agent's eval scope
+## The assistant's eval scope
 
-${'`'}lab${'`'} (acting as agent), ${'`'}research(actor)${'`'}, ${'`'}wb${'`'}, ${'`'}ui${'`'}, ${'`'}views${'`'}, ${'`'}harness${'`'}, ${'`'}yaml${'`'}, ${'`'}console${'`'}, ${'`'}log${'`'}. The code is the body of an async function: ${'`'}return${'`'} what you want to see. Results come back as YAML, cut at 9,000 characters; a step times out after 25 s. Each step's lab is snapshotted, so the person can revert it. In Read-only mode lab writers and wb.pin, wb.setNotes and wb.clock.advance throw.
+${'`'}lab${'`'}, ${'`'}wb${'`'}, ${'`'}ui${'`'}, ${'`'}yaml${'`'}, ${'`'}console${'`'}, ${'`'}log${'`'}. The code is the body of an async function: ${'`'}await${'`'} the library and ${'`'}return${'`'} what you want to see; keep it small (pick fields, slice arrays).
 `;

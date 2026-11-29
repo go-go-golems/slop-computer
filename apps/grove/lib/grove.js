@@ -3,7 +3,8 @@
 // file for every host; all it needs is a store with call(action, args):
 //
 //   verbs:  grove.create(require('slop').board())     calls return values
-//   page:   grove.create({ call: (a, x) => slop.call(a, x) })   calls return promises
+//   page:   GroveLib.create({ call: (a, x) => slop.call(a, x) })   calls return promises
+//           (the page loads this file as a script: it is window.GroveLib)
 //   Node:   grove.create(grove.httpStore({ url, token, store }))
 //
 // Methods return what the store returns, so the library is synchronous
@@ -52,6 +53,8 @@ function create(store, env) {
     brief: question => call('brief', { question }),
     check: () => call('lab.check'),
     export: o => call('lab.export', o || {}),
+    // the whole lab as of the store's revision; since: the rev you hold
+    snapshot: since => call('lab.snapshot', since === undefined || since === null ? {} : { since }),
     // layer 1 writes
     question: (id, set) => call('question.put', { id, set: set || {} }),
     record: (kind, question, fields) => call('record.add', Object.assign({}, fields || {}, { kind, question })),
@@ -123,4 +126,6 @@ function kv(list, flag) {
   return o;
 }
 
-module.exports = { create, plan, httpStore, kv };
+const GroveLib = { create, plan, httpStore, kv };
+if (typeof module !== 'undefined' && module.exports) module.exports = GroveLib;
+else if (typeof window !== 'undefined') window.GroveLib = GroveLib;

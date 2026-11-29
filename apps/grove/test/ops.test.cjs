@@ -485,3 +485,70 @@ test('G2-8: importing an unchanged backlog changes nothing; settled conflicts ar
   assert.deepEqual(back.questions.changed.map(c => c.id), ['T1']);   // its status text
   assert.equal(back.writes, 1);
 });
+
+test('G3a: the page snapshot is the lab as of a revision; since answers unchanged', () => {
+  const L = seeded();
+  const page = L.as(session);
+  const cell = mint(L, 'dlg_g3cell', { name: 'CELL-A', grove: Object.assign({ role: 'implementation', questions: ['T6'] }, astra) });
+  const s0 = page.snapshot();
+  assert.equal(s0.store, 'lab-cw');
+  assert.deepEqual(s0.questions.map(q => q.id), ['T', 'T6']);
+  assert.equal(s0.who.kind, 'person');
+  assert.equal(s0.who.session, true);
+  assert.equal(s0.who.writes, true);
+  assert.equal(s0.who.adoptable, true);
+  assert.deepEqual(page.snapshot(s0.rev), { rev: s0.rev, unchanged: true });
+  // an identity files: the next snapshot has a new rev, the record, its contributor with the disclosure
+  const res = cell.record('result', 'T6', { title: 'tiles verified', outcome: 'implementation' });
+  const s1 = page.snapshot(s0.rev);
+  assert.ok(s1.rev > s0.rev && !s1.unchanged);
+  assert.equal(s1.records.at(-1).id, res.id);
+  const c = s1.contributors.find(x => x.id === 'dlg_g3cell');
+  assert.equal(c.kind, 'identity');
+  assert.deepEqual(c.roles, ['implementation']);
+  assert.match(c.model, /^OpenAI gpt-6\.2-astra · Codex CLI$/);
+  assert.equal(s1.independent.T6, `no: no supporting review of ${res.id} yet`);
+  // a decision waits; the snapshot says why it cannot be adopted yet, then that it can
+  const v = page.record('review', 'T6', { title: 'reproduced by hand', target: res.id, verdict: 'reproduced' });
+  const d = page.record('decision', 'T6', { title: 'settle T6', action: 'resolve', basis: [res.id, v.id] });
+  const s2 = page.snapshot();
+  assert.deepEqual(s2.questions.find(q => q.id === 'T6').flags, ['decision-waiting']);
+  assert.deepEqual(s2.waiting.T6, [{ id: d.id, action: 'resolve', problems: [] }]);
+  // the CLI (the person's own delegate) may write but not adopt
+  const cli = L.me.snapshot();
+  assert.equal(cli.who.writes, true);
+  assert.equal(cli.who.adoptable, false);
+  assert.match(cli.who.adopt, /^no: adopt needs in the lab's page/);
+  // a guest reads, and may neither write nor adopt
+  const g = L.as(guest).snapshot();
+  assert.equal(g.who.writes, false);
+  assert.equal(g.who.adoptable, false);
+});
+
+test('G3a: events are derived from questions, records, withdrawals, links, directions and adoptions', () => {
+  const L = seeded();
+  const page = L.as(session);
+  const cell = mint(L, 'dlg_g3ev', { name: 'CELL-E', grove: Object.assign({ role: 'implementation', questions: ['T6'] }, astra) });
+  const a = cell.record('attempt', 'T6', { title: 'first try', phase: 'reported' });
+  const res = cell.record('result', 'T6', { title: 'works', outcome: 'implementation' });
+  const fixed = cell.correct(res.id, { title: 'works, with tiles of 64' });
+  cell.withdraw(a.id, 'ran on the wrong branch');
+  page.link('T6', 'needs', 'T', { reason: 'the track frames it' });
+  page.direction('dir-1', { person: 'Manuel', quote: 'tiles first', questions: ['T6'] });
+  const v = page.record('review', 'T6', { title: 'reproduced', target: fixed.id, verdict: 'reproduced' });
+  const d = page.record('decision', 'T6', { title: 'settle', action: 'resolve', basis: [fixed.id, v.id] });
+  page.adopt('T6', d.id);
+  const ev = page.snapshot().events;
+  const types = ev.map(e => e.type);
+  assert.deepEqual(types, ['question', 'question', 'record', 'record', 'correct', 'withdraw', 'link', 'direction', 'record', 'record', 'adopt']);
+  assert.equal(ev[2].by, 'CELL-E');
+  assert.equal(ev[2].text, `attempt ${a.id} on T6 (reported): first try`);
+  assert.equal(ev[4].text, `${fixed.id} corrects ${res.id} (result on T6): works, with tiles of 64`);
+  assert.equal(ev[5].text, `withdrew ${a.id}: ran on the wrong branch`);
+  assert.equal(ev[6].text, 'T6 needs T: the track frames it');
+  assert.equal(ev[7].text, 'direction dir-1 from Manuel: “tiles first”');
+  assert.equal(ev[10].text, `adopted ${d.id}: T6 is settled`);
+  assert.equal(ev[10].by, 'usr_m');
+  // oldest first, by the time each document carries
+  for (let i = 1; i < ev.length; i++) assert.ok(R.atMs(ev[i].at) >= R.atMs(ev[i - 1].at));
+});
