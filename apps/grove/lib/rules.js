@@ -316,14 +316,34 @@ function check(L) {
   }
   // decisions waiting on a question: refused ones warn; adoptable ones and
   // questions in a decision state wait on a person (round g-2 G2-3: an
-  // empty check read as "nothing needs you")
-  for (const k of L.order) for (const d of waiting(L, k)) {
-    const p = adoptProblems(L, d);
-    if (p.length) add('warning', d.id, `decision ${d.id} on ${k} cannot be adopted: ${p.join('; ')}`, ADOPT_FIX);
-    else add('person', d.id, `decision ${d.id} (${d.action}) on ${k} waits for a person: adopt it in the lab's page`, 'a person with admin on the lab adopts it in the workbench (the lab\'s page)');
+  // empty check read as "nothing needs you"). The words are check's; the
+  // facts are attention's, which lab overview reads too.
+  const at = attention(L);
+  for (const w of at.waiting) {
+    if (!w.adoptable) add('warning', w.decision, `decision ${w.decision} on ${w.question} cannot be adopted: ${w.problems.join('; ')}`, ADOPT_FIX);
+    else add('person', w.decision, `decision ${w.decision} (${w.action}) on ${w.question} waits for a person: adopt it in the lab's page`, 'a person with admin on the lab adopts it in the workbench (the lab\'s page)');
   }
-  if ('decision' in L.config.states) for (const k of L.order) if (L.q[k].state === 'decision') add('person', k, `${k} is in the state decision (${L.config.states.decision})`, 'the person decides; then q set ' + k + ' --value state=…');
+  for (const k of at.decision_state) add('person', k, `${k} is in the state decision (${L.config.states.decision})`, 'the person decides; then q set ' + k + ' --value state=…');
   return P;
+}
+
+// attention: what waits on a person or needs a look, as data (round g-5
+// follow-up: lab overview parsed lab check's sentences). waiting: each
+// decision newer than its question's settlement, adoptable or blocked with
+// the problems; decision_state: questions in the lab's decision state;
+// flagged: questions with flags.
+function attention(L) {
+  const out = { waiting: [], decision_state: [], flagged: [] };
+  for (const k of L.order) {
+    for (const d of waiting(L, k)) {
+      const problems = adoptProblems(L, d);
+      out.waiting.push({ decision: d.id, question: k, action: d.action, title: d.title, adoptable: !problems.length, problems });
+    }
+    if ('decision' in L.config.states && L.q[k].state === 'decision') out.decision_state.push(k);
+    const f = flags(L, k);
+    if (f.length) out.flagged.push({ id: k, state: L.q[k].state, flags: f, title: L.q[k].title });
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ views (Markdown)
@@ -840,6 +860,6 @@ module.exports = {
   fail, near, unknown, clone, DEFAULT_CONFIG, KINDS, ROLES, ROLE, RANK, ID,
   empty, load, flags, node, find, records, links, brief, check, page, exportText, current, isCurrent, covers, dependence,
   events, contributors, atMs, waiting,
-  reviewProblem, adoptProblems, independentReview, INDEPENDENT, INDEPENDENT_RULE, forward, preflight, ASSISTANT, assisted,
+  reviewProblem, adoptProblems, independentReview, attention, INDEPENDENT, INDEPENDENT_RULE, forward, preflight, ASSISTANT, assisted,
   tx, setConfig, questionPut, recordAdd, recordCorrect, recordWithdraw, linkAdd, linkRm, directionAdd, adopt,
 };

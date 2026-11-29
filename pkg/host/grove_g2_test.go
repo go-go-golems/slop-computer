@@ -477,3 +477,21 @@ func TestRoundG5GroveCLI(t *testing.T) {
 		t.Errorf("conduct: %q", c)
 	}
 }
+
+// Round g-5 follow-up on the CLI: rec correct and rec add take a person's
+// own disclosure (--ai-use, --tools); an agent's comes from its claims.
+func TestRecDisclosureFlags(t *testing.T) {
+	h, ada := groveLab(t)
+	r, _ := cliOn(t, h, ada, "lab-cw", "rec", "add", "result", "T2", "--title", "x", "--outcome", "computation", "--output", "json")
+	rid := between(r, `"id": "`, `"`)
+	out, msg := cliOn(t, h, ada, "lab-cw", "rec", "correct", rid, "--title", "x, measured again", "--ai-use", "used", "--tools", "provider=P", "--tools", "name=M", "--output", "json")
+	if msg != "" || !strings.Contains(out, `"ai": "used"`) {
+		t.Errorf("rec correct --ai-use used --tools: %s %s", msg, out)
+	}
+	if out, msg := cliOn(t, h, ada, "lab-cw", "rec", "add", "attempt", "T2", "--title", "by hand", "--phase", "reported", "--ai-use", "none", "--output", "json"); msg != "" || !strings.Contains(out, `"ai": "none"`) {
+		t.Errorf("rec add attempt --ai-use none: %s %s", msg, out)
+	}
+	if out, msg := cliOn(t, h, ada, "lab-cw", "lab", "overview", "--output", "json"); msg != "" || !strings.Contains(out, `"section": "recent"`) {
+		t.Errorf("lab overview: %s %s", msg, out)
+	}
+}

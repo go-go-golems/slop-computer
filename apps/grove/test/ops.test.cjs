@@ -708,3 +708,33 @@ test('a correction is its corrector\'s, and correct runs dry (round g-5)', () =>
   assert.deepEqual(c.tools, []);
   assert.ok(c.by.every(b => !(b.roles || []).includes('assistant')), JSON.stringify(c.by));
 });
+
+// Round g-5 follow-up: lab overview reads the lab's data (attention), not
+// lab check's sentences: with check's words changed, it is the same; a
+// person's correction takes her own disclosure.
+test('overview reads attention, not check\'s words; a correction takes a disclosure (round g-5)', () => {
+  const L = memLab();
+  const me = L.as(myDelegate);
+  me.import(backlog.parse(fs.readFileSync(BACKLOG, 'utf8'), { root: 'CW' }), { dry: false });
+  const open = me.find({}).filter(q => q.state !== 'done' && q.state !== 'track' && !me.node(q.id).children.length).slice(0, 2).map(q => q.id);
+  const r1 = me.record('result', open[0], { title: 'found', outcome: 'computation' });
+  const v1 = me.record('review', open[0], { title: 'ok', target: r1.id, verdict: 'reproduced', by: ['usr_other'] });
+  const ok = me.record('decision', open[0], { title: 'settle', action: 'resolve', basis: [r1.id, v1.id] });
+  const r2 = me.record('result', open[1], { title: 'found', outcome: 'computation' });
+  const blocked = me.record('decision', open[1], { title: 'settle', action: 'resolve', basis: [r2.id] });
+  const at = me.attention();
+  assert.deepEqual(at.waiting.map(w => [w.decision, w.question, w.adoptable]), [[ok.id, open[0], true], [blocked.id, open[1], false]].sort((a, b) => open.indexOf(a[1]) - open.indexOf(b[1])));
+  assert.ok(at.waiting.find(w => w.decision === blocked.id).problems.length);
+  const cli = require('../lib/cli.js');
+  const rows = cli.overview(me, 5);
+  assert.ok(rows.some(r => r.section === 'waiting' && r.id === ok.id && /^adoptable \(resolve\)/.test(r.note)));
+  assert.ok(rows.some(r => r.section === 'waiting' && r.id === blocked.id && /^blocked \(resolve\): /.test(r.note)));
+  assert.ok(rows.some(r => r.section === 'settled' && /adopted in the page, \d+ imported from the backlog/.test(r.note)));
+  // lab check says it in other words: the overview does not change
+  const reworded = Object.assign(Object.create(me), { check: () => me.check().map(c => Object.assign({}, c, { message: 'reworded: ' + c.message.split('').reverse().join(''), where: 'x' + c.where })) });
+  assert.deepEqual(cli.overview(reworded, 5), rows);
+  // a person's correction with her own disclosure
+  const c = me.correct(r2.id, { title: 'found, measured again', ai_use: 'used', tools: [{ kind: 'model', provider: 'P', name: 'M' }] });
+  assert.equal(c.ai_use, 'used');
+  assert.deepEqual(c.tools.map(t => t.name), ['M']);
+});

@@ -30,6 +30,7 @@ read('links', { origin: 'string?', verb: 'string?', target: 'string?' }, (t, a) 
 read('directions', {}, t => Object.values(t.L.directions).map(clone), 'Who pointed the work where.');
 read('brief', { question: 'string' }, (t, a) => R.brief(t.L, a.question, t.who), 'The Markdown brief an agent is given for a question, ending with how the caller files its work there.');
 read('lab.check', {}, t => R.check(t.L), 'What breaks the invariants: errors and warnings.');
+read('lab.attention', {}, t => R.attention(t.L), 'What waits on a person or needs a look, as data: waiting decisions (adoptable, or blocked with the problems), questions in the decision state, flagged questions.');
 read('lab.snapshot', { since: 'number?' }, (t, a) => snapshot(t, a), "The whole lab for a page, as of the store's revision (rev): questions with flags, every record, links, directions, the decisions waiting and whether each can be adopted, contributors and the events derived from them. since: a revision you hold; unchanged: true when it is still current.");
 read('lab.export', { format: 'string?', root: 'string?' }, (t, a) => R.exportText(t.L, a, t.meta), 'The lab or a subtree as Markdown: format tree (default), page or pages.');
 

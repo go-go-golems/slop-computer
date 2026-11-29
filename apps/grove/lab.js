@@ -128,7 +128,7 @@ const Lab = window.GroveLab = {
   async assistant(op, args) {
     if (!this.slop) throw new GroveError('no lab: this page is not open on slop');
     const v = await this.slop.call('call', { op, args: args || {} }, { via: 'agent' });
-    if (!/^(schema|whoami|claims\.check|config|q\.|records|record\.get|links|directions|brief|lab\.(check|snapshot|export))/.test(op) && !(args && args.dry)) await this.pull();
+    if (!/^(schema|whoami|claims\.check|config|q\.|records|record\.get|links|directions|brief|lab\.(check|attention|snapshot|export))/.test(op) && !(args && args.dry)) await this.pull();
     return v === undefined ? null : v;
   },
 };

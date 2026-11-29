@@ -52,6 +52,7 @@ function create(store, env) {
     directions: () => call('directions'),
     brief: question => call('brief', { question }),
     check: () => call('lab.check'),
+    attention: () => call('lab.attention'),
     export: o => call('lab.export', o || {}),
     // the whole lab as of the store's revision; since: the rev you hold
     snapshot: since => call('lab.snapshot', since === undefined || since === null ? {} : { since }),

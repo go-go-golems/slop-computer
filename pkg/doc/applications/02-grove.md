@@ -167,11 +167,16 @@ on its question is filed, with a `note:` on stderr saying so.
 **Disclosure.** An identity's records carry its claims' disclosure:
 `ai_use: used` and `tools: [{kind: model, provider, name, client, effort}]`
 (an evaluator's: `ai_use: none`). You cannot set or change it; passing
-`tools` or `ai_use` is refused. `rec show <id>` shows what a record carries.
+`--ai-use` or `--tools` is refused. A person filing from her own login says
+her own: `--ai-use used --tools provider=<provider> --tools name=<model>`
+(default `none`). `rec show <id>` shows what a record carries.
 
 Records are append-only: `rec correct <id> --title …` files a new version
-that supersedes it, `rec withdraw <id> '<why>'` withdraws it. Both keep the
-old record; an identity corrects and withdraws only its own.
+that supersedes it (`--dry-run` files nothing), `rec withdraw <id> '<why>'`
+withdraws it. Both keep the old record; an identity corrects and withdraws
+only its own. A correction carries its corrector's disclosure, never the
+original's: an identity's from its claims, a person's from `--ai-use` and
+`--tools` (default `none`).
 
 ## Reviews and the independence rule
 
