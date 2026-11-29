@@ -1,8 +1,11 @@
 package host
 
 import (
+	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/go-go-golems/slop-computer/pkg/client"
 )
 
 // G2-10 (SLOP3-027 round g-2): a delegate limited to some stores acts only
@@ -46,4 +49,73 @@ func TestStoreLimitedDelegateMakesNoStore(t *testing.T) {
 	if st, body := api(t, h, ada, "docs.set", map[string]any{"store": "lab-cw", "path": "scratch/foo", "data": map[string]any{"x": 1}}); st == 200 {
 		t.Errorf("the owner wrote scratch/foo: %v", body)
 	}
+}
+
+// G2-4, G2-6, G2-7, G2-9 through the CLI client: a review dry run says
+// whether it would count and files nothing; a flag that became an argument
+// names the positional form; lab check-claims checks claims before minting;
+// the agents action's refusal says what to run instead.
+func TestGroveRoundG2Verbs(t *testing.T) {
+	h, ada := groveLab(t)
+	mint := func(tok, name string, grove map[string]any, canDelegate bool) (string, string) {
+		t.Helper()
+		out := h.call(tok, "delegate.new", map[string]any{"name": name, "store": "lab-cw", "level": "interact", "hours": 24, "canDelegate": canDelegate,
+			"claims": map[string]any{"grove": grove}}).(map[string]any)
+		return out["secret"].(string), out["info"].(map[string]any)["id"].(string)
+	}
+	co, coID := mint(ada, "coordinator", map[string]any{"role": "coordinator", "provider": "Anthropic", "model": "Claude Opus 5.5"}, true)
+	cell, _ := mint(co, "CELL-A", map[string]any{"role": "implementation", "questions": []any{"T2"}, "provider": "OpenAI", "model": "gpt-6.2-astra"}, false)
+	mate, _ := mint(co, "REVIEW-B", map[string]any{"role": "review", "questions": []any{"T2"}, "provider": "OpenAI", "model": "gpt-6.2-astra"}, false)
+	out, _, msg := cliOn3(t, h, cell, "lab-cw", "rec", "add", "result", "T2", "--title", "lowered", "--outcome", "implementation", "--output", "json")
+	if msg != "" {
+		t.Fatal(msg)
+	}
+	rid := between(out, `"id": "`, `"`)
+	out, _, msg = cliOn3(t, h, mate, "lab-cw", "rec", "add", "review", "T2", "--title", "ok", "--target", rid, "--verdict", "supports", "--dry-run", "--output", "json")
+	if msg != "" || !strings.Contains(out, `"dry": true`) || !strings.Contains(out, "no: REVIEW-B, who wrote") || !strings.Contains(out, "was minted under "+coID+", the delegate that minted CELL-A") || !strings.Contains(out, "Let A be the result's author") {
+		t.Errorf("rec add review --dry-run: %s %s", msg, out)
+	}
+	if ls := verbJSON(t, h, ada, "rec ls", map[string]any{"question": "T2", "kind": "review"}); ls != "[]" {
+		t.Errorf("a dry run filed a review: %s", ls)
+	}
+	// G2-6
+	if _, msg := cliOn(t, h, ada, "lab-cw", "rec", "ls", "--question", "T2"); !strings.Contains(msg, "unknown flag: --question: ls takes the question as an argument: slop on lab-cw rec ls <question>") {
+		t.Errorf("rec ls --question: %s", msg)
+	}
+	if _, msg := cliOn(t, h, ada, "lab-cw", "lab", "export", "--root", "T2"); !strings.Contains(msg, "export takes the root as an argument") {
+		t.Errorf("lab export --root: %s", msg)
+	}
+	// G2-7
+	out, _, msg = cliOn3(t, h, co, "lab-cw", "lab", "check-claims", `{"role":"research","questions":["T2","NOPE"]}`, "--output", "json")
+	if msg != "" || !strings.Contains(out, `"ok": false`) || !strings.Contains(out, "no question NOPE in this lab") || !strings.Contains(out, "discloses the model") {
+		t.Errorf("lab check-claims: %s %s", msg, out)
+	}
+	// G2-9
+	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+	h.call(admin, "policy.set", map[string]any{"app": "grove", "capability": "agents", "audience": "@member", "value": "on"})
+	_, err := (&clientCall{h, ada}).call("actor.call", map[string]any{"store": "lab-cw", "action": "agents", "args": map[string]any{}})
+	if !strings.Contains(err, "agents.ls is for a person in the page") || !strings.Contains(err, "\n  fix: from the person's login: slop delegate ls lists the agents they paired") {
+		t.Errorf("agents from the CLI: %s", err)
+	}
+}
+
+// verbJSON is an app verb's result as JSON.
+func verbJSON(t *testing.T, h *harness, tok, verb string, values map[string]any) string {
+	t.Helper()
+	return asJSON(h.call(tok, "app.verb", map[string]any{"store": "lab-cw", "verb": verb, "values": values}).(map[string]any)["result"])
+}
+
+// clientCall is a server verb through the CLI's client, its error as the CLI prints it.
+type clientCall struct {
+	h   *harness
+	tok string
+}
+
+func (c *clientCall) call(verb string, args map[string]any) (any, string) {
+	cl := &client.Client{Server: c.h.ts.URL, Token: c.tok, HTTP: &http.Client{Transport: hostTransport{c.h.cfg.Hosts.Main}}}
+	res, err := cl.Call(verb, args)
+	if err != nil {
+		return nil, client.Describe(err)
+	}
+	return res, ""
 }

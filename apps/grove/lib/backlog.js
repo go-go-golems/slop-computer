@@ -176,7 +176,9 @@ function parse(text, opts) {
   for (const id of ids) {
     const q = byId[id], it = q.item || {};
     const st = stateOf(q.status);
-    const set = { parent: sectionOf(id), title: q.title, state: st === 'done' ? 'idea' : st, status: q.status, source: `${source}#${id.toLowerCase()}` };
+    // a done item is put as done (the import may settle; its decision follows),
+    // so importing again finds it settled and does not report a conflict
+    const set = { parent: sectionOf(id), title: q.title, state: st, status: q.status, source: `${source}#${id.toLowerCase()}` };
     if (q.size) set.size = q.size;
     for (const f of ['know', 'unknown', 'approach', 'measure', 'depends', 'hypothesis', 'prior', 'notes']) if (it[f] !== undefined) set[f] = it[f];
     add('question.put', { id, set });

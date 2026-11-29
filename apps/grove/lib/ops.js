@@ -19,7 +19,8 @@ const read = (name, args, run, doc) => op(name, { read: true, args, run, doc });
 
 // ---- reads
 read('schema', {}, () => schema(), 'The operations, their arguments and who may run them.');
-read('whoami', {}, t => publicWho(t.who), "How Grove sees the caller: person, identity (its delegate's Grove claims: role, questions, model) or guest.");
+read('whoami', {}, t => Object.assign(publicWho(t.who), { adopt: adoptLine(t) }), "How Grove sees the caller: person, identity (its delegate's Grove claims: role, questions, model) or guest, and whether it can adopt.");
+read('claims.check', { claims: 'object' }, (t, a) => claimsCheck(t, a.claims), "Would these Grove claims hold for a delegate you mint (slop delegate new … --claims grove='…')? Checked as the lab will read them, under your own claims.");
 read('config', {}, t => clone(t.L.config), "The lab's vocabulary: states, outcomes, verdicts, fields.");
 read('q.get', { id: 'string' }, (t, a) => R.node(t.L, a.id), 'A question with its flags, path, children, links, directions and record counts.');
 read('q.find', { filter: 'object?' }, (t, a) => R.find(t.L, a.filter), 'Questions matching {state, flag, parent, under, …}.');
@@ -91,8 +92,12 @@ function identity(v, dlg, door, L) {
   const c = v.claims && typeof v.claims === 'object' && !Array.isArray(v.claims) ? v.claims : {};
   const disclose = c.model ? clean({ provider: c.provider, name: c.model, client: c.client, effort: c.effort }) : null;
   const parent = dlg.parent || null;
+  // coordinator: the nearest link above this one that carries Grove claims
+  // (the identity that minted it), or null when a person did
+  const above = links.filter(x => x.id !== dlg.id);
+  const coordinator = above.length ? above[above.length - 1].id : null;
   return { kind: 'identity', id: dlg.id, label: dlg.name || dlg.id, role: R.ROLES.includes(c.role) ? c.role : 'invalid', scope: scopeOf(c), disclose,
-    claims: clone(c), invalid, lineage: [v.id].concat(dlg.chain || []), parent, person: v.id, token: dlg.id, session: false, via: door };
+    claims: clone(c), invalid, lineage: [v.id].concat(dlg.chain || []), parent, coordinator, person: v.id, token: dlg.id, session: false, via: door };
 }
 
 const CLAIM_TYPES = { role: 'string', questions: 'array', subtree: 'boolean', targets: 'array', provider: 'string', model: 'string', client: 'string', effort: 'string' };
@@ -115,6 +120,38 @@ function publicWho(w) {
   if (w.kind === 'identity') Object.assign(o, { questions: w.scope.questions, subtree: w.scope.subtree, targets: w.scope.targets, disclose: w.disclose, claims: w.claims, parent: w.parent, lineage: w.lineage }, w.invalid ? { invalid: w.invalid } : {});
   if (w.kind === 'person') Object.assign(o, { session: w.session }, w.token ? { delegate: w.token } : {});
   return o;
+}
+
+// adoptLine: lab whoami's answer to "can I adopt?" (round g-2 G2-3).
+function adoptLine(t) {
+  const lacks = adoptNeeds(t.who, t.level, t.L);
+  return lacks.length ? `no: adopt needs ${lacks.join('; ')}` : `yes${t.who.session ? '' : ' (this lab lets people adopt with their own delegate)'}`;
+}
+
+// claimsCheck: claims checked as identify would read them on a delegate
+// the caller mints (round g-2 G2-7: claims Grove rejects were found only
+// when the identity first wrote). slop does not read claims; Grove does,
+// here, before the delegate exists.
+function claimsCheck(t, c) {
+  const problems = [];
+  const p = claimsProblem(c);
+  if (p) problems.push(p);
+  for (const q of (c && c.questions) || []) if (!t.L.q[q]) problems.push(`no question ${q} in this lab`);
+  const who = t.who;
+  if (!p && who.kind === 'identity') {
+    const up = who.claims;
+    if (who.invalid) problems.push(`your own claims do not hold: ${who.invalid}`);
+    else if (!(R.RANK[c.role] < R.RANK[up.role])) problems.push(`your role ${up.role} cannot hand out the role ${c.role}${up.role === 'coordinator' ? '' : ': only a coordinator mints identities'}`);
+    else {
+      if (c.subtree && !up.subtree && (up.questions || []).length) problems.push('subtree: your own claims have no subtree');
+      if ((up.questions || []).length && !(c.questions || []).length) problems.push(`the whole lab: your claims cover only ${up.questions.join(', ')}; give questions`);
+      for (const q of c.questions || []) if (t.L.q[q] && !R.covers(t.L, who.scope, q)) problems.push(`${q} is outside your questions (${up.questions.join(', ')})`);
+    }
+  }
+  if (who.kind === 'guest' || who.kind === 'store') problems.push('only a person or an identity mints delegates');
+  return problems.length ? { ok: false, problems, fix: "claims are {role, questions, subtree, targets, provider, model, client, effort}; slop help grove has one per role" }
+    : { ok: true, claims: c, reads_as: `a ${c.role}${(c.questions || []).length ? ' on ' + c.questions.join(', ') + (c.subtree ? ' and below' : '') : ' on the whole lab'}${c.model ? ', disclosing ' + [c.provider, c.model].filter(Boolean).join(' ') : ''}`,
+      mint: `slop delegate new <name> --store <lab> --level interact --claims grove='${JSON.stringify(c)}'` };
 }
 
 // adoptNeeds: what adopting asks of the caller that it lacks, all of it
@@ -152,7 +189,7 @@ const TYPES = {
 };
 function checkArgs(def, a) {
   if (a === null || typeof a !== 'object' || Array.isArray(a)) fail('invalid_argument', `${def.name} takes one object of arguments`, { fix: def.args === 'record' ? '{ kind, question, title, … }' : `{ ${Object.keys(def.args).join(', ')} }` });
-  if (def.args === 'record') return; // recordAdd checks the fields of each kind
+  if (def.args === 'record') { if (a.dry !== undefined && typeof a.dry !== 'boolean') fail('invalid_argument', `${def.name}: dry is a bool`); return; } // recordAdd checks the fields of each kind
   const names = Object.keys(def.args);
   for (const k of Object.keys(a)) if (!(k in def.args)) {
     const n = R.near(k, names);
@@ -205,9 +242,37 @@ function runPlan(t, def, a, level) {
   return { out, counts };
 }
 
-// stateMoves: what an import does to existing questions' states: moved
-// (forward) and kept (the backlog would move them backwards, or unsettle them).
-const stateMoves = t => ({ moved: t.moved || [], kept: t.kept || [] });
+// stable: JSON with sorted keys, to compare documents.
+const stable = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, key) => (o[key] = x[key], o), {}) : x);
+// before: a write's document in the model before the transaction.
+function before(L, path) {
+  const [coll, ...rest] = path.split('/'), id = rest.join('/');
+  switch (coll) {
+    case 'q': return L.q[id]; case 'records': return L.records[id]; case 'links': return L.links[id];
+    case 'directions': return L.directions[id]; case 'withdrawals': return L.withdrawn[id];
+    case 'lab': return id === 'config' ? L.config : id === 'seq' ? L.seq : undefined;
+  }
+  return undefined;
+}
+// importReport: what an import changes, against the lab before it (round
+// g-2 G2-8: an unchanged backlog reported 108 writes and no conflicts).
+// writes counts only documents that change; questions: new, changed (which
+// fields), moved (state, from → to), kept (the backlog would move it
+// backwards), conflicts (settled in the lab, not done in the backlog),
+// unchanged (how many).
+function importReport(L, t) {
+  const real = t.list().filter(w => w.rm ? before(L, w.path) !== undefined : stable(before(L, w.path)) !== stable(w.data));
+  const q = { new: [], changed: [], moved: [], kept: t.kept || [], conflicts: t.conflicts || [], unchanged: 0 };
+  for (const id of Object.keys(t.L.q)) {
+    const a = L.q[id], b = t.L.q[id];
+    if (!a) { q.new.push(id); continue; }
+    if (a.state !== b.state) q.moved.push({ id, from: a.state, to: b.state });
+    const fields = [...new Set(Object.keys(a).concat(Object.keys(b)))].filter(k => k !== 'state' && stable(a[k]) !== stable(b[k]));
+    if (fields.length) q.changed.push({ id, fields });
+    else if (a.state === b.state) q.unchanged++;
+  }
+  return { writes: real.length, questions: q };
+}
 
 // ------------------------------------------------------------------ pairing an agent
 // pairSpec is what a person in the page asks slop to pair (the actor's
@@ -245,8 +310,16 @@ function dispatch(env, ctx, name, args) {
   const level = (ctx.visitor && ctx.visitor.level) || '';
   authorize(def, who, level, L);
   checkArgs(def, args);
-  if (def.read) return def.run({ L, who, now: ctx.now, meta: env.meta(ctx) }, args);
+  if (def.read) return def.run({ L, who, now: ctx.now, meta: env.meta(ctx), level }, args);
   const t = R.tx(L, who, ctx.now, { import: def.name === 'lab.import' });
+  // record.add with dry: the record as it would be filed, and whether it
+  // would count, without filing it (round g-2 G2-4)
+  if (def.name === 'record.add' && args.dry) {
+    const a = Object.assign({}, args);
+    delete a.dry;
+    const r = def.run(t, a);
+    return R.preflight(t.L, r);
+  }
   if (!def.plan) {
     const v = def.run(t, args);
     env.commit(ctx, t);
@@ -260,10 +333,12 @@ function dispatch(env, ctx, name, args) {
     for (const q of qs) if (t.L.q[q]) { const f = R.flags(t.L, q); if (f.length) flags[q] = f; }
     const res = { dry: true, steps: out.length, counts, writes: t.list().length, flags, check: R.check(t.L).filter(p => p.level === 'error') };
     if (def.name === 'apply') res.results = out;
-    else Object.assign(res, stateMoves(t));
+    else Object.assign(res, importReport(L, t));
     return res;
   }
+  if (def.name === 'apply') { env.commit(ctx, t); return { results: out, writes: t.list().length }; }
+  const rep = importReport(L, t);
   env.commit(ctx, t);
-  return def.name === 'apply' ? { results: out, writes: t.list().length } : Object.assign({ steps: out.length, counts, writes: t.list().length }, stateMoves(t));
+  return Object.assign({ steps: out.length, counts }, rep);
 }
 module.exports = { ops, byName, schema, identify, dispatch, authorize, checkArgs, pairSpec };

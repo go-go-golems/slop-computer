@@ -346,7 +346,34 @@ func Execute(ctx context.Context, src *Source, c Caller, b Board, use []string, 
 	top.SetArgs(append(append([]string{}, use[1:]...), args...))
 	top.SetOut(stdout)
 	top.SetErr(stderr)
+	// each verb's positional arguments, by its command path, for flagError
+	args2 := map[string][]string{}
+	prefix := strings.Join(use, " ")
+	for _, v := range reg.Verbs() {
+		for name, f := range v.Fields {
+			if f != nil && f.Argument {
+				args2[prefix+" "+v.FullPath()] = append(args2[prefix+" "+v.FullPath()], name)
+			}
+		}
+	}
+	top.SetFlagErrorFunc(func(c *cobra.Command, err error) error { return flagError(c, err, args2[c.CommandPath()]) })
 	return top.ExecuteContext(ctx)
+}
+
+var unknownFlag = regexp.MustCompile(`unknown flag: --([A-Za-z0-9-]+)`)
+
+// flagError names the positional form of a flag that is now an argument
+// (round g-2 G2-6: rec ls --question E2 once worked; it is rec ls E2), and
+// the command's help for any other unknown flag.
+func flagError(c *cobra.Command, err error, positional []string) error {
+	if m := unknownFlag.FindStringSubmatch(err.Error()); m != nil {
+		for _, a := range positional {
+			if a == m[1] {
+				return fmt.Errorf("%w: %s takes the %s as an argument: %s <%s> (%s --help)", err, c.Name(), a, c.CommandPath(), a, c.CommandPath())
+			}
+		}
+	}
+	return fmt.Errorf("%w (%s --help lists its flags)", err, c.CommandPath())
 }
 
 // dispatchWords returns the command path with a store word Cobra can

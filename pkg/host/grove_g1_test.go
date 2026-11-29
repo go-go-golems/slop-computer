@@ -85,7 +85,7 @@ func TestGroveErrorsCarryTheirFix(t *testing.T) {
 		{[]string{"rec", "add", "result", "T2", "--title", "x", "--outcome", "speedup"},
 			[]string{"not_found: no outcome 'speedup'", "\n  fix: outcomes: proof, counterexample, computation, implementation, design, partial, dead_end"}},
 		{[]string{"rec", "add", "result", "T3", "--title", "x", "--outcome", "design"},
-			[]string{"permission_denied: T3 is outside cal-e2's questions", "\n  fix: its questions: T2"}},
+			[]string{"permission_denied: T3 is outside cal-e2's questions (T2)", "\n  fix: ask the person who paired or minted you for a delegate whose Grove claims include T3"}},
 	}
 	for _, c := range cases {
 		_, msg := cliOn(t, h, agent, "lab-cw", c.args...)

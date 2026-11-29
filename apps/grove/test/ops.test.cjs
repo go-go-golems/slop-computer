@@ -275,7 +275,9 @@ test('P-1: refusals carry their next step in extra.fix', () => {
   const cell = mint(L, 'dlg_cal', { name: 'cal-e2', grove: Object.assign({ role: 'implementation', questions: ['T6'] }, astra) });
   fixOf(() => cell.record('result', 'T6', { title: 'x', outcome: 'implementation', metrics: { a: 1 } }), 'invalid_argument', /^fields: kind, question, title, .*outcome$/);
   fixOf(() => cell.record('result', 'T6', { title: 'x', outcome: 'speedup' }), 'not_found', /^outcomes: proof, counterexample, computation, implementation, design, partial, dead_end$/);
-  fixOf(() => cell.record('result', 'T', { title: 'x', outcome: 'design' }), 'permission_denied', /^its questions: T6$/);
+  // G2-5: the refusal names the boundary, the fix how to get past it
+  assert.throws(() => cell.record('result', 'T', { title: 'x', outcome: 'design' }), e => /^T is outside cal-e2's questions \(T6\)$/.test(e.message));
+  fixOf(() => cell.record('result', 'T', { title: 'x', outcome: 'design' }), 'permission_denied', /^ask the person who paired or minted you for a delegate whose Grove claims include T: slop delegate pair <name> --store <lab> --level interact --claims grove='\{"role":"implementation","questions":\["T"\]/);
   assert.throws(() => cell.record('result', 'T6', { title: 'x', outcome: 'speedup' }), e => e.extra.allowed.includes('dead_end'));
   // a long list names the first 16 and how many there are
   for (let i = 0; i < 20; i++) L.me.question('Q' + i, { parent: 'T', title: 'q' + i });
@@ -365,10 +367,10 @@ test('P-8, P-10: importing again moves no question backwards; disagreements are 
   // the backlog moves T4 forward (idea → ready), T2 stays where the lab has it
   const again = backlog.parse(text.replace('| T4     | an importer                               | idea  ', '| T4     | an importer                               | running'), { root: 'CW' });
   const dry = me.import(again);
-  assert.deepEqual(dry.kept, [{ id: 'T2', state: 'running', backlog: 'queued' }]);
-  assert.deepEqual(dry.moved, [{ id: 'T4', from: 'queued', to: 'running' }]);
+  assert.deepEqual(dry.questions.kept, [{ id: 'T2', state: 'running', backlog: 'queued' }]);
+  assert.deepEqual(dry.questions.moved, [{ id: 'T4', from: 'queued', to: 'running' }]);
   const res = me.import(again, { dry: false });
-  assert.deepEqual(res.kept.map(k => k.id), ['T2']);
+  assert.deepEqual(res.questions.kept.map(k => k.id), ['T2']);
   assert.equal(me.node('T2').state, 'running');
   assert.equal(me.node('T4').state, 'running');
   assert.equal(me.node('T1').state, 'done', 'settled stay settled');
@@ -391,4 +393,95 @@ test('P-9: the brief ends with what the caller files; a result with no attempt g
   assert.match(L.as(guest).brief('T6'), /You may read this lab, not file in it/);
   const r = cell.record('result', 'T6', { title: 'found it', outcome: 'computation' });
   assert.deepEqual(r.notes, ['no attempt is filed on T6: work is filed as an attempt (what was done: rec add attempt T6 --title … --phase reported) and a result (what was found)']);
+});
+
+// round g-2 (SLOP3-027 reference/09)
+test('G2-2: the brief shows what is on record first, and labels the backlog status', () => {
+  const L = memLab();
+  const me = L.as(myDelegate);
+  me.import(backlog.parse(fs.readFileSync(BACKLOG, 'utf8'), { root: 'CW' }), { dry: false });
+  const r = me.record('result', 'T2', { title: 'lowered', outcome: 'implementation' });
+  me.record('review', 'T2', { title: 'no', target: r.id, verdict: 'challenged', by: ['usr_other'] });
+  me.question('T3', { state: 'running' });
+  const b = me.brief('T2');
+  assert.match(b, /^## T2 · lowering to the GPU  \(state: queued; disputed\)/);
+  assert.match(b, new RegExp(`### On record\\n- result ${r.id} \\(implementation\\) by Manuel: lowered\\n- review r\\d+ \\(challenged ${r.id}\\) by usr_other: no`));
+  assert.ok(b.indexOf('### On record') < b.indexOf('### status'), 'records before the backlog text');
+  assert.match(b, /### status \(from the backlog, at import\)\nqueued 2nd/);
+  assert.match(me.brief('T3'), /### status \(from the backlog, at import; the lab's state is now running\)\nprep, queued 1st/);
+  assert.match(me.brief('T4'), /### On record\n- nothing yet/);
+});
+
+test('G2-3: lab check says what waits on a person; lab whoami says whether you can adopt', () => {
+  const L = memLab();
+  const me = L.as(myDelegate);
+  me.import(backlog.parse(fs.readFileSync(BACKLOG, 'utf8'), { root: 'CW' }), { dry: false });
+  const r = me.record('result', 'T2', { title: 'x', outcome: 'design' });
+  const v = me.record('review', 'T2', { title: 'ok', target: r.id, verdict: 'reproduced', by: ['usr_other'] });
+  const d = me.record('decision', 'T2', { title: 'done', action: 'resolve', basis: [r.id, v.id] });
+  me.question('T4', { state: 'decision' });
+  const p = me.check().filter(x => x.level === 'person');
+  assert.deepEqual(p.map(x => x.where), [d.id, 'T4']);
+  assert.match(p[0].message, new RegExp(`^decision ${d.id} \\(resolve\\) on T2 waits for a person: adopt it in the lab's page$`));
+  assert.match(p[1].message, /^T4 is in the state decision \(needs the person's call\)$/);
+  assert.match(me.whoami().adopt, /^no: adopt needs in the lab's page: you are calling with a delegate \(dlg_me\)/);
+  assert.equal(L.as(session).whoami().adopt, 'yes');
+});
+
+test('G2-4: a review or decision dry run files nothing and says whether it would count', () => {
+  const L = seeded();
+  const co = mint(L, 'dlg_co4', { name: 'coordinator', grove: { role: 'coordinator', provider: 'Anthropic', model: 'Claude Opus 5.5' } });
+  const cell = mint(L, 'dlg_c4', { name: 'CELL-A', parent: 'dlg_co4', grove: Object.assign({ role: 'implementation', questions: ['T6'] }, astra) });
+  const mate = mint(L, 'dlg_m4', { name: 'REVIEW-B', parent: 'dlg_co4', grove: Object.assign({ role: 'review', questions: ['T6'] }, astra) });
+  const other = mint(L, 'dlg_o4', { name: 'REVIEW-C', grove: Object.assign({ role: 'review', questions: ['T6'] }, astra) });
+  const res = cell.record('result', 'T6', { title: 'it works', outcome: 'implementation' });
+  const n = L.docs.size;
+  const no = mate.record('review', 'T6', { title: 'ok', target: res.id, verdict: 'supports', dry: true });
+  assert.equal(L.docs.size, n, 'a dry run writes nothing');
+  assert.equal(no.dry, true);
+  assert.match(no.counts, /^no: REVIEW-B, who wrote r\d+, was minted under dlg_co4, the delegate that minted CELL-A/);
+  assert.match(no.rule, /^Let A be the result's author and M the delegate that minted A/);
+  const yes = other.record('review', 'T6', { title: 'ok', target: res.id, verdict: 'reproduced', dry: true });
+  assert.equal(yes.counts, `yes: it would count for adopting ${res.id} (REVIEW-C is not CELL-A, not minted from it, and not minted under dlg_co4, the delegate that minted it)`);
+  assert.equal(L.me.records({ question: 'T6', kind: 'review' }).length, 0);
+  // the coordinator itself counts (an ancestor)
+  assert.match(co.record('review', 'T6', { title: 'ok', target: res.id, verdict: 'supports', dry: true }).counts, /^yes/);
+  const v = other.record('review', 'T6', { title: 'ok', target: res.id, verdict: 'reproduced' });
+  assert.equal(co.record('decision', 'T6', { title: 'r', action: 'resolve', basis: [res.id, v.id], dry: true }).counts, "yes: a person could adopt it in the lab's page");
+  assert.match(co.record('decision', 'T6', { title: 'r', action: 'resolve', basis: [res.id], dry: true }).counts, /^no: it could not be adopted: r\d+ cites no current supporting review/);
+});
+
+test('G2-7: lab check-claims checks claims before a delegate is minted', () => {
+  const L = seeded();
+  L.me.question('T7', { parent: 'T', title: 'other' });
+  const co = mint(L, 'dlg_co7', { name: 'coordinator', grove: { role: 'coordinator', questions: ['T6'], provider: 'Anthropic', model: 'Claude Opus 5.5' } });
+  const ok = co.call('claims.check', { claims: { role: 'research', questions: ['T6'], provider: 'OpenAI', model: 'gpt-6.2-astra' } });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.reads_as, 'a research on T6, disclosing OpenAI gpt-6.2-astra');
+  assert.match(ok.mint, /^slop delegate new <name> --store <lab> --level interact --claims grove='\{"role":"research"/);
+  const bad = co.call('claims.check', { claims: { role: 'research', questions: ['T7', 'NOPE'] } });
+  assert.equal(bad.ok, false);
+  assert.deepEqual(bad.problems, ['a research discloses the model behind it (claims model, and provider, client, effort)', 'no question NOPE in this lab']);
+  assert.deepEqual(co.call('claims.check', { claims: { role: 'research', questions: ['T7'], model: 'm' } }).problems, ['T7 is outside your questions (T6)']);
+  assert.deepEqual(co.call('claims.check', { claims: { role: 'coordinator', questions: ['T6'], model: 'm' } }).problems, ['your role coordinator cannot hand out the role coordinator']);
+  // a person (their own login) may mint any valid claims
+  assert.equal(L.me.call('claims.check', { claims: { role: 'coordinator', model: 'm' } }).ok, true);
+});
+
+test('G2-8: importing an unchanged backlog changes nothing; settled conflicts are listed', () => {
+  const L = memLab();
+  const me = L.as(myDelegate);
+  const text = fs.readFileSync(BACKLOG, 'utf8');
+  const first = me.import(backlog.parse(text, { root: 'CW' }), { dry: false });
+  assert.ok(first.writes > 0);
+  assert.equal(first.questions.new.length, backlog.parse(text, { root: 'CW' }).counts.questions);
+  const same = me.import(backlog.parse(text, { root: 'CW' }));
+  assert.equal(same.writes, 0);
+  assert.deepEqual([same.questions.new, same.questions.changed, same.questions.moved, same.questions.kept, same.questions.conflicts], [[], [], [], [], []]);
+  assert.equal(same.questions.unchanged, first.questions.new.length);
+  // the backlog says T1 is queued; the lab settled it
+  const back = me.import(backlog.parse(text.replace('| T1     | a front end and an IR                     | done (TEST-001 merged, `abc1234`)', '| T1     | a front end and an IR                     | queued again                     '), { root: 'CW' }));
+  assert.deepEqual(back.questions.conflicts.map(c => [c.id, c.state, c.backlog]), [['T1', 'done', 'queued']]);
+  assert.deepEqual(back.questions.changed.map(c => c.id), ['T1']);   // its status text
+  assert.equal(back.writes, 1);
 });

@@ -24,6 +24,15 @@ __verb__('schema', { parents: ['lab'], short: 'The operations agents can call, w
 function whoami() { return cli.run(a => a.whoami()); }
 __verb__('whoami', { parents: ['lab'], short: "How this lab sees you: a person, an identity (your delegate's Grove claims: role, questions, model), or a guest" });
 
+function checkClaims(claims) {
+  let c;
+  try { c = JSON.parse(claims); } catch (e) { throw Object.assign(new Error(`the claims are not JSON: ${e.message}`), { code: 'invalid_argument', extra: { fix: `lab check-claims '{"role":"research","questions":["T2"],"provider":"Anthropic","model":"Claude Opus 5.5"}'` } }); }
+  return cli.run(a => a.call('claims.check', { claims: c }));
+}
+__verb__('checkClaims', { name: 'check-claims', parents: ['lab'], short: "Would these Grove claims hold for a delegate you mint? Checked as the lab reads them, under your own claims; nothing is minted", fields: {
+  claims: { argument: true, help: "The JSON you would give slop delegate new … --claims grove='…'" },
+} });
+
 function brief(question) { return cli.run(a => a.brief(question)); }
 __verb__('brief', { parents: ['lab'], short: 'The Markdown brief an agent is given for a question', output: 'text', fields: { question: { argument: true, help: 'The question' } } });
 

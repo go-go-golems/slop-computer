@@ -71,7 +71,8 @@ func (s *Door) agentsPerson(a *actor.Actor, op string) access.Principal {
 	a.Need("agents")
 	p := a.Principal()
 	if !p.IsSession() || p.Subject().Person == nil {
-		a.Throw("permission_denied", "agents."+op+" is for a person in the page (a session); this call came with "+credWords(p))
+		a.ThrowError(&actor.Error{Code: "permission_denied", Message: "agents." + op + " is for a person in the page (a session); this call came with " + credWords(p),
+			Extra: map[string]any{"fix": "from the person's login: slop delegate ls lists the agents they paired (app shows through which), slop delegate rm <id> revokes one; the lab's page pairs new ones"}})
 	}
 	return p
 }

@@ -6,6 +6,8 @@ const cli = require('../lib/cli.js');
 // Each kind's verb lists the common fields (question, title, source, body,
 // claims) itself: __verb__ metadata is a literal.
 const file = (kind, question, fields) => { const r = cli.run(a => a.record(kind, question, cli.clean(fields))); cli.say(r); return cli.rrow(r); };
+// check: --dry-run, what the lab would file and whether it would count; nothing is written
+const check = (kind, question, fields) => { const r = cli.run(a => a.record(kind, question, cli.clean(Object.assign(fields, { dry: true })))); cli.say(r); return { dry: true, kind: r.kind, question: r.question, would_be: r.would_be, counts: r.counts, rule: r.rule }; };
 
 function attempt(question, title, phase, source, body, claims) { return file('attempt', question, { title, phase, source, body, claims: cli.kv(claims, 'claims') }); }
 __verb__('attempt', { parents: ['rec', 'add'], short: 'File an attempt: what was done (then a result: what was found)', fields: {
@@ -27,7 +29,7 @@ __verb__('result', { parents: ['rec', 'add'], short: 'File a result: what was fo
   outcome: { required: true, help: "What kind of result: proof, counterexample, computation, implementation, design, partial or dead_end (the lab's outcomes: lab config)" },
 } });
 
-function review(question, title, target, verdict, revision, metrics, source, body, claims) { return file('review', question, { title, target, verdict, revision, metrics: cli.kv(metrics, 'metrics'), source, body, claims: cli.kv(claims, 'claims') }); }
+function review(question, title, target, verdict, revision, metrics, source, body, claims, dryRun) { return (dryRun ? check : file)('review', question, { title, target, verdict, revision, metrics: cli.kv(metrics, 'metrics'), source, body, claims: cli.kv(claims, 'claims') }); }
 __verb__('review', { parents: ['rec', 'add'], short: 'File a review of a record (it counts for adopting only if its author is independent of the result\'s)', fields: {
   question: { argument: true, help: 'The question it is on' },
   title: { required: true, help: 'One line: what was found or done' },
@@ -38,9 +40,10 @@ __verb__('review', { parents: ['rec', 'add'], short: 'File a review of a record 
   verdict: { required: true, help: 'supports, reproduced or challenged' },
   revision: { help: 'A review of the question itself: the revision it judged' },
   metrics: { type: 'stringList', help: 'name=value, repeated (geomean=1.86); evaluators' },
+  dryRun: { type: 'bool', help: 'File nothing: say whether this review would count for adopting its target, and why (the independence rule applied)' },
 } });
 
-function decision(question, title, action, basis, source, body, claims) { return file('decision', question, { title, action, basis, source, body, claims: cli.kv(claims, 'claims') }); }
+function decision(question, title, action, basis, source, body, claims, dryRun) { return (dryRun ? check : file)('decision', question, { title, action, basis, source, body, claims: cli.kv(claims, 'claims') }); }
 __verb__('decision', { parents: ['rec', 'add'], short: 'File a decision (a proposal: a person adopts it in the lab\'s page)', fields: {
   question: { argument: true, help: 'The question it is on' },
   title: { required: true, help: 'One line: what was found or done' },
@@ -49,6 +52,7 @@ __verb__('decision', { parents: ['rec', 'add'], short: 'File a decision (a propo
   claims: { type: 'stringList', help: 'name=value, repeated: --claims exact=true --claims gpu=GB10' },
   action: { type: 'choice', choices: ['resolve', 'reopen'], required: true, help: 'resolve (settles the question once adopted) or reopen' },
   basis: { type: 'stringList', help: 'The records it rests on: a resolve cites a current result and an independent supporting review of it' },
+  dryRun: { type: 'bool', help: 'File nothing: say whether a person could adopt this decision, and why not' },
 } });
 
 function question(question, title, id, summary, source, body, claims) { return file('question', question, { title, id, summary, source, body, claims: cli.kv(claims, 'claims') }); }

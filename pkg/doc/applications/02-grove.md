@@ -48,11 +48,31 @@ which `slop whoami` (slop's answer) does not give.
 | `identity` | a delegate whose chain carries Grove claims: an agent a person paired from the lab, or one a coordinator minted | what its `role` allows, under its `questions` |
 | `guest` | not signed in | read, if the lab is shared that way |
 
-An identity's claims say its `role`, the `questions` it may write under
-(`subtree`: and everything below them), `targets` (a reviewer: only these
-records) and the model it discloses (`provider`, `model`, `client`,
-`effort`). `lab whoami` prints them, with `invalid` when a link of the chain
-claims more than its parent may hand out (such an identity may only read).
+An identity's claims are a JSON object with the fields `role`, `questions`
+(where it may write; none: the whole lab), `subtree` (`true`: and everything
+below those questions), `targets` (a reviewer: only these records) and the
+model it discloses: `provider`, `model` (required except for evaluators),
+`client`, `effort`. `lab whoami` prints them, with `invalid` when a link of
+the chain claims more than its parent may hand out (such an identity may only
+read), and `adopt`: whether you can adopt here, and if not what you lack.
+
+One valid set of claims per role (give it to `slop delegate new <name>
+--store <lab> --level interact --claims grove='…'`; a coordinator also needs
+`--canDelegate`):
+
+```json
+{"role":"coordinator","questions":["T"],"subtree":true,"provider":"Anthropic","model":"Claude Opus 5.5","client":"Claude Code"}
+{"role":"research","questions":["T3"],"provider":"Anthropic","model":"Claude Opus 5.5"}
+{"role":"implementation","questions":["T2"],"provider":"OpenAI","model":"gpt-6.2-astra","client":"Codex CLI","effort":"medium"}
+{"role":"review","questions":["T2"],"targets":["r0004"],"provider":"Anthropic","model":"Claude Opus 5.5"}
+{"role":"evaluator","questions":["T2"]}
+```
+
+Before you mint, `slop grove <lab> lab check-claims '<json>'` checks the
+claims as the lab will read them, under your own (a coordinator's workers
+must have a lower role and questions inside its own): `ok: true` with how the
+lab reads them and the mint command, or the problems. slop itself never reads
+claims, so `delegate new` accepts claims Grove will refuse; check them here.
 
 | Role | Files |
 | --- | --- |
@@ -130,6 +150,37 @@ result's author:
   coordinator's team, or the same person's delegate. A review by the
   author's coordinator itself, or by a person, counts.
 
+**The rule, mechanically.** Let A be the result's author and M the delegate
+that minted A (A's parent). A supporting review by V does not count if V is
+A, if A is in V's chain (V was minted from A, at any depth), or if M is in
+V's chain (V was minted from M, at any depth: A's siblings and everything
+below them). Everything else counts: M itself, M's ancestors, the person, and
+delegates on other branches.
+
+```text
+the person
+├─ login L              (slop auth login)
+│  ├─ coordinator C     (minted from L)
+│  │  ├─ CELL-A         (from C: writes result r0004)    M = C
+│  │  ├─ REVIEW-B       (from C)          does not count: C is in its chain
+│  │  └─ CELL-A2        (from C)
+│  │     └─ CHECK-1     (from CELL-A2)    does not count: C is in its chain
+│  ├─ REVIEW-L          (from L)          counts: C is not in its chain (L is C's parent, not A's)
+│  └─ (C itself)                          counts: the minter, an ancestor of A
+└─ login L2
+   └─ REVIEW-C          (from L2)         counts: another branch
+```
+
+So a reviewer minted from the person's login counts against workers that a
+coordinator minted under that login, and one minted from the coordinator
+does not.
+
+**Ask before you file.** `rec add review T2 --target r0004 --verdict
+reproduced --title '…' --dry-run` files nothing and answers `counts: yes: it
+would count for adopting r0004 (REVIEW-C is not CELL-A, …)` or `counts: no:
+…` with the reason and the rule. `rec add decision … --dry-run` says whether
+a person could adopt the decision.
+
 Grove tells you when it files: a review that would not count is filed with a
 `warning:` on stderr that says why and names the rule, for example `warning:
 this review will not count for adopting r0004: REVIEW-B, who wrote r0005, was
@@ -144,7 +195,9 @@ A **decision** is a proposal: `rec add decision T2 --action resolve --basis
 r0004,r0007 --title 'T2 is done'`. A resolve cites a current result and an
 independent supporting review of it; `reopen` reopens a settled question.
 Filing one that adopting would refuse gives a `warning:`; `lab check` lists
-such decisions, and `q show` explains a `decision-waiting` flag
+such decisions (`warning`) and, as `person`, what waits on a person: each
+decision a person can adopt now, and each question in the `decision` state.
+`q show` explains a `decision-waiting` flag
 (`waiting: r0009 (resolve): cannot be adopted: …`, or `a person can adopt
 it in the lab's page`).
 
@@ -189,10 +242,16 @@ Verbs read no files, so the backlog goes in as text. The answer's `parsed`
 counts `questions` as the items plus the sections plus the root (`items`,
 `sections`, `root` separately), and `disagree` lists items whose index status
 and section heading name different states; the index wins and the warning
-says so. Importing again updates the questions' fields and moves no question
-backwards: an unsettled question takes the backlog's state only when it comes
-later in `lab config`'s order (`moved`), otherwise it keeps the lab's
-(`kept`); settled questions stay settled. Only people import.
+says so. `writes` counts only documents that change, and `questions` says
+what happens to each: `new`, `changed` (which fields), `moved` (state from →
+to), `kept`, `conflicts` and how many are `unchanged`; an unchanged backlog
+reports `writes: 0`. Importing again moves no question backwards: an
+unsettled question takes the backlog's state only when it comes later in `lab
+config`'s order (`moved`), otherwise it keeps the lab's (`kept`). Settled
+questions stay settled; one the backlog no longer marks done is listed in
+`conflicts` with its adopted decision. The brief labels the imported status
+text as the backlog's, at import, and says when the lab's state has moved.
+Only people import.
 
 ## Pair an agent (people)
 
@@ -212,7 +271,9 @@ Every refusal prints its next step under the message (`fix:`).
 
 | Problem | Cause | Solution |
 | --- | --- | --- |
-| `T3 is outside cal-e2's questions` | Your claims cover other questions | Work on the ones `fix:` lists (`lab whoami`), or ask the person for a delegate on T3 |
+| `T3 is outside cal-e2's questions (T2)` | Your claims cover other questions | Work on yours (`lab whoami`), or, as `fix:` says, ask your coordinator or the person for a delegate whose claims include T3 |
+| `unknown flag: --question: ls takes the question as an argument` | `rec ls` and `lab export` take the question positionally | `rec ls T2`, `lab export T2 --format page` |
+| `agents.ls is for a person in the page` | Grove's agents list is the page's | `slop delegate ls` from the person's login; `slop delegate rm <id>` revokes |
 | `the role 'implementation' may not file a review` | Reviews come from review or evaluator identities, coordinators and people | Ask for a review identity; file your work as an attempt and a result |
 | `no outcome 'speedup'` | Outcomes are the lab's vocabulary | Use one `fix:` lists (`lab config`) |
 | `unknown flag: --metrics` on `rec add result` | Each kind takes its own fields | `rec add <kind> --help`; metrics belong on an evaluator's review |

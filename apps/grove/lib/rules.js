@@ -199,9 +199,12 @@ function links(L, f) {
 // ending with how the caller files its work there (round g-1 P-9).
 function brief(L, id, who) {
   const n = node(L, id);
-  const out = [`## ${n.id} · ${n.title}  (${n.state})`, `Path: ${n.path.join(' › ')}`];
+  const out = [`## ${n.id} · ${n.title}  (state: ${n.state}${n.flags.length ? '; ' + n.flags.join(', ') : ''})`, `Path: ${n.path.join(' › ')}`];
   if (n.summary) out.push(n.summary);
-  for (const f of L.config.fields) if (n[f] != null && n[f] !== '') out.push(`### ${f}\n` + (Array.isArray(n[f]) ? n[f].map(x => '- ' + x).join('\n') : n[f]));
+  // what is on record comes first: the lab's picture, not the backlog's
+  // (round g-2 G2-2: a brief said "none recorded" beside a result and a challenge)
+  out.push('### On record\n' + onRecord(L, id, n));
+  for (const f of L.config.fields) if (n[f] != null && n[f] !== '') out.push(`### ${fieldLabel(f, n)}\n` + (Array.isArray(n[f]) ? n[f].map(x => '- ' + x).join('\n') : n[f]));
   if (n.next) out.push(`### Next\n${n.next}`);
   if (n.links.length) out.push('### Related\n' + n.links.map(l => `- ${l.origin} ${l.verb} ${l.target} · ${l.reason}`).join('\n'));
   const ds = n.directions.map(k => L.directions[k]);
@@ -210,6 +213,29 @@ function brief(L, id, who) {
   out.push('### Already tried, do not repeat\n' + (dead.length ? dead.map(r => `- ${r.title} (${r.id})`).join('\n') : '- (none recorded)'));
   if (who) out.push('### Filing your work\n' + filing(L, id, who));
   return out.join('\n\n');
+}
+
+// onRecord: a question's current records by kind, for the brief.
+function onRecord(L, id, n) {
+  const rs = records(L, { question: id });
+  const by = r => (r.by || []).map(b => b.label || b.id).join(', ');
+  const lines = [];
+  for (const r of rs.filter(r => r.kind === 'result')) lines.push(`- result ${r.id} (${r.outcome}) by ${by(r)}: ${r.title}`);
+  for (const r of rs.filter(r => r.kind === 'review')) lines.push(`- review ${r.id} (${r.verdict} ${r.target}) by ${by(r)}: ${r.title}`);
+  for (const r of rs.filter(r => r.kind === 'attempt' && r.phase !== 'abandoned')) lines.push(`- attempt ${r.id} (${r.phase || 'no phase'}) by ${by(r)}: ${r.title}`);
+  for (const d of waiting(L, id)) { const p = adoptProblems(L, d); lines.push(`- decision ${d.id} (${d.action}), waiting: ${p.length ? 'cannot be adopted: ' + p.join('; ') : 'a person can adopt it in the lab\'s page'}`); }
+  const q = L.q[id];
+  if (q.adopted) lines.push(`- adopted: ${q.adopted.decision}${q.adopted.imported ? ' (imported)' : ''}`);
+  if (n.independent_review && rs.some(r => r.kind === 'result')) lines.push(`- independent review: ${n.independent_review}`);
+  return lines.length ? lines.join('\n') : '- nothing yet';
+}
+
+// fieldLabel: a field's heading in the brief. An imported backlog's free
+// text status is the backlog's at import, not the lab's state (G2-2).
+function fieldLabel(f, n) {
+  if (f !== 'status') return f;
+  const w = (String(n.status).toLowerCase().match(/[a-z]+/) || [''])[0];
+  return w === n.state ? 'status (from the backlog, at import)' : `status (from the backlog, at import; the lab's state is now ${n.state})`;
 }
 
 // filing: what the caller files on a question, by its role (the brief's end).
@@ -255,11 +281,15 @@ function check(L) {
     if (r.kind === 'review' && r.target !== r.question && !(L.records[r.target] && L.records[r.target].question === r.question)) add('error', id, `review target ${r.target} is not on ${r.question}`);
     if (r.kind === 'decision') for (const b of r.basis || []) if (!L.records[b]) add('error', id, `basis ${b} is missing`);
   }
-  // decisions waiting on a question that adopting would refuse
+  // decisions waiting on a question: refused ones warn; adoptable ones and
+  // questions in a decision state wait on a person (round g-2 G2-3: an
+  // empty check read as "nothing needs you")
   for (const k of L.order) for (const d of waiting(L, k)) {
     const p = adoptProblems(L, d);
     if (p.length) add('warning', d.id, `decision ${d.id} on ${k} cannot be adopted: ${p.join('; ')}`, ADOPT_FIX);
+    else add('person', d.id, `decision ${d.id} (${d.action}) on ${k} waits for a person: adopt it in the lab's page`, 'a person with admin on the lab adopts it in the workbench (the lab\'s page)');
   }
+  if ('decision' in L.config.states) for (const k of L.order) if (L.q[k].state === 'decision') add('person', k, `${k} is in the state decision (${L.config.states.decision})`, 'the person decides; then q set ' + k + ' --value state=…');
   return P;
 }
 
@@ -342,6 +372,9 @@ function dependence(A, V) {
 // lab check, q show and the adopt refusal cite.
 const INDEPENDENT = 'a review counts for adopting a result only if its author is independent of the result\'s: not the same contributor, not minted from it, and not minted under the delegate that minted it (an ancestor\'s review counts)';
 const SUPPORTS = ['supports', 'reproduced'];
+// INDEPENDENT_RULE: the same rule, mechanically (round g-2 G2-4: both
+// models misread "minted under the delegate that minted the author").
+const INDEPENDENT_RULE = "Let A be the result's author and M the delegate that minted A (A's parent). A supporting review by V does not count if V is A, if A is in V's chain (V was minted from A, at any depth), or if M is in V's chain (V was minted from M at any depth: A's siblings and everything below them). Everything else counts: M itself, M's ancestors, the person, and delegates on other branches.";
 
 // reviewProblem: why the current review V would not count for adopting
 // anything, or null (round g-1 P-2: the rule ran only inside adopt).
@@ -382,6 +415,14 @@ function independentReview(L, id) {
   const ok = reviews.find(v => !dependence(L.records[v.target], v));
   if (ok) return `yes: ${ok.id} (${ok.verdict} ${ok.target})`;
   return 'no: ' + reviews.map(v => dependence(L.records[v.target], v)).join('; ');
+}
+
+// beyondScope: how an identity gets past its questions (G2-5): a delegate
+// whose claims include q, minted by its parent (a coordinator) or by the
+// person who paired it; or a person files it.
+function beyondScope(who, q) {
+  const from = who.coordinator ? `your coordinator ${who.coordinator} (if its claims cover ${q}) or the person` : 'the person who paired or minted you';
+  return `ask ${from} for a delegate whose Grove claims include ${q}: slop delegate pair <name> --store <lab> --level interact --claims grove='{"role":"${who.role}","questions":["${q}"],"provider":…,"model":…}' (then slop auth pair <code>); or a person files it`;
 }
 
 // covers: is question q inside an identity's scope?
@@ -434,7 +475,7 @@ function questionPut(t, a) {
       { fix: who.kind === 'person' ? `record a decision with a result and an independent review as its basis, then adopt it in the workbench` : `record a decision and ask the person to adopt it` });
   }
   if (fields.parent) { qOr(L, fields.parent, 'parent question'); if (fields.parent === id || under(L, fields.parent, id)) fail('invalid_argument', `${id} cannot be under ${fields.parent}: that is a loop`, { fix: `${fields.parent} is ${id} or under it: pick a parent outside ${id}` }); }
-  if (who.kind === 'identity' && !covers(L, who.scope, fields.parent || (q && q.parent) || id) && !covers(L, who.scope, id)) fail('permission_denied', `${id} is outside ${who.label}'s questions`, { fix: `its questions: ${(who.scope.questions || []).join(', ')}` });
+  if (who.kind === 'identity' && !covers(L, who.scope, fields.parent || (q && q.parent) || id) && !covers(L, who.scope, id)) fail('permission_denied', `${id} is outside ${who.label}'s questions (${(who.scope.questions || []).join(', ')})`, { fix: beyondScope(who, id) });
   if (!q) {
     if (!fields.title) fail('invalid_argument', `new question ${id} needs a title`, { fix: `q add ${id} --parent … --title '…'` });
     const nq = Object.assign({ id, parent: null, title: '', state: L.config.initial }, clone(fields), { n: bump(t, 'questions'), at: t.imp && fields.at ? fields.at : t.now, by: who.id });
@@ -446,11 +487,14 @@ function questionPut(t, a) {
   // an import updates a question's fields; it does not unsettle it, nor
   // move it backwards (round g-1 P-8): see forward
   if (t.imp && fields.state !== undefined && fields.state !== q.state) {
-    if (q.adopted) { if (fields.state !== L.config.settled) delete fields.state; }   // settled stay settled
+    if (q.adopted) {   // settled stay settled; a backlog that disagrees is a conflict to report
+      if (fields.state !== L.config.settled) (t.conflicts = t.conflicts || []).push({ id, state: q.state, backlog: fields.state, adopted: q.adopted.decision });
+      delete fields.state;
+    } else if (fields.state === L.config.settled) delete fields.state;   // the import's decision settles it (moved is reported there)
     else if (!forward(L, q.state, fields.state)) {
       (t.kept = t.kept || []).push({ id, state: q.state, backlog: fields.state });
       delete fields.state;
-    } else (t.moved = t.moved || []).push({ id, from: q.state, to: fields.state });
+    }
   }
   Object.assign(q, clone(fields));
   t.put('q/' + id, q);
@@ -489,7 +533,7 @@ function recordAdd(t, a) {
   if (who.kind === 'identity') {
     const role = ROLE[who.role];
     if (!role.kinds.includes(kind)) fail('permission_denied', `the role '${who.role}' may not file a ${kind}`, { fix: kind === 'review' ? 'reviews come from an identity with the role review or evaluator, a coordinator, or a person' : `the role ${who.role} files: ${role.kinds.join(', ')}` });
-    if (!covers(L, who.scope, a.question)) fail('permission_denied', `${a.question} is outside ${who.label}'s questions`, { fix: `its questions: ${(who.scope.questions || []).join(', ')}${who.scope.subtree ? ' and everything under them' : ''}` });
+    if (!covers(L, who.scope, a.question)) fail('permission_denied', `${a.question} is outside ${who.label}'s questions (${(who.scope.questions || []).join(', ')}${who.scope.subtree ? ' and everything under them' : ''})`, { fix: beyondScope(who, a.question) });
     if (kind === 'review' && (who.scope.targets || []).length && !who.scope.targets.includes(a.target)) fail('permission_denied', `${who.label} reviews only ${who.scope.targets.join(', ')}`, { fix: `--target ${who.scope.targets[0]}${who.scope.targets.length > 1 ? ' (or ' + who.scope.targets.slice(1).join(', ') + ')' : ''}` });
   }
   let qid = a.question;
@@ -513,7 +557,8 @@ function recordAdd(t, a) {
   }
   if (a.imported && !t.imp) fail('permission_denied', 'only lab.import records imported decisions', { fix: 'leave imported out' });
   // importing again: a question an import already settled keeps its decision
-  if (a.imported && kind === 'decision' && L.q[qid] && L.q[qid].adopted && L.q[qid].adopted.imported) return recordView(L, L.records[L.q[qid].adopted.decision]);
+  // (any adopted question: a decision the lab adopted is not replaced by the backlog's)
+  if (a.imported && kind === 'decision' && L.q[qid] && L.q[qid].adopted) return recordView(L, L.records[L.q[qid].adopted.decision]);
   // contributors, tools and AI use
   let by, tools = a.tools, ai = a.ai_use;
   if (who.kind === 'identity') {
@@ -554,6 +599,28 @@ function recordAdd(t, a) {
   if (said.warnings.length) view.warnings = said.warnings;
   if (said.notes.length) view.notes = said.notes;
   return view;
+}
+
+// preflight: what record.add with dry answers: the record it would file
+// (nothing is written), and for a review or a decision whether it would
+// count for adopting, with the rule applied.
+function preflight(L, r) {
+  const out = { dry: true, kind: r.kind, question: r.question, would_be: r.id, warnings: r.warnings || [], notes: r.notes || [] };
+  if (r.kind === 'review') {
+    const p = reviewProblem(L, r);
+    out.counts = SUPPORTS.includes(r.verdict) ? (p ? `no: ${p}` : `yes: it would count for adopting ${r.target}${L.records[r.target] ? ` (${authorWords(L.records[r.target], r)})` : ''}`) : `no: a ${r.verdict} review is not a basis for adopting (it can dispute)`;
+  }
+  if (r.kind === 'decision') {
+    const p = adoptProblems(L, r);
+    out.counts = p.length ? `no: it could not be adopted: ${p.join('; ')}` : 'yes: a person could adopt it in the lab\'s page';
+  }
+  if (out.counts) out.rule = INDEPENDENT_RULE;
+  return out;
+}
+// authorWords: who wrote A and V, and why they are independent.
+function authorWords(A, V) {
+  const a = (A.by || [])[0] || {}, v = (V.by || [])[0] || {};
+  return `${v.label || v.id} is not ${a.label || a.id}, not minted from it${a.parent ? `, and not minted under ${a.parent}, the delegate that minted it` : ''}`;
 }
 
 // recordWarnings: what a record filed as asked will not do (warnings, round
@@ -617,7 +684,7 @@ function linkAdd(t, a) {
   qOr(L, a.origin); qOr(L, a.target);
   if (!VERB.test(a.verb || '')) fail('invalid_argument', `a link's verb is a lowercase word (got '${a.verb}')`, { fix: "link('T3b', 'extends', 'T3', { reason, source })" });
   if (!a.reason) fail('invalid_argument', `link ${a.origin} ${a.verb} ${a.target} has no reason`, { fix: "{ reason: 'why it holds, one sentence', source: 'where it is shown' }" });
-  if (t.who.kind === 'identity' && !covers(L, t.who.scope, a.origin)) fail('permission_denied', `${a.origin} is outside ${t.who.label}'s questions`, { fix: `its questions: ${(t.who.scope.questions || []).join(', ')}: a link starts from one of them` });
+  if (t.who.kind === 'identity' && !covers(L, t.who.scope, a.origin)) fail('permission_denied', `${a.origin} is outside ${t.who.label}'s questions (${(t.who.scope.questions || []).join(', ')}): a link starts from one of them`, { fix: beyondScope(t.who, a.origin) });
   const key = linkKey(a.origin, a.verb, a.target);
   const ex = L.links[key];
   const l = ex ? Object.assign(ex, { reason: a.reason, source: a.source || ex.source || null })
@@ -640,7 +707,8 @@ function directionAdd(t, a) {
   if (typeof a.id !== 'string' || !ID.test(a.id)) fail('invalid_argument', `a direction id is a letter or digit, then letters, digits, _ . - (got '${a.id}')`, { fix: 'an id such as dir-2026-11-timing' });
   if (!a.person) fail('invalid_argument', 'a direction needs the person who gave it', { fix: "{ person: 'Manuel', date, role, quote or title, questions: [...] }" });
   for (const k of a.questions || []) qOr(L, k);
-  const d = { id: a.id, person: a.person, date: a.date || null, role: a.role || null, quote: a.quote || null, title: a.title || null, account: a.account || null, questions: a.questions || [], by: t.who.id, at: t.now };
+  const old = L.directions[a.id];   // recorded again (an import): keeps who recorded it first, and when
+  const d = { id: a.id, person: a.person, date: a.date || null, role: a.role || null, quote: a.quote || null, title: a.title || null, account: a.account || null, questions: a.questions || [], by: old ? old.by : t.who.id, at: old ? old.at : t.now };
   L.directions[a.id] = d;
   t.put('directions/' + a.id, d);
   return clone(d);
@@ -667,6 +735,6 @@ function adopt(t, a) {
 module.exports = {
   fail, near, unknown, clone, DEFAULT_CONFIG, KINDS, ROLES, ROLE, RANK, ID,
   empty, load, flags, node, find, records, links, brief, check, page, exportText, current, isCurrent, covers, dependence,
-  reviewProblem, adoptProblems, independentReview, INDEPENDENT, forward,
+  reviewProblem, adoptProblems, independentReview, INDEPENDENT, INDEPENDENT_RULE, forward, preflight,
   tx, setConfig, questionPut, recordAdd, recordCorrect, recordWithdraw, linkAdd, linkRm, directionAdd, adopt,
 };
