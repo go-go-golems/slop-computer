@@ -36,6 +36,11 @@ Every command below is one of the app's verbs, run as you: `slop grove <lab>
 verb has its own `--help`. The examples use the lab `lab-cw` and the question
 `T2`.
 
+**Every verb's `-o json` is a list**, also `q show`, `rec show`, `direction
+show` and `lab whoami`, which answer one row: take it with `jq '.[0]'`.
+`q tree` and `lab export` print text and have no `-o`; `q ls -o json` is the
+tree as data (`id`, `parent`, `state`, `flags`).
+
 ## Who you are in the lab
 
 Grove sees each caller as one of three kinds, and what you may file follows

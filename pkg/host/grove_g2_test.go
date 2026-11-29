@@ -168,8 +168,8 @@ func TestRoundG2SlopCLI(t *testing.T) {
 		!strings.Contains(msg, "fix: an actor's action is --action: slop explain can lab-cw --action adopt") {
 		t.Errorf("explain can lab-cw adopt: %s", msg)
 	}
-	if _, msg := cliOn(t, h, ada, "lab-cw", "direction", "show", "X1"); !strings.Contains(msg, `unknown command "show" for "slop on lab-cw direction": its verbs are add, ls`) {
-		t.Errorf("direction show: %q", msg)
+	if _, msg := cliOn(t, h, ada, "lab-cw", "direction", "remove", "X1"); !strings.Contains(msg, `unknown command "remove" for "slop on lab-cw direction": its verbs are add, ls, show`) {
+		t.Errorf("direction remove: %q", msg)
 	}
 }
 
@@ -401,4 +401,31 @@ func TestExplainDoesNotRevealAccounts(t *testing.T) {
 	}
 	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
 	h.fail(admin, "explain.can", map[string]any{"store": "lab-cw", "level": "view", "subject": "nobody@example.com"}, "not_found")
+}
+
+// Round g-4 G4-5, G4-6, G4-9, G4-10 on the CLI: q ls -o json keeps state and
+// flags as values; q tree -o says it prints text and names q ls -o json;
+// every row verb's help says -o json is a list; direction show gives the
+// quote.
+func TestRoundG4GroveCLI(t *testing.T) {
+	h, ada := groveLab(t)
+	out, msg := cliOn(t, h, ada, "lab-cw", "q", "ls", "--state", "done", "--output", "json")
+	if msg != "" || !strings.Contains(out, `"state": "done"`) || strings.Contains(out, `"state": "done (imported)"`) || !strings.Contains(out, `"state_note": "imported (r`) {
+		t.Errorf("q ls --state done -o json: %s %s", msg, out)
+	}
+	for _, o := range [][]string{{"-o", "json"}, {"--output", "json"}} {
+		if _, msg := cliOn(t, h, ada, "lab-cw", append([]string{"q", "tree"}, o...)...); !strings.Contains(msg, "slop on lab-cw q tree prints text and has no -o; for data, slop on lab-cw q ls -o json") {
+			t.Errorf("q tree %v: %s", o, msg)
+		}
+	}
+	if help, _ := cliOn(t, h, ada, "lab-cw", "q", "show", "--help"); !strings.Contains(help, "-o json prints a JSON list, also for one answer (a one-element list: jq '.[0]')") {
+		t.Errorf("q show --help: %s", help)
+	}
+	cliOn(t, h, ada, "lab-cw", "direction", "add", "D-ADA", "--person", "Ada", "--quote", "measure before you tune", "--questions", "T2")
+	if out, msg := cliOn(t, h, ada, "lab-cw", "direction", "show", "D-ADA", "--output", "json"); msg != "" || !strings.Contains(out, `"quote": "measure before you tune"`) {
+		t.Errorf("direction show: %s %s", msg, out)
+	}
+	if _, msg := cliOn(t, h, ada, "lab-cw", "direction", "show", "D-NONE"); !strings.Contains(msg, "not_found: no direction D-NONE") || !strings.Contains(msg, "fix: direction ls lists them (") || !strings.Contains(msg, "D-ADA)") {
+		t.Errorf("direction show of none: %s", msg)
+	}
 }

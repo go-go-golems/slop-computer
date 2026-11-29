@@ -343,6 +343,7 @@ func Execute(ctx context.Context, src *Source, c Caller, b Board, use []string, 
 	}
 	hideGlazedFlags(parent)
 	strictVerbGroups(parent)
+	noteLists(parent)
 	args = outputAsFormat(parent, args)
 	top.SetArgs(append(append([]string{}, use[1:]...), args...))
 	top.SetOut(stdout)
@@ -362,7 +363,7 @@ func Execute(ctx context.Context, src *Source, c Caller, b Board, use []string, 
 }
 
 // strictVerbGroups makes a group of verbs refuse a word that is none of
-// them (round g-2 G2-14: direction show printed the group's help and
+// them (round g-2 G2-14: an unknown word printed the group's help and
 // exited 0), naming the nearest verb and the group's help.
 func strictVerbGroups(c *cobra.Command) {
 	for _, sub := range c.Commands() {
@@ -378,6 +379,28 @@ func strictVerbGroups(c *cobra.Command) {
 			return unknownVerb(cmd, args[0])
 		}
 	}
+}
+
+// ListNote is what every row verb's help says about -o json (round g-4
+// G4-9: q show -o json is a one-element list, and agents parsed it as an
+// object): Glazed prints rows, so JSON is always a list.
+const ListNote = "Output: rows. -o json prints a JSON list, also for one answer (a one-element list: jq '.[0]'); -o yaml, -o table and --output-fields work as for any rows."
+
+// noteLists adds ListNote to the help of every verb that prints rows (it
+// has Glazed's --format, which -o and --output become); a verb that prints
+// text (q tree) has no -o.
+func noteLists(c *cobra.Command) {
+	for _, sub := range c.Commands() {
+		noteLists(sub)
+	}
+	if c.HasSubCommands() || c.Flags().Lookup("format") == nil {
+		return
+	}
+	long := strings.TrimSpace(c.Long)
+	if long == "" {
+		long = c.Short
+	}
+	c.Long = long + "\n\n" + ListNote
 }
 
 // unknownVerb is the error for a word that is none of group's verbs.
@@ -405,6 +428,16 @@ func flagError(c *cobra.Command, err error, positional []string) error {
 	// the word is what is wrong, not the flag (round g-3 G3-10)
 	if a := c.Flags().Args(); c.HasSubCommands() && len(a) > 0 {
 		return unknownVerb(c, a[0])
+	}
+	// a verb that prints text has no -o (round g-4 G4-6: q tree -o json)
+	if c.Flags().Lookup("format") == nil && (strings.Contains(err.Error(), "'o' in -o") || strings.Contains(err.Error(), "--output")) {
+		hint := ""
+		if p := c.Parent(); p != nil {
+			if ls, _, ferr := p.Find([]string{"ls"}); ferr == nil && ls != nil && ls != p {
+				hint = "; for data, " + ls.CommandPath() + " -o json"
+			}
+		}
+		return fmt.Errorf("%w: %s prints text and has no -o%s (%s --help)", err, c.CommandPath(), hint, c.CommandPath())
 	}
 	if m := unknownFlag.FindStringSubmatch(err.Error()); m != nil {
 		for _, a := range positional {
