@@ -15,9 +15,10 @@ import (
 )
 
 // Routes registers sign-in, sign-out, the session probe, the OIDC callback,
-// device login and the pairing exchange.
+// device login, the pairing exchange and the People and agents page.
 func (s *Door) Routes(m *http.ServeMux) {
 	s.deviceRoutes(m)
+	s.agentsRoutes(m)
 	m.HandleFunc("GET /auth/login", s.loginPage)
 	m.HandleFunc("POST /auth/local", s.localSignIn)
 	m.HandleFunc("POST /auth/logout", s.logout)

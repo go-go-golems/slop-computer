@@ -104,7 +104,7 @@ button.go{background:#1a1a1a;color:#fff}.err{color:#e2001a}.code{font:600 20px m
 <button class="go" name="decision" value="approve">Approve</button><button name="decision" value="deny">Deny</button>
 {{else}}<h1>Approve a login</h1><label>Code shown by the CLI</label><input type="text" name="lookup" autofocus>
 <input type="hidden" name="csrf" value="{{.CSRF}}"><button class="go">Continue</button>{{end}}
-{{if .Problem}}<p class="err">{{.Problem}}</p>{{end}}</form>`))
+{{if .Problem}}<p class="err">{{.Problem}}</p>{{end}}<p style="font-size:13px"><a href="/agents" style="color:#737373">Your delegates and agents</a></p></form>`))
 
 func (s *Door) devicePage(w http.ResponseWriter, r *http.Request) {
 	p, sess, _ := s.Web.Principal(r)

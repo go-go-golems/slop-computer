@@ -6,6 +6,9 @@ package host
 
 import (
 	"context"
+	"io"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -227,5 +230,103 @@ func TestAgentsCapability(t *testing.T) {
 	}
 	if st, _ := api(t, h, agent, "whoami", map[string]any{}); st != 401 {
 		t.Fatalf("a revoked agent: %d", st)
+	}
+}
+
+// pageOf reads a main-host page with b: the status and the body.
+func pageOf(t *testing.T, b *browser, method, path, form string) (int, string, string) {
+	t.Helper()
+	var body io.Reader
+	hdr := map[string]string{}
+	if form != "" {
+		body = strings.NewReader(form)
+		hdr["Content-Type"] = "application/x-www-form-urlencoded"
+	}
+	r := b.do(method, path, b.h.cfg.Hosts.Main, body, hdr)
+	defer r.Body.Close()
+	raw, _ := io.ReadAll(r.Body)
+	return r.StatusCode, string(raw), r.Header.Get("Location")
+}
+
+// The People and agents page: the signed-in person's delegates as a tree
+// (holder, stores, level, effects, admin, expiry, budget, claims, last
+// use), revoke and pair from forms with the session's CSRF token, and for
+// the stores they administer the grants with issuers and why one no
+// longer counts, and the invitations.
+func TestPeopleAndAgentsPage(t *testing.T) {
+	h := newHarness(t)
+	b := h.browser()
+	if st, _, loc := pageOf(t, b, "GET", "/agents", ""); st != 303 || !strings.HasPrefix(loc, "/auth/login") {
+		t.Fatalf("signed out: %d %s", st, loc)
+	}
+	b.signIn("ada@example.com")
+	ada := h.tokenFor("ada@example.com") // the CLI's login: a root that may delegate
+	h.call(ada, "store.new", map[string]any{"id": "notes"})
+	coord := h.call(ada, "delegate.new", map[string]any{"name": "coordinator", "store": "notes", "level": "admin", "canDelegate": true, "budget": 900,
+		"claims": map[string]any{"grove": map[string]any{"role": "coordinator"}}}).(map[string]any)
+	cell := h.call(coord["secret"].(string), "delegate.new", map[string]any{"name": "cell-7", "level": "interact", "budget": 100}).(map[string]any)
+	cellID := cell["info"].(map[string]any)["id"].(string)
+	// A grant whose issuer lost the level it gave, and an invitation.
+	bob, cy := h.tokenFor("bob@example.com"), h.tokenFor("cy@example.com")
+	bobID, cyID := h.call(bob, "whoami", nil).(map[string]any)["id"].(string), h.call(cy, "whoami", nil).(map[string]any)["id"].(string)
+	h.call(ada, "grant.set", map[string]any{"store": "notes", "subject": bobID, "level": "admin"})
+	h.call(bob, "grant.set", map[string]any{"store": "notes", "subject": cyID, "level": "view"})
+	h.call(ada, "grant.rm", map[string]any{"store": "notes", "subject": bobID})
+	h.call(ada, "invite.new", map[string]any{"store": "notes", "level": "view", "email": "dee@example.com", "uses": 3})
+
+	st, page, _ := pageOf(t, b, "GET", "/agents", "")
+	if st != 200 {
+		t.Fatalf("/agents: %d %s", st, page)
+	}
+	for _, want := range []string{"People and agents", "<b>coordinator</b>", "└ <b>cell-7</b>", "notes", "can delegate", "0 of 100", "0 of 900",
+		`grove: {&#34;role&#34;:&#34;coordinator&#34;}`, "Stores you administer", cyID, "no: ", "dee@example.com", "0 of 3", "Pair an agent"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page has no %q", want)
+		}
+	}
+	// The cell is listed under its parent, under Ada's CLI login, indented.
+	if i, j := strings.Index(page, "<b>coordinator</b>"), strings.Index(page, "<b>cell-7</b>"); i < 0 || j < i || !strings.Contains(page[i:j], "padding-left:36px") {
+		t.Errorf("cell-7 is not under the coordinator")
+	}
+	if strings.Contains(page, "slp_") {
+		t.Fatal("the page shows a secret")
+	}
+	csrf := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(page)[1]
+
+	// A form without the session's token is refused.
+	if st, _, _ := pageOf(t, b, "POST", "/agents/revoke", url.Values{"id": {cellID}}.Encode()); st != 403 {
+		t.Fatalf("revoke without csrf: %d", st)
+	}
+	// Pair: the code is on the answer, once; the agent exchanges it.
+	st, page, _ = pageOf(t, b, "POST", "/agents/pair", url.Values{"csrf": {csrf}, "name": {"CELL-B"}, "store": {"notes"}, "level": {"interact"},
+		"effects": {"write"}, "hours": {"4"}, "budget": {"50"}}.Encode())
+	m := regexp.MustCompile(`<b>([A-Z0-9]{4}-[A-Z0-9]{4})</b>`).FindStringSubmatch(page)
+	if st != 200 || m == nil || !strings.Contains(page, "slop auth pair "+m[1]) || !strings.Contains(page, "pairing code, until") {
+		t.Fatalf("pair from the page: %d %s", st, page)
+	}
+	if st, tok := pairExchange(t, h, m[1]); st != 200 || tok["name"] != "CELL-B" {
+		t.Fatalf("exchanging the page's code: %d %v", st, tok)
+	}
+	// A refused pairing says why and keeps the form.
+	st, page, _ = pageOf(t, b, "POST", "/agents/pair", url.Values{"csrf": {csrf}, "name": {"wide"}, "level": {"owner"}, "effects": {"write"}, "hours": {"99999"}}.Encode())
+	if st != 400 || !strings.Contains(page, "366 days") || !strings.Contains(page, `value="wide"`) {
+		t.Fatalf("a refused pairing: %d %s", st, page)
+	}
+	// Revoke the coordinator: the cell goes with it.
+	st, _, loc := pageOf(t, b, "POST", "/agents/revoke", url.Values{"csrf": {csrf}, "id": {coord["info"].(map[string]any)["id"].(string)}}.Encode())
+	if st != 303 || !strings.Contains(loc, "done=") {
+		t.Fatalf("revoke: %d %s", st, loc)
+	}
+	_, page, _ = pageOf(t, b, "GET", loc, "")
+	if !strings.Contains(page, "Revoked "+coord["info"].(map[string]any)["id"].(string)+", "+cellID) {
+		t.Fatalf("after revoking: %s", page)
+	}
+	if st, _ := api(t, h, cell["secret"].(string), "whoami", map[string]any{}); st != 401 {
+		t.Fatalf("the revoked cell still works: %d", st)
+	}
+	// Someone else's delegate is not revocable from here.
+	bobRoot := whoamiDelegate(t, h, bob)
+	if st, _, loc := pageOf(t, b, "POST", "/agents/revoke", url.Values{"csrf": {csrf}, "id": {bobRoot}}.Encode()); st != 303 || !strings.Contains(loc, "problem=") {
+		t.Fatalf("revoking Bob's delegate: %d %s", st, loc)
 	}
 }

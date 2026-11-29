@@ -147,6 +147,7 @@ func New(cfg *config.Config, sys *sysdb.DB, env *commands.Env) *Server {
 		}
 		s.Verbs = env.Verbs
 	}
+	s.auth.Verbs = s.Verbs
 	key, err := cfg.Key()
 	if err != nil {
 		log.Printf("server key: %v (using a temporary one: sandbox labels change on restart)", err)

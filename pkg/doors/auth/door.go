@@ -10,6 +10,7 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/doors/web"
 	"github.com/go-go-golems/slop-computer/pkg/httpx"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
+	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
 
 // Door serves /auth/*, /device and the People and agents page.
@@ -17,6 +18,8 @@ type Door struct {
 	Cfg    *config.Config
 	Web    *web.Sessions
 	People *identity.Accounts
+	// Verbs are what the People and agents page calls, as the person.
+	Verbs *verbs.Table
 
 	// oidcLogin starts an OIDC sign-in (nil until Setup configures OIDC).
 	oidcLogin func(w http.ResponseWriter, r *http.Request, ret string)
