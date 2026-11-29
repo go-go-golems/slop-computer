@@ -755,11 +755,63 @@ T2  …  decision-waiting (r0041 blocked: lab check says why)
 D1  …  decision-waiting (r0044 adoptable in the page)
 ```
 
+## Step 11: logins marked, and no account probing through explain
+
+The coordinator's review of Steps 7 and 8 tightened two choices before round g-4.
+
+### Prompt Context
+**User prompt (verbatim):** "Good pass. Two of your "choices to review" need tightening before round g-4; same rules (tests that fail without the fix, all suites green, commit, do not push), new diary step: 1. **Mark logins explicitly instead of recognising them by shape.** A root delegate with no store list and canDelegate counting as "the person's login" means any hand-made delegate of that shape — e.g. one capped at view — sees and revokes all of the person's delegates. Mark delegates made by the device login (`slop auth login` / /device) explicitly (a column such as `login` set only by the device-login flow, migrated for existing device-login delegates if they can be identified, otherwise not), and use that mark in the subtree rule. A login's subtree view stays as you have it. A `delegate new` made from a session with the same limits is not a login. Test: a session-minted root delegate with no stores and canDelegate cannot list or revoke its siblings; a device login can. 2. **No account probing through explain.** `explain can --subject <email|id>` by a store owner/admin must not reveal whether an account exists: for a subject that holds no grant on her store (directly or via a group the store grants), answer the same way whether or not the account exists (e.g. "no access on <store>"), with no person details. Platform admins keep today's behaviour. Test both cases give identical output. Return commits and test names."
+**Assistant interpretation:** Replace `IsLogin` by shape with a stored mark set only by the device login; make the owner's explain of a person without a grant independent of whether the account exists.
+**Inferred user intent:** Close the two gaps the review named, so G3-0 and G3-11 cannot be bypassed.
+**Commits (code):** c2755c6 — "A login is marked by the device login …"; fa94710 — "explain can --subject by a store's owner or admin reveals no accounts …"
+
+### What I did
+- Migration `020_login.sql`: `delegates.login INTEGER NOT NULL DEFAULT 0`; existing logins marked from `device_codes.delegate_id` (device codes are never deleted, so every device login made so far is found), roots only.
+- `pkg/identity`: `DelegateSpec.login` (unexported: no verb can set it), set only by `ApproveDevice`; `DelegateRow.Login` (`login` in JSON); `IsLogin(row)` = marked and root. `Reaches` loads the caller's own row and checks it; `reachable` in `pkg/commands/people.go` finds the caller's row among the listed ones. The shape rule is gone.
+- Test harness: `tokenFor` (which stands for a CLI login) inserts `login = 1`.
+- `explain.can`: for a caller who is not a platform admin, a person subject (email or `usr_…`) who neither owns the store nor holds a grant on it, or has no account, is answered as `@member` (any signed-in member without a grant of their own), with the note `no grant of their own on lab-cw (if they have an account): answered for any signed-in member without one; slop grant ls lab-cw lists who holds what`. A person with a grant of their own is explained as before (the owner sees those in `grant ls` already). Platform admins are unchanged (`not_found: no person …`).
+- Docs: access-control (what a login is; explain is not a way to find accounts).
+- Tests: `TestOnlyADeviceLoginReachesItsSiblings` (a device login through /auth/device and /device; two root delegates minted from a browser session with no store list, canDelegate, at view: the look-alike lists only itself, `rm`, `rm --dryRun` and `show` of its sibling are refused; the device login lists both, marked `login`, and revokes them). `TestExplainDoesNotRevealAccounts` (`bob@example.com` vs `nobody@example.com`, and Bob's id vs a made-up id, give byte-identical answers without "bob"; after a grant Bob is explained; a platform admin still gets `not_found`). Both fail without their fix (the look-alike listed and showed its sibling; explain answered `not_found: no person nobody@example.com`).
+
+### Why
+- Answering as `@member` instead of "no access": a person without a grant of their own may still open the store through a group grant, so "no access" would be wrong for them. The member answer is right for any plain member and identical for a missing account. The coordinator's example wording was "no access on <store>"; the member answer keeps the explanation useful and still reveals nothing.
+- A grant or ownership is the line, not group access: whether someone gets in through `@member` depends on their account (member, admin role, subscriber), and so would leak it.
+
+### What worked
+- The caller's own row is always among the rows `delegate ls` loads, so `reachable` needed no extra query.
+
+### What didn't work
+- First test draft minted through `People.Mint` with a `sysdb.Person`, which is not a principal; the test now mints through the browser session's `/api/v1/delegate.new`, the real path.
+
+### What I learned
+- `device_codes` keeps `delegate_id` forever, which made the migration exact.
+
+### What was tricky to build
+- `explain.can` has several return paths (verb, action, path, level); the note is prepended in one deferred step (named results).
+
+### What warrants a second pair of eyes
+- A subject with an admin role or a subscription but no grant of their own is answered as a plain member: an owner may see "no" for someone who in fact gets in through `@subscriber`. They can ask `--subject @subscriber`... which needs a named subscriber; acceptable, noted.
+- `tokenFor` now always stands for a login; a test wanting a plain root delegate must mint one.
+
+### What should be done in the future
+- Nothing pending from this step.
+
+### Code review instructions
+- `pkg/sysdb/migrations/020_login.sql`; `pkg/identity/delegates.go` `IsLogin`, `Reaches`, `Mint`; `pkg/identity/device.go` `ApproveDevice`; `pkg/commands/people.go` `reachable`; `pkg/commands/access.go` `explain.can`, `personRef`, `holdsOwnGrant`; tests in `pkg/host/grove_g2_test.go`.
+
+### Technical details
+
+```text
+$ slop explain can lab-cw view --subject nobody@example.com     # as the lab's owner
+ok: true … trace: [no grant of their own on lab-cw (if they have an account): answered for any signed-in member without one; slop grant ls lab-cw lists who holds what, …]
+(the same for bob@example.com, who has an account and no grant)
+```
+
 ## Findings by status (round g-3)
 
 | Finding | Status | How |
 | --- | --- | --- |
-| G3-0 | fixed | subtree rule for delegate ls/show/rm(--dryRun); billing for store-limited delegates; checked list in Step 7 |
+| G3-0 | fixed | subtree rule for delegate ls/show/rm(--dryRun); billing for store-limited delegates; checked list in Step 7; logins marked (Step 11) |
 | G3-1 | fixed | rows, record ids, graph nodes are focusable named controls; focus kept; browser-verified |
 | G3-2 | fixed | no Adopt on a refused decision; `Adopt r0044 (D1)…`; confirmation focused |
 | G3-3 | fixed | Discloses column in the Pair dialog's list |
@@ -770,7 +822,7 @@ D1  …  decision-waiting (r0044 adoptable in the page)
 | G3-8 | fixed | `(imported)` in q ls, tree, export; q show's line |
 | G3-9 | fixed | `--dry-run` on every kind; `dry: nothing filed`, `id_if_filed` |
 | G3-10 | fixed | unknown verb before a flag is "unknown command" with the verbs |
-| G3-11 | fixed | owner/admin explain on her store; people ls fix |
+| G3-11 | fixed | owner/admin explain on her store, no account probing (Step 11); people ls fix |
 | G3-12 | decided | cannot be changed in place; set/narrow/edit say revoke and pair again |
 | G3-13 | fixed | state + `--live`; `info` envelope; preview url slots; store show grove |
 | G3-A/B | fixed | `conduct` in delegate new, auth pair, help grove, access-control |
