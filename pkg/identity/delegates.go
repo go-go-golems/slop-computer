@@ -255,10 +255,12 @@ func (d *Accounts) Mint(ctx context.Context, from access.Principal, spec Delegat
 		return DelegateRow{}, "", refuse("invalid_argument", "the level must be view, interact, admin or owner")
 	}
 	if lim.Stores != nil {
-		lim.Stores = slices.Compact(slices.Sorted(slices.Values(lim.Stores)))
-		if slices.Contains(lim.Stores, "") {
-			return DelegateRow{}, "", refuse("invalid_argument", "a store id is empty")
+		// An empty list would hold nothing (nil is any store): refuse it
+		// rather than let a sort turn it into nil.
+		if len(lim.Stores) == 0 || slices.Contains(lim.Stores, "") {
+			return DelegateRow{}, "", refuse("invalid_argument", "name at least one store, and no empty store id")
 		}
+		lim.Stores = slices.Compact(slices.Sorted(slices.Values(lim.Stores)))
 	}
 	if lim.Budget < -1 {
 		return DelegateRow{}, "", refuse("invalid_argument", "a budget is -1 (no cap) or more")

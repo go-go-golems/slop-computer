@@ -188,6 +188,9 @@ func TestMint(t *testing.T) {
 	refused(sess, identity.DelegateSpec{Limits: write, Lifetime: 367 * identity.Day}, "invalid_argument", "366 days")
 	refused(sess, identity.DelegateSpec{Limits: access.Limits{MaxLevel: rt.LevelOwner, Effects: access.EffectNone, Budget: -1}}, "invalid_argument", "effects")
 	refused(sess, identity.DelegateSpec{Name: " ", Limits: write}, "invalid_argument", "name")
+	noStores := write
+	noStores.Stores = []string{}
+	refused(sess, identity.DelegateSpec{Limits: noStores}, "invalid_argument", "at least one store")
 
 	// The mint is in the platform log with who made it and how.
 	var via, summary string
