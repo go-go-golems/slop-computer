@@ -18,7 +18,8 @@ const ConfirmTTL = 2 * time.Minute
 
 // A Confirmation is a governance change an app's actor asked to make for a
 // person (SLOP3-002). The person allows it in the shell, outside the app's
-// frame, or with slop confirm approve; until then the call fails with
+// frame, or with confirm.approve from a browser session (never a delegate:
+// SLOP3-027 G3a); until then the call fails with
 // confirmation_required. An approval holds for the same person, view and
 // call until it expires, so the app can simply retry.
 type Confirmation struct {
@@ -45,6 +46,13 @@ var redacted = map[string][]string{"secret.set": {"value"}}
 // Check reports whether a call is approved; when it is not, it returns the
 // pending confirmation the person must allow (the same one while it waits).
 func (c *Confirmations) Check(person, view, app, title, verb string, args map[string]any) (*Confirmation, bool) {
+	return c.CheckSaying(person, view, app, title, verb, args, summarize(verb, args))
+}
+
+// CheckSaying is Check with the summary the person is shown written by the
+// caller (slop, never the app): use('agents') describes the agent it would
+// pair in words.
+func (c *Confirmations) CheckSaying(person, view, app, title, verb string, args map[string]any, summary string) (*Confirmation, bool) {
 	raw, _ := json.Marshal(args) // map keys are sorted: a canonical form
 	sum := sha256.Sum256([]byte(verb + "\x00" + string(raw)))
 	hash := hex.EncodeToString(sum[:])
@@ -72,7 +80,7 @@ func (c *Confirmations) Check(person, view, app, title, verb string, args map[st
 	b := make([]byte, 9)
 	_, _ = rand.Read(b)
 	x := &Confirmation{ID: "cfm_" + hex.EncodeToString(b), Person: person, View: view, Hash: hash, App: app, Title: title,
-		Verb: verb, Summary: summarize(verb, args), Expires: now + ConfirmTTL.Milliseconds()}
+		Verb: verb, Summary: summary, Expires: now + ConfirmTTL.Milliseconds()}
 	c.m[x.ID] = x
 	return x, false
 }
@@ -87,6 +95,31 @@ func (c *Confirmations) Get(id, person string) (*Confirmation, bool) {
 	}
 	cp := *x
 	return &cp, true
+}
+
+// Pending lists a person's unexpired confirmations not yet allowed, the
+// soonest to expire first.
+func (c *Confirmations) Pending(person string) []Confirmation {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := time.Now().UnixMilli()
+	var out []Confirmation
+	for _, x := range c.m {
+		if x.Person == person && !x.Approved && x.Expires >= now {
+			out = append(out, *x)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Expires < out[j].Expires })
+	return out
+}
+
+// Spend ends an approved confirmation once what it allowed was done, for a
+// call that must be allowed every time (pairing an agent), not for two
+// minutes.
+func (c *Confirmations) Spend(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.m, id)
 }
 
 // Approve allows a person's confirmation; the approval lasts ConfirmTTL.

@@ -21,6 +21,7 @@ import (
 
 	"github.com/dop251/goja"
 
+	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/kernel"
 	"github.com/go-go-golems/slop-computer/pkg/llm"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
@@ -45,15 +46,171 @@ type Visitor struct {
 	Guest      bool     `json:"guest"`
 	Subscribed bool     `json:"subscribed"`
 	LLM        *llm.LLM `json:"llm,omitempty"`
-	// Payer is who an LLM call is charged to: the visitor when they are a
-	// person, the store's owner for alarms and reactors (guide §9.2).
+	// Cause is, when the store acts as itself (a reactor, or another
+	// store's call made as itself), the id of whoever made it act:
+	// provenance, never authority (SLOP3-028 §10.5).
+	Cause string `json:"cause,omitempty"`
+	// Payer is who an LLM call is charged to: the subject, a person or
+	// the store itself (alarms, reactors, setup), never its owner.
 	Payer string `json:"-"`
-	// Scopes are the token's scopes when the visitor came with a token
-	// (nil for sessions): trusted modules act with them, no more.
-	Scopes []string `json:"-"`
 	// View is the page's view when the event came from one: approvals of
 	// governance calls are per view.
 	View string `json:"-"`
+	// Claims is, on the copy a handler sees (ctxObject), what the caller's
+	// chain claims for the running app: the nearest link that has claims
+	// for it wins (a child narrows its parent; the app judges how, slop
+	// never reads them). null without a delegate or without such claims.
+	Claims json.RawMessage `json:"claims"`
+	// Cred is how the caller proved who they are (session, delegate,
+	// store, system or none), and Delegate the credential's delegate when
+	// it is one (never its secret): ctx.visitor.via.
+	Cred     string           `json:"-"`
+	Delegate *CredentialChain `json:"-"`
+	// Agent is set when the call came from an assistant acting for the
+	// visitor inside their page (the page's slop.call with via: 'agent'):
+	// ctx.visitor.via.agent. A page can only add it; the person's own
+	// calls come without it.
+	Agent bool `json:"-"`
+	// Via is set only on the copy a handler sees (ctxObject).
+	Via *Via `json:"via,omitempty"`
+}
+
+// CredentialChain is the delegate a caller presented and its stored chain
+// up to the root, with each link's claims for every app; ctx.visitor.via
+// shows the running app's.
+type CredentialChain struct {
+	ID, Name, Parent string
+	Links            []ChainLink // root first, the credential's delegate last
+}
+
+// ChainLink is one stored delegate of a credential's chain.
+type ChainLink struct {
+	ID     string
+	Claims map[string]json.RawMessage // by app id
+}
+
+// Via is how an event's caller came in, as ctx.visitor.via shows it. Door
+// is informational: the CLI's door is a header the client sets. Kind says
+// what the credential was; an app that keeps an operation to a person's own
+// hand (adopting a result, say) checks kind === 'session'.
+type Via struct {
+	// Door: cli, http, mcp, eval, office or page for calls (an app verb's
+	// calls keep the door the verb was reached by; verb when it had none);
+	// route for an HTTP route; actor for a call from another store's actor;
+	// alarm, reactor or setup for the store's own events.
+	Door string `json:"door"`
+	// Kind: session (a person in a browser, a guest's account included:
+	// ctx.visitor.guest says which), delegate (a delegate's secret; also
+	// an admin's call as someone else, and a person whose call another
+	// store passed on), store, system, or none (a visitor without an id).
+	Kind string `json:"kind"`
+	// Delegate is the credential's delegate when kind is delegate and the
+	// caller presented one; omitted otherwise.
+	Delegate *ViaDelegate `json:"delegate,omitempty"`
+	// Agent: an assistant made this call for the visitor from inside their
+	// page (slop.call(action, args, {via: 'agent'})), or a store passed
+	// such a call on. Omitted otherwise. An app keeps what is the person's
+	// own (adopting, say) to calls with kind session and no agent.
+	Agent bool `json:"agent,omitempty"`
+}
+
+// ViaDelegate is ctx.visitor.via.delegate: the delegate the caller
+// presented, its parent, its chain (ids, root first), the running app's
+// claims at each link (null where a link has none) and whether each link
+// has claims for it at all (claimed).
+type ViaDelegate struct {
+	ID string `json:"id"`
+	// Name is the name its person gave it, with the profile scope (like
+	// the visitor's name); otherwise null.
+	Name   *string           `json:"name"`
+	Parent *string           `json:"parent"`
+	Chain  []string          `json:"chain"`
+	Claims []json.RawMessage `json:"claims"`
+	// Claimed says, for each link, whether it has claims for the app:
+	// the one way to tell a link without claims from one whose claims
+	// are null. slop refuses claims that are not a JSON object when a
+	// delegate is made, but a delegate made before it did may carry null,
+	// a list or a scalar; an app that gives claims meaning treats a
+	// claimed link whose claims it cannot read as wrong, never as none.
+	Claimed []bool `json:"claimed"`
+}
+
+// viaOf is ev's Via, as v (already Seen) shows it, with app's claims.
+func viaOf(ev *event, v Visitor, app string) *Via {
+	root := ev
+	for root.parent != nil {
+		root = root.parent
+	}
+	kind := v.Cred
+	if kind == "" { // a Visitor built by hand (tests)
+		switch {
+		case strings.HasPrefix(v.ID, "store:"):
+			kind = "store"
+		case v.ID == "":
+			kind = "none"
+		default:
+			kind = "session"
+		}
+	}
+	out := &Via{Door: door(root), Kind: kind, Agent: v.Agent || root.visitor.Agent}
+	if c := v.Delegate; kind == "delegate" && c != nil && c.ID != "" {
+		d := &ViaDelegate{ID: c.ID, Chain: []string{}, Claims: []json.RawMessage{}, Claimed: []bool{}}
+		if c.Name != "" {
+			name := c.Name
+			d.Name = &name
+		}
+		if c.Parent != "" {
+			parent := c.Parent
+			d.Parent = &parent
+		}
+		for _, l := range c.Links {
+			d.Chain = append(d.Chain, l.ID)
+			c, ok := l.Claims[app]
+			d.Claims = append(d.Claims, c) // nil marshals as null
+			d.Claimed = append(d.Claimed, ok)
+		}
+		out.Delegate = d
+	}
+	return out
+}
+
+// claimsOf is what v's chain claims for app: the claims of the nearest
+// link that has any for it, whatever they are. A link that has null for
+// app (a delegate made before slop refused claims that are not an
+// object) hides its parents' claims like any other: the app sees null
+// there and, in via.delegate.claimed, that the link has claims.
+func claimsOf(v Visitor, app string) json.RawMessage {
+	if v.Delegate == nil {
+		return nil
+	}
+	for i := len(v.Delegate.Links) - 1; i >= 0; i-- {
+		if c, ok := v.Delegate.Links[i].Claims[app]; ok {
+			return c
+		}
+	}
+	return nil
+}
+
+// door names the door an event came through, from its via label (cli,
+// cli:tok_…, cli (as …), store:<id>, alarm fire, activate, …).
+func door(ev *event) string {
+	if ev.kind == "http" {
+		return "route"
+	}
+	via := ev.via
+	if strings.HasPrefix(via, "store:") {
+		return "actor"
+	}
+	if i := strings.IndexAny(via, ": "); i >= 0 {
+		via = via[:i]
+	}
+	switch via {
+	case "":
+		return "http"
+	case "activate":
+		return "setup"
+	}
+	return via
 }
 
 // Error is an actor failure with a code (permission_denied, actor_error…).
@@ -78,11 +235,15 @@ type result struct {
 
 // event is one thing for the actor to do in a turn.
 type event struct {
-	kind    string // action http alarm reactor cont
-	name    string
-	visitor Visitor
-	via     string
-	late    bool
+	kind string // action http alarm reactor cont
+	name string
+	// principal is who the event acts for, as authenticated and derived
+	// (SLOP3-028 §8.5), and visitor its projection for JavaScript: modules
+	// and store calls derive from the principal, never from the visitor.
+	principal access.Principal
+	visitor   Visitor
+	via       string
+	late      bool
 	// now, when set, is the time the handler sees as ctx.now (slop alarm
 	// fire --at); the store's own clock (timestamps, rescheduling) stays real.
 	now int64
@@ -597,7 +758,7 @@ func (a *Actor) handle(ev *event) {
 
 // turnFor runs ev in one store transaction, then replies or parks it.
 func (a *Actor) turnFor(ctx context.Context, ev *event) {
-	who := store.Who{ID: ev.visitor.ID, Via: ev.via, Level: ev.visitor.Level, App: a.key}
+	pm, perr := a.m.turnPermit(ctx, a, ev)
 	var pk *park
 	if ev.parent != nil {
 		pk = ev.parent.park // nil: nobody awaits this I/O
@@ -605,7 +766,7 @@ func (a *Actor) turnFor(ctx context.Context, ev *event) {
 	var val goja.Value
 	cur := &turn{ev: ev}
 	var ctxObj *goja.Object
-	_, err := a.st.Do(ctx, who, func(t *store.Turn) error {
+	_, err := a.st.Do(ctx, pm, func(t *store.Turn) error {
 		cur.t, cur.rev = t, t.Rev-1
 		a.cur = cur
 		defer func() { a.cur = nil }()
@@ -638,6 +799,9 @@ func (a *Actor) turnFor(ctx context.Context, ev *event) {
 			return nil
 		})
 	})
+	if perr != nil {
+		err = perr // no permit: the turn never ran
+	}
 	a.fs.end(err == nil) // the fs module's writes follow the turn
 	settled := ev.root().takeSettled()
 	if err != nil {
@@ -751,7 +915,7 @@ func (pk *park) rootOr(v goja.Value) *goja.Promise {
 // continueWith posts the turn that resumes a parked handler: resolve runs
 // (inside that turn) the JavaScript after the await.
 func (a *Actor) continueWith(ev *event, resolve func() error) {
-	_ = a.m.push(a.st.ID, &event{kind: "cont", visitor: ev.visitor, via: ev.via, parent: ev, owner: a,
+	_ = a.m.push(a.st.ID, &event{kind: "cont", principal: ev.principal, visitor: ev.visitor, via: ev.via, parent: ev, owner: a,
 		run: func(a *Actor, _ *goja.Object) (goja.Value, error) { return nil, resolve() }})
 }
 
@@ -810,6 +974,11 @@ func (v Visitor) Seen(caps rt.Caps, page bool) Visitor {
 	}
 	if !caps.Scopes["profile"] {
 		v.Name = ""
+		if v.Delegate != nil {
+			c := *v.Delegate
+			c.Name = ""
+			v.Delegate = &c
+		}
 	}
 	if page && !caps.Declared["user"] {
 		v.ID = ""
@@ -821,7 +990,10 @@ func (v Visitor) Seen(caps rt.Caps, page bool) Visitor {
 func (a *Actor) ctxObject(ev *event) *goja.Object {
 	vm := a.vm
 	o := vm.NewObject()
-	vis := a.toJS(ev.visitor.Seen(a.run.Manifest.Caps, false))
+	seen := ev.visitor.Seen(a.run.Manifest.Caps, false)
+	seen.Via = viaOf(ev, seen, a.run.App)
+	seen.Claims = claimsOf(seen, a.run.App)
+	vis := a.toJS(seen)
 	_ = o.Set("visitor", vis)
 	_ = o.Set("principal", vis) // the lab's name for it
 	_ = o.Set("store", a.toJS(map[string]any{"id": a.st.ID, "type": a.st.Meta("type")}))
@@ -943,6 +1115,11 @@ func (a *Actor) asError(err error) *Error {
 	}
 	if errors.Is(err, store.ErrAppCode) {
 		return fail("permission_denied", "%v", err)
+	}
+	if errors.Is(err, store.ErrReadOnly) {
+		// The event's principal may only read (a read-only delegate, an
+		// admin's actor.call --as without --write): the action wrote.
+		return fail("permission_denied", "this action writes, and its caller may only read (a read-only credential, or --as without --write); nothing was written")
 	}
 	var de *store.DocError
 	if errors.As(err, &de) {

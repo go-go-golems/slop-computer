@@ -15,9 +15,11 @@ import (
 //	  "comments": {"composer_only": true}, "artifact": {}, "sample": {"images": true},
 //	  "slop": {"permissions": ["versions:push"]}}}
 //
-// Every name but slop and agent is the contract's; slop and agent are slop's
-// own extensions: the management API, for apps an admin approved, and
-// server-held agent sessions (SLOP3-025), granted like sample.
+// Every name but slop, agent and agents is the contract's; those are
+// slop's own extensions: the management API, for apps an admin approved,
+// server-held agent sessions (SLOP3-025), granted like sample, and pairing
+// agents for the person in the page (use('agents') in the actor,
+// SLOP3-028 §9.5), under the agents policy cell.
 type Manifest struct {
 	Capabilities map[string]json.RawMessage `json:"capabilities"`
 }
@@ -39,7 +41,7 @@ type Caps struct {
 // ContractCaps are the capability names a manifest may declare. permissions
 // is built in and never declared.
 var ContractCaps = map[string]bool{"artifact": true, "assets": true, "comments": true, "db": true, "downloads": true,
-	"files": true, "mcp": true, "room": true, "sample": true, "user": true, "slop": true, "agent": true}
+	"files": true, "mcp": true, "room": true, "sample": true, "user": true, "slop": true, "agent": true, "agents": true}
 
 var topicRe = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,47}$`)
 

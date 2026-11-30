@@ -20,7 +20,7 @@ import (
 type dbHost struct{ s *Door }
 
 // Viewer is a view's person; an actor's view is its event's visitor.
-func (h dbHost) Viewer(ctx context.Context, v *rt.View) *access.Principal {
+func (h dbHost) Viewer(ctx context.Context, v *rt.View) access.Principal {
 	return h.s.viewPrincipal(ctx, v)
 }
 

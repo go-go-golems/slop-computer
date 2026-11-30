@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/actor"
 	"github.com/go-go-golems/slop-computer/pkg/billing"
 	"github.com/go-go-golems/slop-computer/pkg/billing/stripe"
 	"github.com/go-go-golems/slop-computer/pkg/commands"
@@ -29,6 +31,8 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/httpx"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
 	"github.com/go-go-golems/slop-computer/pkg/ids"
+	"github.com/go-go-golems/slop-computer/pkg/jseval"
+	"github.com/go-go-golems/slop-computer/pkg/kernel"
 	"github.com/go-go-golems/slop-computer/pkg/llm"
 	"github.com/go-go-golems/slop-computer/pkg/llm/gepp"
 	"github.com/go-go-golems/slop-computer/pkg/policy"
@@ -108,13 +112,59 @@ func (s *Server) setupLLM(ctx context.Context) error {
 	return nil
 }
 
+// Open makes what a server runs on over system.db: the kernel, the actor
+// runtime and the commands' Env. It is where the server's roots come from
+// (SLOP3-028 §10.5): the one call of access.NewMinters, whose credentials
+// minter goes to identity (through the kernel), the apps minter to the
+// actor runtime (Self) and the kernel's to the kernel. internal/archtest
+// checks that nothing else calls it.
+//
+// It also makes the pool of eval's worker processes (SLOP3-029), which
+// starts none until the server starts (ListenAndServe warms it) or a
+// program runs; ListenAndServe closes it when it stops, and so must a
+// caller that never serves.
+func Open(cfg *config.Config, sys *sysdb.DB) (*commands.Env, error) {
+	credentials, apps, kern := access.NewMinters()
+	k, err := kernel.New(cfg, sys, credentials, kern)
+	if err != nil {
+		return nil, err
+	}
+	pool, err := evalPool(cfg)
+	if err != nil {
+		k.Close()
+		return nil, err
+	}
+	return &commands.Env{Cfg: cfg, K: k, A: actor.New(k, apps), Eval: pool}, nil
+}
+
+// evalWorker is how the pool starts a worker: this binary's eval-worker
+// (the tests' TestMain makes the test binary one).
+var evalWorker = jseval.SelfCommand
+
+// evalPool makes the eval worker pool for cfg.
+func evalPool(cfg *config.Config) (*jseval.Pool, error) {
+	cmd, err := evalWorker()
+	if err != nil {
+		return nil, fmt.Errorf("eval workers: %w", err)
+	}
+	e := cfg.Eval
+	idle := 1
+	if e.Idle != nil {
+		idle = *e.Idle
+	}
+	return jseval.NewPool(jseval.Config{Command: cmd, Workers: e.Workers, Idle: idle, MemoryMB: e.MemoryMB,
+		Timeout: time.Duration(e.TimeoutS) * time.Second, MaxCalls: e.MaxCalls,
+		Slots: jseval.SlotLimits{PerCredential: e.Slots.PerCredential, PerPerson: e.Slots.PerPerson, PerMinute: e.Slots.PerMinute}})
+}
+
 // New builds a server.
 func New(cfg *config.Config, sys *sysdb.DB, env *commands.Env) *Server {
 	s := &Server{Cfg: cfg, Sys: sys, Env: env, main: http.NewServeMux(), Verbs: verbs.NewTable()}
 	if env != nil && env.K != nil {
 		s.People, s.Registry, s.Ledger, s.Gov, s.Book = env.K.People, env.K.Registry, env.K.Ledger, env.K.Gov, env.K.Book
 	} else if sys != nil {
-		s.People, s.Registry, s.Ledger, s.Gov, s.Book = identity.NewAccounts(sys), registry.NewRegistry(sys), llm.NewLedger(sys), policy.NewGovernance(sys), billing.NewBook(sys)
+		credentials, _, _ := access.NewMinters() // no kernel, no actors: only people
+		s.People, s.Registry, s.Ledger, s.Gov, s.Book = identity.NewAccounts(sys, credentials), registry.NewRegistry(sys), llm.NewLedger(sys), policy.NewGovernance(sys), billing.NewBook(sys)
 	}
 	s.web = &web.Sessions{Cfg: cfg, People: s.People}
 	s.auth = &authdoor.Door{Cfg: cfg, Web: s.web, People: s.People}
@@ -127,6 +177,10 @@ func New(cfg *config.Config, sys *sysdb.DB, env *commands.Env) *Server {
 			commands.Install(verbs.NewTable(), env) // not verbs.Default: the CLI lists its commands there
 		}
 		s.Verbs = env.Verbs
+	}
+	s.auth.Verbs = s.Verbs
+	if env != nil {
+		s.auth.Confirm = env.Confirm
 	}
 	key, err := cfg.Key()
 	if err != nil {
@@ -145,7 +199,7 @@ func New(cfg *config.Config, sys *sysdb.DB, env *commands.Env) *Server {
 		}
 		env.A.Secret = func(ctx context.Context, app, name string) (string, error) { return s.Gov.Secret(ctx, key, app, name) }
 		s.Pages.InstallActors(env.A)
-		(&actorsdoor.Door{Web: s.web, Gov: s.Gov, Verbs: s.Verbs, Confirm: env.Confirm, Ledger: s.Ledger, Rooms: s.Pages.Rooms(),
+		(&actorsdoor.Door{Web: s.web, People: s.People, Verbs: s.Verbs, Confirm: env.Confirm, Ledger: s.Ledger, Rooms: s.Pages.Rooms(),
 			Embed: s.Pages.Embed, RenewEmbed: s.Pages.RenewEmbed, CloseEmbed: s.Pages.CloseEmbed}).Install(env.A)
 	}
 	s.mainRoutes(s.main)
@@ -231,6 +285,13 @@ func (s *Server) mainRoutes(m *http.ServeMux) {
 // ListenAndServe runs the server until ctx ends.
 func (s *Server) ListenAndServe(ctx context.Context) error {
 	srv := &http.Server{Addr: s.Cfg.Listen, Handler: s, ReadHeaderTimeout: 10 * time.Second}
+	if s.Env.Eval != nil {
+		c := s.Env.Eval.Config()
+		for _, w := range jseval.Warnings(c.Workers, c.MemoryMB) {
+			log.Printf("warning: %s", w)
+		}
+		s.Env.Eval.Warm()
+	}
 	if s.Env.A != nil {
 		s.Env.A.Start(ctx)
 	}
@@ -246,6 +307,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 				return
 			case now := <-t.C:
 				s.Pages.Tick(ctx, now)           // expired views; comps and subscription periods that ended
+				s.auth.Tick(now)                 // the pairing exchange's idle buckets
 				_, _ = s.Ledger.ExpireHolds(ctx) // model rounds whose outcome never arrived: charged in full
 			}
 		}
@@ -272,6 +334,9 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(c)
+		if s.Env.Eval != nil {
+			s.Env.Eval.Close() // after the requests: their programs ended with them
+		}
 	}()
 	err := srv.ListenAndServe()
 	if err == http.ErrServerClosed {

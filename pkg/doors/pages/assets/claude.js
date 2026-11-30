@@ -1,4 +1,4 @@
-/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:ff195744ce9942c1581db8d4a37cdfb2e65aa445a5a0c8b8fcd7b0b8d7c9f2eb */
+/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:029b67025ebbad12bd8377e37b5f162f3d1f73996d1b7d74a00f92961ffd6718 */
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -381,7 +381,10 @@
       } catch {
       }
       if (body && body.error)
-        throw fail(body.error.code || "unavailable", body.error.message || "failed", body.error.confirm ? { confirm: body.error.confirm } : void 0);
+        throw fail(body.error.code || "unavailable", body.error.message || "failed", {
+          ...body.error.confirm ? { confirm: body.error.confirm } : {},
+          ...body.error.extra ? { extra: body.error.extra } : {}
+        });
       if (!r.ok) throw fail("unavailable", "HTTP " + r.status);
       return body.result;
     }
@@ -591,10 +594,12 @@
   });
   function slop(h) {
     const cfg = h.caps.slop ?? {};
-    const call3 = async (action, args) => {
+    const call3 = async (action, args, opts) => {
+      const via = opts?.via;
+      if (via !== void 0 && via !== "agent") throw fail("invalid_argument", "slop.call: via is 'agent' or absent");
       for (let asked = 0; ; asked++) {
         try {
-          return await rpc("slop.call", { action: String(action), args: args ?? {} });
+          return await rpc("slop.call", via ? { action: String(action), args: args ?? {}, via } : { action: String(action), args: args ?? {} });
         } catch (e) {
           if (e?.code !== "confirmation_required" || !e.confirm || asked >= 4) throw e;
           const r = await ask("confirm", { confirm: e.confirm }).catch(() => null);

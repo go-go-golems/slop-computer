@@ -183,9 +183,9 @@ func TestGuestGrantFilesNotPublic(t *testing.T) {
 	h.push(admin, map[string]any{"store": "priv", "files": files(map[string]string{
 		"app.json": `{"title":"P","capabilities":{"db":{}}}`, "index.html": "<!doctype html><title>p</title>", "pic.png": "png"})})
 	h.call(admin, "mount.set", map[string]any{"host": live, "path": "/priv", "store": "priv"})
-	l := h.call(admin, "link.new", map[string]any{"store": "priv", "level": "view", "days": 1}).(map[string]any)
+	l := h.call(admin, "invite.new", map[string]any{"store": "priv", "level": "view", "hours": 24}).(map[string]any)
 	g := h.site(live)
-	if st, _ := openView(g, live, "/priv", l["token"].(string)); st != 200 {
+	if st, _ := openView(g, live, "/priv", l["secret"].(string)); st != 200 {
 		t.Fatalf("redeem: %d", st)
 	}
 	for _, path := range []string{"/_s/priv/1/pic.png", "/_s/priv/main/pic.png"} {

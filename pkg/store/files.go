@@ -123,7 +123,7 @@ func (t *Turn) PutBlob(zone, p, sum string, size int64, ctype string) (File, err
 	if _, err := t.s.w.ExecContext(t.ctx, `INSERT INTO _files (zone, path, sha256, size, type, rev, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (zone, path) DO UPDATE SET sha256 = excluded.sha256, size = excluded.size, type = excluded.type,
 		rev = excluded.rev, by = excluded.by, at = excluded.at`,
-		zone, p, sum, size, ctype, t.Rev, nullStr(t.Who.ID), t.Now); err != nil {
+		zone, p, sum, size, ctype, t.Rev, nullStr(t.By()), t.Now); err != nil {
 		return File{}, err
 	}
 	t.record(Change{Kind: "file", Key: zone + ":" + p, Op: "put"})
@@ -222,7 +222,7 @@ func (t *Turn) Snapshot(message, ref string) (int64, error) {
 		return 0, err
 	}
 	if _, err := t.s.w.ExecContext(t.ctx, `INSERT INTO _snapshots (n, rev, tree, message, by, at) VALUES (?, ?, ?, ?, ?, ?)`,
-		n, t.Rev, tree, message, nullStr(t.Who.ID), t.Now); err != nil {
+		n, t.Rev, tree, message, nullStr(t.By()), t.Now); err != nil {
 		return 0, err
 	}
 	for _, f := range files {
@@ -318,11 +318,11 @@ func (t *Turn) MoveRef(ref string, n int64) error {
 	if err := t.guardCode(); err != nil {
 		return err
 	}
-	if !t.Who.Code.OK() && t.snapshotHoldsApp(n) {
+	if !t.permit.Code() && t.snapshotHoldsApp(n) {
 		return ErrAppCode
 	}
 	if _, err := t.s.w.ExecContext(t.ctx, `INSERT INTO _refs (name, n, at, by) VALUES (?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET n = excluded.n, at = excluded.at, by = excluded.by`,
-		ref, n, t.Now, nullStr(t.Who.ID)); err != nil {
+		ref, n, t.Now, nullStr(t.By())); err != nil {
 		return err
 	}
 	t.record(Change{Kind: "ref", Key: ref, Op: "move", Version: n})
@@ -460,7 +460,7 @@ func (s *Store) Log(ctx context.Context, after int64, limit int) ([]Commit, erro
 	if limit <= 0 || limit > 1000 {
 		limit = 100
 	}
-	rows, err := s.ro.QueryContext(ctx, `SELECT rev, at, principal, via, coalesce(app, ''), summary FROM _log WHERE rev > ? ORDER BY rev LIMIT ?`, after, limit)
+	rows, err := s.ro.QueryContext(ctx, `SELECT rev, at, principal, coalesce(cause, ''), via, coalesce(app, ''), summary FROM _log WHERE rev > ? ORDER BY rev LIMIT ?`, after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -469,7 +469,7 @@ func (s *Store) Log(ctx context.Context, after int64, limit int) ([]Commit, erro
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			c := Commit{Store: s.ID}
-			if err := rows.Scan(&c.Rev, &c.At, &c.Principal, &c.Via, &c.App, &c.Summary); err != nil {
+			if err := rows.Scan(&c.Rev, &c.At, &c.Principal, &c.Cause, &c.Via, &c.App, &c.Summary); err != nil {
 				return err
 			}
 			out = append(out, c)
@@ -533,7 +533,7 @@ var ErrAppCode = errors.New("only admins change app code (this store holds app.j
 // write of app.json itself. Every tree and ref writer calls it, so no
 // caller can forget it.
 func (t *Turn) guardCode(paths ...string) error {
-	if t.Who.Code.OK() {
+	if t.permit.Code() {
 		return nil
 	}
 	for _, p := range paths {

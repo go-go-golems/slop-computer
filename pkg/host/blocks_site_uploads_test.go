@@ -14,7 +14,7 @@ const onePNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9Q
 // server itself allows, and lists what its handle describes.
 const probeActor = `
 defineActor({
-  actions: { assets() { const a = use('stores').open('source').assets; return a ? a.list() : null; } },
+  actions: { assets() { const a = use('stores').open('source', { as: 'self' }).assets; return a ? a.list() : null; } },
   http: { 'GET /x/:id': { level: 'public', run: (ctx, req) => ({ asset: { from: 'source', id: req.params.id } }) } },
 });
 `

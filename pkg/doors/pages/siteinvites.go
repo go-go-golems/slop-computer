@@ -11,22 +11,24 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/httpx"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
+	"github.com/go-go-golems/slop-computer/pkg/registry"
 	"github.com/go-go-golems/slop-computer/pkg/store"
 )
 
 // claimDocsAtMost bounds the private documents one claim copies.
 const claimDocsAtMost = 2000
 
-// siteLinks answers POST /_site/links {path, level, days}: an owner makes
-// a share link to the store at path. The token is in the URL, shown once.
-func (s *Door) siteLinks(w http.ResponseWriter, r *http.Request) {
+// siteInvites answers POST /_site/invites {path, level, hours}: an owner
+// makes an invitation to the store at path (a share link). The secret is
+// in the URL, shown once.
+func (s *Door) siteInvites(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Path  string `json:"path"`
 		Level string `json:"level"`
-		Days  int    `json:"days"`
+		Hours int    `json:"hours"`
 	}
 	if err := httpx.Read(r, &in, 4<<10); err != nil {
-		httpx.Fail(w, 400, "invalid_argument", "send {path, level, days}")
+		httpx.Fail(w, 400, "invalid_argument", "send {path, level, hours}")
 		return
 	}
 	id, p, ok := s.managed(w, r, in.Path)
@@ -34,19 +36,19 @@ func (s *Door) siteLinks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var until int64
-	if in.Days > 0 {
-		until = time.Now().Add(time.Duration(in.Days) * 24 * time.Hour).UnixMilli()
+	if in.Hours > 0 {
+		until = time.Now().Add(time.Duration(in.Hours) * time.Hour).UnixMilli()
 	}
-	l, token, err := s.Registry.CreateLink(r.Context(), p.ID(), "site", id, in.Level, until)
+	inv, secret, err := s.Registry.CreateInvite(r.Context(), p.ID(), "site", registry.InviteSpec{Store: id, Level: in.Level, ExpiresAt: until})
 	if err != nil {
 		httpx.Fail(w, 400, "invalid_argument", err.Error())
 		return
 	}
-	httpx.JSON(w, 201, map[string]any{"link": l, "url": s.Cfg.Origin(r.Host) + siteReturn(in.Path) + "?k=" + url.QueryEscape(token)})
+	httpx.JSON(w, 201, map[string]any{"invite": inv, "url": s.Cfg.Origin(r.Host) + siteReturn(in.Path) + "?k=" + url.QueryEscape(secret)})
 }
 
-// siteRevokeLink answers POST /_site/links/<id>/revoke {path}.
-func (s *Door) siteRevokeLink(w http.ResponseWriter, r *http.Request, linkID string) {
+// siteRevokeInvite answers POST /_site/invites/<id>/revoke {path}.
+func (s *Door) siteRevokeInvite(w http.ResponseWriter, r *http.Request, inviteID string) {
 	var in struct {
 		Path string `json:"path"`
 	}
@@ -55,12 +57,12 @@ func (s *Door) siteRevokeLink(w http.ResponseWriter, r *http.Request, linkID str
 	if !ok {
 		return
 	}
-	l, err := s.Registry.LinkByID(r.Context(), linkID)
-	if err != nil || l.Store != id {
-		httpx.Fail(w, 404, "not_found", "no such link here")
+	inv, err := s.Registry.InviteByID(r.Context(), inviteID)
+	if err != nil || inv.Store != id {
+		httpx.Fail(w, 404, "not_found", "no such invitation here")
 		return
 	}
-	if _, err := s.Registry.RevokeLink(r.Context(), p.ID(), "site", linkID); err != nil {
+	if _, err := s.Registry.RevokeInvite(r.Context(), p.ID(), "site", inviteID); err != nil {
 		failView(w, err)
 		return
 	}
@@ -68,22 +70,23 @@ func (s *Door) siteRevokeLink(w http.ResponseWriter, r *http.Request, linkID str
 	httpx.JSON(w, 200, map[string]any{"ok": true})
 }
 
-// redeemLink gives p the level of a share link on a store. A link never
-// lowers a level; an expired or revoked one is link_invalid.
-func (s *Door) redeemLink(ctx context.Context, storeID, token string, p *access.Principal) error {
+// redeemInvite gives p the level of an invitation on a store. An invite
+// never lowers a level; a revoked, expired or used up one is
+// invite_invalid.
+func (s *Door) redeemInvite(ctx context.Context, storeID, secret string, p access.Principal) error {
 	row, err := s.Registry.StoreByID(ctx, storeID)
 	if err != nil {
 		return err
 	}
 	have := s.K.Access.Level(ctx, p, row).LevelName()
-	_, _, err = s.Registry.RedeemLink(ctx, storeID, token, p.ID(), have)
+	_, _, err = s.Registry.RedeemInvite(ctx, storeID, secret, p.ID(), have)
 	return err
 }
 
 // claimable is what the guest a person signed in over left behind. With
 // nothing left, the offer is settled at once.
-func (s *Door) claimable(r *http.Request, p *access.Principal, sess *identity.Session) map[string]int {
-	if p == nil || p.Kind != access.KindUser || sess == nil || sess.FromGuest == "" {
+func (s *Door) claimable(r *http.Request, p access.Principal, sess *identity.Session) map[string]int {
+	if !p.Subject().IsUser() || sess == nil || sess.FromGuest == "" {
 		return nil
 	}
 	ctx := r.Context()
@@ -122,7 +125,7 @@ func (s *Door) siteClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	p, sess := s.sitePrincipal(r)
-	if p == nil || p.Kind != access.KindUser || sess == nil || sess.FromGuest == "" {
+	if !p.Subject().IsUser() || sess == nil || sess.FromGuest == "" {
 		httpx.Fail(w, 404, "not_found", "there is nothing to keep")
 		return
 	}
@@ -142,7 +145,12 @@ func (s *Door) siteClaim(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				continue
 			}
-			_, err = st.Do(ctx, store.Who{ID: user, Via: "claim"}, func(t *store.Turn) error {
+			pm, perr := s.K.Permit(ctx, p.Through("claim"), id) // the user, keeping what was theirs as a guest
+			if perr != nil {
+				failView(w, perr)
+				return
+			}
+			_, err = st.Do(ctx, pm, func(t *store.Turn) error {
 				for _, d := range ds {
 					path := "data/users/" + user + "/" + strings.TrimPrefix(d.Path, "data/users/"+guest+"/")
 					if _, err := t.GetDoc(path); err == nil {

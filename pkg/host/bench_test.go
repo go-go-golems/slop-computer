@@ -202,7 +202,7 @@ func TestBenchInstances(t *testing.T) {
 		t.Fatalf("status = %v", st)
 	}
 
-	// Embeds are for the page (a person's view), not tokens.
+	// Embeds, from the page (a person's view) and from a delegate.
 	page, v := personView(t, h, "admin@example.com", "/bench")
 	e := result(t, rpc(page, v, "slop.call", map[string]any{"action": "embed", "args": map[string]any{"app": "jot", "kind": "dev"}}))
 	if src, _ := e["src"].(string); !strings.Contains(src, "/e/emb_") || e["dev"] != true || e["secret"] == "" {
@@ -211,7 +211,11 @@ func TestBenchInstances(t *testing.T) {
 	if r := result(t, rpc(page, v, "slop.call", map[string]any{"action": "renew", "args": map[string]any{"view": e["view"]}})); r["view"] != e["view"] {
 		t.Fatalf("renew = %v", r)
 	}
-	h.fail(admin, "actor.call", map[string]any{"store": "bench", "action": "embed", "args": map[string]any{"app": "jot", "kind": "dev"}}, "not_granted")
+	// A delegate's embed is a view that resumes the delegate on every call
+	// (SLOP3-028 slice C1), so it keeps the delegate's limits.
+	if d := h.call(admin, "actor.call", map[string]any{"store": "bench", "action": "embed", "args": map[string]any{"app": "jot", "kind": "dev"}}).(map[string]any); d["secret"] == "" || d["dev"] != true {
+		t.Fatalf("a delegate's embed = %v", d)
+	}
 	if c := result(t, rpc(page, v, "slop.call", map[string]any{"action": "close", "args": map[string]any{"view": e["view"]}})); c["closed"] != e["view"] {
 		t.Fatalf("close = %v", c)
 	}

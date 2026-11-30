@@ -194,7 +194,7 @@ func TestStoresModuleReadsByRules(t *testing.T) {
 defineActor({
   actions: {
     read() {
-      const v = use('stores').open('vault');
+      const v = use('stores').open('vault', { as: 'self' });
       return { secret: v.docs.get('notes/secret').exists, all: v.docs.query('notes').map((d) => d.path) };
     },
   },

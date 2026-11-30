@@ -212,6 +212,15 @@ slop policy set digest sample @store on
 slop llm set store:digest-home on --budget 20000   # or @store for every store
 ```
 
+**Give an agent its own budget:** `slop delegate new cell-b --budget 200000`
+caps what calls made with that delegate may spend, in all (not per month),
+counting its children's. Every model call made through a chain is charged to
+its person as always, and also to each delegate of the chain that has a
+budget; once one of them is spent, calls through it fail `budget_exceeded`
+(naming the delegate) while the person and the rest of the chain go on.
+`slop delegate ls` shows each delegate's `spent` and `budget`; a child's
+budget cannot exceed its chain's.
+
 **Stop all spending by members now:** `slop llm set @member off` (people
 with their own `on` row keep theirs; `slop llm ls` shows them).
 
@@ -223,6 +232,7 @@ with their own `on` row keep theirs; `slop llm ls` shows them).
 | A page's call fails `upstream_error` "no LLM access" | The viewer has no LLM access (pages report this as `upstream_error`) | `slop llm usage <person>`, then `slop llm set` |
 | `claude.use('sample')` / `use('agent')` is `null` | The policy cell `sample` is off for that audience | `slop policy set <app> sample @member on` |
 | `quota_exceeded` / "token budget used up for this month" | The month's budget is spent (or held by calls in flight) | Raise it with `slop llm set`, or `slop llm reset <person>` |
+| `budget_exceeded` / "delegate dlg_… (name) has used its budget" | A delegate of the caller's chain spent its `--budget` (a delegate's budget is a total, not monthly) | Mint a new delegate with a budget; `slop delegate ls` shows `spent` |
 | An admin cannot sample in an app | The cell is off for `@admin` too by default | `slop policy set <app> sample @admin on` |
 | An alarm's model call is refused | The store pays: needs the `@store` cell and a `store:<id>` or `@store` row | See the recipe above |
 | `llm rm <email>` changed nothing | `llm rm` takes the stored subject, not an email | `slop llm ls`, then `slop llm rm usr_…` |

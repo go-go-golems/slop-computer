@@ -1,7 +1,7 @@
 ---
 Title: "Agent quickstart: log in, find your way, read errors"
 Slug: "agent-quickstart"
-Short: "For an agent with the slop binary: getting a token through a person, choosing the server, finding verbs, and reading what slop answers."
+Short: "For an agent with the slop binary: getting a delegate (the CLI's credential) through a person, choosing the server, finding verbs, and reading what slop answers."
 Topics:
 - agent
 - cli
@@ -33,12 +33,30 @@ choosing the server, the output formats, finding the right command, reading
 errors, and a first short session. Read `slop help slop-overview` first if the
 words store, level or grant are new.
 
-## 1. Log in: a person approves your token
+## 1. Log in: a person approves your delegate
+
+**A person gave you a short code** (eight letters and digits, such as
+`K7QM-2PXD`)? That is a pairing code, not a device login: run
+`slop auth pair K7QM-2PXD --server https://slop.example.com` once, within ten
+minutes of when they made it. It makes you the delegate they paired for you
+(its stores, level and, in an app such as Grove, your role there), and says
+so: `You are now TIMING-1 (dlg_…), a delegate of Imani Okafor on …: lab-cw, at
+most interact, effects write, until …` and its claims for each app. You are
+the delegate, not the person: report it that way. Its secret goes to your
+credentials file; never paste it, or a secret from `slop delegate new`, into
+a chat or a file someone else reads. Never read, copy or print other
+credentials either: a model provider's API keys or `auth.json`, `.env` files,
+the person's own slop login; if an agent needs a model account, the person
+sets it up. An expired
+code cannot be retried: ask them for a fresh one (`slop delegate code <id>`,
+or the page they paired you from). The rest of this section is the other way
+in, a device login a person approves.
 
 The CLI never sees a password. `slop auth login` uses a *device login*: the
 CLI asks the server for a code, a person who has an account on that server
-opens a page in their browser and approves it, and the CLI receives a token
-(`tok_…`) that acts as that person. You cannot complete this step alone.
+opens a page in their browser and approves it, and the CLI receives the
+secret of a delegate (`dlg_…`) that acts as that person, within the limits
+they approved. You cannot complete this step alone.
 
 ```bash
 slop auth login --server https://slop.example.com --name "agent on build-box"
@@ -63,7 +81,7 @@ they are approving. For example:
 When they approve, the CLI finishes:
 
 ```text
-Logged in to https://slop.example.com as Admin with scopes [read write admin] (token tok_5e7c4971f946bcb10268f4db).
+Logged in to https://slop.example.com as Admin with scopes [read write admin] (delegate dlg_5e7c4971f946bcb10268f4db).
 ```
 
 Keep the `auth login` process running while the person approves: it polls
@@ -74,18 +92,24 @@ What the person decides on the approval page:
 
 | Choice | Meaning |
 | --- | --- |
-| **Scopes** | `read` (read verbs), `write` (verbs that change things; implies read), `admin` (act with the person's admin role; only offered to admins). A member can give `read` and `write`. A `pending` person cannot make tokens at all. |
-| **Lifetime** | Days until the token expires; `0` means never. A token with the `admin` scope must expire within 1–90 days. |
+| **Scopes** | `read` (read verbs), `write` (verbs that change things; implies read), `admin` (act with the person's admin role; only offered to admins). A member can give `read` and `write`. A `pending` person cannot make delegates at all. |
+| **Lifetime** | Days until the delegate expires; `0` means never. One with the `admin` scope must expire within 1–90 days. |
 
 You can ask for less up front: `--scopes read` (comma-separated) and
 `--days 7`. `--days` defaults to 30 and accepts 0–366. `--name` labels the
-token in `slop token ls` (default `slop CLI on <hostname>`).
+delegate in `slop delegate ls` (default `slop CLI on <hostname>`).
 
-**An admin's token without the `admin` scope acts as a member**: it holds no
+The login is a **delegate**: a secret that acts as the person within limits
+(the scopes become its effects and admin power). It may make narrower
+delegates for your own scripts and sub-agents (`slop delegate new`, see
+`slop help access-control`); those are its children, and revoking the login
+(`slop auth logout`) revokes them too.
+
+**An admin's delegate without the `admin` scope acts as a member**: it holds no
 admin level on other people's stores, and admin-only verbs answer
 `permission_denied: … needs a token with the admin scope`.
 
-### Where the token is kept, and which server you talk to
+### Where the login is kept, and which server you talk to
 
 The login is saved in a credentials file (mode 0600), keyed by server URL, and
 the server becomes the **default login**. Every later command picks its
@@ -99,7 +123,7 @@ server in this order:
 | --- | --- |
 | `SLOP_SERVER` | The server origin, e.g. `https://slop.example.com`. |
 | `SLOP_CREDENTIALS` | The credentials file (default `~/.config/slop/credentials.json`, or under `$XDG_CONFIG_HOME` when that is set). Point it at your own file to keep your logins apart from anyone else's on the machine. |
-| `SLOP_TOKEN` | A token secret (`slp_…`) used instead of the stored one. Useful for a token made with `slop token new`. |
+| `SLOP_TOKEN` | A delegate's secret (`slp_…`) used instead of the stored one. Useful for a delegate made with `slop delegate new`. |
 
 If none of these gives a server, every command answers
 ``no server: run `slop auth login --server <url>` or set SLOP_SERVER``.
@@ -107,49 +131,69 @@ If none of these gives a server, every command answers
 ### Checking and ending the login
 
 ```bash
-slop auth status     # every stored login: server, default, token id, name, scopes
-slop auth logout     # revoke the token on the server and forget it
+slop auth status     # every stored login: server, default, delegate id, name, scopes
+slop auth logout     # revoke the delegate (and those made from it) on the server and forget it
 ```
 
 ```yaml
 - default: true
+  delegate: dlg_e8e9a55943121e0a0189e222
   name: bob-cli
   scopes:
     - read
     - write
   server: http://slop.localhost:18601
-  token: tok_e8e9a55943121e0a0189e222
 ```
 
 `auth status` only reads the file; it does not ask the server whether the
-token still works. `slop whoami` does.
+delegate still works. `slop whoami` does.
 
 ## 2. Who am I?
 
-`slop whoami` asks the server who your token acts as. Run it first in every
-session: it proves the server is reachable and the token is alive.
+`slop whoami` asks the server who your delegate acts as. Run it first in every
+session: it proves the server is reachable and the delegate is alive.
 
 ```yaml
 $ slop whoami
+chain:
+    - dlg_5e7c4971f946bcb10268f4db
+delegate: dlg_5e7c4971f946bcb10268f4db
 id: usr_968742abdb3c7862154e0636
-kind: token
+kind: delegate
+limits:
+    admin: true
+    canDelegate: true
+    effects: govern
+    expiresAt: 1798504107398
+    maxLevel: owner
+    stores: null
 person:
     email: admin@example.com
     id: usr_968742abdb3c7862154e0636
     name: Admin
     role: admin
-scopes:
-    - read
-    - write
-    - admin
-token: tok_5e7c4971f946bcb10268f4db
-via: cli:tok_5e7c4971f946bcb10268f4db
+via: cli:dlg_5e7c4971f946bcb10268f4db
 ```
 
+A delegate's `whoami` starts with `about`, one line: `you are <name>, a
+delegate of <person>: <stores> at most <level>, effects <effects>, until …;
+claims for <app>: {…}` (`claims` has them in full).
+
 `person.role` is your platform role (`pending`, `member`, `admin`,
-`disabled`); `scopes` is what the token may do. Your **audience** (guest,
+`disabled`); `limits` is what the delegate may do (`stores: null` is any
+store; `effects` read, write or govern; `admin` your admin power), and
+`chain` the delegates it was made from, root first. Your **audience** (guest,
 member, subscriber, admin) is not in `whoami`; `slop explain can <store>`
 shows it.
+
+**`slop whoami` is who you are to slop; an app may say more.** An app reads
+its own facts from your delegate (claims, set when you were paired or minted)
+and has its own answer to who you are: in a Grove lab, `slop grove <lab> lab
+whoami` says whether the lab sees you as a person or an identity, your role,
+the questions you may write under and the model your records disclose. Use
+`slop whoami` to check the login and its limits (stores, level, expiry); use
+the app's whoami to know what you may file there. A delegate cut short by its
+parent shows the parent's expiry in `limits.expiresAt`.
 
 ## 3. Output formats
 
@@ -244,12 +288,13 @@ The codes you will meet most:
 | Code | Means | Usual next step |
 | --- | --- | --- |
 | `invalid_argument` | A missing or malformed argument: `docs.get needs store`, a bad store id, bad JSON | `slop <group> <verb> --help` |
-| `unauthenticated` | No token, or the token expired or was revoked | `slop auth login` again |
-| `permission_denied` | You are known, but your level, role or token scope is too low | Read the trace; `slop explain can <store> <level>` |
+| `unauthenticated` | No delegate, or it expired or was revoked | `slop auth login` again |
+| `permission_denied` | You are known, but your level, role or delegate's limits are too low | Read the trace; `slop explain can <store> <level>` |
 | `not_found` | No such store, document, verb or action, **or** you hold no level on the store (a store you may not see reads as missing) | Check the name; `slop store ls`; ask for a grant |
 | `conflict` | Something moved under you: a store id is taken, a document is not at the version you said (`--ifVersion`), a ref moved since you read it | Re-read, then retry |
 | `not_granted` | An app's page or actor asked for a capability its manifest does not declare, or the policy is off for your audience | `slop policy ls <app>`; see `access-control` |
 | `quota_exceeded`, `rate_limited` | A budget or rate limit | Wait, or ask an admin (`slop llm usage`) |
+| `budget_exceeded` | Your delegate (or one above it) spent its `--budget` | `slop delegate ls` shows `spent`; ask for a new delegate |
 | `unavailable` | The app is broken, or the server could not do it now | `slop app status <store>`, `slop app logs <store>` |
 | `internal` | A server bug | Report it, with the command |
 
@@ -353,9 +398,9 @@ slop log show notes --limit 3 -o table
 | `auth login` prints the code and nothing happens | Nobody has approved it yet | Give the person the URL and code; keep the command running; rerun after 10 minutes |
 | `the login expired; run it again` | The code was not approved in time | Run `slop auth login` again and relay the new code |
 | `no server: run slop auth login …` | No `--server`, no `$SLOP_SERVER`, no default login in the credentials file | Log in, or set `SLOP_SERVER` and `SLOP_CREDENTIALS` |
-| `unauthenticated: sign in, or send Authorization: Bearer <token>` | The token expired, was revoked (`auth logout`, `token rm`), or its person was disabled | Log in again; disabling a person revokes all their tokens for good |
-| `permission_denied: this token lacks the write scope` | The token was approved with `read` only | Log in again and ask for `write` |
-| `permission_denied: … needs a token with the admin scope` | You are an admin but the token has no `admin` scope | Log in again with the admin scope (1–90 days) |
+| `unauthenticated: sign in, or send Authorization: Bearer <token>` | The delegate expired, was revoked (`auth logout`, `delegate rm`, or a delegate it was made from was), or its person was disabled | Log in again; disabling a person revokes all their delegates for good |
+| `permission_denied: this token lacks the write scope` | The delegate was approved with `read` only | Log in again and ask for `write` |
+| `permission_denied: … needs a token with the admin scope` | You are an admin but the delegate has no `admin` scope | Log in again with the admin scope (1–90 days) |
 | `not_found: no store X` for a store that exists | You hold no level on it | `slop explain can X`; ask its owner for a grant |
 | The command you expect is missing | The CLI is older than the server, or it is an app's verb | `slop verb <group.name> --json '{…}'`; `slop on <store> --help` |
 | You looked under `slop docs` for documentation | `docs` is the document verbs | `slop help` |
@@ -364,7 +409,7 @@ slop log show notes --limit 3 -o table
 
 - `slop help slop-overview` — the vocabulary
 - `slop help cli-reference-guide` — how verbs become commands, `eval`, exit status
-- `slop help access-control` — levels, grants, tokens and scopes, `explain can`
+- `slop help access-control` — levels, grants, delegates and their limits, `explain can`
 - `slop help store-data` — documents, files, snapshots, SQL, the log
 - `slop help using-app-verbs` — an app's own commands
 - `slop help troubleshooting` — errors by symptom

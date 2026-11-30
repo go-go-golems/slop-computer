@@ -43,6 +43,10 @@ type Kernel struct {
 
 	mc manifestCache
 
+	// system is the kernel acting on its own account (activation, the
+	// guest sweep): the only system root, never reachable from a request.
+	system access.Principal
+
 	// Activate runs migrations and the actor's setup inside activation;
 	// OnActivated hears that a store moved to a new version (P3, actors).
 	Activate    Activator
@@ -58,15 +62,22 @@ type Kernel struct {
 }
 
 // New makes a kernel over the data directory in cfg.
-func New(cfg *config.Config, sys *sysdb.DB) (*Kernel, error) {
+// credentials is the credentials minter, which identity holds; kernel the
+// kernel's own, for its system root. Only the host has minters to give.
+func New(cfg *config.Config, sys *sysdb.DB, credentials, kernel access.Minter) (*Kernel, error) {
 	b, err := blobs.Open(filepath.Join(cfg.Data, "blobs"))
 	if err != nil {
 		return nil, err
 	}
-	k := &Kernel{Cfg: cfg, Sys: sys, People: identity.NewAccounts(sys), Registry: registry.NewRegistry(sys),
+	k := &Kernel{Cfg: cfg, Sys: sys, People: identity.NewAccounts(sys, credentials), Registry: registry.NewRegistry(sys),
 		Ledger: llm.NewLedger(sys), Gov: policy.NewGovernance(sys), Book: billing.NewBook(sys), Blobs: b,
 		open: map[string]*store.Store{}, subs: map[int]func(*store.Commit){}}
 	k.Access = &access.Checker{Dir: directory{k}}
+	system, err := kernel.Root(access.SystemSubject, access.Cred{Kind: access.CredSystem}, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	k.system = system.Via("kernel")
 	k.Access.Subscribed = func(ctx context.Context, person string) bool { return k.Standing(ctx, person).Allowed }
 	return k, nil
 }
@@ -132,7 +143,7 @@ type NewStore struct {
 
 // SetStoreType changes a store's type in the registry (what mounts match)
 // and in the store's own meta (what it reports), as CreateStore sets both.
-func (k *Kernel) SetStoreType(ctx context.Context, p *access.Principal, id, typ string) (sysdb.StoreRow, error) {
+func (k *Kernel) SetStoreType(ctx context.Context, p access.Principal, id, typ string) (sysdb.StoreRow, error) {
 	row, err := k.Registry.SetStoreType(ctx, p.ID(), p.ViaLabel(), id, typ)
 	if err != nil {
 		return row, err
@@ -144,15 +155,29 @@ func (k *Kernel) SetStoreType(ctx context.Context, p *access.Principal, id, typ 
 	if s.Meta("type") == typ {
 		return row, nil
 	}
-	_, err = s.Do(ctx, store.Who{ID: p.ID(), Via: p.ViaLabel()}, func(t *store.Turn) error {
+	pm, err := k.Permit(ctx, p, id)
+	if err != nil {
+		return row, err
+	}
+	_, err = s.Do(ctx, pm, func(t *store.Turn) error {
 		t.Summary = "type " + typ
 		return t.SetMeta("type", typ)
 	})
 	return row, err
 }
 
+// ErrStoresLimited: the caller's chain is limited to some stores, so it
+// makes no new one (access.OutsideFix says what may).
+var ErrStoresLimited = errors.New("a delegate limited to some stores makes no new store")
+
 // CreateStore registers and creates a store.
-func (k *Kernel) CreateStore(ctx context.Context, p *access.Principal, n NewStore) (sysdb.StoreRow, *store.Store, error) {
+func (k *Kernel) CreateStore(ctx context.Context, p access.Principal, n NewStore) (sysdb.StoreRow, *store.Store, error) {
+	// A credential limited to some stores makes none (round g-2 G2-10): a
+	// new store would be the person's, outside the list. Every way to a
+	// new store (store.new, import.folder, a mount's create) comes here.
+	if p.Limits().Stores != nil {
+		return sysdb.StoreRow{}, nil, ErrStoresLimited
+	}
 	if n.ID == "" {
 		n.ID = ids.Slug("s-", 8)
 	}
@@ -181,7 +206,12 @@ func (k *Kernel) CreateStore(ctx context.Context, p *access.Principal, n NewStor
 	if n.App != "" {
 		kv["app"] = n.App
 	}
-	_, err = s.Do(ctx, store.Who{ID: p.ID(), Via: p.ViaLabel()}, func(t *store.Turn) error {
+	pm, err := k.Permit(ctx, p, n.ID)
+	if err != nil {
+		_ = k.Registry.RemoveStore(ctx, p.ID(), p.ViaLabel(), n.ID)
+		return row, nil, err
+	}
+	_, err = s.Do(ctx, pm, func(t *store.Turn) error {
 		t.Summary = "created"
 		for key, v := range kv {
 			if err := t.SetMeta(key, v); err != nil {
@@ -194,7 +224,7 @@ func (k *Kernel) CreateStore(ctx context.Context, p *access.Principal, n NewStor
 }
 
 // DeleteStore closes a store, deletes its file and its registry row.
-func (k *Kernel) DeleteStore(ctx context.Context, p *access.Principal, id string) error {
+func (k *Kernel) DeleteStore(ctx context.Context, p access.Principal, id string) error {
 	if err := k.Registry.RemoveStore(ctx, p.ID(), p.ViaLabel(), id); err != nil {
 		return err
 	}

@@ -170,7 +170,9 @@ Write pages so they still work if a capability later starts in `prompt`.
 
 Every rejection is an `Error` with a string `code` and a `message`. A few
 carry more (`confirm` on `confirmation_required`, `text` on some `sample`
-errors). Branch on `code`, show `message` only in developer tools, and treat
+errors, and `extra` on an actor's refusal that has details, such as
+`extra.fix`, the next step an app's action names). Branch on `code`, show
+`message` only in developer tools, and treat
 an unknown code like `unavailable`.
 
 ```js

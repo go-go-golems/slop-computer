@@ -22,7 +22,7 @@ const MaxBatch = 500
 
 func docsVerbs(e kernelEnv) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[DocsGetIn, store.Doc]{Name: "docs.get", Doc: "Read one document.", Scope: verbs.Read, Action: authz.DocRead,
+		verbs.Def[DocsGetIn, store.Doc]{Name: "docs.get", Doc: "Read one document.", Action: authz.DocRead,
 			Run: func(req verbs.Req, in DocsGetIn) (store.Doc, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -37,7 +37,7 @@ func docsVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return doc, err
 			}}.Verb(),
-		verbs.Def[DocsLsIn, []store.Doc]{Name: "docs.ls", Doc: "List a collection's documents.", Scope: verbs.Read, Action: authz.DocRead,
+		verbs.Def[DocsLsIn, []store.Doc]{Name: "docs.ls", Doc: "List a collection's documents.", Action: authz.DocRead,
 			Run: func(req verbs.Req, in DocsLsIn) ([]store.Doc, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -47,7 +47,7 @@ func docsVerbs(e kernelEnv) []*verbs.Verb {
 				return queryDocs(ctx, e, p, in.Store, rt.Query{Coll: in.Coll, Limit: int(in.Limit)})
 			}}.Verb(),
 		verbs.Def[DocsQueryIn, []store.Doc]{Name: "docs.query", Doc: "Query a collection: where [[field, op, value], …], orderBy, desc, limit.",
-			Scope: verbs.Read, Action: authz.DocRead,
+			Action: authz.DocRead,
 			Run: func(r verbs.Req, in DocsQueryIn) ([]store.Doc, error) {
 				q := rt.Query{Coll: in.Coll, Order: in.OrderBy, Desc: in.Desc, Limit: in.Limit}
 				for _, c := range in.Where {
@@ -55,22 +55,16 @@ func docsVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return queryDocs(r, e, r.Principal, in.Store, q)
 			}}.Verb(),
-		verbs.Def[DocsSetIn, any]{Name: "docs.set", Doc: "Write whole documents: path and data, or batch [{path, data, ifVersion?}] in one commit.", Scope: verbs.Write, Action: authz.DocWrite,
+		verbs.Def[DocsSetIn, any]{Name: "docs.set", Doc: "Write whole documents: path and data, or batch [{path, data, ifVersion?}] in one commit.", Effect: access.EffectWrite, Action: authz.DocWrite,
 			Run: func(req verbs.Req, in DocsSetIn) (any, error) {
-				ctx := req.Context
-				p := req.Principal
-				return writeDocs(ctx, e, p, in.Store, in.Path, in.Data, in.Batch, in.IfVersion, "set")
+				return writeDocs(req, e, in.Store, in.Path, in.Data, in.Batch, in.IfVersion, "set")
 			}}.Verb(),
-		verbs.Def[DocsUpdateIn, any]{Name: "docs.update", Doc: "Deep-merge data into documents (creating them): path and data, or batch [{path, data}].", Scope: verbs.Write, Action: authz.DocWrite,
+		verbs.Def[DocsUpdateIn, any]{Name: "docs.update", Doc: "Deep-merge data into documents (creating them): path and data, or batch [{path, data}].", Effect: access.EffectWrite, Action: authz.DocWrite,
 			Run: func(req verbs.Req, in DocsUpdateIn) (any, error) {
-				ctx := req.Context
-				p := req.Principal
-				return writeDocs(ctx, e, p, in.Store, in.Path, in.Data, in.Batch, 0, "update")
+				return writeDocs(req, e, in.Store, in.Path, in.Data, in.Batch, 0, "update")
 			}}.Verb(),
-		verbs.Def[DocsRmIn, any]{Name: "docs.rm", Doc: "Delete documents: path, or paths [..] in one commit.", Scope: verbs.Write, Action: authz.DocWrite,
+		verbs.Def[DocsRmIn, any]{Name: "docs.rm", Doc: "Delete documents: path, or paths [..] in one commit.", Effect: access.EffectWrite, Action: authz.DocWrite,
 			Run: func(req verbs.Req, in DocsRmIn) (any, error) {
-				ctx := req.Context
-				p := req.Principal
 				paths := []string(in.Paths)
 				if in.Path != "" {
 					paths = append(paths, in.Path)
@@ -79,7 +73,7 @@ func docsVerbs(e kernelEnv) []*verbs.Verb {
 				for i, path := range paths {
 					items[i] = docItem{Path: path}
 				}
-				return applyDocs(ctx, e, p, in.Store, items, "rm")
+				return applyDocs(req, e, in.Store, items, "rm")
 			}}.Verb(),
 	}
 }
@@ -101,7 +95,7 @@ func filterOf(w any) (rt.Filter, bool) {
 	return rt.Filter{}, false
 }
 
-func queryDocs(ctx context.Context, e kernelEnv, p *access.Principal, id string, q rt.Query) ([]store.Doc, error) {
+func queryDocs(ctx context.Context, e kernelEnv, p access.Principal, id string, q rt.Query) ([]store.Doc, error) {
 	s, d, err := e.open(ctx, p, id, rt.LevelView, "reading")
 	if err != nil {
 		return nil, err
@@ -120,7 +114,7 @@ type docItem struct {
 	IfVersion int64
 }
 
-func writeDocs(ctx context.Context, e kernelEnv, p *access.Principal, storeID, path string, data, batch any, ifVersion int64, op string) (any, error) {
+func writeDocs(req verbs.Req, e kernelEnv, storeID, path string, data, batch any, ifVersion int64, op string) (any, error) {
 	var items []docItem
 	if batch != nil {
 		l, ok := listOf(batch)
@@ -146,11 +140,12 @@ func writeDocs(ctx context.Context, e kernelEnv, p *access.Principal, storeID, p
 		}
 		items = append(items, docItem{Path: path, Data: obj, IfVersion: ifVersion})
 	}
-	return applyDocs(ctx, e, p, storeID, items, op)
+	return applyDocs(req, e, storeID, items, op)
 }
 
 // applyDocs writes items in one turn after checking every path's rule.
-func applyDocs(ctx context.Context, e kernelEnv, p *access.Principal, id string, items []docItem, op string) (any, error) {
+func applyDocs(req verbs.Req, e kernelEnv, id string, items []docItem, op string) (any, error) {
+	ctx, p := req.Context, req.Principal
 	if len(items) == 0 {
 		return nil, verbs.Errf("invalid_argument", "nothing to write: give path and data, or batch")
 	}
@@ -173,7 +168,7 @@ func applyDocs(ctx context.Context, e kernelEnv, p *access.Principal, id string,
 		}
 	}
 	versions := map[string]int64{}
-	c, err := s.Do(ctx, who(p, d), func(t *store.Turn) error {
+	c, err := s.Do(ctx, req.Permit, func(t *store.Turn) error {
 		for _, it := range items {
 			var v int64
 			var err error
@@ -255,7 +250,7 @@ type DocsGetIn struct {
 // DocsLsIn is docs.ls's input.
 // noColl is docs.ls without a collection: name the store's collections, the
 // next thing to type (SLOP3-026, round 3: three agents ran docs ls <store>).
-func (e kernelEnv) noColl(ctx context.Context, p *access.Principal, id string) error {
+func (e kernelEnv) noColl(ctx context.Context, p access.Principal, id string) error {
 	s, _, err := e.open(ctx, p, id, rt.LevelView, "reading")
 	if err != nil {
 		return err

@@ -132,7 +132,7 @@ func (d *Accounts) SetRole(ctx context.Context, actor, via, id, role string) (sy
 			if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE person = ?`, id); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE tokens SET revoked_at = ? WHERE person = ? AND revoked_at IS NULL`, d.NowMs(), id); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE delegates SET revoked_at = ? WHERE subject = ? AND revoked_at IS NULL`, d.NowMs(), id); err != nil {
 				return err
 			}
 		}

@@ -317,16 +317,16 @@ def publish(a):
 
 
 def make_link(slop, rid, days, url):
-    args = ["link", "new", "--store", rid, "--level", "view", "--days", str(days)]
+    args = ["invite", "new", "--store", rid, "--level", "view", "--hours", str(days * 24)]
     if url:
         args += ["--url", url]
     r = slop.one(*args, write=True)
     if r is None:
         return
-    exp = r["link"].get("expiresAt")
+    exp = r["invite"].get("expiresAt")
     when = time.strftime("%Y-%m-%d %H:%M", time.localtime(exp / 1000)) if exp else "until revoked"
-    print(f"  link {r['link']['id']} (view, {'until ' + when if exp else when}):")
-    print("  " + (r.get("url") or r.get("token")))
+    print(f"  link {r['invite']['id']} (view, {'until ' + when if exp else when}):")
+    print("  " + (r.get("url") or r.get("secret")))
 
 
 def link(a):
@@ -346,7 +346,7 @@ def ls(a):
     now = time.time() * 1000
     for s in sorted(rows, key=lambda s: -s.get("createdAt", 0)):
         m = (slop.one("docs", "get", s["id"], META, ok_codes=("not_found",)) or {}).get("body") or {}
-        links = slop("link", "ls", "--store", s["id"]) or []
+        links = slop("invite", "ls", "--store", s["id"]) or []
         live = [l for l in links if not l.get("revokedAt") and (not l.get("expiresAt") or l["expiresAt"] > now)]
         grants = slop("grant", "ls", "--store", s["id"]) or []
         print(f"{s['id']}  v{m.get('version', '?')}  {m.get('title', '(no title)')}")

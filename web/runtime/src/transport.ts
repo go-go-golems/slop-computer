@@ -346,7 +346,10 @@ export async function rpc<T = any>(method: string, args?: unknown): Promise<T> {
       /* not JSON */
     }
     if (body && body.error)
-      throw fail(body.error.code || "unavailable", body.error.message || "failed", body.error.confirm ? { confirm: body.error.confirm } : undefined);
+      throw fail(body.error.code || "unavailable", body.error.message || "failed", {
+        ...(body.error.confirm ? { confirm: body.error.confirm } : {}),
+        ...(body.error.extra ? { extra: body.error.extra } : {}),
+      });
     if (!r.ok) throw fail("unavailable", "HTTP " + r.status);
     return body.result as T;
   }

@@ -102,7 +102,7 @@ func (t *Turn) DeleteDoc(path string) (bool, error) {
 	}
 	version++
 	if _, err := t.s.w.ExecContext(t.ctx, `UPDATE _docs SET body = NULL, version = ?, rev = ?, size = 0, by = ?, at = ? WHERE path = ?`,
-		version, t.Rev, nullStr(t.Who.ID), t.Now, path); err != nil {
+		version, t.Rev, nullStr(t.By()), t.Now, path); err != nil {
 		return false, err
 	}
 	t.record(Change{Kind: "doc", Key: path, Op: "delete", Version: version, Prev: []byte(body.String)})
@@ -170,7 +170,7 @@ func (t *Turn) writeDoc(path string, body map[string]any, ifVersion int64, op st
 	if _, err := t.s.w.ExecContext(t.ctx, `INSERT INTO _docs (path, coll, body, version, rev, size, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (path) DO UPDATE SET body = excluded.body, version = excluded.version, rev = excluded.rev,
 		size = excluded.size, by = excluded.by, at = excluded.at`,
-		path, rt.CollOf(path), string(raw), version, t.Rev, len(raw), nullStr(t.Who.ID), t.Now); err != nil {
+		path, rt.CollOf(path), string(raw), version, t.Rev, len(raw), nullStr(t.By()), t.Now); err != nil {
 		return 0, err
 	}
 	var prev []byte

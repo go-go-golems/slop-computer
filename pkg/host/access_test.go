@@ -128,12 +128,12 @@ func TestShareLinks(t *testing.T) {
 	if st, _ := openView(g, live, "/notes", ""); st != 401 {
 		t.Fatalf("closed store: %d", st)
 	}
-	l := h.call(admin, "link.new", map[string]any{"store": "notes", "level": "interact", "days": 30, "url": "http://" + live + "/notes"}).(map[string]any)
-	token := l["token"].(string)
+	l := h.call(admin, "invite.new", map[string]any{"store": "notes", "level": "interact", "hours": 720, "url": "http://" + live + "/notes"}).(map[string]any)
+	token := l["secret"].(string)
 	if !strings.HasSuffix(l["url"].(string), "/notes?k="+url.QueryEscape(token)) {
 		t.Fatalf("link url = %v", l["url"])
 	}
-	if st, v := openView(g, live, "/notes", "k_wrong"); st != 403 || v["error"].(map[string]any)["code"] != "link_invalid" {
+	if st, v := openView(g, live, "/notes", "k_wrong"); st != 403 || v["error"].(map[string]any)["code"] != "invite_invalid" {
 		t.Fatalf("wrong token: %d %v", st, v)
 	}
 	st, v := openView(g, live, "/notes", token)
@@ -149,21 +149,21 @@ func TestShareLinks(t *testing.T) {
 		t.Fatalf("write through link grant: %v", out)
 	}
 	// A link never lowers: the owner opening a view link stays owner.
-	view := h.call(admin, "link.new", map[string]any{"store": "notes", "level": "view"}).(map[string]any)
+	view := h.call(admin, "invite.new", map[string]any{"store": "notes", "level": "view"}).(map[string]any)
 	ab := h.browser()
 	ab.signIn("admin@example.com")
 	as := h.site(live)
 	signInSite(t, h, as, ab, live, "/notes")
-	if st, v := openView(as, live, "/notes", view["token"].(string)); st != 200 || v["level"] != "owner" {
+	if st, v := openView(as, live, "/notes", view["secret"].(string)); st != 200 || v["level"] != "owner" {
 		t.Fatalf("admin with a view link: %d %v", st, v)
 	}
-	links := h.call(admin, "link.ls", map[string]any{"store": "notes"}).([]any)
+	links := h.call(admin, "invite.ls", map[string]any{"store": "notes"}).([]any)
 	uses := map[string]float64{}
 	for _, x := range links {
 		m := x.(map[string]any)
 		uses[m["id"].(string)] = m["uses"].(float64)
 	}
-	if uses[l["link"].(map[string]any)["id"].(string)] != 1 || uses[view["link"].(map[string]any)["id"].(string)] != 0 {
+	if uses[l["invite"].(map[string]any)["id"].(string)] != 1 || uses[view["invite"].(map[string]any)["id"].(string)] != 0 {
 		t.Fatalf("link uses = %v", uses)
 	}
 
@@ -176,7 +176,7 @@ func TestShareLinks(t *testing.T) {
 	// ...revoking the link leaves the guest @guest view: a level change. The
 	// interact view is closed (it must not go on writing); the shell opens
 	// a new one at view.
-	h.call(admin, "link.rm", map[string]any{"id": l["link"].(map[string]any)["id"]})
+	h.call(admin, "invite.rm", map[string]any{"id": l["invite"].(map[string]any)["id"]})
 	if out := rpc(g, v, "db.write", map[string]any{"path": "items/b", "op": "set", "body": map[string]any{"x": 2}}); out["error"] == nil {
 		t.Fatalf("the interact view still writes after the link was revoked: %v", out)
 	}
@@ -187,7 +187,7 @@ func TestShareLinks(t *testing.T) {
 	if out := rpc(g, v, "db.get", map[string]any{"path": "items/a"}); out["error"] != nil {
 		t.Fatalf("view with @guest view left: %v", out)
 	}
-	if st, v2 := openView(g, live, "/notes", token); st != 403 || v2["error"].(map[string]any)["code"] != "link_invalid" {
+	if st, v2 := openView(g, live, "/notes", token); st != 403 || v2["error"].(map[string]any)["code"] != "invite_invalid" {
 		t.Fatalf("revoked link: %d %v", st, v2)
 	}
 	// ...and with no level left, the view is closed.
@@ -218,7 +218,7 @@ func TestGuestClaim(t *testing.T) {
 		h.call(admin, "mount.set", map[string]any{"host": live, "path": "/" + id, "store": id})
 	}
 	h.call(admin, "grant.set", map[string]any{"store": "pad", "subject": "@guest", "level": "interact"})
-	l := h.call(admin, "link.new", map[string]any{"store": "club", "level": "view"}).(map[string]any)
+	l := h.call(admin, "invite.new", map[string]any{"store": "club", "level": "view"}).(map[string]any)
 
 	s := h.site(live)
 	st, v := openView(s, live, "/pad", "")
@@ -233,7 +233,7 @@ func TestGuestClaim(t *testing.T) {
 	if out := rpc(s, v, "db.write", map[string]any{"path": "data/users/" + vis + "/draft", "op": "set", "body": map[string]any{"text": "mine"}}); out["error"] != nil {
 		t.Fatalf("private write: %v", out)
 	}
-	if st, _ := openView(s, live, "/club", l["token"].(string)); st != 200 {
+	if st, _ := openView(s, live, "/club", l["secret"].(string)); st != 200 {
 		t.Fatalf("link as guest: %d", st)
 	}
 

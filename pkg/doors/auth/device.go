@@ -14,7 +14,8 @@ import (
 )
 
 // Device login: the CLI asks for a code, a person approves it in the
-// browser, the CLI collects a token. Ported from slop-computer's
+// browser, the CLI collects the secret of a root delegate minted by that
+// person's session. Ported from slop-computer's
 // pkg/server/device.go onto system.db.
 
 const deviceDays = 30
@@ -70,7 +71,7 @@ func (s *Door) deviceToken(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, 400, "invalid_argument", "send {deviceCode}")
 		return
 	}
-	secret, t, err := s.People.PollDevice(r.Context(), in.DeviceCode)
+	secret, t, scopes, err := s.People.PollDevice(r.Context(), in.DeviceCode)
 	switch {
 	case errors.Is(err, identity.ErrPending):
 		httpx.Fail(w, 428, "authorization_pending", "waiting for approval in the browser")
@@ -79,8 +80,10 @@ func (s *Door) deviceToken(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		httpx.Fail(w, 404, "expired_token", "this login expired or was already used")
 	default:
-		p, _ := s.People.Person(r.Context(), t.Person)
-		httpx.JSON(w, 200, map[string]any{"token": secret, "tokenId": t.ID, "name": t.Name, "scopes": t.Scopes,
+		// The keys are the stored login's (pkg/client.Login), which slop
+		// v2's CLI shares: token is the secret, tokenId the delegate's id.
+		p, _ := s.People.Person(r.Context(), t.Subject)
+		httpx.JSON(w, 200, map[string]any{"token": secret, "tokenId": t.ID, "name": t.Name, "scopes": scopes,
 			"expiresAt": t.ExpiresAt, "user": p})
 	}
 }
@@ -97,15 +100,15 @@ button.go{background:#1a1a1a;color:#fff}.err{color:#e2001a}.code{font:600 20px m
 <p>Code <span class="code">{{.Code}}</span>. It will act as <b>{{.Who}}</b>.</p>
 <input type="hidden" name="code" value="{{.Code}}"><input type="hidden" name="csrf" value="{{.CSRF}}">
 <label>Scopes</label>{{range .Allowed}}<label style="color:#1a1a1a"><input type="checkbox" name="scope" value="{{.}}" {{if index $.Checked .}}checked{{end}}> {{.}}</label>{{end}}
-<label>Expires in days (0 = never; admin tokens 1–90)</label><input type="number" name="days" value="{{.Days}}">
+<label>Expires in days (0 = never; with admin 1–90)</label><input type="number" name="days" value="{{.Days}}">
 <button class="go" name="decision" value="approve">Approve</button><button name="decision" value="deny">Deny</button>
 {{else}}<h1>Approve a login</h1><label>Code shown by the CLI</label><input type="text" name="lookup" autofocus>
 <input type="hidden" name="csrf" value="{{.CSRF}}"><button class="go">Continue</button>{{end}}
-{{if .Problem}}<p class="err">{{.Problem}}</p>{{end}}</form>`))
+{{if .Problem}}<p class="err">{{.Problem}}</p>{{end}}<p style="font-size:13px"><a href="/agents" style="color:#737373">Your delegates and agents</a></p></form>`))
 
 func (s *Door) devicePage(w http.ResponseWriter, r *http.Request) {
 	p, sess, _ := s.Web.Principal(r)
-	if p == nil || sess == nil {
+	if !p.IsSession() {
 		http.Redirect(w, r, "/auth/login?return="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 		return
 	}
@@ -115,7 +118,7 @@ func (s *Door) devicePage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			data["Problem"] = "That code is unknown or expired."
 		} else {
-			allowed := identity.ScopesForRole(p.Person.Role)
+			allowed := identity.ScopesForRole(p.Subject().Person.Role)
 			checked := map[string]bool{}
 			for _, sc := range dc.Scopes {
 				checked[sc] = true
@@ -126,10 +129,10 @@ func (s *Door) devicePage(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			days := dc.Days
-			if checked[sysdb.ScopeAdmin] && (days < 1 || days > identity.MaxAdminTokenDays) {
-				days = identity.MaxAdminTokenDays
+			if checked[sysdb.ScopeAdmin] && (days < 1 || days > identity.MaxAdminDays) {
+				days = identity.MaxAdminDays
 			}
-			data["Code"], data["Name"], data["Who"] = dc.UserCode, dc.Name, p.Person.Name+" ("+p.Person.Role+")"
+			data["Code"], data["Name"], data["Who"] = dc.UserCode, dc.Name, p.Subject().Person.Name+" ("+p.Subject().Person.Role+")"
 			data["Allowed"], data["Checked"], data["Days"] = allowed, checked, days
 		}
 	}
@@ -139,7 +142,7 @@ func (s *Door) devicePage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Door) deviceDecide(w http.ResponseWriter, r *http.Request) {
 	p, sess, _ := s.Web.Principal(r)
-	if p == nil || sess == nil {
+	if !p.IsSession() {
 		http.Redirect(w, r, "/auth/login?return=/device", http.StatusSeeOther)
 		return
 	}
@@ -154,21 +157,21 @@ func (s *Door) deviceDecide(w http.ResponseWriter, r *http.Request) {
 	code := r.PostForm.Get("code")
 	back := "/device?code=" + url.QueryEscape(code)
 	if r.PostForm.Get("decision") == "deny" {
-		_ = s.People.ApproveDevice(r.Context(), code, p.ID(), nil, 0, true)
+		_ = s.People.ApproveDevice(r.Context(), code, p, nil, 0, true)
 		writeDone(w, "Denied. You can close this page.")
 		return
 	}
 	days, _ := strconv.Atoi(r.PostForm.Get("days"))
-	scopes, err := identity.CheckTokenGrant(p.Person.Role, r.PostForm["scope"], days)
+	scopes, err := identity.CheckScopes(p.Subject().Person.Role, r.PostForm["scope"])
 	if err != nil {
 		http.Redirect(w, r, back+"&problem="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
-	if err := s.People.ApproveDevice(r.Context(), code, p.ID(), scopes, days, false); err != nil {
+	if err := s.People.ApproveDevice(r.Context(), code, p, scopes, days, false); err != nil {
 		http.Redirect(w, r, back+"&problem="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
-	writeDone(w, "Approved. The CLI has its token; you can close this page.")
+	writeDone(w, "Approved. The CLI has its delegate; you can close this page.")
 }
 
 func writeDone(w http.ResponseWriter, msg string) {

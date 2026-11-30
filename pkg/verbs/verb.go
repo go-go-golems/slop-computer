@@ -6,6 +6,7 @@
 package verbs
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,19 +19,6 @@ import (
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
-	"github.com/go-go-golems/slop-computer/pkg/rt"
-)
-
-// Scope says whether a verb changes anything: a token needs the read scope
-// for a Read verb and the write scope for a Write verb. (A token's admin
-// scope is not about verbs: it lets the token act with its person's admin
-// role, which admin-only verbs require; see access.Principal.Role.)
-type Scope string
-
-// Scopes, ordered.
-const (
-	Read  Scope = "read"
-	Write Scope = "write"
 )
 
 // Arg describes one argument.
@@ -44,31 +32,35 @@ type Arg struct {
 
 // Verb is one operation.
 type Verb struct {
-	Name      string `json:"name"` // group.name
-	Doc       string `json:"doc"`
-	Args      []Arg  `json:"args"`
-	Scope     Scope  `json:"scope"`
-	AdminOnly bool   `json:"adminOnly,omitempty"` // the person must be an admin
+	Name string `json:"name"` // group.name
+	Doc  string `json:"doc"`
+	Args []Arg  `json:"args"`
 	// Action is what the verb does; Call checks its floor before Run. For
 	// an action on a store, StoreArg names the argument holding the store
 	// ("store" when empty); "-" means the store is found from other
 	// arguments, and Run checks it.
 	Action   authz.Action `json:"action"`
 	StoreArg string       `json:"-"`
-	// Effect, Input and Output (SLOP3-009): what the verb does beyond its
-	// scope, and its argument and result schemas. A typed verb (Def) has
-	// both schemas; an untyped one has neither, and Register derives Effect
-	// from Scope.
-	Effect Effect             `json:"effect,omitempty"`
+	Refused  string       `json:"-"` // the gate's fix when it refuses (Def.Refused)
+	// Effect is what the verb does: read, write, govern (an app's call
+	// needs the person's confirmation) or program (eval, app.verb: each
+	// verb it runs is checked). A credential's limits cap it; Register
+	// defaults it to read. Stream says the result arrives in parts
+	// (Req.Emit), then whole.
+	Effect access.Effect `json:"effect,omitempty"`
+	Stream bool          `json:"stream,omitempty"`
+	// Input and Output (SLOP3-009) are the argument and result schemas. A
+	// typed verb (Def) has both; an untyped one has neither.
 	Input  *jsonschema.Schema `json:"input,omitempty"`
 	Output *jsonschema.Schema `json:"output,omitempty"`
 
 	Run Run `json:"-"`
 }
 
-// Run is a verb's body. Its dependencies are captured when the verb is
-// built (a command's Env), not passed per call.
-type Run func(ctx context.Context, p *access.Principal, a Args) (any, error)
+// Run is a verb's body: r carries the caller and, for a verb on one store,
+// the permit Call decided for it. Its dependencies are captured when the
+// verb is built (a command's Env), not passed per call.
+type Run func(r Req, a Args) (any, error)
 
 // Group is the part before the dot ("grant" of "grant.set").
 func (v *Verb) Group() string { g, _, _ := strings.Cut(v.Name, "."); return g }
@@ -81,18 +73,12 @@ func (v *Verb) Short() string {
 	return v.Name
 }
 
-// Stores is the table's one dependency: the floor check on the store a
-// verb's action is on, before Run (a not_found, or the level it needs).
-type Stores interface {
-	Check(ctx context.Context, p *access.Principal, store string, need rt.Level, what string) error
-}
-
 // Table is a set of verbs. A host owns one; Default serves the package
 // functions.
 type Table struct {
-	// Stores checks a verb's store before it runs (nil: verbs on a store
-	// cannot be called, only listed).
-	Stores Stores
+	// Access decides calls on a store (nil: verbs on a store cannot be
+	// called, only listed).
+	Access *access.Checker
 	byName map[string]*Verb
 }
 
@@ -111,10 +97,7 @@ func (t *Table) Register(vs ...*Verb) {
 			panic("duplicate verb " + v.Name)
 		}
 		if v.Effect == "" {
-			v.Effect = EffectRead
-			if v.Scope == Write {
-				v.Effect = EffectWrite
-			}
+			v.Effect = access.EffectRead
 		}
 		t.byName[v.Name] = v
 	}
@@ -228,6 +211,9 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }
 
+// Details is the error's extra (client.FixOf reads its fix).
+func (e *Error) Details() any { return e.Extra }
+
 // Status is the HTTP status for an error code.
 func (e *Error) Status() int {
 	switch e.Code {
@@ -241,7 +227,10 @@ func (e *Error) Status() int {
 		return 404
 	case "conflict", "missing_blobs":
 		return 409
-	case "quota_exceeded", "rate_limited":
+	// resource_exhausted: a program passed a limit of what it may hold (an
+	// eval's worker memory, SLOP3-029; an app's verb files): like the
+	// others here, the caller should ask for less, not retry as is.
+	case "quota_exceeded", "budget_exceeded", "rate_limited", "resource_exhausted":
 		return 429
 	case "unavailable":
 		return 503
@@ -265,26 +254,44 @@ func AsError(err error) *Error {
 	return &Error{Code: "internal", Message: err.Error()}
 }
 
-// Call runs a verb for a principal: scope, admin check, required args, Run.
-func (t *Table) Call(ctx context.Context, p *access.Principal, name string, a Args) (any, error) {
+// Call runs a verb for a principal: the gate (access.Allowed: effect,
+// admin, sign-in), required arguments, the floor on the verb's store, Run.
+func (t *Table) Call(ctx context.Context, p access.Principal, name string, a Args) (any, error) {
 	if a == nil {
 		a = Args{}
 	}
-	if err := t.Check(p, name, a); err != nil {
+	if err := t.Check(ctx, p, name, a); err != nil {
 		return nil, err
 	}
 	v, _ := t.Get(name)
-	if spec, _ := authz.Of(v.Action); spec.Store {
+	r := Req{Context: ctx, Principal: p}
+	if spec := v.Spec(); spec.Store {
 		if id := v.store(a); id != "" {
-			if t.Stores == nil {
+			if t.Access == nil {
 				return nil, Errf("unavailable", "%s: this table has no stores", v.Name)
 			}
-			if err := t.Stores.Check(ctx, p, id, spec.Level, v.Name); err != nil {
+			d, err := t.Access.Decide(ctx, p, spec.On(id))
+			if err != nil {
 				return nil, err
+			}
+			switch {
+			case d.OK:
+				r.Permit = d.Permit // what Run writes with: decided once, here
+			case d.Code == "not_found":
+				return nil, &Error{Code: "not_found", Message: "no store " + id}
+			default:
+				return nil, &Error{Code: d.Code, Message: v.Name + " on " + id + " needs " + spec.Level.String(), Trace: d.Trace}
 			}
 		}
 	}
-	return v.Run(ctx, p, a)
+	return v.Run(r, a)
+}
+
+// Spec is what access.Allowed needs from v: its effect and its action's
+// floor.
+func (v *Verb) Spec() access.VerbSpec {
+	spec, _ := authz.Of(v.Action)
+	return access.VerbSpec{Name: v.Name, Effect: v.Effect, Store: spec.Store, Level: spec.Level, Admin: spec.Admin, Outside: spec.Outside}
 }
 
 // store is the store a verb's action is on ("" when Run finds it).
@@ -298,14 +305,14 @@ func (v *Verb) store(a Args) string {
 	return a.S(v.StoreArg)
 }
 
-// Check runs the checks Call makes before Run: the verb exists, the token
-// has its scope, admins only, no guest writes, required arguments.
-func (t *Table) Check(p *access.Principal, name string, a Args) error {
+// Check runs the checks Call makes before the store's floor: the verb
+// exists, the gate passes, required arguments.
+func (t *Table) Check(ctx context.Context, p access.Principal, name string, a Args) error {
 	v, ok := t.Get(name)
 	if !ok {
 		return Errf("not_found", "no verb %q", name)
 	}
-	if err := callable(p, v); err != nil {
+	if err := t.gate(ctx, p, v); err != nil {
 		return err
 	}
 	for _, arg := range v.Args {
@@ -316,30 +323,23 @@ func (t *Table) Check(p *access.Principal, name string, a Args) error {
 	return nil
 }
 
-// Callable reports whether p may call v at all (scope, role, sign-in), as
-// Check decides before looking at arguments: what a door lists for p.
-func Callable(p *access.Principal, v *Verb) bool { return callable(p, v) == nil }
+// Callable reports whether p may call v at all (effect, admin, sign-in),
+// as Check decides before looking at arguments: what a door lists for p.
+func (t *Table) Callable(ctx context.Context, p access.Principal, v *Verb) bool {
+	return t.gate(ctx, p, v) == nil
+}
 
-// Callable reports whether p may call v at all; see the function Callable.
-func (t *Table) Callable(p *access.Principal, v *Verb) bool { return Callable(p, v) }
-
-func callable(p *access.Principal, v *Verb) error {
-	if !p.HasScope(string(v.Scope)) {
-		return Errf("permission_denied", "this token lacks the %s scope", v.Scope)
-	}
+// gate is access.Allowed without the store: what p may call at all.
+func (t *Table) gate(ctx context.Context, p access.Principal, v *Verb) error {
 	if _, ok := authz.Of(v.Action); !ok {
 		return Errf("internal", "%s declares no action", v.Name)
 	}
-	// the role half of the floor; Call checks the level on the store
-	ok, _ := authz.Floor(v.Action, rt.LevelOwner, p.IsAdmin())
-	if !ok || (v.AdminOnly && !p.IsAdmin()) {
-		if p.Kind == access.KindToken && p.Person != nil && p.Person.Role == "admin" { // sysdb.RoleAdmin
-			return Errf("permission_denied", "%s needs a token with the admin scope", v.Name)
+	if d := t.Access.Allowed(ctx, p, v.Spec(), nil); !d.OK {
+		e := Errf(d.Code, "%s", d.Trace[len(d.Trace)-1])
+		if fix := cmp.Or(d.Fix, v.Refused); fix != "" {
+			e.Extra = map[string]any{"fix": fix}
 		}
-		return Errf("permission_denied", "%s is for admins", v.Name)
-	}
-	if v.Scope != Read && p.Kind == access.KindGuest {
-		return Errf("permission_denied", "sign in to %s", v.Name)
+		return e
 	}
 	return nil
 }

@@ -1,0 +1,14 @@
+{
+  "name": "slop-sandbox",
+  "private": true,
+  "type": "module",
+  "description": "A QuickJS (WASM) eval sandbox in a Web Worker, with a prelude the host supplies; built into the apps that use it (SLOP3-027 G3b)",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@tootallnate/quickjs-emscripten": "0.23.0",
+    "esbuild": "0.25.12"
+  }
+}

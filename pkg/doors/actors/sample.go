@@ -47,14 +47,17 @@ func (s *Door) sampleModule(m *actor.Manager, a *actor.Actor) goja.Value {
 	}
 	// check applies guide §9.3 for the current turn: the policy for the
 	// visitor's audience, then the payer's access and monthly budget.
-	check := func() (string, llm.LLM) {
+	// The payer is the visitor's (the subject); the chain's budgeted
+	// delegates are charged too.
+	check := func() (llm.Charge, llm.LLM) {
 		a.Need("sample")
 		v := a.Visitor()
-		l, err := s.sampler(m).Check(a.Turn().Context(), v.Payer, v.Audience)
+		c := llm.Charge{Account: v.Payer, Links: a.Principal().Budgets()}
+		l, err := s.sampler(m).Check(a.Turn().Context(), c, v.Audience)
 		if err != nil {
 			a.ThrowError(sampleFail(err))
 		}
-		return v.Payer, l
+		return c, l
 	}
 	vm := a.VM()
 	call := func(input, opts goja.Value, asJSON bool) goja.Value {
@@ -91,8 +94,8 @@ func (s *Door) sampleModule(m *actor.Manager, a *actor.Actor) goja.Value {
 			if err != nil {
 				return nil, sampleFail(err)
 			}
-			if f := ans.Failure; f != nil { // a backend error event: unavailable, unless the budget ran out
-				if f.Code == "quota_exceeded" {
+			if f := ans.Failure; f != nil { // a backend error event: unavailable, unless a budget ran out
+				if f.Code == "quota_exceeded" || f.Code == "budget_exceeded" {
 					return nil, &actor.Error{Code: f.Code, Message: f.Message}
 				}
 				return nil, &actor.Error{Code: "unavailable", Message: f.Message}

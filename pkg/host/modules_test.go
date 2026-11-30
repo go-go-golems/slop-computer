@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
 	"github.com/go-go-golems/slop-computer/pkg/apps"
 )
@@ -127,23 +128,24 @@ defineActor({
 		"index.html": "<!doctype html><title>busy</title>",
 	})})
 	h.call(admin, "actor.call", map[string]any{"store": "busy", "action": "ping"}) // build the actor
+	self := accesstest.Store("busy").Via("test")
 	owner := actor.Visitor{ID: "store:busy", Level: "owner"}
 	// spin holds the turn for a while (the test clock does not move, so it
 	// counts instead of waiting)
 	start := time.Now()
-	if _, err := h.srv.Env.A.Call(context.Background(), "busy", "spin", map[string]any{"n": 200000}, owner, "test"); err != nil {
+	if _, err := h.srv.Env.A.Call(context.Background(), "busy", "spin", map[string]any{"n": 200000}, self, owner, "test"); err != nil {
 		t.Fatal(err)
 	}
 	n0 := int(200000 * float64(400*time.Millisecond) / float64(time.Since(start)+1))
 	go func() {
-		_, _ = h.srv.Env.A.Call(context.Background(), "busy", "spin", map[string]any{"n": n0}, owner, "test")
+		_, _ = h.srv.Env.A.Call(context.Background(), "busy", "spin", map[string]any{"n": n0}, self, owner, "test")
 	}()
 	time.Sleep(50 * time.Millisecond)
 	const n = 6
 	errs := make(chan error, n)
 	for range n {
 		go func() {
-			v, err := h.srv.Env.A.Call(context.Background(), "busy", "ping", nil, owner, "test")
+			v, err := h.srv.Env.A.Call(context.Background(), "busy", "ping", nil, self, owner, "test")
 			if err == nil && v != "pong" {
 				err = fmt.Errorf("ping = %v", v)
 			}
@@ -183,9 +185,10 @@ defineActor({
 });`,
 		"index.html": "<!doctype html><title>line</title>",
 	})})
+	self := accesstest.Store("line").Via("test")
 	owner := actor.Visitor{ID: "store:line", Level: "owner"}
 	call := func(action string, args map[string]any) (any, error) {
-		return h.srv.Env.A.Call(context.Background(), "line", action, args, owner, "test")
+		return h.srv.Env.A.Call(context.Background(), "line", action, args, self, owner, "test")
 	}
 	start := time.Now()
 	if _, err := call("spin", map[string]any{"n": 200000}); err != nil {
@@ -231,9 +234,10 @@ defineActor({
 });`,
 		"index.html": "<!doctype html><title>maker</title>",
 	})})
+	self := accesstest.Store("maker").Via("test")
 	owner := actor.Visitor{ID: "store:maker", Level: "owner"}
 	call := func(action string, args map[string]any) (any, error) {
-		return h.srv.Env.A.Call(context.Background(), "maker", action, args, owner, "test")
+		return h.srv.Env.A.Call(context.Background(), "maker", action, args, self, owner, "test")
 	}
 	if v, err := call("note", nil); err != nil || v != "ok" {
 		t.Fatalf("an asset write: %v %v", v, err)

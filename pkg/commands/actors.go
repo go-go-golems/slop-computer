@@ -15,7 +15,7 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/apps"
 	"github.com/go-go-golems/slop-computer/pkg/apptypes"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
-	"github.com/go-go-golems/slop-computer/pkg/policy"
+	"github.com/go-go-golems/slop-computer/pkg/identity"
 	"github.com/go-go-golems/slop-computer/pkg/registry"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/store"
@@ -23,7 +23,10 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
 
-func actorErr(err error) error {
+// actorErr is an actor's error as a verb's. A confirmation the call needs
+// names the page where the person allows it (main: the main host's URL):
+// a delegate cannot allow one.
+func actorErr(err error, main string) error {
 	var ae *actor.Error
 	if errors.As(err, &ae) {
 		e := &verbs.Error{Code: ae.Code, Message: ae.Message}
@@ -31,17 +34,26 @@ func actorErr(err error) error {
 			e.Extra = ae.Extra // an action that rethrows a verb's error keeps its details
 		}
 		if ae.Confirm != "" {
-			e.Message += "; allow it with: slop confirm approve " + ae.Confirm + ", then repeat the call"
-			e.Extra = map[string]any{"confirm": ae.Confirm}
+			page := main + "/confirm/" + ae.Confirm
+			e.Message += "; only the person, signed in in a browser, allows it: open " + page + ", allow it, then repeat the call"
+			e.Extra = map[string]any{"confirm": ae.Confirm, "url": page, "fix": "open " + page + " in the browser you are signed in with, allow it, and repeat the call within two minutes"}
 		}
 		return e
 	}
 	return err
 }
 
+// mainURL is the main host's URL, for the links errors give.
+func (e kernelEnv) mainURL() string {
+	if e.K == nil || e.K.Cfg == nil {
+		return ""
+	}
+	return e.K.Cfg.MainURL()
+}
+
 func actorVerbs(e actorEnv) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[ActorCallIn, any]{Name: "actor.call", Doc: "Call an action of a store's actor (the action checks your level itself).", Scope: verbs.Write, Action: authz.ActorCall,
+		verbs.Def[ActorCallIn, any]{Name: "actor.call", Doc: "Call an action of a store's actor (the action checks your level itself).", Effect: access.EffectWrite, Action: authz.ActorCall,
 			Run: func(req verbs.Req, in ActorCallIn) (any, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -52,20 +64,26 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				// visitor: four persona agents had no way to prove what a
 				// guest gets but the page's own RPC (SLOP3-026, round 3).
 				// --as a person runs it with that person's level, audience
-				// and LLM access (and charges them); via names the admin.
+				// and LLM access (and charges them). It is identity.As (D8):
+				// admins only, read-only unless --write, and the admin is the
+				// cause, so the log names both; via names the admin too.
 				caller, via := p, p.ViaLabel()
 				if in.As != "" {
-					if !p.IsAdmin() {
-						return nil, verbs.Errf("permission_denied", "only platform admins call as someone else")
-					}
 					if strings.HasPrefix(in.As, "store:") || strings.HasPrefix(in.As, "@") {
 						return nil, verbs.Errf("invalid_argument", "--as takes anonymous or a person (usr_… or an email), not %s; for a group, name one of its people", in.As)
 					}
-					q, err := e.subjectPrincipal(ctx, in.As)
-					if err != nil {
+					q, err := e.K.People.As(ctx, p, in.As, in.Write)
+					switch {
+					case errors.Is(err, identity.ErrNotAdmin):
+						return nil, verbs.Errf("permission_denied", "only platform admins call as someone else")
+					case errors.Is(err, sysdb.ErrNotFound):
+						return nil, verbs.Errf("not_found", "no person %s (--as takes anonymous, a person's usr_… id or an email)", in.As)
+					case err != nil:
 						return nil, err
 					}
 					caller, via = q, "cli (as "+in.As+", by "+p.ID()+")"
+				} else if in.Write {
+					return nil, verbs.Errf("invalid_argument", "--write goes with --as: a call as yourself writes as you already")
 				}
 				var args any = map[string]any{}
 				if in.Args != nil {
@@ -74,10 +92,12 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 						args = decodeJSON([]byte(s))
 					}
 				}
-				v, err := e.A.Call(ctx, in.Store, in.Action, args, e.A.VisitorOf(ctx, caller, in.Store), via)
-				return v, actorErr(err)
+				vis := e.A.VisitorOf(ctx, caller, in.Store)
+				vis.CameWith(p) // --as: the admin's credential, not the person's
+				v, err := e.A.Call(ctx, in.Store, in.Action, args, caller, vis, via)
+				return v, actorErr(err, e.mainURL())
 			}}.Verb(),
-		verbs.Def[AppLogsIn, AppLogsOut]{Name: "app.logs", Doc: "The recent log of a store's actor (console.log, ctx.log).", Scope: verbs.Read, Action: authz.StoreAdmin,
+		verbs.Def[AppLogsIn, AppLogsOut]{Name: "app.logs", Doc: "The recent log of a store's actor (console.log, ctx.log).", Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in AppLogsIn) (AppLogsOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -90,7 +110,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[AppRestartIn, AppRestartOut]{Name: "app.restart", Doc: "Restart a store's actor: clears a broken state and retries activation.", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[AppRestartIn, AppRestartOut]{Name: "app.restart", Doc: "Restart a store's actor: clears a broken state and retries activation.", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in AppRestartIn) (AppRestartOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -104,7 +124,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return AppRestartOut{Store: r.Store, App: r.App, N: r.N, Broken: r.Broken()}, nil
 			}}.Verb(),
-		verbs.Def[AppTrustIn, AppTrustOut]{Name: "app.trust", Doc: "Grant an app a Go module from the catalog (app.modules), with an optional configuration checked against the module's; restarts its actors. Trusted modules (system, workshop) must be declared in app.json slop.modules; modules on by default (database, express, fs, path) are only configured by a grant.", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[AppTrustIn, AppTrustOut]{Name: "app.trust", Doc: "Grant an app a Go module from the catalog (app.modules), with an optional configuration checked against the module's; restarts its actors. Trusted modules (system, workshop) must be declared in app.json slop.modules; modules on by default (database, express, fs, path) are only configured by a grant.", Effect: access.EffectWrite, Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in AppTrustIn) (AppTrustOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -135,18 +155,18 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				if err != nil {
 					return AppTrustOut{}, verbs.Errf("invalid_argument", "%v", err)
 				}
-				if err := e.K.Gov.TrustModule(ctx, p.ID(), p.ViaLabel(), app, mod.Name, config); err != nil {
-					return AppTrustOut{}, err
+				if _, err := e.K.People.Trust(ctx, p, app, mod.Name, config); err != nil {
+					return AppTrustOut{}, mintErr(err)
 				}
 				e.A.RestartApp(app) // use() is evaluated at start
 				return AppTrustOut{App: app, Module: mod.Name, Trusted: true, Config: json.RawMessage(config)}, nil
 			}}.Verb(),
-		verbs.Def[AppUntrustIn, AppUntrustOut]{Name: "app.untrust", Doc: "Withdraw an app's grant of a Go module (a module on by default returns to its default configuration); restarts its actors.", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[AppUntrustIn, AppUntrustOut]{Name: "app.untrust", Doc: "Withdraw an app's grant of a Go module (a module on by default returns to its default configuration); restarts its actors.", Effect: access.EffectWrite, Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in AppUntrustIn) (AppUntrustOut, error) {
 				ctx := req.Context
 				p := req.Principal
 				app, mod := in.App, in.Module
-				err := e.K.Gov.UntrustModule(ctx, p.ID(), p.ViaLabel(), app, mod)
+				err := e.K.People.Untrust(ctx, p, app, mod)
 				if errors.Is(err, sysdb.ErrNotFound) {
 					return AppUntrustOut{}, verbs.Errf("not_found", "%s is not trusted with %s", app, mod)
 				}
@@ -156,11 +176,11 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				e.A.RestartApp(app)
 				return AppUntrustOut{App: app, Module: mod, Trusted: false}, nil
 			}}.Verb(),
-		verbs.Def[AppFollowIn, AppFollowOut]{Name: "app.follow", Doc: "Make a store run the snapshot of its app that a ref points at (main by default; draft runs unpublished code).", Scope: verbs.Write, AdminOnly: true, Action: authz.StoreAdmin,
+		verbs.Def[AppFollowIn, AppFollowOut]{Name: "app.follow", Doc: "Make a store run the snapshot of its app that a ref points at (main by default; draft runs unpublished code).", Effect: access.EffectWrite, Action: authz.StoreRoot,
 			Run: func(req verbs.Req, in AppFollowIn) (AppFollowOut, error) {
 				ctx := req.Context
 				p := req.Principal
-				s, d, err := e.open(ctx, p, in.Store, rt.LevelAdmin, "changing the app version")
+				s, _, err := e.open(ctx, p, in.Store, rt.LevelAdmin, "changing the app version")
 				if err != nil {
 					return AppFollowOut{}, err
 				}
@@ -176,7 +196,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				if _, err := as.Ref(ctx, ref); err != nil {
 					return AppFollowOut{}, verbs.Errf("not_found", "%s has no ref %s", r.App, ref)
 				}
-				if _, err := s.Do(ctx, who(p, d), func(t *store.Turn) error {
+				if _, err := s.Do(ctx, req.Permit, func(t *store.Turn) error {
 					t.Summary = "follows " + r.App + "@" + ref
 					return t.SetMeta("app_ref", ref)
 				}); err != nil {
@@ -188,7 +208,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return AppFollowOut{Store: s.ID, App: r.App, Ref: ref, N: r.N, Broken: r.Broken()}, nil
 			}}.Verb(),
-		verbs.Def[AppModulesIn, AppModulesOut]{Name: "app.modules", Doc: "The Go modules apps can use, and which apps are trusted with them (one app: what it declares and is trusted with).", Scope: verbs.Read, Action: authz.StoreRead, StoreArg: "app",
+		verbs.Def[AppModulesIn, AppModulesOut]{Name: "app.modules", Doc: "The Go modules apps can use, and which apps are trusted with them (one app: what it declares and is trusted with).", Action: authz.StoreRead, StoreArg: "app",
 			Run: func(req verbs.Req, in AppModulesIn) (AppModulesOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -203,7 +223,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 					}
 					reg = append(reg, row)
 				}
-				trust, err := e.K.Gov.AppModules(ctx, in.App)
+				trust, err := e.K.People.AppModules(ctx, in.App)
 				if err != nil {
 					return AppModulesOut{}, err
 				}
@@ -221,7 +241,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[AppTypesIn, AppTypesOut]{Name: "app.types", Doc: "An app's TypeScript declarations (SLOP3-024): page.d.ts (window.claude), actor.d.ts (the actor runtime), modules.d.ts (the Go modules it may use now) and actions.d.ts (its actions, from their schemas), as {path, text}; slop types writes them into .slop/types/.", Scope: verbs.Read, Action: authz.StoreRead, StoreArg: "app",
+		verbs.Def[AppTypesIn, AppTypesOut]{Name: "app.types", Doc: "An app's TypeScript declarations (SLOP3-024): page.d.ts (window.claude), actor.d.ts (the actor runtime), modules.d.ts (the Go modules it may use now) and actions.d.ts (its actions, from their schemas), as {path, text}; slop types writes them into .slop/types/.", Action: authz.StoreRead, StoreArg: "app",
 			Run: func(req verbs.Req, in AppTypesIn) (AppTypesOut, error) {
 				ctx := req.Context
 				s, _, err := e.open(ctx, req.Principal, in.App, rt.LevelView, "reading")
@@ -274,7 +294,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 					{Path: "actions.d.ts", Text: head + actor.ActionsTypeScript(inst, decls, broken)},
 				}}, nil
 			}}.Verb(),
-		verbs.Def[AlarmLsIn, []map[string]any]{Name: "alarm.ls", Doc: "List a store's alarms.", Scope: verbs.Read, Action: authz.StoreAdmin,
+		verbs.Def[AlarmLsIn, []map[string]any]{Name: "alarm.ls", Doc: "List a store's alarms.", Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in AlarmLsIn) ([]map[string]any, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -290,7 +310,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return alarmRows(rows, time.Now()), nil
 			}}.Verb(),
-		verbs.Def[AlarmFireIn, AlarmFireOut]{Name: "alarm.fire", Doc: "Fire a store's alarm now.", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[AlarmFireIn, AlarmFireOut]{Name: "alarm.fire", Doc: "Fire a store's alarm now.", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in AlarmFireIn) (AlarmFireOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -312,7 +332,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				start := time.Now().UnixMilli()
 				if err := e.A.FireAt(ctx, in.Store, in.Name, at); err != nil {
-					return AlarmFireOut{}, actorErr(err)
+					return AlarmFireOut{}, actorErr(err, e.mainURL())
 				}
 				out := AlarmFireOut{Fired: in.Name, Status: "running"}
 				if at != 0 {
@@ -335,7 +355,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[BindLsIn, []registry.Binding]{Name: "bind.ls", Doc: "List a store's read aliases.", Scope: verbs.Read, Action: authz.StoreRead,
+		verbs.Def[BindLsIn, []registry.Binding]{Name: "bind.ls", Doc: "List a store's read aliases.", Action: authz.StoreRead,
 			Run: func(req verbs.Req, in BindLsIn) ([]registry.Binding, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -344,7 +364,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return e.K.Registry.Bindings(ctx, in.Store)
 			}}.Verb(),
-		verbs.Def[BindSetIn, registry.Binding]{Name: "bind.set", Doc: "Point a store's read alias at another store (grant store:<store> view there for actors); with --prefix, also map it into the store's pages' db: <alias>/… reads the target's <prefix>/… as the viewer, at most at --level. --prefix needs the viewer to hold a grant on the target, which lets them read those records anywhere: for totals of records viewers must not see, read them in the actor (slop help capability-db).", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[BindSetIn, registry.Binding]{Name: "bind.set", Doc: "Point a store's read alias at another store (grant store:<store> view there for actors); with --prefix, also map it into the store's pages' db: <alias>/… reads the target's <prefix>/… as the viewer, at most at --level. --prefix needs the viewer to hold a grant on the target, which lets them read those records anywhere: for totals of records viewers must not see, read them in the actor (slop help capability-db).", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in BindSetIn) (registry.Binding, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -360,7 +380,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 				}
 				return b, nil
 			}}.Verb(),
-		verbs.Def[BindRmIn, BindRmOut]{Name: "bind.rm", Doc: "Remove a store's read alias.", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[BindRmIn, BindRmOut]{Name: "bind.rm", Doc: "Remove a store's read alias.", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in BindRmIn) (BindRmOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -381,7 +401,7 @@ func actorVerbs(e actorEnv) []*verbs.Verb {
 // a prefix (view when none is given), and p holding that level on the target,
 // admin with assets. You cannot alias more than you hold: pages read the
 // target through the alias up to its level, as their own viewers.
-func checkAlias(ctx context.Context, e kernelEnv, p *access.Principal, b *registry.Binding) error {
+func checkAlias(ctx context.Context, e kernelEnv, p access.Principal, b *registry.Binding) error {
 	level := rt.LevelView
 	switch {
 	case b.Prefix == "" && b.Level != "":
@@ -414,7 +434,8 @@ type ActorCallIn struct {
 	Store  string `json:"store" slop:"pos=1"`
 	Action string `json:"action" slop:"pos=2"`
 	Args   any    `json:"args,omitempty"`
-	As     string `json:"as,omitempty" jsonschema_description:"anonymous, or a person (usr_… or an email): run the action as them, with their level, audience and LLM access (platform admins), to test what they get"`
+	As     string `json:"as,omitempty" jsonschema_description:"anonymous, or a person (usr_… or an email): run the action as them, with their level, audience and LLM access (platform admins), to test what they get; read-only unless --write"`
+	Write  bool   `json:"write,omitempty" jsonschema_description:"with --as: let the action write as them (the log names you as the cause)"`
 }
 
 // AppLogsIn is app.logs's input.
@@ -562,11 +583,11 @@ type BindRmOut struct {
 
 // AppModulesOut is app.modules's result.
 type AppModulesOut struct {
-	App      *string            `json:"app,omitempty"`
-	Declared *[]string          `json:"declared,omitempty"`
-	Calls    *map[string]int64  `json:"calls,omitempty"` // module calls since the process started (one app)
-	Modules  []map[string]any   `json:"modules"`
-	Trusted  []policy.AppModule `json:"trusted"`
+	App      *string                `json:"app,omitempty"`
+	Declared *[]string              `json:"declared,omitempty"`
+	Calls    *map[string]int64      `json:"calls,omitempty"` // module calls since the process started (one app)
+	Modules  []map[string]any       `json:"modules"`
+	Trusted  []identity.ModuleTrust `json:"trusted"`
 }
 
 func strconvQuote(s string) string { return strconv.Quote(s) }

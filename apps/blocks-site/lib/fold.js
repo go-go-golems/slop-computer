@@ -1,7 +1,7 @@
 // The fold: a workspace's stored ops replayed into a fresh kernel, exactly
 // as the editor's Net.load does (slop-computer apps/upstream/blocks/src/blocks.js),
 // so that a published page is what its author sees. The source is a store
-// handle (use('stores').open(alias)) or anything with the same docs API.
+// handle (use('stores').open(alias, { as: 'self' })) or anything with the same docs API.
 const { H } = require('./blocks.js');
 
 const MARGIN = 15 * 60 * 1000; // chunks this much older than the checkpoint may still hold new ops

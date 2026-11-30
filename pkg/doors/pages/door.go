@@ -20,6 +20,7 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/config"
 	capagent "github.com/go-go-golems/slop-computer/pkg/doors/pages/agent"
 	"github.com/go-go-golems/slop-computer/pkg/doors/web"
+	"github.com/go-go-golems/slop-computer/pkg/httpx"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
 	"github.com/go-go-golems/slop-computer/pkg/kernel"
 	"github.com/go-go-golems/slop-computer/pkg/llm"
@@ -67,8 +68,8 @@ type Door struct {
 	follow  sysFollower
 	samples samples
 	rooms   *caproom.Rooms
-	// limiter holds the rate-limit buckets of API mounts (ratelimit.go).
-	limiter rateLimiter
+	// limiter holds the rate-limit buckets of API mounts.
+	limiter httpx.Limiter
 }
 
 // New fills in d's state, follows the system log and the kernel's commits,
@@ -129,7 +130,7 @@ func (s *Door) ServeSandbox(w http.ResponseWriter, r *http.Request) { s.serveSan
 // view is checked again (comps and subscription periods that ended).
 func (s *Door) Tick(ctx context.Context, now time.Time) {
 	s.rt.views.Sweep(now)
-	s.limiter.sweep(now)
+	s.limiter.Sweep(now)
 	s.ReviewAll(ctx)
 }
 

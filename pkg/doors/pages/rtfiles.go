@@ -40,7 +40,7 @@ func (s *Door) reachableStores(ctx context.Context, v *rt.View, ceil rt.Level) (
 	var err error
 	if p.IsAdmin() {
 		rows, err = s.Registry.Stores(ctx, "")
-	} else if p != nil {
+	} else if p.ID() != "" {
 		rows, err = s.K.VisibleStores(ctx, p)
 	}
 	if err != nil {

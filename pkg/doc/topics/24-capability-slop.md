@@ -77,11 +77,35 @@ const r2 = await slop.actions.bump({ by: 1 });  // the same
   rejects `permission_denied` (`bump needs interact; you have view`). An
   action that declares no `requires` needs `admin`.
 - `ctx.fail(code, message)` in the action rejects the call with that code
-  and message; any other exception rejects `actor_error`.
+  and message; an error thrown with a `code` and an `extra` object (a
+  refusal's `fix`, say) reaches the page as `e.code` and `e.extra`; any
+  other exception rejects `actor_error`.
 - A resend after a dropped connection gets the first result; the action
   does not run twice.
 - The same action is `slop call <store> <action> '<json>'` on the command
   line, and the app's verbs (`slop on <store> …`) reach it too.
+
+### call(action, args, { via: 'agent' })
+
+A page that runs an assistant (model-written code, in a sandbox the page
+holds) makes the calls the assistant asks for with `via: 'agent'`:
+
+```js
+await slop.call("call", { op: "record.add", args }, { via: "agent" });
+```
+
+The actor sees `ctx.visitor.via.agent === true` (and the viewer as usual),
+so it can keep what is the person's own (adopting a result, granting,
+pairing) to calls without it, and say on what it files that an assistant
+did it. The tag is something a page *adds*: the person's own clicks come
+without it, and the assistant cannot take it off because it never makes
+the call itself; its code runs where `claude`, `slop` and the page are out
+of reach, and the page forwards only what it allows, always tagged. A page
+that wanted to pass its assistant off as the person could simply not tag
+it: the page's code is the app's, which the person chose to open, so the
+tag is only as honest as the app; what it protects against is the
+model's code, not the app's. Any other `via` is refused
+(`invalid_argument`).
 
 **Confirmations.** When an action asks the platform to change something
 for the person (a grant, a mount, a new store, through a module an admin
@@ -89,8 +113,15 @@ trusted the app with), the server answers `confirmation_required`. The
 runtime then asks the shell, which shows "Allow <app> to do this?" outside
 the app's frame. If the person allows it, the runtime retries the call (up
 to four times); the approval holds for two minutes for the same call. If
-they decline, the call rejects `confirmation_declined`. From the CLI the
-same confirmation is `slop confirm approve <id>`.
+they decline, the call rejects `confirmation_declined`. Only the person
+allows a confirmation, signed in in a browser: `confirm.approve` refuses
+every delegate (a CLI login, an agent's, one paired through an app), so an
+agent cannot allow what an app asks its person. A call made with a
+delegate that needs a confirmation (`slop call`, `slop on`) fails with a
+link, `<server>/confirm/<id>` (also in `extra.url`): the person opens it in
+the browser they are signed in with, reads what the app asks (slop writes
+the description, not the app) and allows it, then repeats the call within
+two minutes. `<server>/confirm` lists what waits for them.
 
 ### stores.open(alias)
 

@@ -1,15 +1,19 @@
 package commands
 
 import (
+	"context"
 	"testing"
 
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
+	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
 
 // Every verb declares what it does, so its access floor is in one table
 // and Call checks it before Run.
 func TestEveryVerbDeclaresAnAction(t *testing.T) {
 	counts := map[authz.Action]int{}
+	member := accesstest.Person(sysdb.Person{ID: "usr_m", Kind: "user", Role: sysdb.RoleMember}, "")
 	for _, v := range listed().All() {
 		spec, ok := authz.Of(v.Action)
 		if !ok {
@@ -17,8 +21,8 @@ func TestEveryVerbDeclaresAnAction(t *testing.T) {
 			continue
 		}
 		counts[v.Action]++
-		if spec.Admin && !v.AdminOnly {
-			t.Errorf("%s: %s is for admins; mark the verb AdminOnly so help and the API say so", v.Name, v.Action)
+		if spec.Admin && listed().Callable(context.Background(), member, v) {
+			t.Errorf("%s: %s is for admins, yet a member may call it", v.Name, v.Action)
 		}
 		switch {
 		case !spec.Store && v.StoreArg != "":

@@ -342,11 +342,111 @@ func Execute(ctx context.Context, src *Source, c Caller, b Board, use []string, 
 		return err
 	}
 	hideGlazedFlags(parent)
+	strictVerbGroups(parent)
+	noteLists(parent)
 	args = outputAsFormat(parent, args)
 	top.SetArgs(append(append([]string{}, use[1:]...), args...))
 	top.SetOut(stdout)
 	top.SetErr(stderr)
+	// each verb's positional arguments, by its command path, for flagError
+	args2 := map[string][]string{}
+	prefix := strings.Join(use, " ")
+	for _, v := range reg.Verbs() {
+		for name, f := range v.Fields {
+			if f != nil && f.Argument {
+				args2[prefix+" "+v.FullPath()] = append(args2[prefix+" "+v.FullPath()], name)
+			}
+		}
+	}
+	top.SetFlagErrorFunc(func(c *cobra.Command, err error) error { return flagError(c, err, args2[c.CommandPath()]) })
 	return top.ExecuteContext(ctx)
+}
+
+// strictVerbGroups makes a group of verbs refuse a word that is none of
+// them (round g-2 G2-14: an unknown word printed the group's help and
+// exited 0), naming the nearest verb and the group's help.
+func strictVerbGroups(c *cobra.Command) {
+	for _, sub := range c.Commands() {
+		strictVerbGroups(sub)
+	}
+	if c.HasParent() && c.HasSubCommands() && c.Run == nil && c.RunE == nil {
+		c.Args = cobra.ArbitraryArgs
+		c.SuggestionsMinimumDistance = 2
+		c.RunE = func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return cmd.Help()
+			}
+			return unknownVerb(cmd, args[0])
+		}
+	}
+}
+
+// ListNote is what every row verb's help says about -o json (round g-4
+// G4-9: q show -o json is a one-element list, and agents parsed it as an
+// object): Glazed prints rows, so JSON is always a list.
+const ListNote = "Output: rows. -o json prints a JSON list, also for one answer (a one-element list: jq '.[0]'); -o yaml, -o table and --output-fields work as for any rows."
+
+// noteLists adds ListNote to the help of every verb that prints rows (it
+// has Glazed's --format, which -o and --output become); a verb that prints
+// text (q tree) has no -o.
+func noteLists(c *cobra.Command) {
+	for _, sub := range c.Commands() {
+		noteLists(sub)
+	}
+	if c.HasSubCommands() || c.Flags().Lookup("format") == nil {
+		return
+	}
+	long := strings.TrimSpace(c.Long)
+	if long == "" {
+		long = c.Short
+	}
+	c.Long = long + "\n\n" + ListNote
+}
+
+// unknownVerb is the error for a word that is none of group's verbs.
+func unknownVerb(group *cobra.Command, word string) error {
+	names := []string{}
+	for _, s := range group.Commands() {
+		if !s.Hidden && s.Name() != "help" {
+			names = append(names, s.Name())
+		}
+	}
+	hint := ""
+	if s := group.SuggestionsFor(word); len(s) > 0 {
+		hint = fmt.Sprintf("; did you mean %q?", s[0])
+	}
+	return fmt.Errorf("unknown command %q for %q%s: its verbs are %s (%s --help)", word, group.CommandPath(), hint, strings.Join(names, ", "), group.CommandPath())
+}
+
+var unknownFlag = regexp.MustCompile(`unknown flag: --([A-Za-z0-9-]+)`)
+
+// flagError names the positional form of a flag that is now an argument
+// (round g-2 G2-6: rec ls --question E2 once worked; it is rec ls E2), and
+// the command's help for any other unknown flag.
+func flagError(c *cobra.Command, err error, positional []string) error {
+	// a group's unknown word followed by a flag (lab snapshot -o json):
+	// the word is what is wrong, not the flag (round g-3 G3-10)
+	if a := c.Flags().Args(); c.HasSubCommands() && len(a) > 0 {
+		return unknownVerb(c, a[0])
+	}
+	// a verb that prints text has no -o (round g-4 G4-6: q tree -o json)
+	if c.Flags().Lookup("format") == nil && (strings.Contains(err.Error(), "'o' in -o") || strings.Contains(err.Error(), "--output")) {
+		hint := ""
+		if p := c.Parent(); p != nil {
+			if ls, _, ferr := p.Find([]string{"ls"}); ferr == nil && ls != nil && ls != p {
+				hint = "; for data, " + ls.CommandPath() + " -o json"
+			}
+		}
+		return fmt.Errorf("%w: %s prints text and has no -o%s (%s --help)", err, c.CommandPath(), hint, c.CommandPath())
+	}
+	if m := unknownFlag.FindStringSubmatch(err.Error()); m != nil {
+		for _, a := range positional {
+			if a == m[1] {
+				return fmt.Errorf("%w: %s takes the %s as an argument: %s <%s> (%s --help)", err, c.Name(), a, c.CommandPath(), a, c.CommandPath())
+			}
+		}
+	}
+	return fmt.Errorf("%w (%s --help lists its flags)", err, c.CommandPath())
 }
 
 // dispatchWords returns the command path with a store word Cobra can
@@ -484,18 +584,29 @@ func boardObject(vm *goja.Runtime, c Caller, b Board) *goja.Object {
 	return o
 }
 
-// jsError turns a server error into a JavaScript Error with its code.
+// jsError turns a server error into a JavaScript Error with its code, and
+// its details as e.extra (an actor's fix and the values it allows: round
+// g-1 lost them here, so no Grove refusal reached the CLI with its fix).
 func jsError(vm *goja.Runtime, err error) goja.Value {
 	e := vm.NewGoError(err)
 	var ae *client.APIError
 	var ve *verbs.Error
+	var extra any
 	switch {
 	case errors.As(err, &ae):
 		_ = e.Set("code", ae.Code)
 		_ = e.Set("message", ae.Message)
+		extra = ae.Extra
 	case errors.As(err, &ve):
 		_ = e.Set("code", ve.Code)
 		_ = e.Set("message", ve.Message)
+		extra = ve.Extra
+	}
+	if extra != nil {
+		var plainExtra any // through JSON: typed details become plain objects
+		if b, jerr := json.Marshal(extra); jerr == nil && json.Unmarshal(b, &plainExtra) == nil {
+			_ = e.Set("extra", vm.ToValue(plainExtra))
+		}
 	}
 	return e
 }
@@ -530,7 +641,13 @@ func unwrapException(err error) error {
 				if m := obj.Get("message"); m != nil && !goja.IsUndefined(m) {
 					msg = m.String()
 				}
-				return &verbs.Error{Code: c.String(), Message: msg}
+				out := &verbs.Error{Code: c.String(), Message: msg}
+				if x := obj.Get("extra"); x != nil && !goja.IsUndefined(x) && !goja.IsNull(x) {
+					if m, ok := x.Export().(map[string]any); ok && len(m) > 0 {
+						out.Extra = m // the fix the server or the verb gave
+					}
+				}
+				return out
 			}
 		}
 		return errors.New(ex.Value().String())

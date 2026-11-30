@@ -144,14 +144,14 @@ func (s *Store) authorize(action int, a1, a2, dbName string) int {
 
 func (s *Store) curPrincipal() string {
 	if t := s.cur; t != nil {
-		return t.Who.ID
+		return t.By()
 	}
 	return ""
 }
 
 func (s *Store) curLevel() string {
 	if t := s.cur; t != nil {
-		return t.Who.Level
+		return t.permit.Level().String()
 	}
 	return "none"
 }

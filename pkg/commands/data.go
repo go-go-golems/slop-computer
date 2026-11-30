@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -24,23 +23,19 @@ import (
 
 func dataVerbs(e kernelEnv) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[SqlQueryIn, any]{Name: "sql.query", Doc: "Run a read-only SQL statement on a store (admins).", Scope: verbs.Read, AdminOnly: true, Action: authz.StoreAdmin,
+		verbs.Def[SqlQueryIn, any]{Name: "sql.query", Doc: "Run a read-only SQL statement on a store (admins).", Action: authz.StoreRoot,
 			Run: func(req verbs.Req, in SqlQueryIn) (any, error) {
-				ctx := req.Context
-				p := req.Principal
-				return runSQL(ctx, e, p, in.Store, in.Sql, in.Args, store.CallerAdminRead)
+				return runSQL(req, e, in.Store, in.Sql, in.Args, store.CallerAdminRead)
 			}}.Verb(),
-		verbs.Def[SqlExecIn, any]{Name: "sql.exec", Doc: "Run SQL on a store's app tables (admins); --write allows writes.", Scope: verbs.Write, AdminOnly: true, Action: authz.StoreAdmin,
+		verbs.Def[SqlExecIn, any]{Name: "sql.exec", Doc: "Run SQL on a store's app tables (admins); --write allows writes.", Effect: access.EffectWrite, Action: authz.StoreRoot,
 			Run: func(req verbs.Req, in SqlExecIn) (any, error) {
-				ctx := req.Context
-				p := req.Principal
 				caller := store.CallerAdminRead
 				if in.Write {
 					caller = store.CallerAdminWrite
 				}
-				return runSQL(ctx, e, p, in.Store, in.Sql, in.Args, caller)
+				return runSQL(req, e, in.Store, in.Sql, in.Args, caller)
 			}}.Verb(),
-		verbs.Def[SqlSchemaIn, []store.SchemaObject]{Name: "sql.schema", Doc: "A store's app tables, indexes, views and triggers.", Scope: verbs.Read, Action: authz.StoreAdmin,
+		verbs.Def[SqlSchemaIn, []store.SchemaObject]{Name: "sql.schema", Doc: "A store's app tables, indexes, views and triggers.", Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in SqlSchemaIn) ([]store.SchemaObject, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -50,7 +45,7 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return s.AppSchema(ctx)
 			}}.Verb(),
-		verbs.Def[StoreExportIn, StoreExportOut]{Name: "store.export", Doc: "A store's current documents, files (with their bytes), schema and table rows.", Scope: verbs.Read, Action: authz.StoreAdmin, StoreArg: "id",
+		verbs.Def[StoreExportIn, StoreExportOut]{Name: "store.export", Doc: "A store's current documents, files (with their bytes), schema and table rows.", Action: authz.StoreAdmin, StoreArg: "id",
 			Run: func(req verbs.Req, in StoreExportIn) (StoreExportOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -75,7 +70,7 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return StoreExportOut{ID: s.ID, Bundle: b, Blobs: bl}, nil
 			}}.Verb(),
-		verbs.Def[ImportFolderIn, ImportFolderOut]{Name: "import.folder", Doc: "Make a new store from an export bundle {bundle, blobs} (slop import folder reads the folder format).", Scope: verbs.Write, Action: authz.Program,
+		verbs.Def[ImportFolderIn, ImportFolderOut]{Name: "import.folder", Doc: "Make a new store from an export bundle {bundle, blobs} (slop import folder reads the folder format).", Effect: access.EffectWrite, Action: authz.Program,
 			Run: func(req verbs.Req, in ImportFolderIn) (ImportFolderOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -100,13 +95,21 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 					return ImportFolderOut{}, &verbs.Error{Code: "missing_blobs", Message: "send these blobs", Extra: map[string]any{"missing": missing}}
 				}
 				row, s, err := e.K.CreateStore(ctx, p, kernel.NewStore{ID: in.Store, Type: b.Meta["type"], App: b.Meta["app"]})
+				if errors.Is(err, kernel.ErrStoresLimited) {
+					return ImportFolderOut{}, storesLimited(p, "import.folder")
+				}
 				if errors.Is(err, registry.ErrExists) {
 					return ImportFolderOut{}, verbs.Errf("conflict", "store %s exists", in.Store)
 				}
 				if err != nil {
 					return ImportFolderOut{}, verbs.Errf("invalid_argument", "%s", err.Error())
 				}
-				c, err := s.Do(ctx, store.Who{ID: p.ID(), Via: p.ViaLabel(), Level: "owner", Code: authz.CodeRightOf(p)}, func(t *store.Turn) error {
+				pm, err := e.K.Permit(ctx, p, row.ID) // the store it just made: its owner's
+				if err != nil {
+					_ = e.K.DeleteStore(ctx, p, row.ID)
+					return ImportFolderOut{}, err
+				}
+				c, err := s.Do(ctx, pm, func(t *store.Turn) error {
 					t.Summary = "imported"
 					if err := t.Restore(&b); err != nil {
 						return err
@@ -130,10 +133,8 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[ImportDocsIn, ImportDocsOut]{Name: "import.docs", Doc: "Import records as documents in coll, one commit per 500; --id names the field used as document id. CSV numbers and booleans are typed unless --raw.", Scope: verbs.Write, Action: authz.DocWrite,
+		verbs.Def[ImportDocsIn, ImportDocsOut]{Name: "import.docs", Doc: "Import records as documents in coll, one commit per 500; --id names the field used as document id. CSV numbers and booleans are typed unless --raw.", Effect: access.EffectWrite, Action: authz.DocWrite,
 			Run: func(req verbs.Req, in ImportDocsIn) (ImportDocsOut, error) {
-				ctx := req.Context
-				p := req.Principal
 				rows, err := records(in.Rows, or(in.Text, ""), in.Text != nil, in.Format)
 				if err != nil {
 					return ImportDocsOut{}, err
@@ -163,7 +164,7 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 				revs := []int64{}
 				for start := 0; start < len(items); start += MaxBatch {
 					end := min(start+MaxBatch, len(items))
-					res, err := applyDocs(ctx, e, p, in.Store, items[start:end], "set")
+					res, err := applyDocs(req, e, in.Store, items[start:end], "set")
 					if err != nil {
 						return ImportDocsOut{Imported: start, Revs: revs}, err
 					}
@@ -173,11 +174,11 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 				}
 				return ImportDocsOut{Imported: len(items), Revs: revs}, nil
 			}}.Verb(),
-		verbs.Def[ImportTableIn, ImportTableOut]{Name: "import.table", Doc: "Insert records into an app table (it must exist, from a migration), in one commit.", Scope: verbs.Write, Action: authz.StoreAdmin,
+		verbs.Def[ImportTableIn, ImportTableOut]{Name: "import.table", Doc: "Insert records into an app table (it must exist, from a migration), in one commit.", Effect: access.EffectWrite, Action: authz.StoreAdmin,
 			Run: func(req verbs.Req, in ImportTableIn) (ImportTableOut, error) {
 				ctx := req.Context
 				p := req.Principal
-				s, d, err := e.open(ctx, p, in.Store, rt.LevelAdmin, "importing rows")
+				s, _, err := e.open(ctx, p, in.Store, rt.LevelAdmin, "importing rows")
 				if err != nil {
 					return ImportTableOut{}, err
 				}
@@ -185,7 +186,7 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 				if err != nil {
 					return ImportTableOut{}, err
 				}
-				c, err := s.Do(ctx, who(p, d), func(t *store.Turn) error {
+				c, err := s.Do(ctx, req.Permit, func(t *store.Turn) error {
 					return t.InsertRows(store.CallerAdminWrite, in.Table, rows)
 				})
 				if err != nil {
@@ -200,8 +201,9 @@ func dataVerbs(e kernelEnv) []*verbs.Verb {
 	}
 }
 
-func runSQL(ctx context.Context, e kernelEnv, p *access.Principal, storeID, sql string, args any, caller string) (any, error) {
-	s, d, err := e.open(ctx, p, storeID, rt.LevelAdmin, "running SQL")
+func runSQL(req verbs.Req, e kernelEnv, storeID, sql string, args any, caller string) (any, error) {
+	ctx, p := req.Context, req.Principal
+	s, _, err := e.open(ctx, p, storeID, rt.LevelAdmin, "running SQL")
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +217,7 @@ func runSQL(ctx context.Context, e kernelEnv, p *access.Principal, storeID, sql 
 	var affected int64
 	q := strings.TrimSpace(sql)
 	isQuery := returnsRows(q)
-	c, err := s.Do(ctx, who(p, d), func(t *store.Turn) error {
+	c, err := s.Do(ctx, req.Permit, func(t *store.Turn) error {
 		if isQuery {
 			var err error
 			rows, err = t.Query(caller, q, params...)

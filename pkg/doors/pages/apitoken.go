@@ -1,17 +1,17 @@
 package pages
 
-// The apiToken middleware (SLOP3-012 phase 4): a bearer token on an API
-// mount acts as its person, with the token's scopes, as on the main host
-// (web.Sessions.Principal). Without the middleware, Authorization is ignored
-// on live hosts, as before. A token that does not resolve is refused, never
-// silently downgraded to the site cookie.
+// The apiToken middleware (SLOP3-012 phase 4): a bearer secret on an API
+// mount acts as its delegate's chain, as on the main host
+// (identity.Authenticate reading the bearer only). Without the middleware,
+// Authorization is ignored on live hosts, as before. A secret that does not
+// authenticate is refused, never silently downgraded to the site cookie.
 
 import (
 	"net/http"
 	"strings"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
-	"github.com/go-go-golems/slop-computer/pkg/sysdb"
+	"github.com/go-go-golems/slop-computer/pkg/doors/web"
 )
 
 func (s *Door) apiTokenStep(c *apiCall) bool {
@@ -27,25 +27,20 @@ func (s *Door) apiTokenStep(c *apiCall) bool {
 		}
 		return true
 	}
-	ctx := c.r.Context()
-	t, err := s.People.TokenBySecret(ctx, strings.TrimPrefix(h, "Bearer "))
+	p, _, err := s.People.Authenticate(c.r.Context(), web.Presented(c.r, true, ""))
 	if err != nil {
 		unauthorized(c.w, "the token is not valid")
 		return false
 	}
-	p := s.Web.PersonAs(ctx, t.Person, "http")
-	if p == nil {
-		unauthorized(c.w, "the token's person cannot sign in")
-		return false
-	}
-	p.Kind, p.TokenID, p.Scopes = access.KindToken, t.ID, t.Scopes
-	// A token's scopes do not cap its person's level on a store; they cap
-	// what it may do: a read token makes safe requests only.
-	if !safeMethod(c.r.Method) && !p.HasScope(sysdb.ScopeWrite) {
+	p = p.Via("http")
+	// The chain's limits cap what it may do: a read-only delegate makes
+	// safe requests only.
+	lim := p.Limits()
+	if !safeMethod(c.r.Method) && !access.EffectWrite.Within(lim.Effects) {
 		writeJSONError(c.w, 403, "insufficient_scope", c.r.Method+" needs a token with the write scope")
 		return false
 	}
-	if !p.HasScope(sysdb.ScopeRead) {
+	if !access.EffectRead.Within(lim.Effects) {
 		writeJSONError(c.w, 403, "insufficient_scope", "the token has no scope")
 		return false
 	}

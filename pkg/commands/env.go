@@ -4,15 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/go-go-golems/slop-computer/pkg/appverbs"
+	"fmt"
 	"strings"
+
+	"github.com/go-go-golems/slop-computer/pkg/appverbs"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
-	"github.com/go-go-golems/slop-computer/pkg/authz"
 	"github.com/go-go-golems/slop-computer/pkg/billing/stripe"
 	"github.com/go-go-golems/slop-computer/pkg/config"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
+	"github.com/go-go-golems/slop-computer/pkg/jseval"
 	"github.com/go-go-golems/slop-computer/pkg/kernel"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/store"
@@ -39,6 +41,10 @@ type Env struct {
 	// Verbs is the table the commands are installed in: eval and other
 	// commands that call verbs go through it.
 	Verbs *verbs.Table
+
+	// Eval is the pool of worker processes eval programs run in (nil:
+	// eval answers unavailable). The host makes it and closes it.
+	Eval *jseval.Pool
 }
 
 // What each group of commands holds (SLOP3-010 PR 4): only what it uses,
@@ -64,8 +70,17 @@ type (
 		kernelEnv
 		A *actor.Manager // nil in tests without actors
 	}
-	confirmEnv struct{ Confirm *verbs.Confirmations }
-	evalEnv    struct{ Verbs *verbs.Table }
+	confirmEnv struct {
+		Confirm *verbs.Confirmations
+		Cfg     *config.Config
+	}
+	// evalEnv runs programs in Pool's workers, whose calls come back to
+	// Verbs as the caller; Cfg says who may (eval.access).
+	evalEnv struct {
+		Verbs *verbs.Table
+		Cfg   *config.Config
+		Pool  *jseval.Pool
+	}
 	// appVerbsEnv runs apps' verbs (app.verb): their calls go to Table as
 	// the caller; Cache keeps their scans per app@snapshot.
 	appVerbsEnv struct {
@@ -96,7 +111,7 @@ type (
 
 // open checks that p holds need on a store and opens it. A denial carries
 // the access trace; a store p may not see at all reads as not_found.
-func (e kernelEnv) open(ctx context.Context, p *access.Principal, id string, need rt.Level, what string) (*store.Store, access.Decision, error) {
+func (e kernelEnv) open(ctx context.Context, p access.Principal, id string, need rt.Level, what string) (*store.Store, access.Decision, error) {
 	if id == "" {
 		return nil, access.Decision{}, verbs.Errf("invalid_argument", "which store?")
 	}
@@ -111,11 +126,6 @@ func (e kernelEnv) open(ctx context.Context, p *access.Principal, id string, nee
 		return nil, d, &verbs.Error{Code: "not_found", Message: "no store " + id}
 	}
 	return s, d, err
-}
-
-// who is the store.Who for a principal acting with a decided level.
-func who(p *access.Principal, d access.Decision) store.Who {
-	return store.Who{ID: p.ID(), Via: p.ViaLabel(), Level: d.LevelName(), Code: authz.CodeRightOf(p)}
 }
 
 // fileErr maps an error from a file, snapshot or ref write: a D9 refusal
@@ -202,4 +212,12 @@ func listOf(v any) ([]any, bool) {
 		}
 	}
 	return nil, false
+}
+
+// storesLimited is a store creation refused to a credential limited to
+// some stores (kernel.ErrStoresLimited), with what may create one.
+func storesLimited(p access.Principal, verb string) error {
+	return &verbs.Error{Code: "permission_denied",
+		Message: fmt.Sprintf("%s makes a new store, outside the stores this delegate is limited to (%s)", verb, strings.Join(p.Limits().Stores, ", ")),
+		Extra:   map[string]any{"fix": access.OutsideFix}}
 }

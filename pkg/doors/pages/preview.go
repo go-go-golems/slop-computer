@@ -26,11 +26,12 @@ func (s *Door) servePreview(w http.ResponseWriter, r *http.Request, label string
 		notFound(w)
 		return
 	}
-	who := s.Web.PersonAs(ctx, pv.Person, "preview")
-	if who == nil {
+	who, err := s.People.ResumeSealed(ctx, pv.Cred) // the credential that asked, if it still holds
+	if err != nil || who.ID() != pv.Person {
 		notFound(w)
 		return
 	}
+	who = who.Via("preview")
 	if d, _, err := s.K.Access.Can(ctx, who, pv.Store, rt.LevelView, "previewing", true); err != nil || !d.OK {
 		notFound(w)
 		return

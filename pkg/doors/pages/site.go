@@ -71,7 +71,7 @@ func (s *Door) serveStatic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/_s/") {
-		s.serveStoreFile(w, r, nil)
+		s.serveStoreFile(w, r, s.People.Anonymous())
 		return
 	}
 	ctx := r.Context()
@@ -80,12 +80,12 @@ func (s *Door) serveStatic(w http.ResponseWriter, r *http.Request) {
 		notFound(w)
 		return
 	}
-	d, _, err := s.K.Access.Can(ctx, nil, res.store, rt.LevelView, "reading", true)
+	d, _, err := s.K.Access.ExplainCan(ctx, access.ImagineAnonymous(), res.store, rt.LevelView, "reading", true)
 	if err != nil || !d.OK || !res.run.Usable() {
 		notFound(w)
 		return
 	}
-	if s.serveActorRoute(w, r, res, nil) {
+	if s.serveActorRoute(w, r, res, s.People.Anonymous()) {
 		return
 	}
 	as, err := s.K.Store(ctx, res.run.App)
@@ -162,7 +162,7 @@ func (s *Door) serveStatic(w http.ResponseWriter, r *http.Request) {
 // or ref) and /_s/<store>/assets/<path>, to whoever may read the store.
 // The files are anyone's who can push to the store: writeStoreBytes keeps
 // them from running as pages on a trusted host.
-func (s *Door) serveStoreFile(w http.ResponseWriter, r *http.Request, p *access.Principal) {
+func (s *Door) serveStoreFile(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	ctx := r.Context()
 	parts := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/_s/"), "/", 3)
 	if len(parts) < 3 || parts[2] == "" {

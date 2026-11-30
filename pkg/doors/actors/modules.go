@@ -3,19 +3,19 @@ package actors
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/dop251/goja"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
-	"github.com/go-go-golems/slop-computer/pkg/doors/web"
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
 
 // Verb-backed Go modules (SLOP3-002). A module function is a named verb
-// call made as the event's visitor: the verb applies its ordinary checks
-// to that person, and the system log records via app:<app>. Functions
+// call made as the event's principal (bridge): the verb applies its
+// ordinary checks to it, and the system log records via app:<app>. Functions
 // return promises, so no verb runs while the turn holds its transaction.
 
 // verbFail is a verb's error as JavaScript sees it: an Error with the
@@ -43,14 +43,15 @@ type modFunc struct {
 	Confirm bool           // governance: the person confirms it in the shell (W6)
 }
 
-// Install puts the door's Go modules (system, workshop) and use('platform')
-// in the actor manager, with trust read from governance.
+// Install puts the door's Go modules (system, workshop), use('platform')
+// and use('agents') in the actor manager, with trust read from the apps' trust delegates.
 func (s *Door) Install(m *actor.Manager) {
 	m.Grant = func(ctx context.Context, app, module string) (actor.Grant, bool) {
-		g, ok := s.Gov.ModuleGrant(ctx, app, module)
+		g, ok := s.People.ModuleTrust(ctx, app, module)
 		return actor.Grant{Config: json.RawMessage(g.Config), Current: g.Current}, ok
 	}
 	m.Provide("room", s.roomModule)
+	m.Provide("agents", s.agentsModule)
 	m.Provide("sample", func(a *actor.Actor) goja.Value { return s.sampleModule(m, a) })
 	m.Provide("platform", func(a *actor.Actor) goja.Value {
 		if len(a.Manifest().Slop.Platform) == 0 || !a.AllowedAny("platform") {
@@ -58,7 +59,7 @@ func (s *Door) Install(m *actor.Manager) {
 		}
 		return s.platformModule(a)
 	})
-	const systemDoc = "People, grants, links, mounts, policy, LLM budgets, comps, secrets and the system log, as the visitor."
+	const systemDoc = "People, grants, invitations, mounts, policy, LLM budgets, comps, secrets and the system log, as the visitor."
 	const workshopDoc = "Stores, snapshots, refs and files of any store the visitor may read; commit or push to draft, publish, run drafts in dev instances (create, seed, read, drop)."
 	m.Register(actor.Module{Name: "system", Class: actor.ClassTrusted, Doc: systemDoc,
 		TypeScript: moduleTypeScript(s.Verbs, "SystemModule", "use('system'): "+systemDoc, systemFuncs, systemExtraTS),
@@ -140,41 +141,35 @@ func single(vals []any) (map[string]any, bool) {
 	return m, ok
 }
 
-// callVerb runs a module function's verb as the visitor and returns its
-// promise.
+// callVerb runs a module function's verb through the bridge and returns
+// its promise.
 func (s *Door) callVerb(a *actor.Actor, module string, f modFunc, args map[string]any) goja.Value {
 	name := f.Verb
 	v, ok := s.Verbs.Get(name)
 	if !ok {
 		a.Throw("not_found", "no verb "+name)
 	}
-	// The trust that let the app use() this module is checked again on every
-	// call: it ends when it is withdrawn, or when the admin who made it is
-	// no longer an admin (SLOP3-007), without waiting for a restart.
-	if module != "" && !s.Gov.Trusted(context.Background(), a.App(), module) {
-		a.Throw("permission_denied", a.App()+" is no longer trusted with "+module)
-	}
-	p := s.actAs(a, module, v.Scope != verbs.Read)
-	confirm := f.Confirm || v.Effect == verbs.EffectGovern // the verb says, or the module function
-	if confirm && p.Person == nil {
+	p := s.bridge(a, module, name, v.Effect)
+	confirm := f.Confirm || v.Effect == access.EffectGovern // the verb says, or the module function
+	if confirm && p.Subject().Person == nil {
 		a.Throw("permission_denied", name+" asks a person to confirm, and nobody is behind this call")
 	}
 	if confirm {
 		// Refuse what the verb would refuse before asking anyone to allow it.
-		if err := s.Verbs.Check(p, name, args); err != nil {
+		if err := s.Verbs.Check(context.Background(), p, name, args); err != nil {
 			a.ThrowError(verbFail(err))
 		}
 		title := a.App()
 		if m := a.Manifest(); m != nil && m.Title != "" {
 			title = m.Title
 		}
-		c, ok := s.Confirm.Check(p.Person.ID, a.Visitor().View, a.App(), title, name, args)
+		c, ok := s.Confirm.Check(p.Subject().Person.ID, a.Visitor().View, a.App(), title, name, args)
 		if !ok {
 			a.ThrowError(&actor.Error{Code: "confirmation_required", Message: title + " asks to " + c.Summary, Confirm: c.ID})
 		}
 	}
 	return a.IO(func() (any, error) {
-		out, err := s.Verbs.Call(web.WithPrincipal(context.Background(), p), p, name, args)
+		out, err := s.Verbs.Call(context.Background(), p, name, args)
 		if err != nil {
 			return nil, verbFail(err)
 		}
@@ -182,33 +177,43 @@ func (s *Door) callVerb(a *actor.Actor, module string, f modFunc, args map[strin
 	}, func(out any) (goja.Value, error) { return a.ToJS(out), nil })
 }
 
-// actAs is the principal a module call runs as: the person behind the
-// event, with their token's scopes if they came with one, labelled
-// app:<app>. Reactors, alarms and other stores have nobody behind them:
-// they act as the store itself (SLOP3-007), never as its owner, and may
-// only read. The trust row that lets the app use the module admits the
-// store (Principal.Trusted); it counts only while the admin who made it
-// is still an admin.
-func (s *Door) actAs(a *actor.Actor, module string, write bool) *access.Principal {
-	v := a.Visitor()
-	person := v.ID
-	if id, ok := strings.CutPrefix(person, "store:"); ok {
-		if write {
+// bridge is the one way use('system'), use('workshop') and use('platform')
+// act (SLOP3-028 §9.3). It checks the module's gate once: a current trust
+// delegate for system and workshop (it ends when revoked, or when the
+// admin who made it is no longer one, without waiting for a restart); for
+// platform, op listed in app.json slop.platform and the policy cell on.
+// Then it is the event's principal, as the request authenticated it
+// (chain, credential and door included), marked as going through the app:
+// the verb's own gate applies that principal's limits, so a delegate
+// stays within its delegate's limits here too.
+//
+// With nobody behind the event (an alarm, a reactor, setup) the principal
+// is the store itself. Through a trusted module it may only read, and it
+// reads as the app's trust delegate (a.Self() using it: the trusting
+// admin, read-only, SLOP3-028 §10.5 switch #4), but only for its own
+// events: a store that called this one as itself does not borrow this
+// app's trust. Through platform it holds only what was granted to
+// store:<id>, and may write with that (SLOP3-007).
+func (s *Door) bridge(a *actor.Actor, module, op string, effect access.Effect) access.Principal {
+	if module == "platform" {
+		a.Need("platform")
+		if !slices.Contains(a.Manifest().Slop.Platform, op) {
+			a.Throw("permission_denied", op+" is not in app.json slop.platform")
+		}
+	} else if !s.People.Trusted(context.Background(), a.App(), module) {
+		a.Throw("permission_denied", a.App()+" is no longer trusted with "+module)
+	}
+	p := a.Principal()
+	switch {
+	case p.ID() == "":
+		a.Throw("permission_denied", "no person to act as")
+	case p.Subject().Kind == access.SubjectStore && module != "platform":
+		if effect != access.EffectRead {
 			a.Throw("permission_denied", "a module write needs a person; reactors, alarms and other stores may only read")
 		}
-		p := &access.Principal{Kind: access.KindStore, Store: id, Via: "app:" + a.App()}
-		p.Trusted = module != "" && s.Gov.Trusted(context.Background(), a.App(), module)
-		return p
+		if p.Subject().Store() == a.Store().ID {
+			p = a.UsingTrust(module)
+		}
 	}
-	if person == "" {
-		a.Throw("permission_denied", "no person to act as")
-	}
-	p := s.Web.PersonAs(context.Background(), person, "app:"+a.App())
-	if p == nil {
-		a.Throw("permission_denied", "no person to act as")
-	}
-	if v.Scopes != nil {
-		p.Kind, p.Scopes = access.KindToken, v.Scopes
-	}
-	return p
+	return p.Through("app:" + a.App())
 }

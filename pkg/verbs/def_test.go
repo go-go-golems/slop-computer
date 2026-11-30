@@ -8,7 +8,9 @@ import (
 	"testing"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
+	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
 
 // The machinery, on test-only verbs (the real commands are tested in
@@ -27,7 +29,7 @@ type tIn struct {
 }
 
 func tDef() Def[tIn, map[string]any] {
-	return Def[tIn, map[string]any]{Name: "test.def", Doc: "a test", Scope: Write, Action: authz.Account,
+	return Def[tIn, map[string]any]{Name: "test.def", Doc: "a test", Effect: access.EffectWrite, Action: authz.Account,
 		Run: func(r Req, in tIn) (map[string]any, error) {
 			return map[string]any{"store": in.Store, "n": len(in.Items)}, nil
 		}}
@@ -46,7 +48,7 @@ func TestDefArgs(t *testing.T) {
 	if !reflect.DeepEqual(v.Args, want) {
 		t.Fatalf("args = %+v", v.Args)
 	}
-	if v.Effect != EffectWrite || v.Input == nil || v.Output == nil {
+	if v.Effect != access.EffectWrite || v.Input == nil || v.Output == nil {
 		t.Fatalf("verb = %+v", v)
 	}
 }
@@ -66,21 +68,26 @@ func TestDecodeArgs(t *testing.T) {
 	}
 }
 
-// A table runs its verbs, checks scope and required arguments, and an
+// A table runs its verbs, checks effects and required arguments, and an
 // untyped verb's schema comes from its Args.
 func TestTable(t *testing.T) {
 	tb := NewTable()
-	tb.Register(tDef().Verb(), &Verb{Name: "test.get", Scope: Read, Action: authz.Account,
+	tb.Register(tDef().Verb(), &Verb{Name: "test.get", Action: authz.Account,
 		Args: []Arg{{Name: "path", Type: "string", Pos: 1, Required: true}, {Name: "n", Type: "int"}},
-		Run:  func(context.Context, *access.Principal, Args) (any, error) { return "ok", nil }})
-	reader := &access.Principal{Kind: access.KindToken, Scopes: []string{"read"}}
+		Run:  func(Req, Args) (any, error) { return "ok", nil }})
+	rp := sysdb.Person{ID: "usr_r", Kind: "user", Role: sysdb.RoleMember}
+	reader, err := accesstest.Person(rp, "").Narrow(accesstest.Delegate(access.DelegateRecord{ID: "dlg_r", Name: "r", Subject: access.PersonSubject(rp),
+		Limits: access.ScopeLimits([]string{"read"}, 0)}))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if out, err := tb.Call(context.Background(), reader, "test.get", Args{"path": "x"}); err != nil || out != "ok" {
 		t.Fatalf("call: %v %v", out, err)
 	}
 	if _, err := tb.Call(context.Background(), reader, "test.def", Args{"store": "s", "level": "view"}); err == nil || AsError(err).Code != "permission_denied" {
 		t.Fatalf("a read token writes: %v", err)
 	}
-	if tb.Callable(reader, mustGet(t, tb, "test.def")) || !tb.Callable(reader, mustGet(t, tb, "test.get")) {
+	if tb.Callable(context.Background(), reader, mustGet(t, tb, "test.def")) || !tb.Callable(context.Background(), reader, mustGet(t, tb, "test.get")) {
 		t.Fatal("Callable")
 	}
 	if _, err := tb.Call(context.Background(), reader, "test.get", Args{}); err == nil || AsError(err).Code != "invalid_argument" {

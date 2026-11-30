@@ -37,7 +37,7 @@ func Verbs(d Deps) []*verbs.Verb {
 		Name: "sample.run",
 		Doc: "Ask the model, as yourself: charged to your LLM budget, with no app in between. " +
 			"The answer streams to callers that accept it (the CLI shows it on stderr).",
-		Scope: verbs.Write, Effect: verbs.EffectStream, Action: authz.Account,
+		Effect: access.EffectWrite, Stream: true, Action: authz.Account,
 		Run: func(r verbs.Req, in RunIn) (llm.Answer, error) {
 			sp := &Sampler{Ledger: d.Ledger}
 			if d.Backend != nil {
@@ -48,10 +48,11 @@ func Verbs(d Deps) []*verbs.Verb {
 				aud = string(d.Access.AudienceOf(r, r.Principal))
 			}
 			payer := ""
-			if r.Principal != nil && r.Principal.Person != nil {
-				payer = r.Principal.Person.ID
+			if r.Principal.Subject().Person != nil {
+				payer = r.Principal.Subject().Person.ID
 			}
-			l, err := sp.Check(r, payer, aud)
+			charge := llm.Charge{Account: payer, Links: r.Principal.Budgets()}
+			l, err := sp.Check(r, charge, aud)
 			if err != nil {
 				return llm.Answer{}, asVerbError(err)
 			}
@@ -63,7 +64,7 @@ func Verbs(d Deps) []*verbs.Verb {
 			if err != nil {
 				return llm.Answer{}, asVerbError(err)
 			}
-			ans, err := sp.Run(r, payer, l, req, func(e llm.Event) {
+			ans, err := sp.Run(r, charge, l, req, func(e llm.Event) {
 				if e.Type == "text" {
 					_ = r.Emit(Part{Text: e.Text, Delta: e.Delta})
 				}

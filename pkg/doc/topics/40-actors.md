@@ -212,7 +212,10 @@ error: not_found: t1 has no action "nope"
 a platform admin adds `--as anonymous` to run it as a signed-out visitor
 (`ctx.visitor.guest` true, the store's guest level), or `--as <usr_…|email>`
 to run it as that person, which is how to test what a stranger or a member
-gets (`slop help access-control`).
+gets (`slop help access-control`). A call `--as` someone is read-only: an
+action that writes fails `permission_denied` and writes nothing, unless
+`--write` is added; the log then names the person and, as its cause, the
+admin.
 
 ## Actions
 
@@ -261,7 +264,7 @@ Every handler gets `ctx` as its first argument.
 
 | Field | Meaning |
 | --- | --- |
-| `ctx.visitor` | Who the event acts for: `{id, name, audience, level, guest, subscribed, llm}`. `level` is their level on this store (`view`…`owner`, or `""`); `audience` is `guest`, `member`, `subscriber`, `admin`, or `store`. `name` is empty unless the app declares `user` with the `profile` scope. `llm` is their LLM access (`allowed`, `remaining`, `used`, `source`). |
+| `ctx.visitor` | Who the event acts for: `{id, name, audience, level, guest, subscribed, llm, cause, claims, via}`. `level` is their level on this store (`view`…`owner`, or `""`); `audience` is `guest`, `member`, `subscriber`, `admin`, or `store`. `name` is empty unless the app declares `user` with the `profile` scope. `llm` is their LLM access (`allowed`, `remaining`, `used`, `source`); when the caller's delegate chain has a `--budget` with less left than the person's month, `remaining` is the chain's and `source` the delegate's id. `claims` is what the caller's delegate claims for this app, or `null` (below). `via` is how they came in (below). |
 | `ctx.principal` | The same object as `ctx.visitor`. |
 | `ctx.store` | `{id, type}` of this store. |
 | `ctx.app` | `{id, version}`: the app store and the snapshot running. |
@@ -277,250 +280,107 @@ Every handler gets `ctx` as its first argument.
 For setup, alarms and reactors nobody is behind the event: the visitor is
 the store itself, `{id: "store:<id>", audience: "store", level: "owner"}`.
 
-Errors: a thrown `Error` with a `.code` keeps its code (`throw
-Object.assign(new Error('taken'), {code: 'conflict'})` reaches the caller as
-`conflict: taken`); any other throw becomes `actor_error` with the message
-and the line (`actor_error: Error: plain error at run (actor.js:31:51(3))`).
+### ctx.visitor.via: the door and the credential
 
-## Turns: every event is a transaction
+`ctx.visitor.via` is `{door, kind, delegate, agent}`:
 
-A **turn** is one event handled in one store transaction. Everything the
-handler writes (documents, SQL rows, files, alarms) commits together when the
-handler returns, or not at all when it throws. Room messages (`room.emit`)
-leave only after the commit.
+| Field | Values |
+| --- | --- |
+| `kind` | `session` (a person in a browser, guests included: `ctx.visitor.guest` says which), `delegate` (a delegate's secret: the CLI, MCP, an HTTP client, an `eval` program or an app verb run with one; also an admin's `--as` call and a person whose call another store passed on), `store` (the store's own setup, alarms and reactors, or another store's actor acting as itself), `system`, `none` (a visitor without an id) |
+| `door` | `page`, `cli`, `http`, `mcp`, `eval`, `office`, `route` (an HTTP route of this actor), `actor` (another store's actor), `alarm`, `reactor`, `setup`. An app verb's calls keep the door the verb was reached by (`cli`, `mcp`, `http`); `verb` only when it had none |
+| `agent` | `true` when an assistant inside the visitor's page made the call for them (the page's `slop.call(action, args, {via: 'agent'})`, `slop help capability-slop`), or a store passed such a call on; absent otherwise |
+| `delegate` | The delegate the caller presented, when there is one; absent otherwise. `{id, name, parent, chain, claims}`: its id (`dlg_…`, never its secret), the name its person gave it (`slop delegate new <name>`, or the CLI login's name; with the `profile` scope like `name`, otherwise `null`), the delegate it was minted from (`null` for a root), the chain of ids root first, and this app's claims at each link of the chain (`null` where a link has none) |
 
-**An await on real I/O ends the turn.** `await sample(...)`, `await
-time.sleep(ms)`, `await fetch(...)` and `await other.call(...)` commit what
-the handler wrote so far; the code after the `await` runs in a new turn
-(a new transaction, a new `ctx.now`). Re-read anything another event may
-have changed meanwhile before writing. Awaiting an already settled promise
-(the `storage` methods, `Promise.resolve`) does not end the turn.
+`kind` is what the caller proved; `door` is informational, since the CLI's
+door is a header the client sends. Use `kind` to keep an operation to a
+person's own hand, so an agent holding the person's delegate cannot do it,
+and `agent` so the assistant in the person's own page cannot either:
 
 ```js
-slowPublish: {
-  requires: 'interact',
-  async run(ctx, { id }) {
-    sql.run("UPDATE posts SET title = title || ' (scheduled)' WHERE id = ?", id);  // commits at the await
-    await use('time').sleep(60000);
-    sql.run("UPDATE posts SET status = 'published' WHERE id = ?", id);            // a later turn
-    return { ok: true, publishedAt: ctx.now };
-  },
-},
+adopt: { requires: 'interact', run(ctx, args) {
+  if (ctx.visitor.via.kind !== 'session' || ctx.visitor.via.agent) ctx.fail('permission_denied', 'adopt is for a person, in the page');
+  // …
+} },
 ```
 
-Events of one store never run in parallel, so a handler never needs locks;
-but between two turns of the same handler other events may run.
+Use `delegate` to tell a person's agents apart: two delegates of the same
+person have the same `ctx.visitor.id` and different `via.delegate.id`, and
+`via.delegate.chain` says which were minted from which. An admin's
+`slop actor call --as <person>` runs with the person's id and level but
+the admin's credential (`kind: 'delegate'`, the admin's delegate), so it
+never passes a `session` check.
 
-## Documents: use('db')
+### ctx.visitor.claims: what a delegate says it is for
 
-`use('db')` reads and writes the store's documents: JSON objects at paths
-like `items/i1` (collection `items`, id `i1`). It is the same data pages see
-through `claude.use('db')`, without the page rules.
-
-```js
-const db = use('db');
-db.doc('items/i1').set({ text: 'beans', at: ctx.now });   // replace; returns the new version
-db.doc('items/i1').update({ done: true });                // merge fields
-const s = db.doc('items/i1').get();                       // {exists, id, path, version, data()}
-if (s.exists) s.data().text;
-db.doc('items/i1').delete();                              // true if it existed
-const q = db.collection('items').where('done', '==', false).orderBy('at', 'desc').limit(20).get();
-q.docs.map(d => ({ id: d.id, ...d.data() }));             // q.size, q.empty
-```
-
-`where` operators: `==`, `!=`, `<`, `<=`, `>`, `>=`, `array-contains`,
-`in`, `not-in` (at most 10 filters, 30 values for `in`). `limit` is at most
-1000. A document body is at most 256 KiB; a store holds at most 25,000
-documents (`quota_exceeded` beyond).
-
-Paths in another store (an alias set with `slop bind set`) can be read
-through `db` with the visitor's rights, but never written: an actor writes
-only its own store (`permission_denied: … an actor writes only its own`).
-
-## SQL tables and migrations: use('sql')
-
-Tables are created only by **migrations**: files `sql/NNN_name.sql` at the
-top of the app's tree, applied in name order at activation, each once per
-store. A migration may create, alter and drop tables, indexes, views,
-triggers and FTS5 virtual tables whose names do not start with `_`,
-`sqlite_` or `slop_`, and fill or fix rows (`UPDATE items SET …`). Never
-edit an applied migration: the next activation fails with `migration
-sql/001_hits.sql changed after it was applied; add a new migration
-instead`. Add `sql/002_….sql`. `slop app status <store> --migrations` lists
-what a store has applied and what is pending. The whole workflow (failures,
-instances, one-off fixes) is in `slop help store-data`, "Changing tables:
-migrations".
-
-Actors read every table and write the app's tables; they cannot run DDL,
-`ATTACH`, `PRAGMA` writes or temp objects.
-
-```js
-const sql = use('sql');
-sql.all('SELECT name, n FROM hits WHERE n > ?', 2);       // rows as objects
-sql.one('SELECT n FROM hits WHERE name = ?', 'tea');       // first row or null
-sql.run('UPDATE hits SET n = 0 WHERE name = ?', 'tea');    // {changes, lastRowid}
-sql.transaction(() => { /* a SAVEPOINT inside the turn: a throw rolls back only this part */ });
-```
-
-SQL functions available in queries and views: `slop_principal()` (the
-visitor's id), `slop_level()` and `slop_now()`. A view such as
-`... WHERE author = slop_principal()` gives each person their own rows.
-Admins inspect tables with `slop sql` (see `slop help store-data`).
-
-## Alarms and schedules
-
-**Recurring** alarms are declared in `every`: `{ every: spec, run(ctx) }`.
-The spec is a Go duration (`'30s'`, `'5m'`, `'1h'`, at least 1s),
-`'@every 5m'`, a descriptor (`'@hourly'`, `'@daily'`) or a five-field cron
-line (`'0 9 * * 1'`). They are (re)registered at each activation; names a
-new version drops are removed.
-
-**Cron lines run in the server's local time zone**, not the viewer's and not
-UTC. `slop alarm ls <store>` names that zone and the next run in it. To pin
-an alarm to a zone, start its spec with `CRON_TZ=<IANA zone>`:
-`'CRON_TZ=Europe/Berlin 0 7 * * *'` is 07:00 in Berlin on any server.
-
-**One-shot** alarms are set from code and handled in `alarms`:
-
-```js
-const alarm = use('alarm');
-alarm.at(ctx.now + 60000, 'remind', { text: 'stretch' });  // name is unique: setting it again moves it
-alarm.every('poll', '5m');      // recurring, from code; handled by alarms.poll
-alarm.cancel('remind');
-alarm.list();                   // [{name, at, every, running}]
-```
-
-A recurring alarm set from code is removed at the next activation (a new
-snapshot) unless `every` declares it; declare schedules in `every`.
-
-Alarms are at-least-once. A handler that throws rolls back its turn; a
-scheduled run that failed runs again a minute later, and an alarm missed
-while the server was down fires once, late (`ctx.event.late`). The handler
-runs as the store itself. `ctx.now` and `Date.now()` are the time the alarm
-is run for; `new Date()` without arguments is the wall clock, so write
-`new Date(ctx.now)`.
+A delegate may carry **claims**: facts for an app, keyed by the app's id,
+set when it is made:
 
 ```sh
-$ slop alarm ls digest
-- at: 1795694400000
-  every: 0 7 * * *
-  in: 15h 56m
-  last: 2026-11-25 15:04 EST
-  lastAsOf: 2026-11-26 07:00 EST
-  lastOk: true
-  lastVia: alarm fire
-  name: morning
-  next: 2026-11-26 07:00 EST
-  running: 0
-  zone: America/New_York
-$ slop alarm fire digest morning --at 07:00     # run it now as if it were 07:00
-fired: morning
-now: "2026-11-26T07:00:00-05:00"
-status: ok
+slop delegate new cell-b --store lab-cw --level interact --hours 24 \
+  --claims grove='{"role":"implementation","questions":["T6"]}'
 ```
 
-`slop alarm fire` waits for the handler (up to 15 s) and answers `ok`, or
-`failed` with the error. `--at` (`next`, `HH:MM`, `"YYYY-MM-DD HH:MM"` or RFC
-3339) sets the `ctx.now` the handler sees; data timestamps and the schedule
-stay real. `last…` in `alarm ls` is the last run: when, by the scheduler
-(`lastVia: alarm`) or by hand (`alarm fire`), and its error. `slop help
-alarms` has the whole workflow.
+`ctx.visitor.claims` is the running app's claims at the nearest link of the
+caller's chain that has any (a delegate's own, else its parent's, and so
+on), or `null`: for a session, the store, a chain with no claims for this
+app. An app never sees another app's claims. slop never reads claims for a
+decision: they are the app's to interpret. It only keeps their shape: an
+app's claims are a JSON object, and `delegate new`, `delegate pair` and
+`use('agents').pair` refuse null, a list or a scalar (`invalid_argument`).
+A delegate can only narrow what slop lets it do, but its claims are whatever
+its maker wrote, so an app that gives claims meaning checks that each link
+narrows the one before, with `via.delegate.claims` (Grove refuses a delegate
+whose role or questions are wider than its parent's).
 
-## Reactors: on
-
-`on` maps a selector to a handler that runs once for every commit of the
-store that matches it, in order, after the commit (exactly once: the
-cursor moves in the same transaction). Selectors: `doc:<glob>`
-(`doc:items/*`, `doc:items/**`), `file:<glob>`, `table:<name>`,
-`ref:<name>`, `snapshot`, `schema`, `*`. The handler gets `(ctx, commit)`;
-`commit.rev` is the commit's revision. Reactors are synchronous and run as
-the store itself; their own writes do not trigger reactors again.
-
-```js
-on: {
-  'table:posts'(ctx, commit) { /* recompute stats from SQL */ },
-  'doc:items/*'(ctx, commit) { db.doc('meta/stats').set({ items: db.collection('items').get().size, rev: commit.rev }); },
-},
-```
-
-## HTTP routes and the mount API policy
-
-`http` maps a route key, `"<METHOD> <pattern>"`, to `{ level, audience?,
-run(ctx, req) }`. Patterns use `:param` segments and a trailing `*` (the
-rest of the path, in `req.params['*']`); the most specific match wins. `*`
-as the method matches any, and `GET` also answers `HEAD`. `level` is `public`,
-`view` (default), `interact`, `admin` or `owner`. Routes answer on every
-**live-host** mount that serves the store (`slop mount set <host> <path>
-<store>`), at the path below the mount.
-
-`req` is `{method, path, base, params, query, headers, body}` (`body` is the
-raw text, at most 1 MiB by default; `headers` holds only a few forwarded
-headers). The handler returns `{status, headers, json | html | text | body}`
-(a plain value is sent as JSON).
-
-```sh
-$ slop mount set apps.example.com /tally t1
-$ curl -s http://apps.example.com/tally/api/totals
-[{"n":3,"name":"coffee"},{"n":3,"name":"tea"}]
-```
-
-A non-public route needs a signed-in browser session on the live host (a
-`Bearer` token is not accepted there unless the mount's API policy enables
-the `apiToken` middleware). A visitor with no level gets `404`, one with too
-low a level `403 permission_denied`.
-
-`require('express').app()` registers routes into the same table while
-`actor.js` loads, for code written for go-go-goja:
-`app.get('/hello/:who').public().handle((ctx, res) => res.json({hello: ctx.params.who}))`.
-
-**The mount API policy** (`slop mount set … --api '<json>'`) turns a mount
-into an API with an allowlist of route keys, level floors, middlewares
-(`rateLimit`, `cors`, `apiToken`) and size limits:
-
-```sh
-slop mount set apps.example.com /tally t1 --api '{
-  "prefix": "/api",
-  "routes": ["GET /api/*", "POST /api/count/:name"],
-  "defaultMin": "public",
-  "floors": [{"route": "POST /api/*", "min": "interact"}],
-  "middleware": [{"name": "rateLimit", "config": {"per": "ip", "limit": 60}}]
-}'
-slop mount routes apps.example.com /tally      # each route: allowed, declared and effective level
-```
-
-Three rules that bite:
-
-- **The default floor is view.** `defaultMin` is `view`: without `"defaultMin": "public"` a public route
-  still needs `view` on that mount, so guests get 404. The effective level is
-  the higher of the route's `level` and the floor.
-- **A mount without `--api` serves every route.** The actor fails to load
-  only when every mount serving the store has an API policy and none of them
-  lists a route: `route POST /api/count/:name is in no API allowlist of the
-  mounts serving t1 (…)`. That breaks the
-  store's actions too, not only HTTP. Fix the `--api` (or remove the route),
-  then `slop app restart <store>`.
-- With a `prefix`, only paths below it reach the actor; other paths go to the
-  pages. Below the prefix an unknown route is a JSON 404.
+`via.delegate.claimed` says which links have claims for the app at all.
+Decide "does this caller have claims here?" by it, not by whether
+`ctx.visitor.claims` is truthy: a delegate made before slop refused claims
+that are not an object may carry `null` (or `[]`, `""`, `false`), and an app
+that read that as no claims would hand the delegate whatever it gives a
+caller without any, its person's own rights, say. A claimed link whose claims
+the app cannot read is wrong claims, never none; it also hides its parents'
+claims from `ctx.visitor.claims`, like any link with claims.
 
 ## Calls between stores: use('stores')
 
 An actor reads another store, and calls its actions, through a **binding**:
-a named alias on this store that points at the other one. The calling store
-acts as itself (`store:<id>`), with only the level granted to it.
+a named alias on this store that points at the other one.
+
+By default the handle acts **as the caller**: the person behind the event,
+narrowed to that one store (and, for a binding with `--prefix`, to its
+level). The target decides on that person's own level there, sees them in
+`ctx.visitor` (`via.kind` is `delegate`: it is not a person in a page), and
+charges their budget for its model calls. If they have no access to the
+target, the call fails. An alarm, a reactor or setup has nobody behind it,
+so its calls are the store's own.
+
+With `{as: 'self'}` the store acts **as itself** (`store:<id>`), with only
+the level granted to it: the target sees `store:<id>`, with
+`ctx.visitor.cause` naming who made it call. Use it for the app's own
+integrations (a site reading its workspace, a catalog it shows to anyone).
 
 ```sh
 slop bind set pr1 counter t1            # on pr1, "counter" means t1
-slop grant set t1 store:pr1 interact    # what pr1 may do on t1
+slop grant set t1 store:pr1 interact    # what pr1 may do on t1 as itself
 ```
 
 ```js
 relay: { requires: 'interact', async run(ctx, { name }) {
-  const t = use('stores').open('counter');
+  const t = use('stores').open('counter', { as: 'self' });
   const info = t.docs.get('meta/info').data();   // reads follow t1's db rules at pr1's level
   const r = await t.call('count', { name });      // t1's action; the await ends this turn
   return { title: info && info.title, counted: r };
 } },
+mine: { requires: 'view', async run(ctx) {
+  // as the caller: what they may see on t1, no more
+  return use('stores').open('counter').docs.query('counts');
+} },
 ```
+
+`call(action, args, {as: 'self'})` makes one call as the store from a
+handle opened as the caller. Calling an action as the caller needs a caller
+who may write, as `slop call` does (an action may write as its actor): a
+read-only delegate behind the event may read through the handle, not call.
 
 The handle also has `t.docs.query(coll, q)`, `t.files.text(path)`,
 `t.files.list()` (the target's published `main` tree), `t.rev()`, `t.log(after)`
@@ -530,11 +390,13 @@ without the setup, in order:
 ```text
 error: not_found: no binding for "counter" on pr1
 error: permission_denied: store:pr1 cannot read t1 (grant it view)
+error: permission_denied: usr_… cannot read t1 through counter (as the caller; {as: 'self'} reads with the store's own grants)
 error: permission_denied: count needs interact; you have view
 ```
 
-The grant is checked again on every call: revoking it stops a handle that is
-already open.
+Access is checked again on every call: revoking the grant (or the caller's
+access) stops a handle that is already open. A handle kept across events
+acts for each event's own caller.
 
 ## sample from an actor
 
@@ -584,7 +446,8 @@ slop llm set store:t1 on --budget 10000     # ... and the store pays for those
 Changing the policy restarts the app's actors, so `use('sample')` is
 re-evaluated. Failures: `unavailable` (`sample` was `null` and the action
 said so), `permission_denied: this app may not use sample for <audience>`,
-`no LLM access`, `quota_exceeded`. With `slop serve --llm fake`, `sample`
+`no LLM access`, `quota_exceeded`, `budget_exceeded` (a delegate of the
+caller's chain spent its `--budget`). With `slop serve --llm fake`, `sample`
 answers `slop is connected.`; with tools it calls the first tool once with
 `{}` and answers `The browser tool completed successfully.`
 
@@ -614,11 +477,52 @@ files.
 | `fetch` | `await fetch(url, {method, headers, body})` → `{status, ok, headers, text(), json(), base64()}`; 30 s, 10 MiB | origins listed in `app.json` `slop.fetch`, policy `fetch` |
 | `secrets` | `secrets.get(name)` | names in `slop.secrets`, policy `secrets`, `slop secret set` |
 | `platform` | Create stores, set mounts and grants as the visitor | operations in `slop.platform`, policy `platform` |
+| `agents` | `pair({name, level, effects, hours, budget, claims})`, `ls()`, `revoke(id)`: agents the person in the page pairs for themselves (below) | `agents` in `app.json` capabilities, policy `agents` |
 | `system`, `workshop` | Platform administration as the visitor | `slop.modules` in `app.json` and `slop app trust <app> <module>` by an admin |
 
 `slop app modules` lists the module catalog with each module's TypeScript
 declaration. `user`, `assets`, `agent` and `comments` are page capabilities:
 `use()` returns `null` for them in an actor.
+
+### use('agents'): the person in the page pairs an agent
+
+An app that declares `"agents": {}` lets the person in its page make an
+agent of theirs for this store, without the CLI. `pair` returns a **pairing
+code** that the agent exchanges once, within 10 minutes, for its own secret
+(`slop auth pair <code>`, or `POST /auth/pair`); the app never sees that
+secret. The rules are slop's, whatever the app asks:
+
+- The caller is a **person in a session**, with no chain: a delegate (an
+  agent, the CLI), a store event (an alarm, a reactor, another store's call)
+  and an admin's `actor.call --as` are refused with `permission_denied`.
+  The policy cell `agents` must be on for their audience.
+- The agent is a root delegate **of that person** (`slop delegate ls` shows
+  it, with `app`), for **this store only** (`stores` may name only it), at
+  most **the person's own level here**, `view` or `interact` (default),
+  effects `read` or `write` (default), 1 to 720 `hours` (default 24), a
+  model `budget` (default none of its own), no admin power, no delegating.
+- `claims` is the app's own object; slop stores it under the app's id, so
+  the agent's `ctx.visitor.claims` in this app is exactly it.
+- **The person allows every pairing** in a sheet slop draws in the shell
+  (the page retries the call for them), worded by slop: `pair` throws
+  `confirmation_required` until then, and each approval pairs once.
+
+```js
+const agents = use('agents');
+defineActor({ actions: {
+  pairAgent: { requires: 'interact', run(ctx, a) {
+    const r = agents.pair({ name: a.name, level: 'interact', hours: 24, claims: { role: 'research' } });
+    return { code: r.code, id: r.id, codeExpiresAt: r.codeExpiresAt };
+  } },
+  myAgents: { requires: 'view', run() { return agents.ls(); } },   // what this person paired here
+  unpair: { requires: 'view', run(ctx, a) { return agents.revoke(a.id); } },
+} });
+```
+
+`ls()` and `revoke(id)` see only the delegates this person paired through
+this app. Each entry has `id`, `name`, `holder` (`pairing` until exchanged,
+then `bearer`), `stores`, `level`, `effects`, `budget`, `spent`, `claims`
+(the app's), `live`, `expiresAt`, `codeExpiresAt`, `lastUsedAt`, `revokedAt`.
 
 ## The JavaScript dialect
 

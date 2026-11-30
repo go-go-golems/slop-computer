@@ -9,7 +9,6 @@ import (
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
-	"github.com/go-go-golems/slop-computer/pkg/doors/web"
 )
 
 // workshopFuncs is the workshop module: what a review or publishing tool
@@ -69,12 +68,9 @@ var workshopFuncs = []modFunc{
 func (s *Door) workshopModule(a *actor.Actor) goja.Value {
 	o := s.verbModule(a, "workshop", workshopFuncs).(*goja.Object)
 	_ = o.Set("drop", func(id string) goja.Value {
-		if !s.Gov.Trusted(context.Background(), a.App(), "workshop") {
-			a.Throw("permission_denied", a.App()+" is no longer trusted with workshop")
-		}
-		p := s.actAs(a, "workshop", true)
+		p := s.bridge(a, "workshop", "drop", access.EffectWrite)
 		return a.IO(func() (any, error) {
-			ctx := web.WithPrincipal(context.Background(), p)
+			ctx := context.Background()
 			if err := s.unpublished(ctx, p, "drop removes", id); err != nil {
 				return nil, err
 			}
@@ -90,16 +86,13 @@ func (s *Door) workshopModule(a *actor.Actor) goja.Value {
 	// unpublished code (a person removing one test row from their dev
 	// data; before, only a reset of all of it could).
 	_ = o.Set("exec", func(id, query string, args goja.Value) goja.Value {
-		if !s.Gov.Trusted(context.Background(), a.App(), "workshop") {
-			a.Throw("permission_denied", a.App()+" is no longer trusted with workshop")
-		}
 		var av any
 		if args != nil && !goja.IsUndefined(args) && !goja.IsNull(args) {
 			av = args.Export()
 		}
-		p := s.actAs(a, "workshop", true)
+		p := s.bridge(a, "workshop", "exec", access.EffectWrite)
 		return a.IO(func() (any, error) {
-			ctx := web.WithPrincipal(context.Background(), p)
+			ctx := context.Background()
 			if err := s.unpublished(ctx, p, "exec writes to", id); err != nil {
 				return nil, err
 			}
@@ -116,12 +109,9 @@ func (s *Door) workshopModule(a *actor.Actor) goja.Value {
 	// so only they can; personas who published asked "where is my link?"
 	// four times in two rounds.
 	_ = o.Set("mountApp", func(app string) goja.Value {
-		if !s.Gov.Trusted(context.Background(), a.App(), "workshop") {
-			a.Throw("permission_denied", a.App()+" is no longer trusted with workshop")
-		}
-		p := s.actAs(a, "workshop", true)
+		p := s.bridge(a, "workshop", "mountApp", access.EffectWrite)
 		return a.IO(func() (any, error) {
-			ctx := web.WithPrincipal(context.Background(), p)
+			ctx := context.Background()
 			var st struct {
 				Store, App string
 				Refs       map[string]int64
@@ -188,14 +178,8 @@ func (s *Door) workshopModule(a *actor.Actor) goja.Value {
 	// embed(store, {dev}) opens a view of store for the visitor, framed by
 	// this app's own page; renewEmbed(view) renews its secret when the
 	// framed page's runtime asks (SLOP3-022 C.1).
-	trusted := func() {
-		if !s.Gov.Trusted(context.Background(), a.App(), "workshop") {
-			a.Throw("permission_denied", a.App()+" is no longer trusted with workshop")
-		}
-	}
 	toJS := func(out any) (goja.Value, error) { return a.ToJS(out), nil }
 	_ = o.Set("embed", func(store string, opts goja.Value) goja.Value {
-		trusted()
 		if s.Embed == nil {
 			a.Throw("unavailable", "this server opens no embedded views")
 		}
@@ -203,7 +187,7 @@ func (s *Door) workshopModule(a *actor.Actor) goja.Value {
 		if m, ok := a.FromJS(opts).(map[string]any); ok {
 			dev, _ = m["dev"].(bool)
 		}
-		p := s.actAs(a, "workshop", true)
+		p := s.bridge(a, "workshop", "embed", access.EffectWrite)
 		tool, app := a.Store().ID, a.App()
 		return a.IO(func() (any, error) {
 			out, err := s.Embed(context.Background(), p, store, tool, app, dev)
@@ -214,11 +198,10 @@ func (s *Door) workshopModule(a *actor.Actor) goja.Value {
 		}, toJS)
 	})
 	_ = o.Set("renewEmbed", func(view string) goja.Value {
-		trusted()
 		if s.RenewEmbed == nil {
 			a.Throw("unavailable", "this server opens no embedded views")
 		}
-		p := s.actAs(a, "workshop", true)
+		p := s.bridge(a, "workshop", "renewEmbed", access.EffectWrite)
 		tool, app := a.Store().ID, a.App()
 		return a.IO(func() (any, error) {
 			out, err := s.RenewEmbed(context.Background(), p, view, tool, app)
@@ -231,11 +214,10 @@ func (s *Door) workshopModule(a *actor.Actor) goja.Value {
 	// closeEmbed(view) ends an embedded view this app opened for the
 	// visitor, when its frame goes away or reloads.
 	_ = o.Set("closeEmbed", func(view string) goja.Value {
-		trusted()
 		if s.CloseEmbed == nil {
 			a.Throw("unavailable", "this server opens no embedded views")
 		}
-		p := s.actAs(a, "workshop", true)
+		p := s.bridge(a, "workshop", "closeEmbed", access.EffectWrite)
 		tool, app := a.Store().ID, a.App()
 		return a.IO(func() (any, error) {
 			out, err := s.CloseEmbed(context.Background(), p, view, tool, app)
@@ -252,7 +234,7 @@ func (s *Door) workshopModule(a *actor.Actor) goja.Value {
 // a store that runs another store's app, at a ref other than main (a dev,
 // proposal or test-run instance). Never an app store or a production
 // instance, even for an admin, who holds admin on every store.
-func (s *Door) unpublished(ctx context.Context, p *access.Principal, what, id string) error {
+func (s *Door) unpublished(ctx context.Context, p access.Principal, what, id string) error {
 	out, err := s.Verbs.Call(ctx, p, "app.status", map[string]any{"store": id})
 	if err != nil {
 		return verbFail(err)

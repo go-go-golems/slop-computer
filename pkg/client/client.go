@@ -17,7 +17,9 @@ import (
 
 // Login is one stored server login. The file keeps slop-computer v2's
 // format, so v2's CLI (installed as slop2 during the cut-over) and this one
-// share ~/.config/slop/credentials.json, keyed by server URL.
+// share ~/.config/slop/credentials.json, keyed by server URL: token is the
+// bearer secret of the login's delegate and tokenId the delegate's id
+// (tok_… for logins made before delegates replaced tokens, dlg_… since).
 type Login struct {
 	Token     string         `json:"token"`
 	TokenID   string         `json:"tokenId"`
@@ -128,6 +130,32 @@ func (e *APIError) Error() string {
 		s += "\n  " + t
 	}
 	return s
+}
+
+// Details is the error's extra: an actor's or a verb's fix and the values
+// it allows.
+func (e *APIError) Details() any { return e.Extra }
+
+// Describe is an error as the CLI prints it: code and message, then the
+// next step when the error carries one (extra.fix, from a verb or an app's
+// actor; SLOP3-027 round g-1 P-1).
+func Describe(err error) string {
+	s := err.Error()
+	if f := FixOf(err); f != "" && !strings.Contains(s, f) {
+		s += "\n  fix: " + f
+	}
+	return s
+}
+
+// FixOf is the fix an error's details carry, or "".
+func FixOf(err error) string {
+	var d interface{ Details() any }
+	if !errors.As(err, &d) {
+		return ""
+	}
+	m, _ := d.Details().(map[string]any)
+	f, _ := m["fix"].(string)
+	return f
 }
 
 // Post sends JSON to a path and decodes the JSON answer into out.

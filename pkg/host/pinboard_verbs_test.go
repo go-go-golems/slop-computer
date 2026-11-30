@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-go-golems/slop-computer/pkg/appverbs"
 	"github.com/go-go-golems/slop-computer/pkg/client"
+	"github.com/go-go-golems/slop-computer/pkg/config"
 	"github.com/go-go-golems/slop-computer/pkg/llm"
 )
 
@@ -233,3 +234,50 @@ func TestPinboardAgentAndPrune(t *testing.T) {
 }
 
 func nowMillis() int64 { return time.Now().UnixMilli() }
+
+// A read-only program cannot write through app.verb: the check is on the
+// verb's effect (app.verb may write), not its scope (read). SLOP3-027 P0.
+func TestEvalReadOnlyRefusesAppVerb(t *testing.T) {
+	h, _, bob, _ := kitchen(t)
+	clips := func() int {
+		t.Helper()
+		out := h.call(bob, "app.verb", map[string]any{"store": "kitchen", "verb": "clip ls"}).(map[string]any)
+		n, _ := out["result"].([]any)
+		return len(n)
+	}
+	before := clips()
+	e := h.fail(bob, "eval", map[string]any{"readOnly": true, "source": `slop.app.verb({ store: 'kitchen', verb: 'clip add', values: { text: 'sneaked in' } })`}, "permission_denied")
+	if !strings.Contains(asJSON(e), "app.verb may write") {
+		t.Fatalf("refusal: %v", e)
+	}
+	if got := clips(); got != before {
+		t.Fatalf("a read-only program added a clip: %d → %d", before, got)
+	}
+	// Reads still run read-only; without readOnly the same write goes through.
+	h.call(bob, "eval", map[string]any{"readOnly": true, "source": `return slop.docs.get({ store: 'kitchen', path: 'board/meta' })`})
+	h.call(bob, "eval", map[string]any{"source": `slop.app.verb({ store: 'kitchen', verb: 'clip add', values: { text: 'on purpose' } })`})
+	if got := clips(); got != before+1 {
+		t.Fatalf("the write did not go through: %d → %d", before, got)
+	}
+}
+
+// eval.access: admins keeps eval to admins (SLOP3-027 P0); the default
+// lets anyone signed in run it.
+func TestEvalAccessAdmins(t *testing.T) {
+	for _, tc := range []struct {
+		access   string
+		memberOK bool
+	}{{"", true}, {"admins", false}} {
+		h := newHarnessWith(t, func(c *config.Config) { c.Eval.Access = tc.access })
+		admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+		member := h.tokenFor("member@example.com")
+		if r := h.call(admin, "eval", map[string]any{"source": `return 1 + 1`}).(map[string]any); r["result"] != float64(2) {
+			t.Fatalf("access %q, admin: %v", tc.access, r)
+		}
+		if tc.memberOK {
+			h.call(member, "eval", map[string]any{"source": `return 1 + 1`})
+		} else {
+			h.fail(member, "eval", map[string]any{"source": `return 1 + 1`}, "permission_denied")
+		}
+	}
+}

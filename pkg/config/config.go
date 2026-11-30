@@ -57,6 +57,7 @@ type Config struct {
 	LLM           string `yaml:"llm"`             // "" (off), "pi" (Pi's models through Geppetto) or "fake"
 	Pi            Pi     `yaml:"pi"`
 	Actors        Actors `yaml:"actors"`
+	Eval          Eval   `yaml:"eval"`
 }
 
 // Actors configures the actors' JavaScript runtime.
@@ -66,6 +67,42 @@ type Actors struct {
 	// release as the way back, was removed in SLOP3-021.
 	Runtime string `yaml:"runtime"`
 }
+
+// Eval configures the eval verb (SLOP3-029): who may run it, and the
+// worker processes its programs run in, with their limits. Every field has
+// a default (Defaults), so a slop.yaml without the block keeps working.
+type Eval struct {
+	// Access is everyone (the default: anyone signed in) or admins. Programs
+	// run in worker processes with hard limits, so a server no longer needs
+	// admins for safety; it can still keep eval to its admins.
+	Access string `yaml:"access"`
+	// Workers is the most worker processes at once (4).
+	Workers int `yaml:"workers"`
+	// Idle is how many started workers wait for a program (1; 0: none).
+	Idle *int `yaml:"idle"`
+	// MemoryMB is what a program may add to an idle worker's memory (512):
+	// RLIMIT_DATA on Linux, and the heap watchdog's limit.
+	MemoryMB int `yaml:"memory_mb"`
+	// TimeoutS bounds one program, in seconds (60); the worker's CPU limit
+	// is this plus 10 s.
+	TimeoutS int `yaml:"timeout_s"`
+	// MaxCalls is the most verb calls one program makes (1000).
+	MaxCalls int `yaml:"max_calls"`
+	// Slots bound one caller's share of the workers.
+	Slots EvalSlots `yaml:"slots"`
+}
+
+// EvalSlots bound one caller's evals: at once per credential (a delegate,
+// or a browser session) and per person, and started per credential per
+// minute.
+type EvalSlots struct {
+	PerCredential int `yaml:"per_credential"` // 2
+	PerPerson     int `yaml:"per_person"`     // 6
+	PerMinute     int `yaml:"per_minute"`     // 120
+}
+
+// EvalAdminsOnly reports whether eval is for admins only (eval.access: admins).
+func (c *Config) EvalAdminsOnly() bool { return c != nil && c.Eval.Access == "admins" }
 
 // Pi configures the sample capability's models: Pi's agent directory, read
 // by Geppetto's Pi provider (pkg/llm/gepp).
@@ -93,6 +130,9 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("%s: actors.runtime: direct was removed (SLOP3-021): use engine, or leave it unset", path)
 	default:
 		return nil, fmt.Errorf("%s: actors.runtime is %q: the only runtime is engine", path, r)
+	}
+	if err := c.Eval.check(); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return c, nil
 }
@@ -131,6 +171,44 @@ func (c *Config) Defaults() {
 	if c.Actors.Runtime == "" {
 		c.Actors.Runtime = "engine"
 	}
+	if c.Eval.Access == "" {
+		c.Eval.Access = "everyone"
+	}
+	e := &c.Eval
+	for _, f := range []struct {
+		v *int
+		d int
+	}{{&e.Workers, 4}, {&e.MemoryMB, 512}, {&e.TimeoutS, 60}, {&e.MaxCalls, 1000},
+		{&e.Slots.PerCredential, 2}, {&e.Slots.PerPerson, 6}, {&e.Slots.PerMinute, 120}} {
+		if *f.v == 0 {
+			*f.v = f.d
+		}
+	}
+	if e.Idle == nil {
+		idle := 1
+		e.Idle = &idle
+	}
+}
+
+// check refuses eval settings that cannot work.
+func (e Eval) check() error {
+	switch {
+	case e.Access != "everyone" && e.Access != "admins":
+		return fmt.Errorf("eval.access is %q: use everyone or admins", e.Access)
+	case e.Workers < 1 || e.Workers > 256:
+		return fmt.Errorf("eval.workers is %d: use 1 to 256", e.Workers)
+	case *e.Idle < 0 || *e.Idle > e.Workers:
+		return fmt.Errorf("eval.idle is %d: use 0 to eval.workers (%d)", *e.Idle, e.Workers)
+	case e.MemoryMB < 32:
+		return fmt.Errorf("eval.memory_mb is %d: use at least 32", e.MemoryMB)
+	case e.TimeoutS < 1 || e.TimeoutS > 3600:
+		return fmt.Errorf("eval.timeout_s is %d: use 1 to 3600", e.TimeoutS)
+	case e.MaxCalls < 1:
+		return fmt.Errorf("eval.max_calls is %d: use at least 1", e.MaxCalls)
+	case e.Slots.PerCredential < 1 || e.Slots.PerPerson < 1 || e.Slots.PerMinute < 1:
+		return fmt.Errorf("eval.slots: per_credential, per_person and per_minute must be at least 1")
+	}
+	return nil
 }
 
 // SignupOpen reports whether new users become members.
