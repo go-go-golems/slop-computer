@@ -25,6 +25,7 @@ var (
 	commands = []string{"pkg/commands"}
 	doors    = []string{"pkg/doors"}
 	host     = []string{"pkg/host"}
+	jseval   = []string{"pkg/jseval"}
 	netHTTP  = "net/http"
 	gojaPath = "github.com/dop251/goja"
 )
@@ -43,6 +44,9 @@ var rules = []struct {
 	// Mint), so it imports the principal's package, access, and the levels
 	// that access uses (rt); both import only sysdb besides.
 	{"identity imports no slop package but sysdb, ids, and access and rt for the principals it makes (design §8: it can leave as its own module, with them)", []string{"pkg/identity"}, concat(without(core, "pkg/sysdb", "pkg/ids", "pkg/access", "pkg/rt"), without(domains, "pkg/identity"), caps, runtime, table, commands, doors)},
+	// SLOP3-029: the worker runs this package and nothing else of slop's,
+	// so it holds no store, credential or door; principals stay in pkg/commands.
+	{"eval's worker package imports no domain, capability, runtime, command, door or host", jseval, concat(without(core, "pkg/authz", "pkg/rt", "pkg/ids"), domains, caps, runtime, commands, doors, host)},
 	{"only the host (and cmd/) builds doors", concat(core, domains, caps, runtime, table, commands), doors},
 	{"only cmd/ imports the host", concat(core, domains, caps, runtime, table, commands, doors), host},
 	{"commands are installed by the host and reached through the table, not imported by doors, domains, capabilities or the runtime", concat(core, domains, caps, runtime, table, doors), commands},

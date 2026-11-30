@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -67,11 +68,22 @@ func (s *Door) apiCall(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.Verbs.Call(ctx, p, name, args)
 	if err != nil {
-		e := verbs.AsError(err)
-		httpx.JSON(w, e.Status(), map[string]any{"error": e})
+		writeError(w, verbs.AsError(err))
 		return
 	}
 	httpx.JSON(w, 200, map[string]any{"result": res})
+}
+
+// writeError answers a verb's error with its status; a refusal that says
+// when to come back (extra.retry_after, in seconds: eval's slots) sets
+// Retry-After.
+func writeError(w http.ResponseWriter, e *verbs.Error) {
+	if m, ok := e.Extra.(map[string]any); ok {
+		if s, ok := m["retry_after"]; ok {
+			w.Header().Set("Retry-After", fmt.Sprint(s))
+		}
+	}
+	httpx.JSON(w, e.Status(), map[string]any{"error": e})
 }
 
 // apiStream runs a stream verb for a caller that accepts text/event-stream:
@@ -109,8 +121,7 @@ func (s *Door) apiStream(ctx context.Context, w http.ResponseWriter, p access.Pr
 	defer mu.Unlock()
 	switch {
 	case err != nil && !started:
-		e := verbs.AsError(err)
-		httpx.JSON(w, e.Status(), map[string]any{"error": e})
+		writeError(w, verbs.AsError(err))
 	case err != nil:
 		send("error", map[string]any{"error": verbs.AsError(err)})
 	case !started:

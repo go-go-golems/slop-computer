@@ -50,7 +50,9 @@ func newHarness(t *testing.T) *harness {
 // is built.
 func newHarnessWith(t *testing.T, change func(*config.Config)) *harness {
 	t.Helper()
-	cfg := &config.Config{Local: true, Data: t.TempDir(), Listen: "127.0.0.1:18399", AdminEmails: []string{"admin@example.com"}}
+	// Eval workers small, so tests that exhaust one are quick and light.
+	cfg := &config.Config{Local: true, Data: t.TempDir(), Listen: "127.0.0.1:18399", AdminEmails: []string{"admin@example.com"},
+		Eval: config.Eval{MemoryMB: 128}}
 	if change != nil {
 		change(cfg)
 	}
@@ -66,6 +68,7 @@ func newHarnessWith(t *testing.T, change func(*config.Config)) *harness {
 	}
 	k := env.K
 	t.Cleanup(k.Close)
+	t.Cleanup(env.Eval.Close)
 	srv, err := Build(context.Background(), cfg, sys, env)
 	if err != nil {
 		t.Fatal(err)

@@ -14,6 +14,7 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/billing/stripe"
 	"github.com/go-go-golems/slop-computer/pkg/config"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
+	"github.com/go-go-golems/slop-computer/pkg/jseval"
 	"github.com/go-go-golems/slop-computer/pkg/kernel"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/store"
@@ -40,6 +41,10 @@ type Env struct {
 	// Verbs is the table the commands are installed in: eval and other
 	// commands that call verbs go through it.
 	Verbs *verbs.Table
+
+	// Eval is the pool of worker processes eval programs run in (nil:
+	// eval answers unavailable). The host makes it and closes it.
+	Eval *jseval.Pool
 }
 
 // What each group of commands holds (SLOP3-010 PR 4): only what it uses,
@@ -69,11 +74,12 @@ type (
 		Confirm *verbs.Confirmations
 		Cfg     *config.Config
 	}
-	// evalEnv runs programs whose calls go to Verbs as the caller; Cfg says
-	// who may (eval.access).
+	// evalEnv runs programs in Pool's workers, whose calls come back to
+	// Verbs as the caller; Cfg says who may (eval.access).
 	evalEnv struct {
 		Verbs *verbs.Table
 		Cfg   *config.Config
+		Pool  *jseval.Pool
 	}
 	// appVerbsEnv runs apps' verbs (app.verb): their calls go to Table as
 	// the caller; Cache keeps their scans per app@snapshot.

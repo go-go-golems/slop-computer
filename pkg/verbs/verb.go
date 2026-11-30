@@ -227,7 +227,10 @@ func (e *Error) Status() int {
 		return 404
 	case "conflict", "missing_blobs":
 		return 409
-	case "quota_exceeded", "budget_exceeded", "rate_limited":
+	// resource_exhausted: a program passed a limit of what it may hold (an
+	// eval's worker memory, SLOP3-029; an app's verb files): like the
+	// others here, the caller should ask for less, not retry as is.
+	case "quota_exceeded", "budget_exceeded", "rate_limited", "resource_exhausted":
 		return 429
 	case "unavailable":
 		return 503

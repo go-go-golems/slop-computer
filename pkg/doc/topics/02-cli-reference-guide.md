@@ -152,8 +152,9 @@ error: <code>: <message>
 
 - **code** is stable (`invalid_argument`, `unauthenticated`,
   `permission_denied`, `not_found`, `conflict`, `missing_blobs`,
-  `quota_exceeded`, `rate_limited`, `unavailable`, `upstream_error`,
-  `eval_error`, `internal`, …). Branch on it, not on the message.
+  `quota_exceeded`, `rate_limited`, `resource_exhausted`, `unavailable`,
+  `upstream_error`, `eval_error`, `internal`, …). Branch on it, not on the
+  message.
 - **message** says what happened. Some messages repeat the code
   (`conflict: conflict: tasks/t1 is at version 2, not 1`).
 - **trace** lines, on access errors, are the facts that decided: your
@@ -163,8 +164,9 @@ error: <code>: <message>
 Over HTTP the same error is `{"error": {"code", "message", "trace",
 "extra"}}` with a status from the code (400 `invalid_argument`, 401
 `unauthenticated`, 403 `permission_denied`, 404 `not_found`, 409 `conflict` and
-`missing_blobs`, 429 `quota_exceeded`/`rate_limited`, 503 `unavailable`, 500
-otherwise). `extra` carries details some verbs add, such as where a ref is
+`missing_blobs`, 429 `quota_exceeded`/`rate_limited`/`resource_exhausted`,
+503 `unavailable`, 500 otherwise). A 429 that says when to come back has a
+`Retry-After` header and `extra.retry_after` (seconds). `extra` carries details some verbs add, such as where a ref is
 now after a `conflict`; the CLI prints only code, message and trace, so call
 the verb from `slop eval` when you need `extra`.
 
@@ -233,6 +235,30 @@ The rules:
   program cannot run them.
 - A `.ts` file, or `--ts`, is TypeScript (types are stripped).
 - A program has 60 seconds; then it fails with `unavailable: eval timed out`.
+  The limits below are the defaults; a server can change them.
+
+The program runs in a **worker process** of its own on the server, not in
+the server: it has no files, no network and no credentials, only the verbs,
+and each verb call goes back to the server and is checked as you, exactly
+as from the CLI. A program that runs out of its limits loses only its own
+run; verbs it already called have taken effect (nothing is rolled back).
+
+| Limit | Default | When it is passed |
+| --- | --- | --- |
+| Time | 60 s | `unavailable: eval timed out`, also for code stuck inside one builtin (a regular expression that backtracks) |
+| Memory | 512 MiB | `resource_exhausted: eval exceeded its memory limit (512 MiB)` |
+| Verb calls | 1000 per program | the call throws `quota_exceeded: an eval makes at most 1000 verb calls`; a call refused for its arguments (not JSON, or over 16 MiB) is not sent and does not count |
+| Program size | 256 KiB | `invalid_argument: a program is at most 256 KiB` |
+| Result, one verb's answer | 16 MiB each | `invalid_argument: eval produced a value larger than 16 MiB`; a verb whose answer is larger throws `invalid_argument` in the program |
+| Logs | 1000 lines, 1 MiB | later lines are dropped |
+| At once | 2 per credential, 6 per person | `rate_limited: eval is busy for this credential (2 at once); retry in 2 s` |
+| Started | 120 per credential per minute | `rate_limited: this credential started 120 evals in the last minute, …; retry in N s` |
+| Busy server | every worker busy for 2 s | `rate_limited: every eval worker is busy; retry in 2 s` |
+
+A `rate_limited` answer says when to retry (`extra.retry_after`, and
+`Retry-After` over HTTP); wait that long and send the same program again.
+For `resource_exhausted`, make the program hold less at once (process a
+store's documents in pages, not all in one array).
 
 ```bash
 $ slop eval -e 'try { slop.docs.get({store:"notes", path:"nope"}) } catch (e) { return {code: e.code, message: e.message} }'
