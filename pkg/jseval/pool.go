@@ -44,7 +44,7 @@ type Config struct {
 	Command  Command
 	Workers  int           // most worker processes at once (4)
 	Idle     int           // started workers kept waiting (Warm, and after each take)
-	MemoryMB int           // what a program may add to an idle worker (512)
+	MemoryMB int           // what a program may add to an idle worker (256)
 	Timeout  time.Duration // per program (60 s); the worker's CPU limit is this plus CPUMargin
 	// CPUMargin is added to Timeout for the worker's own RLIMIT_CPU (10 s),
 	// the backstop if the server's kill does not land.
@@ -65,7 +65,7 @@ func (c *Config) defaults() {
 		}
 	}
 	set(&c.Workers, 4)
-	set(&c.MemoryMB, 512)
+	set(&c.MemoryMB, 256)
 	set(&c.MaxCalls, 1000)
 	set(&c.Jobs, 100)
 	set(&c.MaxMessage, MaxMessage)

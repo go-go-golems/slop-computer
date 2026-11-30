@@ -132,7 +132,7 @@ test: false
 | `eval.access` | `everyone` | Who may run `slop eval` programs: `everyone` signed in, or `admins`. Programs run in worker processes with the limits below, so `everyone` is safe for the server; `admins` keeps `eval` to admins for other reasons |
 | `eval.workers` | 4 | The most eval worker processes at once (a program runs in one; see "eval workers" below) |
 | `eval.idle` | 1 | Started workers kept waiting, so a program does not wait for one to start (0: none) |
-| `eval.memory_mb` | 512 | What one program may add to its worker's memory (Linux: `RLIMIT_DATA`); past it, `resource_exhausted` |
+| `eval.memory_mb` | 256 | What one program may add to its worker's memory (Linux: `RLIMIT_DATA`); past it, `resource_exhausted` |
 | `eval.timeout_s` | 60 | Seconds per program; its worker's CPU limit is this plus 10 |
 | `eval.max_calls` | 1000 | Verb calls per program |
 | `eval.slots.per_credential`, `.per_person`, `.per_minute` | 2, 6, 120 | One caller's share: programs at once per credential (a delegate or a browser session) and per person (an admin's is `eval.workers`), and programs started per credential per minute; past them, `rate_limited` with `Retry-After` |
@@ -265,8 +265,12 @@ open files but their pipes, their own memory, CPU and file limits, and the
 kernel's out-of-memory killer pointed at them first. They live in the
 server's container, so size the container for them: `eval.workers` ×
 (`eval.memory_mb` + about 64 MiB an idle worker holds) must fit beside the
-server. With the defaults that is 4 × 576 MiB ≈ 2.3 GiB; a pod with a
-2 GiB limit should lower `eval.workers` to 2 or `eval.memory_mb` to 256. At
+server. With the defaults that is at most 4 × 320 MiB ≈ 1.25 GiB, which fits
+beside the server in a 2 GiB pod; a smaller pod should lower `eval.workers`
+to 2. This is the worst case, all workers at their limit at once: an idle
+worker holds about 60 MiB, one stays warm, and the others start only while
+that many programs run. Raise `eval.memory_mb` for programs that hold large
+files or results in memory. At
 start the server warns when the workers do not fit in 3/4 of the
 container's memory (cgroup v2 `memory.max`), and on macOS, where a worker's
 memory is bounded only by a watchdog.
