@@ -1,0 +1,113 @@
+## 10. Roots, and an API where widening cannot be written
+
+The escalation in 5.1 is not a one-off. The line that causes it, `PersonAs(ctx, v.Payer, "app:"+app)` (`platform.go:45`), is one instance of a pattern the code repeats dozens of times. This section names the pattern, then shows an API in which it cannot be written at all, and lists the few places where authority legitimately changes hands.
+
+### 10.1 Why the same bug keeps appearing
+
+Three properties of today's API make the faulty line easy to write and wrong by default. The counts are for non-test code under `pkg/` at `5f1253a` (`scripts/04-authority-sites/count.sh`, output `count.out`):
+
+1. **Authority can be rebuilt from an identifier.** 17 calls of `PersonAs` or `PersonPrincipal` and 6 `access.Principal{…}` literals turn a string into a principal. The result carries the person's whole authority, and whatever the original credential was limited to is gone.
+2. **Limits are fields patched on after construction.** 10 places assign `Kind`, `Scopes`, `TokenID`, `Via` or `Trusted` on a principal that already exists (`web.go:56`, `apitoken.go:41`, `actors/modules.go:200,211`, `api.go:41,43,55`, `mcp.go:86`, `eval.go:47`, `appverbs.go:227`). A rebuild that forgets a patch widens, which is exactly what `platform.go` does.
+3. **Nothing proves that a check ran.** The store accepts a `store.Who{ID, Via, Level, Code}` that its caller fills in (`pkg/store/turn.go:15-23`), and 10 sites build one by hand. `Level` feeds `slop_level()` in SQL rules, and `Code` is the right to change app code.
+
+All three come down to one thing: **authority is data that any package can write**, instead of a value that only the access layer can produce and that can only get smaller.
+
+One part of slop already does it right. `authz.CodeRight` has an unexported field, so no other package can write `CodeRight{ok: true}` (`pkg/authz/code.go:10-21`). Its exported `KernelCodeRight()`, though, can still be called from anywhere.
+
+### 10.2 The grammar
+
+Make `Principal` opaque (no exported fields, no exported constructor) and give it only operations that keep or shrink authority. Then every principal in the running system is a term of this small grammar:
+
+```text
+P ::= Root(credential)       made only by identity, the actor runtime and the kernel
+    | P.Narrow(link)         meet with the link's limits: never more than P
+    | P.Through(step)        a label: the same authority
+    | P.Via(door)            a label: the same authority
+    | As(admin P, subject)   identity only: admin-gated, logged, read-only by default
+```
+
+```go
+package access
+
+type Principal struct { // no exported fields (section 8.1 shows them exported for reading)
+    subject Subject; cred Cred; chain []Delegate
+    door string; steps []string; cause *Cause
+}
+
+func (p Principal) Narrow(d Delegate) (Principal, error) // limits = p.Limits() ⊓ d.Limits
+func (p Principal) Through(step string) Principal
+func (p Principal) Via(door string) Principal
+
+// A Minter makes roots. host.New creates the only ones and hands them to
+// identity (credentials), the actor runtime (Self) and the kernel (system).
+type Minter struct{ _ [0]func() }
+func (Minter) Root(s Subject, c Cred, chain []Delegate) Principal
+```
+
+The guarantee "no term has more authority than its root" then lives in one function, `Limits.Meet`. A property test covers it (section 13), and everything else follows from construction.
+
+### 10.3 Permits: proof that a check ran
+
+```go
+// Only Decide makes one; its fields are unexported.
+type Permit struct { p Principal; store string; level rt.Level; effect Effect }
+
+func (c *Checker) Decide(ctx context.Context, p Principal, op Op) (Permit, Decision)
+
+// pkg/store: a turn needs a permit for this store instead of a Who.
+func (s *Store) Do(ctx context.Context, pm access.Permit, fn func(*Turn) error) (Rev, error)
+```
+
+- The identity in the log, the level `slop_level()` sees, and the right to change app code all come out of the permit. The 10 hand-filled `Who` sites stop compiling and are rewritten to ask `Decide`.
+- `Table.Call` calls `Decide` and hands the permit to `Run`. Section 8.4 said `Run` gets "the decision"; a permit is that decision made unforgeable.
+- `CodeRight` folds into the permit: `code.push` is an action like any other.
+
+### 10.4 Storing principals, and imagining them
+
+- **Refs.** A view, an alarm or a queued event cannot keep a live `Principal` across a restart. It keeps an `access.Ref`, a sealed reference to the credential and its chain. `identity.Resume(ref)` reloads exactly those rows. A revoked or expired link fails, and nothing can widen, because the limits come from the rows rather than from whoever calls `Resume`.
+- **What-ifs.** `explain` asks "what would @member get?" with an `access.WhatIf`, a separate type. `Explain` accepts it and `Decide` does not, so a hypothetical principal can never act.
+- **No way back from a Visitor.** `Visitor` is a projection for JavaScript (8.5). No function takes a Visitor and returns a Principal. The module bridge gets `a.Principal()`.
+
+Under this API the escalating line has nothing to call. `PersonAs` is unexported inside `pkg/identity`, so the platform bridge can only pass on the event's principal, chain included, and the scopes survive.
+
+### 10.5 Roots and root switches
+
+A **root switch** is a place where code acts with authority that does not come from narrowing the caller's principal: it starts again from another root. In the grammar these are the only places where a mistake can widen authority, so each one has to earn its place. Today's code has six:
+
+| # | Switch today | Where | Verdict |
+|---|---|---|---|
+| 1 | The app acts as itself on its own store: Bea, holding `view`, calls an action, and the actor writes documents she could not (`write: self`) | own-store writes skip the rules: `pkg/actor/modules.go:315-381` | **inherent**: this is the app model; all of Grove's rules say `write: self` |
+| 2 | A reactor triggered by Bea's commit runs as `store:S` | `storeVisitor`, `pkg/actor/manager.go:355-363` | **inherent**: #1, after the commit |
+| 3 | Inside Bea's event, `use('stores')` acts as `store:S` with S's grant on C | `pkg/actor/modules.go:603` | **sometimes**: right for S's own integrations; as the default, a confused deputy (Bea steers a grant that C's owner gave to S) |
+| 4 | A trusted module with nobody behind the event reads every store with admin audience (`Trusted`) | `actAs`, `pkg/doors/actors/modules.go:195-202` | **removable**: becomes a trust delegate (below) |
+| 5 | `actor.call --as`: an admin acts as someone else | `pkg/commands/actors.go:56-79` | **removable**: a convenience; `explain` covers reads |
+| 6 | The kernel acts as `system` inside work that a request started | `pkg/kernel/apps.go:228`, `pkg/kernel/guests.go:77`, `KernelCodeRight()` | **only without a request**: startup and housekeeping |
+
+Some things look like switches but are not:
+
+- Sign-in, new guests and bearer secrets are **roots**: they create authority from a credential.
+- Alarms with nobody behind them are roots too: the store acting as itself on a timer.
+- Redeeming an invite uses the issuer's authority, given in advance and checked live.
+- A guest claim (`pkg/doors/pages/sitelinks.go:145`) combines two proofs, the user's session and the guest's signed state cookie. It belongs in `identity` as one operation that needs both.
+
+What happens to each switch:
+
+- **#1–#3 become one switch, `a.Self()`.** It is the only way an actor's code acts with the app's own authority: its store, grants to `store:S`, and delegates the app holds. It is spelled the same everywhere, so review and `grep` find every use. It carries a **cause**, the principal that triggered the event, as provenance without authority. Logs and callees then always show "S, because of Bea".
+- **`use('stores')` defaults to the caller**, narrowed by the binding (9.4). Acting as the app needs `{as: 'self'}`. This reverses the guide's first recommendation (D7). Defaulting to the caller fails safe: if Bea has no access to C, the call fails.
+- **#4 becomes a trust delegate.** `slop app trust grove system` mints a delegate whose subject is the trusting admin, held by the app (holder `app:grove`), with `effects: read` and `Admin: true`. It is live only while its subject is an admin, which is today's "current trust row" rule (`pkg/policy/modules.go:25`). With nobody behind an event, the app uses it through `a.Self().Using("trust:system")`. With a person behind the event, the module uses the event's principal (9.3). `Trusted` disappears from `Principal`.
+- **#5 stays only as `identity.As`.** It is read-only unless `--write` is passed, and logged with both people. Dropping it entirely is also fine.
+- **#6: the system root lives only in `pkg/kernel`.** Work that a request starts derives from the requester, and `KernelCodeRight` becomes unexported.
+
+After this there are three kinds of root, and nothing else:
+
+1. a **credential**: a session, a delegate (bearer, pairing, or held by a store or an app), or a new guest;
+2. **`a.Self()`**: the app acting as itself, with its cause attached;
+3. the **kernel**, unreachable from requests.
+
+### 10.6 What this does not prevent
+
+- Bugs inside `pkg/access` (`Meet`, `Decide`). That is one small package, kept small and property-tested on purpose.
+- Confused-deputy bugs in an app's own logic at `a.Self()`. slop cannot decide whether Grove should let Bea's click cause a write. It can make every such switch visible and attributed.
+- Wrong policy. Giving an app `grants.set` is a decision, not a bug class.
+- Go's escape hatches (`unsafe`, reflection). A test that checks which packages receive a `Minter` covers the realistic risk.
+

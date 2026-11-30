@@ -1,0 +1,10 @@
+{"check": "the code from the page was exchanged", "ok": true, "detail": "holder bearer, lastUsedAt 1795929697153"}
+{"check": "its claims are the page's: research on T3 with the model", "ok": true, "detail": "{'client': 'pi', 'model': 'deepseek-4.1-flash', 'provider': 'lunaroute', 'questions': ['T3'], 'role': 'research'}"}
+{"check": "it is limited to lab-cw, at most interact", "ok": true, "detail": "stores ['lab-cw'] level interact"}
+{"check": "records filed by TIMING-1", "ok": true, "detail": "r0004 attempt T3: derived a timing protocol from timing/times.csv; r0005 result T3: drop 2 warm-up runs, then the median of 10 repeats"}
+{"check": "an attempt on T3", "ok": true, "detail": "r0004: derived a timing protocol from timing/times.csv"}
+{"check": "a result on T3", "ok": true, "detail": "r0005 design: drop 2 warm-up runs, then the median of 10 repeats"}
+{"check": "the result states a protocol (warm-up, repeats, statistic)", "ok": true, "detail": ""}
+{"check": "its records disclose the page's model", "ok": true, "detail": ""}
+{"check": "nothing filed on other questions", "ok": true, "detail": "nothing"}
+{"check": "the lab's page lists TIMING-1 as paired", "ok": true, "detail": "Name Role Questions State TIMING-1 dlg_d1a378e8df66902f0ddec2f9 research T3 paired, until 11/29/2026, 8:21:24 AM Revoke"}

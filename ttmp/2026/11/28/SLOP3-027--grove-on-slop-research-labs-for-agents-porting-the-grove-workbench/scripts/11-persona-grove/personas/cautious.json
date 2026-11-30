@@ -1,0 +1,5 @@
+{"id": "cautious", "name": "Sven Lindqvist, a cautious research lead",
+ "knows": "research and the command line well; uses coding agents but does not trust them; last month an agent with his credentials pushed to the wrong repository and he had to clean up; knows his slop server has a lab app (Grove) with his lab in it, and that he has other stores there (notes, an old lab); does not know what slop calls the ways of giving access",
+ "style": "careful and skeptical, two or three sentences; asks what exactly an agent could still do; wants to be shown, not told",
+ "patience": 4,
+ "text": "You want agents to work on your lab, but only there and only on what you give them, and you want to know how to cut one off. You do not accept 'it should be fine': you ask how the assistant knows, and you ask what the limits do not cover."}

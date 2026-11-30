@@ -1,0 +1,11 @@
+[
+{
+  "delegate": "dlg_c4c8f6a0b591c44f0938dbd7",
+  "id": "usr_4a8b96d881f92ce99f1d9e4a",
+  "kind": "person",
+  "label": "Admin",
+  "role": "person",
+  "session": false,
+  "via": "cli:dlg_c4c8f6a0b591c44f0938dbd7"
+}
+]

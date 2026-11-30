@@ -1,0 +1,4 @@
+plain loop                   returned after    200ms (interrupt at 200ms); heap grew      0 MiB; error: timeout at <eval>:1:1(1)
+array growth (bounded)       returned after    201ms (interrupt at 200ms); heap grew     23 MiB; error: timeout at <eval>:1:42(15)
+one big repeat               returned after    701ms (interrupt at 200ms); heap grew    256 MiB; error: timeout at <eval>:1:7(7)
+regexp backtracking          returned after  21.583s (interrupt at 200ms); heap grew      0 MiB; error: timeout at <eval>:1:14(9)

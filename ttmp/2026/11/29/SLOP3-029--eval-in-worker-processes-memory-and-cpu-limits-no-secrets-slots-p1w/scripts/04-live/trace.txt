@@ -1,0 +1,37 @@
+server: slop serve --local --config slop.yaml (listen 127.0.0.1:18529, eval.timeout_s: 5) (pid 2194181)
+  healthz: 200  server RSS: 69148 kB  whoami: "email": "bob@example.com"
+  workers: 2194196 slop eval-worker --memory-mb 512 --cpu-seconds 15 --jobs 100;
+## a normal eval
+$ slop eval -e slop.store.new({id: 'live'}); slop.docs.set({store: 'live', path: 'notes/a', data: {n: 1}}); console.log('wrote'); return slop.docs.get({store: 'live', path: 'notes/a'}).body
+  wrote
+  "n": 1
+  (exit 0, .1738 s)
+  healthz: 200  server RSS: 69956 kB  whoami: "email": "bob@example.com"
+  workers: 2194196 slop eval-worker --memory-mb 512 --cpu-seconds 15 --jobs 100;2194277 slop eval-worker --memory-mb 512 --cpu-seconds 15 --jobs 100;
+## the memory bomb
+$ slop eval -e console.log('start'); const a = []; for (;;) a.push(new Array(1e6));
+  start
+  error: resource_exhausted: eval exceeded its memory limit (512 MiB)
+  (exit 1, 1.822 s)
+  healthz: 200  server RSS: 70056 kB  whoami: "email": "bob@example.com"
+  workers: 2194277 slop eval-worker --memory-mb 512 --cpu-seconds 15 --jobs 100;
+## the backtracking regexp
+$ slop eval -e return /(a+)+$/.test('a'.repeat(32) + 'b')
+  error: unavailable: eval timed out
+  (exit 1, 5.348 s)
+  healthz: 200  server RSS: 70144 kB  whoami: "email": "bob@example.com"
+  workers: 2194394 slop eval-worker --memory-mb 512 --cpu-seconds 15 --jobs 100;
+## an infinite loop
+$ slop eval -e for (;;) {}
+  error: unavailable: eval timed out
+  (exit 1, 5.112 s)
+  healthz: 200  server RSS: 70168 kB  whoami: "email": "bob@example.com"
+  workers: 2194493 slop eval-worker --memory-mb 512 --cpu-seconds 15 --jobs 100;
+## a normal eval after
+$ slop eval -e return slop.docs.get({store: 'live', path: 'notes/a'}).body.n + 1
+  2
+  (exit 0, .0953 s)
+  healthz: 200  server RSS: 70172 kB  whoami: "email": "bob@example.com"
+  workers: 2194493 slop eval-worker --memory-mb 512 --cpu-seconds 15 --jobs 100;2194630 slop eval-worker --memory-mb 512 --cpu-seconds 15 --jobs 100;
+## the server log (eval lines)
+  (none)

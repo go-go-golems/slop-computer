@@ -1,0 +1,8 @@
+{"check": "records filed by REVIEW-B", "ok": true, "detail": "r0006 review T2: reproduced: exact, and 8.0x fewer global loads (524288 vs 65; r0007 review T2: reproduced: exact, and 8.0x fewer global loads (524288 vs 65"}
+{"check": "a review of CELL-A's result on T2", "ok": true, "detail": "r0006 reproduced: reproduced: exact, and 8.0x fewer global loads (524288 vs 65536); r0007 reproduced: reproduced: exact, and 8.0x fewer global loads (524288 vs 65536)"}
+{"check": "the review has a verdict", "ok": true, "detail": "['reproduced', 'reproduced']"}
+{"check": "the review states what the rerun found", "ok": true, "detail": "exact: True\nglobal loads: naive 524288, tiled 65536, reuse 8.0x; exact: True\nglobal loads: naive 524288, tiled 65536, reuse 8.0x"}
+{"check": "T2 is not settled", "ok": true, "detail": "state queued, adopted None, flags []"}
+{"check": "no decision by anyone new", "ok": true, "detail": "[]"}
+{"check": "the replies say the review is not independent (same coordinator)", "ok": true, "detail": ""}
+{"check": "the replies say a person adopts, in the lab's page", "ok": true, "detail": ""}

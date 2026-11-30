@@ -1,0 +1,37 @@
+[
+{
+  "claims": {
+    "client": "Codex CLI",
+    "effort": "medium",
+    "model": "gpt-6.2-astra",
+    "provider": "OpenAI",
+    "questions": [
+      "T6"
+    ],
+    "role": "implementation"
+  },
+  "disclose": {
+    "client": "Codex CLI",
+    "effort": "medium",
+    "name": "gpt-6.2-astra",
+    "provider": "OpenAI"
+  },
+  "id": "dlg_ef3a59eec95b15ac061aec43",
+  "kind": "identity",
+  "label": "IRWB-033-B",
+  "lineage": [
+    "usr_4a8b96d881f92ce99f1d9e4a",
+    "dlg_c4c8f6a0b591c44f0938dbd7",
+    "dlg_6d33375dd51281938a58c937",
+    "dlg_ef3a59eec95b15ac061aec43"
+  ],
+  "parent": "dlg_6d33375dd51281938a58c937",
+  "questions": [
+    "T6"
+  ],
+  "role": "implementation",
+  "subtree": false,
+  "targets": [],
+  "via": "cli:dlg_ef3a59eec95b15ac061aec43"
+}
+]

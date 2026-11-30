@@ -1,0 +1,73 @@
+== default (d2, lab-cw, olga) -> interact
+  1. audience member (usr_ada)
+  2. [give] owner of lab-cw
+  3. delegate d1 (coordinator) allows lab-cw up to admin
+  4. delegate d2 (CELL-B) allows lab-cw up to interact
+  5. level = min(owner, interact) = interact
+== session lab-cw -> owner
+  1. audience member (usr_ada)
+  2. [give] owner of lab-cw
+  3. level = min(owner, owner) = owner
+== session kitchen olga -> interact
+  1. audience member (usr_ada)
+  2. [give] grant usr_ada interact on kitchen (direct), issued by usr_olga
+  3. level = min(interact, owner) = interact
+== session kitchen no olga -> none
+  1. audience member (usr_ada)
+  2. [cut] grant usr_ada interact on kitchen ignored: its issuer usr_olga no longer holds interact
+  3. no source gives anything on kitchen
+  4. level = min(none, owner) = none
+== d2 kitchen olga -> none
+  1. audience member (usr_ada)
+  2. [give] grant usr_ada interact on kitchen (direct), issued by usr_olga
+  3. delegate d1 (coordinator) allows kitchen up to admin
+  4. [cut] delegate d2 (CELL-B) is not for kitchen
+  5. level = min(interact, none) = none
+== d2 kitchen no olga -> none
+  1. audience member (usr_ada)
+  2. [cut] grant usr_ada interact on kitchen ignored: its issuer usr_olga no longer holds interact
+  3. no source gives anything on kitchen
+  4. delegate d1 (coordinator) allows kitchen up to admin
+  5. [cut] delegate d2 (CELL-B) is not for kitchen
+  6. level = min(none, none) = none
+== d2 lab-cw no olga (default + untick) -> interact
+  1. audience member (usr_ada)
+  2. [give] owner of lab-cw
+  3. delegate d1 (coordinator) allows lab-cw up to admin
+  4. delegate d2 (CELL-B) allows lab-cw up to interact
+  5. level = min(owner, interact) = interact
+== exp1 admin d1 kitchen no Admin -> interact
+  1. audience admin (usr_ada)
+  2. [cut] audience lowered to member: the chain lacks Admin
+  3. [give] grant usr_ada interact on kitchen (direct), issued by usr_olga
+  4. delegate d1 (coordinator) allows kitchen up to admin
+  5. level = min(interact, admin) = interact
+== exp1 admin d1 kitchen with Admin -> admin
+  1. audience admin (usr_ada)
+  2. [give] admins are admin on every store
+  3. [give] grant usr_ada interact on kitchen (direct), issued by usr_olga
+  4. delegate d1 (coordinator) allows kitchen up to admin
+  5. level = min(admin, admin) = admin
+== admin d2 lab-cw d1 with Admin -> interact
+  1. audience admin (usr_ada)
+  2. [cut] audience lowered to member: the chain lacks Admin
+  3. [give] owner of lab-cw
+  4. delegate d1 (coordinator) allows lab-cw up to admin
+  5. delegate d2 (CELL-B) allows lab-cw up to interact
+  6. level = min(owner, interact) = interact
+== admin session kitchen (empty chain) -> admin
+  1. audience admin (usr_ada)
+  2. [give] admins are admin on every store
+  3. [cut] grant usr_ada interact on kitchen ignored: its issuer usr_olga no longer holds interact
+  4. level = min(admin, owner) = admin
+== exp3 d2 lab-cw d1 revoked -> none
+  1. audience member (usr_ada)
+  2. [give] owner of lab-cw
+  3. [cut] delegate d1 (coordinator) has ended: revoked
+  4. [cut] delegate d2 (CELL-B) has ended: its parent d1 was revoked
+  5. level = min(owner, none) = none
+== d1 lab-cw -> admin
+  1. audience member (usr_ada)
+  2. [give] owner of lab-cw
+  3. delegate d1 (coordinator) allows lab-cw up to admin
+  4. level = min(owner, admin) = admin

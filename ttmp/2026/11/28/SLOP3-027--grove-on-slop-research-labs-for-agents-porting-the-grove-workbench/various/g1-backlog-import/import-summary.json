@@ -1,0 +1,40 @@
+{
+  "parsed": {
+    "questions": 79,
+    "links": 26,
+    "directions": 2,
+    "settled": 38
+  },
+  "dry": {
+    "counts": {
+      "config.set": 1,
+      "question.put": 79,
+      "record.add": 38,
+      "link.add": 26,
+      "direction.add": 2
+    },
+    "writes": 147,
+    "errors": []
+  },
+  "applied": {
+    "steps": 146,
+    "counts": {
+      "config.set": 1,
+      "question.put": 79,
+      "record.add": 38,
+      "link.add": 26,
+      "direction.add": 2
+    },
+    "writes": 147
+  },
+  "check": [],
+  "states": {
+    "idea": 19,
+    "done": 38,
+    "queued": 6,
+    "prep": 3,
+    "decision": 3,
+    "ready": 8,
+    "running": 2
+  }
+}

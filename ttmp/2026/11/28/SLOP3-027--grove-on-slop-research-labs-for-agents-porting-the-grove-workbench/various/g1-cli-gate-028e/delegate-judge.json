@@ -1,0 +1,29 @@
+{
+  "admin": false,
+  "budget": 100000,
+  "canDelegate": false,
+  "claims": {
+    "grove": {
+      "model": "Claude Opus 5.5",
+      "provider": "Anthropic",
+      "questions": [
+        "T6"
+      ],
+      "role": "review"
+    }
+  },
+  "createdAt": 1795921842202,
+  "effects": "write",
+  "expiresAt": 1796008241585,
+  "holder": "bearer",
+  "id": "dlg_757478bb0d623689626c6b9a",
+  "issuedBy": "usr_4a8b96d881f92ce99f1d9e4a",
+  "maxLevel": "interact",
+  "name": "judge",
+  "parent": "dlg_6d33375dd51281938a58c937",
+  "spent": 0,
+  "stores": [
+    "lab-cw"
+  ],
+  "subject": "usr_4a8b96d881f92ce99f1d9e4a"
+}

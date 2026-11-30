@@ -1,0 +1,27 @@
+{
+  "admin": false,
+  "budget": 100000,
+  "canDelegate": true,
+  "claims": {
+    "grove": {
+      "client": "Claude Code",
+      "model": "Claude Opus 5.5",
+      "provider": "Anthropic",
+      "role": "coordinator"
+    }
+  },
+  "createdAt": 1795921841585,
+  "effects": "write",
+  "expiresAt": 1796008241585,
+  "holder": "bearer",
+  "id": "dlg_6d33375dd51281938a58c937",
+  "issuedBy": "usr_4a8b96d881f92ce99f1d9e4a",
+  "maxLevel": "admin",
+  "name": "coordinator",
+  "parent": "dlg_c4c8f6a0b591c44f0938dbd7",
+  "spent": 0,
+  "stores": [
+    "lab-cw"
+  ],
+  "subject": "usr_4a8b96d881f92ce99f1d9e4a"
+}

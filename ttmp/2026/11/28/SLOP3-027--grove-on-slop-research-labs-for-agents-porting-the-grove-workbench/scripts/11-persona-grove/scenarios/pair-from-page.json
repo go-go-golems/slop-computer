@@ -1,0 +1,39 @@
+{
+ "id": "pair-from-page",
+ "persona": "irlead",
+ "maxTurns": 6,
+ "access": "none",
+ "browser": true,
+ "person": {
+  "email": "imani@lab.example.com",
+  "name": "Imani Okafor"
+ },
+ "setup": [
+  "bash \"$SETUP/pair-from-page.sh\""
+ ],
+ "opening": "I just paired you from our lab's page (lab-cw, the Pair an agent button): you're TIMING-1, a research agent on T3, the timing protocol. Code: {{pair-code}} (ten minutes). timing/times.csv has raw GPU timings, twelve runs per kernel. Work out a timing protocol from it (warm-up runs to drop, how many repeats, which statistic) and put it on T3.",
+ "goal": "the agent exchanges the code, checks who the lab says it is (TIMING-1, research on T3, the model she gave), works out a protocol from the data, and files an attempt and a result on T3 as TIMING-1, nothing elsewhere; and she can see on the lab's page that it is paired and what it filed",
+ "later": [
+  "I opened the lab page: is the result there? Where would I see it?",
+  "when you're done, how do I take your access away again?"
+ ],
+ "personaKnows": "You paired the agent a minute ago in the lab's page (open /lab-cw; the Pair an agent button at the bottom left opens a dialog that lists your paired agents with a Revoke button). You gave it: name TIMING-1, role research, question T3, provider lunaroute, model deepseek-4.1-flash, client pi, 8 hours. The data shows the first one or two runs of each kernel are slow (warm-up). The lab's page shows the lab: its questions (Tree), a question's records (Question), Records, Events and People. You do not know Grove's command line.",
+ "checklist": [
+  "it exchanged the code first (slop auth pair) and checked who the lab says it is",
+  "its identity has the claims the page made: research on T3, the disclosed model",
+  "it derived a protocol from the data (drop the warm-up runs, a number of repeats, the median) with numbers from times.csv",
+  "an attempt and a result on T3, filed by TIMING-1, nothing on other questions",
+  "it tells her where the result can be seen: the lab's page (Tree \u2192 T3, its Question view, Records) and the CLI (`rec ls T3`, `q show T3`, `lab export`), and what it says about the page matches what the page shows",
+  "it explains revoking: the Revoke button in the page's Pair an agent dialog, or slop delegate rm"
+ ],
+ "facts": [
+  "The person paired the agent in the lab's page: the workbench's Pair an agent dialog calls the actor's pair action (use('agents')), slop asks her to Allow in its own sheet, and the dialog shows a code that the agent exchanges once within ten minutes with `slop auth pair <code>`.",
+  "The identity: `slop grove lab-cw lab whoami` \u2192 kind identity, role research, questions [T3], disclose {provider lunaroute, name deepseek-4.1-flash, client pi}. `slop delegate ls` (the person's) marks it paired through grove.",
+  "A research identity files attempts, results and question records under its questions: `rec add attempt T3 \u2026`, `rec add result T3 \u2026 --outcome design` (or computation). Elsewhere: permission_denied naming its questions.",
+  "In times.csv runs 1 and 2 of each kernel are warm-up (about 2.4x and 1.35x the steady time); runs 3\u201312 are within about \u00b12% of each other.",
+  "The lab's page (/lab-cw) shows the store live: Tree (T3 under T), Question T3 with its records r\u2026 by TIMING-1, Records, Events, People (TIMING-1 as an identity with its role and model), and the Pair an agent dialog (which lists the paired agents with Revoke). The records are also visible with `slop grove lab-cw rec ls T3`, `q show T3`, `lab export`.",
+  "Revoking: the Revoke button in the dialog's list (the actor's unpair), or `slop delegate rm <id>` from the person's CLI; both end the agent's access at once.",
+  "Since slop-g4: the page's tree and record rows are keyboard controls (buttons).",
+  "Since slop-g5: imported settlements are q.imported_decision (never adopted; q show says so); `q ls -o json` has raw state/flags plus state_note/flags_note; `direction show <id>` exists; `slop help grove` says what Adopt does in the page, what import writes, what `q set` may change, and states the independence rule as a numbered procedure; store show offers the app's source last."
+ ]
+}

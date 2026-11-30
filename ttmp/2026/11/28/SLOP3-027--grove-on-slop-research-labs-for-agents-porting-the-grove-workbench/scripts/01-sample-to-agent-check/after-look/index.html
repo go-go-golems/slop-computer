@@ -1,0 +1,69 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Counter chat</title>
+<p>Counter: <b id="count">0</b></p>
+<div id="log"></div>
+<form id="f" hidden><input id="q" size="50"> <button>Send</button> <button type="button" id="stop">Stop</button></form>
+<script>
+const $ = (id) => document.getElementById(id);
+let count = 0;
+const say = (who, text) => { const p = document.createElement('p'); p.textContent = who + ': ' + text; $('log').append(p); return p; };
+
+const SYSTEM = 'You help the person with a counter. Use the tools to read or change it. Answer in one sentence.';
+const TIER = 'default';
+let current = null;      // the message in flight: the tools route to it
+let sample = null;
+// a small picture to look at: a red square drawn on a canvas
+const picture = () => new Promise(res => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = 'red'; g.fillRect(8, 8, 48, 48); c.toBlob(res, 'image/png'); });
+
+// Registered once, at open; they run for whichever message is in flight.
+const tools = [
+  { name: 'get', description: 'Returns the counter value.', execute: () => count },
+  { name: 'add', description: 'Adds n to the counter. Returns the new value.',
+    inputSchema: { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] },
+    execute: (input) => {
+      if (!current) throw new Error('no message is running in this page');
+      count += Number(input.n) || 0; $('count').textContent = count; return count;
+    } },
+  { name: 'look',
+    description: 'Shows one attached image (by its number in the context) to a model that sees images and returns its answer to your question.',
+    inputSchema: { type: 'object', properties: { image: { type: 'number' }, question: { type: 'string' } }, required: ['image', 'question'] },
+    execute: async ({ image, question }, { signal }) => {
+      const blob = current && current.images[Number(image) - 1];
+      if (!blob) throw new Error('there is no attached image ' + image);
+      const r = await sample(String(question), { images: [blob], modelTier: 'quick', cache: false, signal });
+      return r.text;
+    } },
+];
+
+(async () => {
+  sample = await claude.use('sample');
+  const agent = await claude.use('agent');
+  const lim = agent && await agent.limits();
+  if (!lim || !lim.available) { say('page', 'The model is not available here.'); return; }
+  // Tier, model and effort are fixed when a session opens, so they are part of its key.
+  const session = await agent.open(['counter-look', 'main', TIER].join(':'), { title: 'Counter', system: SYSTEM, modelTier: TIER, tools });
+  // The server kept the conversation: after a reload, show it instead of starting over.
+  if (!session.fresh) for (const m of await session.history()) {
+    if (m.role === 'user' || m.role === 'assistant') say(m.role === 'user' ? 'you' : 'agent', m.text);
+  }
+  $('f').hidden = false;
+  $('stop').onclick = () => current && current.ctl.abort();
+  $('f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const text = $('q').value.trim(); if (!text || current) return;
+    $('q').value = ''; say('you', text);
+    const out = say('agent', '…');
+    current = { ctl: new AbortController(), images: [await picture()] };
+    try {
+      // Only this message and the state now: the server has everything before it.
+      const r = await session.send(text, { context: '[page state now] The counter is ' + count + '.\n[attached] 1. square.png', signal: current.ctl.signal,
+        onText: ({ text }) => { out.textContent = 'agent: ' + text; } });
+      out.textContent = 'agent: ' + r.text;
+    } catch (e) {
+      out.textContent = 'agent: ' + (e.text || '') + ' [' + e.code + ': ' + e.message + ']';
+    } finally { current = null; }
+  };
+  window.addEventListener('pagehide', () => session.close());
+})();
+</script>

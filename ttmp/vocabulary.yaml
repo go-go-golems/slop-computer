@@ -55,6 +55,12 @@ topics:
       description: Docs, help entries and their discoverability
     - slug: cli
       description: The slop command-line client
+    - slug: slop
+      description: slop v3 platform
+    - slug: eval
+      description: the eval verb and JavaScript evaluation
+    - slug: sandbox
+      description: process and runtime sandboxing
 docTypes:
     - slug: design-doc
       description: Structured rationale and architecture notes

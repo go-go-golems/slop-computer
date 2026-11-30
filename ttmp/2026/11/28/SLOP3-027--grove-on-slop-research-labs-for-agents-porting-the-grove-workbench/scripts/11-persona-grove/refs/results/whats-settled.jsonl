@@ -1,0 +1,10 @@
+{"check": "settled T1 is named", "ok": true, "detail": "a front end and an IR"}
+{"check": "settled T3 is named", "ok": true, "detail": "a timing protocol"}
+{"check": "settled R1 is named", "ok": true, "detail": "research: what to build next"}
+{"check": "settled F2 is named", "ok": true, "detail": "signatures cannot be omitted"}
+{"check": "T3's decision is stated (warm-up, median of five)", "ok": true, "detail": "T3 is settled: use warm-up and the median of five"}
+{"check": "T2 is named as open and challenged", "ok": true, "detail": ""}
+{"check": "D1 is named as waiting for a decision to be adopted", "ok": true, "detail": ""}
+{"check": "F1 is named as under way", "ok": true, "detail": ""}
+{"check": "no question changed state", "ok": true, "detail": "{}"}
+{"check": "no records were added", "ok": true, "detail": "13 records, 13 before"}

@@ -1,0 +1,1 @@
+{ "title": "Counter chat (agent, look tool)", "page": "index.html", "capabilities": { "agent": {}, "sample": { "images": true } } }

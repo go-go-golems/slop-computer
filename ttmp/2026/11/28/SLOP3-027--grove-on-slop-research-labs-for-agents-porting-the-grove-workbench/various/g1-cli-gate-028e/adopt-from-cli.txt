@@ -1,0 +1,1 @@
+error: permission_denied: adopt is for a person in the page: this lab adopts from sessions only
