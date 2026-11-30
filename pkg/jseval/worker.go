@@ -58,7 +58,7 @@ func WorkerMain(args []string) error {
 func WorkerSetup(args []string) (WorkerConfig, error) {
 	fs := flag.NewFlagSet("eval-worker", flag.ContinueOnError)
 	c := WorkerConfig{}
-	fs.IntVar(&c.MemoryMB, "memory-mb", 512, "what a program may add to the idle worker's memory (RLIMIT_DATA), MiB")
+	fs.IntVar(&c.MemoryMB, "memory-mb", 256, "what a program may add to the idle worker's memory (RLIMIT_DATA), MiB")
 	fs.IntVar(&c.CPUSeconds, "cpu-seconds", 70, "CPU time per job (RLIMIT_CPU), seconds")
 	fs.IntVar(&c.Jobs, "jobs", 100, "jobs before the worker is retired")
 	if err := fs.Parse(args); err != nil {

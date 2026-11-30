@@ -80,7 +80,7 @@ type Eval struct {
 	Workers int `yaml:"workers"`
 	// Idle is how many started workers wait for a program (1; 0: none).
 	Idle *int `yaml:"idle"`
-	// MemoryMB is what a program may add to an idle worker's memory (512):
+	// MemoryMB is what a program may add to an idle worker's memory (256):
 	// RLIMIT_DATA on Linux, and the heap watchdog's limit.
 	MemoryMB int `yaml:"memory_mb"`
 	// TimeoutS bounds one program, in seconds (60); the worker's CPU limit
@@ -178,7 +178,7 @@ func (c *Config) Defaults() {
 	for _, f := range []struct {
 		v *int
 		d int
-	}{{&e.Workers, 4}, {&e.MemoryMB, 512}, {&e.TimeoutS, 60}, {&e.MaxCalls, 1000},
+	}{{&e.Workers, 4}, {&e.MemoryMB, 256}, {&e.TimeoutS, 60}, {&e.MaxCalls, 1000},
 		{&e.Slots.PerCredential, 2}, {&e.Slots.PerPerson, 6}, {&e.Slots.PerMinute, 120}} {
 		if *f.v == 0 {
 			*f.v = f.d

@@ -45,7 +45,7 @@ func TestEvalConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := c.Eval
-	if e.Workers != 4 || *e.Idle != 1 || e.MemoryMB != 512 || e.TimeoutS != 60 || e.MaxCalls != 1000 ||
+	if e.Workers != 4 || *e.Idle != 1 || e.MemoryMB != 256 || e.TimeoutS != 60 || e.MaxCalls != 1000 ||
 		e.Slots != (EvalSlots{PerCredential: 2, PerPerson: 6, PerMinute: 120}) {
 		t.Fatalf("defaults: %+v idle %d", e, *e.Idle)
 	}
