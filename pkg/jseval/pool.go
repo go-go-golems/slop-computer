@@ -552,6 +552,7 @@ func (p *Pool) start() (*worker, error) {
 	w := &worker{cmd: cmd, dir: dir, stdin: inW, w: NewWriter(inW), msgs: make(chan *Msg, 16), readDone: make(chan struct{}), dead: make(chan struct{}), exited: make(chan struct{}), stderr: &head{max: 8 << 10}}
 	cmd.Stderr = w.stderr
 	cmd.SysProcAttr = sysProcAttr()
+	closeInheritedOnExec()
 	err = cmd.Start()
 	_, _ = inR.Close(), outW.Close() // the worker's ends
 	if err != nil {

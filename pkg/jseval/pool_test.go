@@ -206,6 +206,13 @@ func TestWorkerEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer held.Close()
+	// And one without close-on-exec, as a server inherits from whatever
+	// started it (dup does not set FD_CLOEXEC): os/exec alone would pass it on.
+	inherited, err := syscall.Dup(int(held.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(inherited)
 	t.Setenv("SLOP_TEST_SECRET", "must-not-leak")
 	p := testPool(t, "probe", nil)
 	res, err := p.Run(context.Background(), Job{Source: "", Verbs: whoamiVerbs}, answer)
