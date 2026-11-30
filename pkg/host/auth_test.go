@@ -11,7 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/config"
+	"github.com/go-go-golems/slop-computer/pkg/identity"
 )
 
 func TestDeviceLoginWhoamiRevoke(t *testing.T) {
@@ -67,30 +70,39 @@ func TestDeviceLoginWhoamiRevoke(t *testing.T) {
 	}
 	res := who["result"].(map[string]any)
 	person := res["person"].(map[string]any)
-	if person["role"] != "admin" || res["kind"] != "token" {
+	if person["role"] != "admin" || res["kind"] != "delegate" {
 		t.Fatalf("whoami result: %v", res)
 	}
-
-	// A token cannot mint a token with more scopes: make a read-only one first.
-	st, made := api(t, h, token, "token.new", map[string]any{"name": "ro", "scopes": "read", "days": 1})
-	if st != 200 {
-		t.Fatalf("token.new: %d %v", st, made)
+	// The login is a root delegate minted by the approving session: the
+	// scopes became its limits, and it may delegate as a token could.
+	rows := h.call(token, "delegate.ls", nil).([]any)
+	login := rows[0].(map[string]any)
+	if len(rows) != 1 || login["id"] != tok["tokenId"] || !strings.HasPrefix(login["id"].(string), "dlg_") || login["parent"] != nil ||
+		login["holder"] != "bearer" || login["effects"] != "govern" || login["admin"] != true || login["canDelegate"] != true ||
+		login["name"] != "test cli" || login["issuedBy"] != person["id"] || res["delegate"] != login["id"] {
+		t.Fatalf("the device login's delegate: %v", login)
 	}
-	ro := made["result"].(map[string]any)["token"].(string)
-	st, e := api(t, h, ro, "token.new", map[string]any{"name": "escalate", "scopes": "read,write", "days": 1})
+
+	// A delegate cannot mint a wider one: make a read-only one first.
+	st, made := api(t, h, token, "delegate.new", map[string]any{"name": "ro", "effects": "read", "canDelegate": true, "days": 1})
+	if st != 200 {
+		t.Fatalf("delegate.new: %d %v", st, made)
+	}
+	ro := made["result"].(map[string]any)["secret"].(string)
+	st, e := api(t, h, ro, "delegate.new", map[string]any{"name": "escalate", "effects": "write", "days": 1})
 	if st != 403 {
 		t.Fatalf("escalation should be refused: %d %v", st, e)
 	}
-	// A read-only token cannot call a write verb.
-	st, _ = api(t, h, ro, "token.rm", map[string]any{"id": "tok_x"})
+	// A read-only delegate cannot call a write verb.
+	st, _ = api(t, h, ro, "delegate.rm", map[string]any{"id": "dlg_x"})
 	if st != 403 {
-		t.Fatalf("read token on write verb: %d", st)
+		t.Fatalf("read delegate on write verb: %d", st)
 	}
 
-	// Revoke the first token; it stops working at once.
+	// Revoke the first delegate; it stops working at once.
 	id := tok["tokenId"].(string)
-	if st, out := api(t, h, token, "token.rm", map[string]any{"id": id}); st != 200 {
-		t.Fatalf("token.rm: %d %v", st, out)
+	if st, out := api(t, h, token, "delegate.rm", map[string]any{"id": id}); st != 200 {
+		t.Fatalf("delegate.rm: %d %v", st, out)
 	}
 	if st, _ := api(t, h, token, "whoami", map[string]any{}); st != 401 {
 		t.Fatalf("revoked token still works: %d", st)
@@ -125,14 +137,18 @@ func TestSignupRoles(t *testing.T) {
 	if created || m2.ID != m.ID {
 		t.Fatalf("second sign-in made a new person")
 	}
-	// Disabling revokes tokens.
-	_, tk, _ := h.k.People.CreateToken(ctx, m.ID, "x", []string{"read"}, 1)
+	// Disabling revokes delegates.
+	tk, _, err := h.k.People.Mint(ctx, accesstest.Person(m, "test"), identity.DelegateSpec{Name: "x",
+		Limits: access.ScopeLimits([]string{"read"}, 0), Lifetime: identity.Day})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := h.k.People.SetRole(ctx, a.ID, "test", m.ID, "disabled"); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := h.k.People.Token(ctx, tk.ID)
+	got, _ := h.k.People.Delegate(ctx, tk.ID)
 	if got.RevokedAt == nil {
-		t.Fatalf("disabling did not revoke the token")
+		t.Fatalf("disabling did not revoke the delegate")
 	}
 }
 

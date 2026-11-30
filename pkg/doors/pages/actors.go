@@ -17,23 +17,35 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 )
 
-// viewPrincipal rebuilds the principal of a view's person (for an actor's
-// view, its event's visitor).
-func (s *Door) viewPrincipal(ctx context.Context, v *rt.View) *access.Principal {
-	if v.User == "" {
-		return nil
+// viewPrincipal is who a view acts as: a page's view resumes the
+// credential it was opened with (nobody once that ended; viewOf closes
+// such a view on its next call), an actor's turn is its event's principal.
+func (s *Door) viewPrincipal(ctx context.Context, v *rt.View) access.Principal {
+	p, _ := s.resumeView(ctx, v)
+	return p
+}
+
+// resumeView is viewPrincipal with the reason it is nobody:
+// identity.ErrUnauthenticated when the view's credential ended (signed
+// out, revoked, expired), another error when it could not be read.
+func (s *Door) resumeView(ctx context.Context, v *rt.View) (access.Principal, error) {
+	switch c := v.Cred.(type) {
+	case access.Principal:
+		return c, nil
+	case access.Ref:
+		p, err := s.People.Resume(ctx, c)
+		if err != nil {
+			return access.Principal{}, err
+		}
+		return p.Via("page"), nil
 	}
-	via := "page"
-	if v.Kind == rt.KindActor {
-		via = "actor"
-	}
-	return s.Web.PersonAs(ctx, v.User, via)
+	return access.Principal{}, nil
 }
 
 func actorFail(err error) error {
 	var ae *actor.Error
 	if errors.As(err, &ae) {
-		return &rtFail{Code: ae.Code, Message: ae.Message, Confirm: ae.Confirm}
+		return &rtFail{Code: ae.Code, Message: ae.Message, Confirm: ae.Confirm, Extra: ae.Extra}
 	}
 	return err
 }
@@ -43,9 +55,18 @@ func (s *Door) rpcSlopCall(ctx context.Context, v *rt.View, raw json.RawMessage)
 	a, err := args[struct {
 		Action string          `json:"action"`
 		Args   json.RawMessage `json:"args"`
+		// Via "agent": an assistant in the page made this call for the
+		// viewer (ctx.visitor.via.agent). The page adds it to every call
+		// its assistant's sandbox asks for; the viewer's own calls come
+		// without it. Nothing can take it off a call, because the
+		// assistant never makes the RPC itself.
+		Via string `json:"via"`
 	}](raw)
 	if err != nil {
 		return nil, err
+	}
+	if a.Via != "" && a.Via != "agent" {
+		return nil, rtErr("invalid_argument", "via is agent or absent, not %q", a.Via)
 	}
 	var in any
 	if len(a.Args) > 0 {
@@ -53,9 +74,11 @@ func (s *Door) rpcSlopCall(ctx context.Context, v *rt.View, raw json.RawMessage)
 		dec.UseNumber()
 		_ = dec.Decode(&in)
 	}
-	vis := s.A.VisitorOf(ctx, s.viewPrincipal(ctx, v), v.Target)
+	p := s.viewPrincipal(ctx, v)
+	vis := s.A.VisitorOf(ctx, p, v.Target)
 	vis.View = v.ID
-	out, err := s.A.Call(ctx, v.Target, a.Action, in, vis, "page")
+	vis.Agent = a.Via == "agent"
+	out, err := s.A.Call(ctx, v.Target, a.Action, in, p, vis, "page")
 	return out, actorFail(err)
 }
 
@@ -142,7 +165,7 @@ var apiResponseHeaders = map[string]bool{"Cache-Control": true, "Content-Type": 
 // with an API policy (SLOP3-012) answers only below its prefix, only with
 // the routes its allowlist covers, at the level its floors require, and
 // filters what the actor sends back.
-func (s *Door) serveActorRoute(w http.ResponseWriter, r *http.Request, res *resolved, p *access.Principal) bool {
+func (s *Door) serveActorRoute(w http.ResponseWriter, r *http.Request, res *resolved, p access.Principal) bool {
 	if s.A == nil || res.run.Manifest == nil || res.run.Manifest.Actor == "" {
 		return false
 	}
@@ -228,7 +251,7 @@ func (s *Door) serveActorRoute(w http.ResponseWriter, r *http.Request, res *reso
 			req.Headers[strings.ToLower(h)] = v
 		}
 	}
-	out, err := s.A.Serve(ctx, a, route, req, vis)
+	out, err := s.A.Serve(ctx, a, route, req, p, vis)
 	if err != nil {
 		var ae *actor.Error
 		code, msg := "actor_error", err.Error()
@@ -319,8 +342,7 @@ func (s *Door) serveBoundAsset(w http.ResponseWriter, r *http.Request, storeID s
 		notFound(w)
 		return
 	}
-	me := &access.Principal{Kind: access.KindStore, Store: storeID}
-	st, d, err := s.K.Open(ctx, me, b.Target, rt.LevelView, "reading", true)
+	st, d, err := s.K.Open(ctx, ref.Principal(), b.Target, rt.LevelView, "reading", true)
 	if err != nil || !d.OK {
 		notFound(w)
 		return

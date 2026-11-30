@@ -315,7 +315,7 @@ function StoreDetail({ store, row, c, toast }) {
 
 function StoreAccess({ store, toast }) {
   const [grants, e, reloadG] = useVerb('grant.ls', { store }, [store]);
-  const [links, , reloadL] = useVerb('link.ls', { store }, [store]);
+  const [links, , reloadL] = useVerb('invite.ls', { store }, [store]);
   const act = useAct(() => { reloadG(); reloadL(); }, toast);
   const [subject, setSubject] = useState('@member');
   const [level, setLevel] = useState('view');
@@ -336,16 +336,18 @@ function StoreAccess({ store, toast }) {
         <Field label="Level"><Seg value={level} onChange={setLevel} options={[['view', 'View'], ['interact', 'Interact'], ['admin', 'Admin']]} /></Field>
         <button className="btn primary" type="submit">Grant</button>
       </form>
-      <h3>Links</h3>
-      <Table rows={(links || []).filter(l => !l.revokedAt)} rowKey={l => l.id} empty="No links." cols={[
-        { h: 'Link', r: l => <span className="mono">{l.id}</span> },
+      <h3>Invitations</h3>
+      <Table rows={(links || []).filter(l => !l.revokedAt)} rowKey={l => l.id} empty="No invitations." cols={[
+        { h: 'Invitation', r: l => <span className="mono">{l.id}</span> },
+        { h: 'For', r: l => <span className="dim">{l.email || ''}</span> },
         { h: 'Level', k: 'level' },
-        { h: 'Uses', k: 'uses' },
+        { h: 'Used', r: l => <span>{l.used}{l.maxUses ? ' / ' + l.maxUses : ''}</span> },
+        { h: 'Standing', k: 'uses' },
         { h: 'Expires', r: l => <span className="dim">{l.expiresAt ? fmtDate(l.expiresAt) : 'never'}</span> },
-        { h: '', r: l => <button className="btn sm" onClick={() => act('link.rm', { id: l.id }, 'Link revoked')}>Revoke</button> },
+        { h: '', r: l => <button className="btn sm" onClick={() => act('invite.rm', { id: l.id }, 'Invitation revoked')}>Revoke</button> },
       ]} />
       <div className="formrow">
-        <button className="btn" onClick={async () => { const r = await act('link.new', { store, level: 'view', days: 30 }); if (r) setMade(r.token); }}>New view link (30 days)</button>
+        <button className="btn" onClick={async () => { const r = await act('invite.new', { store, level: 'view', hours: 720 }); if (r) setMade(r.secret); }}>New view invitation (30 days)</button>
         {made && <code className="made">?k={made}</code>}
       </div>
     </div>

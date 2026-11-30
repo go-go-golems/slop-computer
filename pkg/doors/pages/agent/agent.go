@@ -58,6 +58,9 @@ type View struct {
 	User     string // the person, who pays; never empty here
 	App      string // the view's target: sessions belong to one app
 	Audience string // the person's audience in the app (LLM policy)
+	// Budgets are the delegates of the view's credential that have a
+	// budget (a view opened with a delegate): charged too, each a cap.
+	Budgets []string
 }
 
 type viewKey struct{}
@@ -280,7 +283,7 @@ func (s *Service) resolve(ctx context.Context, r *http.Request, info sessions.In
 		maxOut = model.MaxTokens
 	}
 	metered := &meteredEngine{
-		inner: base, ledger: s.cfg.Ledger, payer: v.User, audience: v.Audience,
+		inner: base, ledger: s.cfg.Ledger, charge: llm.Charge{Account: v.User, Links: v.Budgets}, audience: v.Audience,
 		// one call per message: hold keys are idempotent (a retry gets its
 		// hold back), so a message's rounds must not reuse the last one's
 		call: "agent:" + info.ID + ":" + ids.New("m", 8), maxOut: maxOut,

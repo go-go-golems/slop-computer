@@ -81,7 +81,8 @@ func (m *Manager) queueSystem(a *Actor) {
 	}
 	a.sysQueued = true
 	a.mu.Unlock()
-	ev := &event{kind: "reactor", visitor: m.storeVisitor(context.Background(), a.st.ID), via: "reactor",
+	// No cause: the system log entries it delivers each name their own.
+	ev := m.selfEvent(context.Background(), a.st.ID, "", &event{kind: "reactor", via: "reactor",
 		run: func(a *Actor, cx *goja.Object) (goja.Value, error) {
 			a.mu.Lock()
 			a.sysQueued = false
@@ -91,7 +92,7 @@ func (m *Manager) queueSystem(a *Actor) {
 				m.queueSystem(a)
 			}
 			return nil, err
-		}}
+		}})
 	if m.push(a.st.ID, ev) != nil {
 		a.mu.Lock()
 		a.sysQueued = false

@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS _files (
   rev INTEGER NOT NULL, by TEXT, at INTEGER NOT NULL, PRIMARY KEY (zone, path));
 CREATE TABLE IF NOT EXISTS _log (
   rev INTEGER PRIMARY KEY, at INTEGER NOT NULL, principal TEXT NOT NULL,
-  via TEXT NOT NULL, app TEXT, summary TEXT NOT NULL DEFAULT '');
+  via TEXT NOT NULL, app TEXT, summary TEXT NOT NULL DEFAULT '', cause TEXT);
 CREATE TABLE IF NOT EXISTS _changes (
   rev INTEGER NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
   key TEXT NOT NULL, op TEXT NOT NULL, version INTEGER, PRIMARY KEY (rev, seq));
@@ -84,6 +84,10 @@ func Open(ctx context.Context, id, path string, b *blobs.Blobs) (*Store, error) 
 	}
 	s := &Store{ID: id, Path: path, Blobs: b, rw: rw, w: w}
 	if _, err := w.ExecContext(ctx, schema); err != nil {
+		s.Close()
+		return nil, err
+	}
+	if err := addLogCause(ctx, w); err != nil {
 		s.Close()
 		return nil, err
 	}
@@ -188,3 +192,14 @@ func (s *Store) Head() int64 {
 
 // Epoch changes when the store is restored from a backup.
 func (s *Store) Epoch() int64 { return s.MetaInt("epoch") }
+
+// addLogCause adds _log.cause to a store made before it (SLOP3-028): who
+// made the store act as itself, when it did.
+func addLogCause(ctx context.Context, w *sql.Conn) error {
+	var n int
+	if err := w.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('_log') WHERE name = 'cause'`).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	_, err := w.ExecContext(ctx, `ALTER TABLE _log ADD COLUMN cause TEXT`)
+	return err
+}

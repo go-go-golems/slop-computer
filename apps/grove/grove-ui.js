@@ -1,5 +1,5 @@
 /* Grove UI kit: a DOM helper, Markdown, code highlighting, and the widget DSL (ui.*) with its renderer.
-   Widgets are data (IR); a live widget keeps the source of a function and is evaluated at render. */
+   Widgets are data (IR); live widgets (stored code run at render) are off on a real lab. */
 (function (global) {
 'use strict';
 
@@ -114,48 +114,8 @@ function md(src, o = {}) {
   return out.join('\n');
 }
 
-// ------------------------------------------------------------------ the widget DSL
-const IR = Symbol('ir');
-const pick = (row, k) => typeof k === 'function' ? k(row) : row?.[k];
-function builder(type, init, methods, build) {
-  const st = Object.assign({}, init);
-  const b = {};
-  for (const m of methods) b[m] = (...a) => { st[m] = a.length > 1 ? a : a[0]; return b; };
-  b.toJSON = () => build(st);
-  b[IR] = true;
-  return b;
-}
-const norm = x => x == null ? null : x[IR] ? x.toJSON() : typeof x === 'string' ? { t: 'md', text: x } : x;
-const ui = {
-  card: (title) => {
-    const st = { title, sub: null, body: [] };
-    const b = { sub(s) { st.sub = s; return b; }, body(...k) { st.body.push(...k.flat()); return b; }, toJSON: () => ({ t: 'card', title: st.title, sub: st.sub, body: st.body.map(norm) }), [IR]: true };
-    return b;
-  },
-  stack: (...k) => ({ [IR]: true, toJSON: () => ({ t: 'stack', body: k.flat().map(norm) }) }),
-  row: (...k) => ({ [IR]: true, toJSON: () => ({ t: 'row', body: k.flat().map(norm) }) }),
-  md: (text) => ({ [IR]: true, toJSON: () => ({ t: 'md', text: String(text) }) }),
-  stats: (items) => ({ [IR]: true, toJSON: () => ({ t: 'stats', items: items.map(x => ({ label: String(x.label), value: String(x.value), sub: x.sub == null ? null : String(x.sub) })) }) }),
-  kv: (obj) => ({ [IR]: true, toJSON: () => ({ t: 'kv', pairs: Object.entries(obj).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)]) }) }),
-  list: (items) => ({ [IR]: true, toJSON: () => ({ t: 'list', items: items.map(x => typeof x === 'string' ? { text: x } : { text: String(x.text), href: x.href || null, mark: x.mark || null }) }) }),
-  table: (rows) => builder('table', { rows, columns: null, limit: 40 }, ['columns', 'limit'], st => {
-    const cols = (st.columns || Object.keys(st.rows[0] || {})).map(c => typeof c === 'string' ? { key: c, label: c } : c);
-    return { t: 'table', cols: cols.map(c => ({ label: c.label ?? c.key, align: c.align || null })), rows: st.rows.slice(0, st.limit).map(r => cols.map(c => { const v = pick(r, c.key); return v == null ? '—' : typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : String(v); })), more: Math.max(0, st.rows.length - st.limit) };
-  }),
-  bars: (rows) => builder('bars', { rows, label: 'label', value: 'value', max: null, unit: '', mark: null, threshold: null }, ['label', 'value', 'max', 'unit', 'mark', 'threshold'], st => {
-    const vals = st.rows.map(r => +pick(r, st.value) || 0);
-    return { t: 'bars', unit: st.unit, max: st.max ?? Math.max(...vals, 0), threshold: st.threshold, rows: st.rows.map((r, i) => ({ label: String(pick(r, st.label)), value: vals[i], mark: st.mark ? !!pick(r, st.mark) : false })) };
-  }),
-  dumbbell: (rows) => builder('dumbbell', { rows, x: 'x', y: 'y', y2: null, label: 'label', group: null, threshold: null, xLabel: '', yLabel: '', yMin: null, yMax: null, mark: null }, ['x', 'y', 'y2', 'label', 'group', 'threshold', 'xLabel', 'yLabel', 'yMin', 'yMax', 'mark'], st => ({
-    t: 'dumbbell', xLabel: st.xLabel, yLabel: st.yLabel, threshold: st.threshold, yMin: st.yMin, yMax: st.yMax,
-    points: st.rows.map(r => ({ label: String(pick(r, st.label) ?? ''), x: +pick(r, st.x), y: +pick(r, st.y), y2: st.y2 ? +pick(r, st.y2) : null, group: st.group ? String(pick(r, st.group)) : null, mark: st.mark ? !!pick(r, st.mark) : false })),
-  })),
-  progress: (rows) => builder('progress', { rows, label: 'label', value: 'value', note: null }, ['label', 'value', 'note'], st => ({ t: 'progress', rows: st.rows.map(r => ({ label: String(pick(r, st.label)), value: Math.max(0, Math.min(1, +pick(r, st.value) || 0)), note: st.note ? String(pick(r, st.note) ?? '') : '' })) })),
-  matrix: (rows, cols, cell) => ({ [IR]: true, toJSON: () => ({ t: 'matrix', cols: cols.map(String), rows: rows.map(r => ({ label: String(r.label ?? r), cells: cols.map(c => { const v = cell(r, c); return v == null ? { text: '—' } : typeof v === 'object' ? { text: String(v.text ?? ''), tone: v.tone || null } : { text: String(v) }; }) })) }) }),
-  tree: (root, depth) => ({ [IR]: true, toJSON: () => ({ t: 'tree', root: String(root), depth: depth ?? 3 }) }),
-  live: (fn) => { if (typeof fn !== 'function') throw new Error('ui.live takes a function (lab, ui) => widget'); return { [IR]: true, toJSON: () => ({ t: 'live', src: fn.toString() }) }; },
-};
-ui.ir = norm;
+// ------------------------------------------------------------------ the widget DSL (ui.js)
+const { ui, norm } = global.GroveDSL;
 
 // ------------------------------------------------------------------ rendering
 function renderWidget(ir, ctx, depth = 0) {
@@ -184,12 +144,7 @@ function renderWidget(ir, ctx, depth = 0) {
       const walk = (k, d) => { let n; try { n = lab.node(k); } catch { return; } out.append(h('div', { class: 'trow', style: { paddingLeft: (d * 14) + 'px' } }, stateMark(n.state, ctx), h('a', { href: '#', class: 'qid', 'data-lab': 'lab:select?id=' + k }, k), ' ', n.title)); if (d < ir.depth) n.children().forEach(c => walk(c.id, d + 1)); };
       walk(ir.root, 0); return out;
     }
-    case 'live': {
-      try {
-        const fn = new Function('lab', 'ui', 'views', '"use strict"; return (' + ir.src + ')(lab, ui, views);');
-        return R(fn(ctx.lab, ui, ctx.views));
-      } catch (e) { return h('div', { class: 'fail' }, 'live widget failed: ' + e.message); }
-    }
+    case 'live': return h('div', { class: 'fail' }, 'live widgets are off on a real lab');
     default: return h('div', { class: 'fail' }, `unknown widget type '${ir.t}'`);
   }
 }

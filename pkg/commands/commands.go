@@ -6,16 +6,13 @@
 package commands
 
 import (
-	"context"
-
-	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
 	"github.com/go-go-golems/slop-computer/pkg/appverbs"
 	"github.com/go-go-golems/slop-computer/pkg/billing/stripe"
 	capsample "github.com/go-go-golems/slop-computer/pkg/caps/sample"
 	"github.com/go-go-golems/slop-computer/pkg/config"
+	"github.com/go-go-golems/slop-computer/pkg/jseval"
 	"github.com/go-go-golems/slop-computer/pkg/llm"
-	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
 
@@ -30,9 +27,10 @@ func Verbs(e *Env) []*verbs.Verb {
 		confirm *verbs.Confirmations
 		table   *verbs.Table
 		people  peopleEnv
+		pool    *jseval.Pool
 	)
 	if e != nil {
-		k, cfg, a, confirm, table = kernelEnv{K: e.K}, e.Cfg, e.A, e.Confirm, e.Verbs
+		k, cfg, a, confirm, table, pool = kernelEnv{K: e.K}, e.Cfg, e.A, e.Confirm, e.Verbs, e.Eval
 		if e.K != nil {
 			people = peopleEnv{People: e.K.People, Sys: e.K.Sys}
 		}
@@ -45,8 +43,8 @@ func Verbs(e *Env) []*verbs.Verb {
 		return e.Billing
 	}
 	groups := [][]*verbs.Verb{
-		accessVerbs(actorEnv{k, a}), actorVerbs(actorEnv{k, a}), billingVerbs(billingEnv{k, cfg, service}),
-		confirmVerbs(confirmEnv{confirm}), dataVerbs(k), docsVerbs(k), evalVerbs(evalEnv{table, cfg}),
+		accessVerbs(actorEnv{k, a}, table), actorVerbs(actorEnv{k, a}), billingVerbs(billingEnv{k, cfg, service}),
+		confirmVerbs(confirmEnv{confirm, cfg}), dataVerbs(k), docsVerbs(k), evalVerbs(evalEnv{table, cfg, pool}),
 		filesVerbs(filesEnv{k, a}), mountVerbs(mountEnv{k, cfg, a}), peopleVerbs(people),
 		policyVerbs(policyEnv{k, cfg, a}), previewVerbs(previewEnv{k, cfg}), storeVerbs(k), appVerbs(appVerbsEnv{k, table, appverbs.NewCache(64), a}),
 	}
@@ -66,16 +64,11 @@ func Install(t *verbs.Table, e *Env) {
 			e.Confirm = verbs.NewConfirmations()
 		}
 		e.Verbs = t
-		t.Stores = e
+		if e.K != nil {
+			t.Access = e.K.Access
+		}
 	}
 	t.Register(Verbs(e)...)
-}
-
-// Check implements verbs.Stores: p must hold need on the store (it opens
-// it, as Run will).
-func (e *Env) Check(ctx context.Context, p *access.Principal, id string, need rt.Level, what string) error {
-	_, _, err := kernelEnv{K: e.K}.open(ctx, p, id, need, what)
-	return err
 }
 
 // sampleDeps is what sample.run needs from e (read per call: the model

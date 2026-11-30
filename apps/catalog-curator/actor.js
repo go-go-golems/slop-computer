@@ -11,7 +11,7 @@
 const db = use('db'), sample = use('sample'), stores = use('stores');
 const curate = require('./curate.js');
 
-const readCatalog = () => stores.open('catalog').call('catalog', {}); // a promise; the turn ends at its await
+const readCatalog = () => stores.open('catalog', { as: 'self' }).call('catalog', {}); // a promise; the turn ends at its await
 
 defineActor({
   actions: {

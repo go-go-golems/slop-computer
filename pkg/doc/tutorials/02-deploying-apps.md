@@ -409,9 +409,10 @@ $ slop explain can lobby interact --subject bob@example.com
 
 - Without a `@guest` grant, visitors must sign in; with none at all, only
   the owner and admins get in.
-- A **share link** gives whoever opens it a level without an account:
-  `slop link new lobby view` prints a token once; append `?k=<token>` to
-  the store's URL. `slop link rm` revokes it at once.
+- An **invitation** (a share link) gives whoever opens it a level without
+  an account: `slop invite new lobby --level view` prints a secret once;
+  append `?k=<secret>` to the store's URL. `slop invite rm` revokes it at
+  once.
 - Actor actions check their own `requires` against these levels; `db`
   rules check them per path. See `slop help access-control`.
 

@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
+	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/store"
 )
 
@@ -287,7 +289,7 @@ func TestStoresSpace(t *testing.T) {
 	// Another store's private documents: missing, even for their owner.
 	guest := v["user"].(string)
 	st, _ := h.k.Store(context.Background(), "crm")
-	if _, err := st.Do(context.Background(), store.Who{ID: guest, Via: "test"}, func(t *store.Turn) error {
+	if _, err := st.Do(context.Background(), accesstest.Permit(st.ID, guest, rt.LevelView, false), func(t *store.Turn) error {
 		_, err := t.SetDoc("data/users/"+guest+"/prefs", map[string]any{"secret": 1}, 0)
 		return err
 	}); err != nil {
@@ -317,7 +319,7 @@ func TestAliasAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := "a0123456789abcdef0123456789abcdef"
-	if _, err := st.Do(context.Background(), store.Who{ID: "admin", Via: "test"}, func(t *store.Turn) error {
+	if _, err := st.Do(context.Background(), accesstest.Permit(st.ID, "admin", rt.LevelOwner, true), func(t *store.Turn) error {
 		_, err := t.PutBlob("assets", id, sum, n, "image/png")
 		return err
 	}); err != nil {
@@ -565,7 +567,9 @@ func TestRegistryDocuments(t *testing.T) {
 	if errCode(out) != "confirmation_required" {
 		t.Fatalf("a registry write without confirmation: %v", out)
 	}
-	h.call(admin, "confirm.approve", map[string]any{"id": out["error"].(map[string]any)["confirm"]})
+	if r, _ := s.do("POST", h.cfg.Hosts.Live[0], "/_site/confirm/"+out["error"].(map[string]any)["confirm"].(string), map[string]any{}, nil); r.StatusCode != 200 {
+		t.Fatalf("approve in the shell: %d", r.StatusCode)
+	}
 	if out := rpc(s, v, "db.write", write); out["result"] == nil {
 		t.Fatalf("the confirmed write: %v", out)
 	}

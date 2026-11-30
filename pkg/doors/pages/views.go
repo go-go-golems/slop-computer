@@ -24,6 +24,7 @@ import (
 	caproom "github.com/go-go-golems/slop-computer/pkg/caps/room"
 	"github.com/go-go-golems/slop-computer/pkg/doors/web"
 	"github.com/go-go-golems/slop-computer/pkg/httpx"
+	"github.com/go-go-golems/slop-computer/pkg/identity"
 	"github.com/go-go-golems/slop-computer/pkg/policy"
 	"github.com/go-go-golems/slop-computer/pkg/registry"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
@@ -57,8 +58,12 @@ func newRT(key []byte) *rtState {
 	return &rtState{views: rt.NewRegistry(), key: key, leases: map[string]lease{}}
 }
 
-// rtFail is a protocol error with a code the runtime understands.
-type rtFail struct{ Code, Message, Confirm string }
+// rtFail is a protocol error with a code the runtime understands. Extra
+// carries an actor's details (a Grove refusal's fix) to the page.
+type rtFail struct {
+	Code, Message, Confirm string
+	Extra                  map[string]any
+}
 
 func (e *rtFail) Error() string { return e.Code + ": " + e.Message }
 
@@ -151,7 +156,7 @@ type viewOut struct {
 
 // openView opens a view of a store for p. parent is the origin that will
 // frame it.
-func (s *Door) openView(ctx context.Context, p *access.Principal, storeID, parent string) (*viewOut, error) {
+func (s *Door) openView(ctx context.Context, p access.Principal, storeID, parent string) (*viewOut, error) {
 	epoch := s.Sys.Epoch() // read first: a write during the decision makes the next call decide again
 	d, _, err := s.K.Access.Can(ctx, p, storeID, rt.LevelView, "opening", true)
 	if err != nil {
@@ -177,14 +182,18 @@ func (s *Door) openView(ctx context.Context, p *access.Principal, storeID, paren
 		caps, _ = rt.ParseManifest(nil, nil)
 	}
 	name := ""
-	if p != nil && p.Person != nil {
-		name = p.Person.Name
+	if p.Subject().Person != nil {
+		name = p.Subject().Person.Name
 	}
 	pol := map[string]bool{}
 	for _, c := range policy.PolicyCaps {
 		pol[c] = s.Gov.Policy(ctx, run.App, c, string(d.Audience))
 	}
-	v := &rt.View{Target: storeID, App: run.App, Version: int(run.N), User: p.ID(), Name: name,
+	ref, ok := p.Ref()
+	if !ok {
+		return nil, rtErr("not_granted", "a view is opened for a person's session or delegate, which it resumes on every call")
+	}
+	v := &rt.View{Target: storeID, App: run.App, Version: int(run.N), User: p.ID(), Cred: ref, Name: name,
 		Role: string(d.Audience), Level: d.Level, Caps: caps, Policy: pol, Kind: "viewer",
 		Space: s.db.Space(ctx, storeID, caps, pol["stores"])}
 	v.Epoch.Store(epoch)
@@ -238,6 +247,14 @@ func (s *Door) viewOf(r *http.Request) *rt.View {
 		return nil
 	}
 	if id, ok := r.Context().Value(originStore{}).(string); ok && id != v.Target {
+		return nil
+	}
+	// The credential the view was opened with must still be live: signing
+	// out, or revoking the delegate, ends its views (SLOP3-028 §10.4).
+	if _, err := s.resumeView(r.Context(), v); errors.Is(err, identity.ErrUnauthenticated) {
+		s.rt.views.CloseFor(v, true, "the session or delegate it was opened with ended")
+		return nil
+	} else if err != nil {
 		return nil
 	}
 	if !s.confirm(r.Context(), v) {
@@ -651,9 +668,12 @@ func (s *Door) viewRPC(w http.ResponseWriter, r *http.Request) {
 			log.Printf("rpc %s: %v", in.Method, err)
 			f = &rtFail{Code: "unavailable", Message: "the call failed"}
 		}
-		e := map[string]string{"code": f.Code, "message": f.Message}
+		e := map[string]any{"code": f.Code, "message": f.Message}
 		if f.Confirm != "" {
 			e["confirm"] = f.Confirm
+		}
+		if len(f.Extra) > 0 {
+			e["extra"] = f.Extra
 		}
 		httpx.JSON(w, 200, map[string]any{"error": e})
 		return
@@ -675,8 +695,22 @@ func (s *Door) viewStore(ctx context.Context, v *rt.View) (*store.Store, error) 
 	return s.K.Store(ctx, v.Target)
 }
 
-func viewWho(v *rt.View) store.Who {
-	return store.Who{ID: v.User, Via: "page", Level: v.Level.String(), App: v.App + "@" + strconv.Itoa(v.Version)}
+// viewPermit is the viewer's write permit on store id, decided for the
+// view's resumed principal: on the view's own store at no more than the
+// view's level; labelled with the app the page runs.
+func (s *Door) viewPermit(ctx context.Context, v *rt.View, id string) (access.Permit, error) {
+	d, err := s.K.Access.Decide(ctx, s.viewPrincipal(ctx, v), access.Op{Store: id, Effect: access.EffectWrite, Name: "writing " + id})
+	if err != nil {
+		return access.Permit{}, err
+	}
+	if !d.OK {
+		return access.Permit{}, rtErr(d.Code, "%s", d.Trace[len(d.Trace)-1])
+	}
+	pm := d.Permit.Labelled("", v.App+"@"+strconv.Itoa(v.Version))
+	if id == v.Target {
+		pm = pm.Cap(v.Level)
+	}
+	return pm, nil
 }
 
 func docResult(d store.Doc) map[string]any {
@@ -749,7 +783,7 @@ func (s *Door) writeRoute(ctx context.Context, v *rt.View, path string) (capsdb.
 // page path lives in, or runs the registry verb a registry document's write
 // stands for.
 func (s *Door) dbWrite(ctx context.Context, v *rt.View, in capsdb.WriteIn) (int64, int64, error) {
-	version, rev, err := s.db.Write(ctx, v, viewWho(v), in)
+	version, rev, err := s.db.Write(ctx, v, in)
 	return version, rev, dbErr(err)
 }
 
@@ -797,7 +831,7 @@ func (s *Door) rpcDBAcquire(ctx context.Context, v *rt.View, raw json.RawMessage
 		if err != nil {
 			return nil, rtErr("invalid_argument", "%v", err)
 		}
-		if _, err := r.St.Do(ctx, capsdb.Who(viewWho(v), r), func(t *store.Turn) error {
+		if _, err := r.St.Do(ctx, r.Permit, func(t *store.Turn) error {
 			version, err = t.UpdateDoc(r.Tgt.Path, data)
 			return err
 		}); err != nil {

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -27,32 +28,30 @@ func (s *Door) Routes(m *http.ServeMux) {
 
 // apiPrincipal authenticates an API call: a token, or a session with its
 // CSRF header. Nobody is an error.
-func (s *Door) apiPrincipal(w http.ResponseWriter, r *http.Request) *access.Principal {
+func (s *Door) apiPrincipal(w http.ResponseWriter, r *http.Request) (access.Principal, bool) {
 	p, sess, err := s.Web.Principal(r)
-	if err != nil || p == nil {
+	if err != nil || p.ID() == "" {
 		httpx.Fail(w, 401, "unauthenticated", "sign in, or send Authorization: Bearer <token>")
-		return nil
+		return p, false
 	}
 	if sess != nil && r.Header.Get("X-CSRF-Token") != sess.CSRF {
 		httpx.Fail(w, 403, "permission_denied", "missing or wrong X-CSRF-Token")
-		return nil
+		return p, false
 	}
-	if p.Kind == access.KindToken {
-		p.Via = "http"
-	} else {
-		p.Via = "office"
+	if p.IsSession() {
+		return p.Via("office"), true
 	}
-	return p
+	return p.Via("http"), true
 }
 
 func (s *Door) apiCall(w http.ResponseWriter, r *http.Request) {
-	p := s.apiPrincipal(w, r)
-	if p == nil {
+	p, ok := s.apiPrincipal(w, r)
+	if !ok {
 		return
 	}
 	name := r.PathValue("verb")
-	if hv := r.Header.Get("X-Slop-Via"); hv == "cli" && p.Kind == access.KindToken {
-		p.Via = "cli"
+	if hv := r.Header.Get("X-Slop-Via"); hv == "cli" && p.Cred().Kind == access.CredDelegate {
+		p = p.Via("cli")
 	}
 	args := verbs.Args{}
 	if r.ContentLength != 0 {
@@ -62,25 +61,36 @@ func (s *Door) apiCall(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.People.TouchPerson(r.Context(), p.ID())
-	ctx := web.WithPrincipal(r.Context(), p)
-	if v, ok := s.Verbs.Get(name); ok && v.Effect == verbs.EffectStream && strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
+	ctx := r.Context()
+	if v, ok := s.Verbs.Get(name); ok && v.Stream && strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
 		s.apiStream(ctx, w, p, name, args)
 		return
 	}
 	res, err := s.Verbs.Call(ctx, p, name, args)
 	if err != nil {
-		e := verbs.AsError(err)
-		httpx.JSON(w, e.Status(), map[string]any{"error": e})
+		writeError(w, verbs.AsError(err))
 		return
 	}
 	httpx.JSON(w, 200, map[string]any{"result": res})
+}
+
+// writeError answers a verb's error with its status; a refusal that says
+// when to come back (extra.retry_after, in seconds: eval's slots) sets
+// Retry-After.
+func writeError(w http.ResponseWriter, e *verbs.Error) {
+	if m, ok := e.Extra.(map[string]any); ok {
+		if s, ok := m["retry_after"]; ok {
+			w.Header().Set("Retry-After", fmt.Sprint(s))
+		}
+	}
+	httpx.JSON(w, e.Status(), map[string]any{"error": e})
 }
 
 // apiStream runs a stream verb for a caller that accepts text/event-stream:
 // each part is a "part" event, then one "result" or "error" event. Until
 // the first part the answer is not yet a stream, so a refusal (arguments,
 // authority) is an ordinary JSON error with its status.
-func (s *Door) apiStream(ctx context.Context, w http.ResponseWriter, p *access.Principal, name string, args verbs.Args) {
+func (s *Door) apiStream(ctx context.Context, w http.ResponseWriter, p access.Principal, name string, args verbs.Args) {
 	flusher, _ := w.(http.Flusher)
 	var mu sync.Mutex
 	started := false
@@ -111,8 +121,7 @@ func (s *Door) apiStream(ctx context.Context, w http.ResponseWriter, p *access.P
 	defer mu.Unlock()
 	switch {
 	case err != nil && !started:
-		e := verbs.AsError(err)
-		httpx.JSON(w, e.Status(), map[string]any{"error": e})
+		writeError(w, verbs.AsError(err))
 	case err != nil:
 		send("error", map[string]any{"error": verbs.AsError(err)})
 	case !started:

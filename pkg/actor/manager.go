@@ -32,6 +32,9 @@ import (
 type Manager struct {
 	K *kernel.Kernel
 
+	// mint is the apps minter: the store acting as itself (Self).
+	mint access.Minter
+
 	mu      sync.Mutex
 	actors  map[string]*Actor
 	inboxes map[string]*inbox // store → its queue of events (inbox.go)
@@ -48,7 +51,7 @@ type Manager struct {
 	Policy func(app, capability, audience string) bool
 	Secret func(ctx context.Context, app, name string) (string, error)
 	Paths  Paths                                                       // the db paths outside the store (aliases, _stores); nil: the store's own only
-	Grant  func(ctx context.Context, app, module string) (Grant, bool) // app.trust: an app's grant of a catalog module
+	Grant  func(ctx context.Context, app, module string) (Grant, bool) // app.trust: an app's trust delegate for a catalog module (identity)
 	// Around, when set, wraps every entry into an actor's VM (op is
 	// "load", "setup" or "turn <kind>"); run does the work and must be
 	// called once. For tests and measurements; set it before actors start.
@@ -93,8 +96,10 @@ func (m *Manager) turnLimit() time.Duration {
 
 // New makes the actor manager and hooks it into the kernel (activation,
 // commits for reactors).
-func New(k *kernel.Kernel) *Manager {
-	m := &Manager{K: k, actors: map[string]*Actor{}, inboxes: map[string]*inbox{}, broken: map[string]string{}, files: map[string]map[string][]byte{}, logs: map[string][]LogLine{}}
+// apps is the apps minter, for the store's own principal (Self): only the
+// host has minters to give.
+func New(k *kernel.Kernel, apps access.Minter) *Manager {
+	m := &Manager{K: k, mint: apps, actors: map[string]*Actor{}, inboxes: map[string]*inbox{}, broken: map[string]string{}, files: map[string]map[string][]byte{}, logs: map[string][]LogLine{}}
 	k.Activate = m.activate
 	k.OnActivated = m.onActivated
 	k.OnDeleted = m.Restart // a deleted store's actor holds its closed connection
@@ -351,40 +356,69 @@ func (m *Manager) onActivated(id string, r kernel.Running) {
 	m.refreshSchedule(context.Background(), id)
 }
 
-// storeVisitor is the store itself, for setup, reactors and alarms.
-func (m *Manager) storeVisitor(ctx context.Context, id string) Visitor {
-	// Nobody is behind an alarm, a reactor or setup: the store acts as
-	// itself (SLOP3-007 decision 3). It is owner of its own data, in the
-	// group @store for policy, and pays for its own model calls; it never
-	// borrows its owner.
-	v := Visitor{ID: "store:" + id, Name: id, Level: "owner", Audience: string(access.AudStore), Payer: "store:" + id, Cred: "store"}
-	m.withLLM(ctx, &v)
-	return v
+// selfEvent is an event of store id acting as itself because of cause
+// ("" for nobody), for setup, reactors and alarms. Nobody is behind them:
+// the store acts as itself (SLOP3-007 decision 3). It is owner of its own
+// data, in the group @store for policy, and pays for its own model calls;
+// it never borrows its owner.
+func (m *Manager) selfEvent(ctx context.Context, id, cause string, ev *event) *event {
+	ev.principal = m.selfPrincipal(id, cause)
+	ev.visitor = m.VisitorOf(ctx, ev.principal, id)
+	return ev
 }
 
-// withLLM adds what the payer may spend on the LLM this month.
-func (m *Manager) withLLM(ctx context.Context, v *Visitor) {
+// turnPermit is the permit an event's turn runs with on the actor's own
+// store: decided for the event's principal (whoever the request
+// authenticated, or the store itself), at its level there, for
+// slop_level() and the log. The app writes its own store whatever that
+// level (write: self, SLOP3-028 §10.5 switch #1), but only when the
+// principal's limits reach write: a read-only delegate, or an admin's
+// read-only actor.call --as, causes no writes through an action either.
+func (m *Manager) turnPermit(ctx context.Context, a *Actor, ev *event) (access.Permit, error) {
+	eff := access.EffectRead
+	if access.EffectWrite.Within(ev.principal.Limits().Effects) {
+		eff = access.EffectWrite
+	}
+	d, err := m.K.Access.Decide(ctx, ev.principal, access.Op{Store: a.st.ID, Effect: eff, Name: "a turn of " + a.st.ID})
+	if err != nil {
+		return access.Permit{}, err
+	}
+	if !d.OK {
+		return access.Permit{}, fail(d.Code, "%s", d.Trace[len(d.Trace)-1])
+	}
+	return d.Permit.Labelled(ev.via, a.key), nil
+}
+
+// withLLM adds what the payer may spend on the LLM this month, cut to
+// what the caller's chain has left when one of its delegates has a budget
+// with less (Source is then that delegate's id).
+func (m *Manager) withLLM(ctx context.Context, v *Visitor, links []string) {
 	if v.Payer == "" {
 		v.LLM = &llm.LLM{}
 		return
 	}
 	l := m.K.Ledger.LLMFor(ctx, v.Payer, v.Audience)
+	if left, link, ok := m.K.Ledger.LinksLeft(ctx, links); ok && l.Allowed && (l.Remaining == nil || left < *l.Remaining) {
+		l.Remaining, l.Source = &left, link
+	}
 	v.LLM = &l
 }
 
-// VisitorOf describes a principal to a store's actor.
-func (m *Manager) VisitorOf(ctx context.Context, p *access.Principal, storeID string) Visitor {
+// VisitorOf describes a principal to a store's actor: a projection for
+// JavaScript (ctx.visitor). Nothing turns a Visitor back into a principal;
+// the event keeps the principal beside it.
+func (m *Manager) VisitorOf(ctx context.Context, p access.Principal, storeID string) Visitor {
 	v := Visitor{ID: p.ID(), Audience: string(access.AudGuest), Guest: true}
 	v.CameWith(p)
-	if p != nil && p.Kind == access.KindStore {
-		v.Name, v.Guest = p.Store, false
+	if p.Subject().Kind == access.SubjectStore {
+		v.Name, v.Guest = p.Subject().Store(), false
 	}
-	if p != nil && p.Person != nil {
-		v.Name = p.Person.Name
+	if p.Subject().Person != nil {
+		v.Name = p.Subject().Person.Name
 		if v.Name == "" {
-			v.Name, _, _ = strings.Cut(p.Person.Email, "@")
+			v.Name, _, _ = strings.Cut(p.Subject().Person.Email, "@")
 		}
-		v.Guest = p.Person.Kind == "guest"
+		v.Guest = p.Subject().Person.Kind == "guest"
 	}
 	if row, err := m.K.Registry.StoreByID(ctx, storeID); err == nil {
 		d := m.K.Access.Level(ctx, p, row)
@@ -394,40 +428,55 @@ func (m *Manager) VisitorOf(ctx context.Context, p *access.Principal, storeID st
 	if v.Level == "none" {
 		v.Level = ""
 	}
-	if p != nil && p.Person != nil {
-		v.Payer = p.Person.ID // a visitor without an id is never charged
-	}
-	if p != nil && p.Kind == access.KindToken {
-		v.Scopes = append([]string{}, p.Scopes...) // modules act with the token's scopes, no more
-	}
-	m.withLLM(ctx, &v)
+	switch {
+	case p.Subject().Person != nil:
+		v.Payer = p.Subject().Person.ID
+	case p.Subject().Kind == access.SubjectStore:
+		v.Payer = p.ID() // a store pays for its own model calls
+	} // a visitor without an id is never charged
+	v.Cause = p.Cause()
+	m.withLLM(ctx, &v, p.Budgets())
 	return v
 }
 
 // CameWith sets how the caller proved who they are (ctx.visitor.via.kind
-// and token) from p. A call made as someone else (actor.call --as) keeps the
-// credential of whoever made it, so an admin's token never passes for a
-// person's session.
-func (v *Visitor) CameWith(p *access.Principal) {
-	v.Cred, v.TokenID, v.TokenName = credOf(p), "", ""
-	if p != nil && p.Kind == access.KindToken {
-		v.TokenID, v.TokenName = p.TokenID, p.TokenName
+// and delegate) from p. A call made as someone else (actor.call --as) keeps
+// the credential of whoever made it, so an admin's delegate never passes
+// for a person's session.
+func (v *Visitor) CameWith(p access.Principal) {
+	v.Cred = credOf(p)
+	v.Delegate = nil
+	id, name := p.Token()
+	if id == "" {
+		return
 	}
+	c := &CredentialChain{ID: id, Name: name}
+	for _, d := range p.Chain() {
+		if d.ID() == "" {
+			continue // a transient link: no row, no claims
+		}
+		c.Links = append(c.Links, ChainLink{ID: d.ID(), Claims: d.Claims()})
+		if d.ID() == id {
+			c.Parent = d.Parent()
+			break // links after the credential are a store passing it on
+		}
+	}
+	v.Delegate = c
 }
 
 // credOf is how p proved who they are, for ctx.visitor.via.kind.
-func credOf(p *access.Principal) string {
+func credOf(p access.Principal) string {
 	switch {
-	case p == nil:
-		return "anonymous"
-	case p.Kind == access.KindToken:
-		return "token"
-	case p.Kind == access.KindStore:
-		return "store"
-	case p.Kind == access.KindSystem:
+	case p.ID() == "":
+		return "none"
+	case p.Subject().Kind == access.SubjectStore:
+		return "store" // a store acting as itself, through a binding's link or not
+	case p.Cred().Kind == access.CredDelegate || len(p.Chain()) > 0:
+		return "delegate" // a delegate, or a person narrowed by a transient link
+	case p.Subject().Kind == access.SubjectSystem:
 		return "system"
-	case p.Person == nil:
-		return "anonymous"
+	case p.Subject().Person == nil:
+		return "none"
 	}
 	return "session"
 }
@@ -495,7 +544,7 @@ func (m *Manager) setup(ctx context.Context, t *store.Turn, a *Actor) error {
 	for _, name := range a.undeclared {
 		a.log("warn", fmt.Sprintf("action %s declares no requires; callers need admin", name))
 	}
-	ev := &event{kind: "setup", visitor: m.storeVisitor(ctx, st.ID), via: "activate"}
+	ev := m.selfEvent(ctx, st.ID, "", &event{kind: "setup", via: "activate"})
 	a.cur = &turn{t: t, ev: ev, rev: t.Rev - 1}
 	defer func() { a.cur = nil }()
 	defer a.dropSavepoints() // after a failed hook; closeSavepoints ran otherwise
@@ -585,7 +634,9 @@ func (m *Manager) setup(ctx context.Context, t *store.Turn, a *Actor) error {
 
 // Call runs an action of a store's actor and waits for its result (which
 // may take several turns when the action awaits I/O).
-func (m *Manager) Call(ctx context.Context, storeID, action string, args any, vis Visitor, via string) (any, error) {
+// p is who it runs for and vis p's projection (VisitorOf, with the page's
+// view or the credential of an admin calling as someone else).
+func (m *Manager) Call(ctx context.Context, storeID, action string, args any, p access.Principal, vis Visitor, via string) (any, error) {
 	a, err := m.Get(ctx, storeID)
 	if err != nil {
 		return nil, err
@@ -606,7 +657,7 @@ func (m *Manager) Call(ctx context.Context, storeID, action string, args any, vi
 	if err != nil {
 		return nil, err
 	}
-	return a.send(ctx, &event{kind: "action", name: action, visitor: vis, via: via,
+	return a.send(ctx, &event{kind: "action", name: action, principal: p, visitor: vis, via: via,
 		run: func(a *Actor, cx *goja.Object) (goja.Value, error) {
 			f := a.fn("actions", action)
 			if f == nil {
@@ -679,11 +730,17 @@ type Res struct {
 	Asset   *AssetRef         `json:"-"` // an uploaded file of a bound store, sent by the server
 }
 
-// AssetRef names an uploaded file of the store bound at alias From.
+// AssetRef names an uploaded file of the store bound at alias From. The
+// route's actor named it, so the server reads it as that store (Self, with
+// the route's caller as cause): Principal says who.
 type AssetRef struct {
 	From string `json:"from"`
 	ID   string `json:"id"`
+	by   access.Principal
 }
+
+// Principal is who reads the file: the route's store acting as itself.
+func (r *AssetRef) Principal() access.Principal { return r.by }
 
 // Route is a matched HTTP route of an actor.
 type Route struct {
@@ -724,9 +781,10 @@ func (m *Manager) MatchRoute(ctx context.Context, storeID, method, p string, api
 }
 
 // Serve runs a matched route as an event and returns its response.
-func (m *Manager) Serve(ctx context.Context, a *Actor, route Route, req Req, vis Visitor) (*Res, error) {
+// p is who it runs for and vis p's projection.
+func (m *Manager) Serve(ctx context.Context, a *Actor, route Route, req Req, p access.Principal, vis Visitor) (*Res, error) {
 	req.Params = route.Params
-	v, err := a.send(ctx, &event{kind: "http", name: route.Key, visitor: vis, via: "http",
+	v, err := a.send(ctx, &event{kind: "http", name: route.Key, principal: p, visitor: vis, via: "http",
 		run: func(a *Actor, cx *goja.Object) (goja.Value, error) {
 			f := a.fn("http", route.Key)
 			if f == nil {
@@ -737,7 +795,11 @@ func (m *Manager) Serve(ctx context.Context, a *Actor, route Route, req Req, vis
 	if err != nil {
 		return nil, err
 	}
-	return toRes(v), nil
+	res := toRes(v)
+	if res.Asset != nil {
+		res.Asset.by = m.selfOf(a.st.ID, p)
+	}
+	return res, nil
 }
 
 func toRes(v any) *Res {
@@ -805,7 +867,13 @@ func (m *Manager) onCommit(c *store.Commit) {
 	}
 	go func() {
 		a, err := m.Get(context.Background(), c.Store)
-		if err != nil || a == nil || len(a.keys("on")) == 0 {
+		if err != nil || a == nil {
+			return
+		}
+		// Only a commit some reactor selects queues one, so the event's
+		// cause is the principal of a commit it delivers (another commit
+		// queued first, the admin's push, named its own principal).
+		if !slices.ContainsFunc(a.keys("on"), func(n string) bool { return !strings.HasPrefix(n, "system:") && selects(n, *c) }) {
 			return
 		}
 		a.mu.Lock()
@@ -815,13 +883,15 @@ func (m *Manager) onCommit(c *store.Commit) {
 		}
 		a.reactor = true
 		a.mu.Unlock()
-		ev := &event{kind: "reactor", visitor: m.storeVisitor(context.Background(), c.Store), via: "reactor",
+		// Its cause is whoever made the commit that woke it (the reactor
+		// delivers every commit since its cursor; each carries its own).
+		ev := m.selfEvent(context.Background(), c.Store, c.Principal, &event{kind: "reactor", via: "reactor",
 			run: func(a *Actor, cx *goja.Object) (goja.Value, error) {
 				a.mu.Lock()
 				a.reactor = false
 				a.mu.Unlock()
 				return nil, a.react(cx)
-			}}
+			}})
 		if m.push(c.Store, ev) != nil {
 			a.mu.Lock()
 			a.reactor = false // the queue is full: the next commit queues it again
@@ -1044,8 +1114,8 @@ func (m *Manager) FireAt(ctx context.Context, id, name string, at int64) error {
 	if name != "" {
 		via = "alarm fire" // someone ran it by hand; the scheduler fires by time
 	}
-	ev := &event{kind: "alarm", name: name, visitor: m.storeVisitor(ctx, id), via: via, now: at,
-		run: func(a *Actor, cx *goja.Object) (goja.Value, error) { return a.alarm(cx, name) }}
+	ev := m.selfEvent(ctx, id, "", &event{kind: "alarm", name: name, via: via, now: at,
+		run: func(a *Actor, cx *goja.Object) (goja.Value, error) { return a.alarm(cx, name) }})
 	return m.push(id, ev)
 }
 
@@ -1069,7 +1139,12 @@ func (a *Actor) alarmDone(ev *event, msg string) {
 	if ev.late {
 		late = 1
 	}
-	_, err := a.st.Do(context.Background(), store.Who{ID: ev.visitor.ID, Via: ev.via, App: a.key}, func(t *store.Turn) error {
+	pm, err := a.m.turnPermit(context.Background(), a, ev)
+	if err != nil {
+		log.Printf("alarm %s %s: recording its run: %v", a.st.ID, ev.name, err)
+		return
+	}
+	_, err = a.st.Do(context.Background(), pm, func(t *store.Turn) error {
 		_, err := t.Exec(store.CallerKernel, `INSERT INTO _alarm_runs (name, at, now, via, ok, error, late) VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (name) DO UPDATE SET at = excluded.at, now = excluded.now, via = excluded.via, ok = excluded.ok, error = excluded.error, late = excluded.late`,
 			ev.name, now, seen, ev.via, ok, nullIfEmpty(msg), late)

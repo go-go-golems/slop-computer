@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/httpx"
 	"github.com/go-go-golems/slop-computer/pkg/registry"
 )
 
@@ -33,7 +34,7 @@ type apiCall struct {
 	r     *http.Request
 	mount string // host+path of the mount: rate limits are per mount
 	api   *registry.MountAPI
-	p     *access.Principal // the site's principal, or the token's after apiToken
+	p     access.Principal // the site's principal, or the token's after apiToken
 }
 
 // runAPIChain runs the chain; false means a step answered the request.
@@ -51,7 +52,7 @@ func (s *Door) runAPIChain(c *apiCall) bool {
 	for _, rl := range limits {
 		if rl.Per == "visitor" {
 			key := "ip:" + s.Web.ClientIP(c.r) // nobody is keyed by address
-			if c.p != nil {
+			if c.p.ID() != "" {
 				key = "who:" + c.p.ID()
 			}
 			if !s.limitStep(c, rl, key, now) {
@@ -64,7 +65,7 @@ func (s *Door) runAPIChain(c *apiCall) bool {
 
 // limitStep takes a token from the bucket of (mount, rule, key).
 func (s *Door) limitStep(c *apiCall, rl registry.RateLimitConfig, key string, now time.Time) bool {
-	ok, retry := s.limiter.take(c.mount+"|"+rl.Per+"|"+key, rl, now)
+	ok, retry := s.limiter.Take(c.mount+"|"+rl.Per+"|"+key, httpx.Rate{Limit: rl.Limit, Burst: rl.Burst, Window: rl.WindowDuration()}, now)
 	if ok {
 		return true
 	}

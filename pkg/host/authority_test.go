@@ -96,9 +96,9 @@ func TestExpiredLinkGrantsInert(t *testing.T) {
 	h := newHarness(t)
 	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
 	live := linkStore(t, h, admin, admin)
-	l := h.call(admin, "link.new", map[string]any{"store": "notes", "level": "interact", "days": 1}).(map[string]any)
+	l := h.call(admin, "invite.new", map[string]any{"store": "notes", "level": "interact", "hours": 24}).(map[string]any)
 	g := h.site(live)
-	if st, v := openView(g, live, "/notes", l["token"].(string)); st != 200 {
+	if st, v := openView(g, live, "/notes", l["secret"].(string)); st != 200 {
 		t.Fatalf("redeem: %d %v", st, v)
 	}
 	later := time.Now().Add(48 * time.Hour)
@@ -107,7 +107,7 @@ func TestExpiredLinkGrantsInert(t *testing.T) {
 		t.Fatalf("an expired link's grant must not open the store: %v", v)
 	}
 	gs := h.call(admin, "grant.ls", map[string]any{"store": "notes"}).([]any)
-	if len(gs) != 1 || gs[0].(map[string]any)["inactive"] != "its link was revoked or has expired" {
+	if len(gs) != 1 || gs[0].(map[string]any)["inactive"] != "its invite was revoked or has expired" {
 		t.Fatalf("grant.ls must show the expired link's grant as inactive: %v", gs)
 	}
 }
@@ -119,9 +119,9 @@ func TestLinkGrantsEndWithCreator(t *testing.T) {
 	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
 	ana := h.tokenFor("ana@example.com")
 	live := linkStore(t, h, admin, ana)
-	l := h.call(ana, "link.new", map[string]any{"store": "notes", "level": "interact"}).(map[string]any)
+	l := h.call(ana, "invite.new", map[string]any{"store": "notes", "level": "interact"}).(map[string]any)
 	g := h.site(live)
-	if st, v := openView(g, live, "/notes", l["token"].(string)); st != 200 {
+	if st, v := openView(g, live, "/notes", l["secret"].(string)); st != 200 {
 		t.Fatalf("redeem: %d %v", st, v)
 	}
 	h.call(admin, "people.role", map[string]any{"id": personID(t, h, "ana@example.com"), "role": "disabled"})
@@ -344,7 +344,7 @@ const stores = use('stores');
 let src = null;
 defineActor({
   actions: {
-    open: { requires: 'admin', run(ctx) { src = stores.open('src'); return src.docs.get('notes/a').exists; } },
+    open: { requires: 'admin', run(ctx) { src = stores.open('src', { as: 'self' }); return src.docs.get('notes/a').exists; } },
     read: { requires: 'admin', run(ctx) { return src.docs.get('notes/a').exists; } },
   },
 });
@@ -486,4 +486,49 @@ func contains(got any, want map[string]any) string {
 		}
 	}
 	return ""
+}
+
+const platformShareActor = `
+const platform = use('platform');
+defineActor({
+  actions: {
+    share: { requires: 'view', run(ctx, args) {
+      try { platform.grants.set({ store: 'mias', subject: '@guest', level: 'view' }); return { ok: true }; }
+      catch (e) { return { code: e.code || String(e), message: e.message }; }
+    } },
+  },
+});
+`
+
+// SLOP3-028 phase 0: use('platform') keeps the caller's token limits. An
+// admin's token without the admin scope acts as a member everywhere, so it
+// must not set a grant on someone else's store through an app either.
+func TestPlatformKeepsTokenScopes(t *testing.T) {
+	h := newHarness(t)
+	full := h.tokenFor("admin@example.com", "read", "write", "admin")
+	limited := h.tokenFor("admin@example.com", "read", "write")
+	mia := h.tokenFor("mia@example.com", "read", "write")
+	h.call(mia, "store.new", map[string]any{"id": "mias"})
+	h.call(full, "store.new", map[string]any{"id": "pf"})
+	h.push(full, map[string]any{"store": "pf", "files": files(map[string]string{
+		"app.json":   `{"title":"PF","actor":"actor.js","capabilities":{"db":{}},"slop":{"platform":["grants.set"]}}`,
+		"actor.js":   platformShareActor,
+		"index.html": "<!doctype html><title>pf</title>",
+	})})
+	h.call(full, "policy.set", map[string]any{"app": "pf", "capability": "platform", "audience": "@member", "value": "on"})
+	h.call(full, "policy.set", map[string]any{"app": "pf", "capability": "platform", "audience": "@admin", "value": "on"})
+	if st, _ := api(t, h, limited, "grant.set", map[string]any{"store": "mias", "subject": "@guest", "level": "view"}); st == 200 {
+		t.Fatal("the limited token set a grant on mias directly")
+	}
+	out := h.call(limited, "actor.call", map[string]any{"store": "pf", "action": "share"}).(map[string]any)
+	if out["ok"] == true {
+		t.Fatalf("the limited token set a grant on mias through use('platform'): %v", out)
+	}
+	if grants := asJSON(h.call(full, "grant.ls", map[string]any{"store": "mias"})); strings.Contains(grants, "@guest") {
+		t.Fatalf("mias has a @guest grant: %s", grants)
+	}
+	// The admin's full token still may.
+	if out := h.call(full, "actor.call", map[string]any{"store": "pf", "action": "share"}).(map[string]any); out["ok"] != true {
+		t.Fatalf("the admin's full token was refused: %v", out)
+	}
 }

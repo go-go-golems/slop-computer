@@ -25,9 +25,9 @@ const (
 	UserRead   Action = "user.read"   // profiles; the manifest's scopes and the user.email cell
 	Sample     Action = "sample"      // models; the sample cell, LLM access and budget
 	AssetWrite Action = "asset.write" // uploads; the assets cell, and a person to own them
-	StoreAdmin Action = "store.admin" // files, snapshots, refs, grants, bindings, alarms, SQL
+	StoreAdmin Action = "store.admin" // files, snapshots, refs, grants, invitations, bindings, alarms, SQL
 	CodePush   Action = "code.push"   // replacing an app's code (the artifact capability; D9)
-	StoreOwner Action = "store.owner" // share links
+	StoreRoot  Action = "store.root"  // following an app's source, raw SQL: admin on the store and a platform admin
 )
 
 // Actions not on one store.
@@ -44,6 +44,11 @@ type Spec struct {
 	Store bool     // the action is on one store
 	Level rt.Level // the least level there
 	Admin bool     // the caller must be an admin
+	// Outside: the action makes or changes something outside every
+	// existing store (a new store, a mount, policy, people). A credential
+	// limited to some stores may not write it (SLOP3-027 round g-2 G2-10;
+	// the plan's open question 1: a delegate creates no stores).
+	Outside bool
 }
 
 // Specs is the table of actions.
@@ -58,12 +63,12 @@ var Specs = map[Action]Spec{
 	AssetWrite: {Store: true, Level: rt.LevelInteract},
 	StoreAdmin: {Store: true, Level: rt.LevelAdmin},
 	CodePush:   {Store: true, Level: rt.LevelAdmin, Admin: true},
-	StoreOwner: {Store: true, Level: rt.LevelOwner},
+	StoreRoot:  {Store: true, Level: rt.LevelAdmin, Admin: true},
 
-	StoreCreate:   {},
+	StoreCreate:   {Outside: true},
 	Account:       {},
 	Platform:      {},
-	PlatformAdmin: {Admin: true},
+	PlatformAdmin: {Admin: true, Outside: true},
 	Program:       {},
 }
 

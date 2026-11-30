@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
 	"github.com/go-go-golems/slop-computer/pkg/registry"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
@@ -17,8 +18,8 @@ import (
 // TestLevelNeverAboveCap checks Level against an independent model of the
 // rule (SLOP3-007 phase 2): the max over sources (owner column → owner,
 // @admin → admin, matching grants → at most admin), then the min with the
-// kind's ceiling (disabled or a token without scopes → none, pending →
-// interact). The cases are generated: every role, owner or not, a grant to
+// ceilings (disabled or a token without scopes → none, pending →
+// interact; an admin's token without the admin scope is a member). The cases are generated: every role, owner or not, a grant to
 // the person or to @member at every level, and several token shapes.
 func TestLevelNeverAboveCap(t *testing.T) {
 	ctx := context.Background()
@@ -27,7 +28,8 @@ func TestLevelNeverAboveCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	people, reg := identity.NewAccounts(d), registry.NewRegistry(d)
+	cred, _, _ := accesstest.Minters()
+	people, reg := identity.NewAccounts(d, cred), registry.NewRegistry(d)
 	c := &access.Checker{Dir: dir{reg, people}}
 	admin, _, err := people.SignInUser(ctx, "root@example.com", "", "sub-root", []string{"root@example.com"}, true)
 	if err != nil {
@@ -66,10 +68,10 @@ func TestLevelNeverAboveCap(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		pr := access.PersonPrincipal(p, "")
+		pr := accesstest.Person(p, "")
 		tok := tokens[r.Intn(len(tokens))]
 		if tok != nil {
-			pr.Kind, pr.Scopes = access.KindToken, tok
+			pr = tokenPrincipal(p, "tok_t", "t", tok, 0, 0, "")
 		}
 
 		// The model.

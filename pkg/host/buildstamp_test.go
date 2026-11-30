@@ -64,6 +64,7 @@ func TestBuildOutputsFresh(t *testing.T) {
 		{"web/admin", "make admin", []string{"pkg/doors/office/admin/app.js", "pkg/doors/office/admin/styles.css",
 			"apps/backoffice/app.js", "apps/backoffice/styles.css"}},
 		{"web/bench", "make bench", []string{"apps/bench/app.js", "apps/bench/index.html", "apps/bench/sandbox.js", "apps/bench/checker.js", "pkg/doors/pages/assets/probe.js"}},
+		{"web/sandbox", "make sandbox", []string{"apps/grove/sandbox/worker.js", "apps/grove/sandbox/host.js"}},
 	}
 	for _, o := range outputs {
 		pkg, outs := o.pkg, o.outs

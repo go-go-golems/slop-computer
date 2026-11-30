@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/store"
 )
@@ -56,7 +57,7 @@ func (b storeBytes) cacheControl() string {
 
 // visibilityOf answers whether an anonymous visitor may read a store.
 func (s *Door) visibilityOf(ctx context.Context, storeID string) visibility {
-	if d, _, err := s.K.Access.Can(ctx, nil, storeID, rt.LevelView, "", true); err == nil && d.OK {
+	if d, _, err := s.K.Access.ExplainCan(ctx, access.ImagineAnonymous(), storeID, rt.LevelView, "", true); err == nil && d.OK {
 		return public
 	}
 	return private

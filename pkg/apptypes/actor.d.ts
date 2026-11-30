@@ -28,8 +28,19 @@ interface Visitor {
   level: string;
   guest: boolean;
   subscribed: boolean;
-  /** What their language-model budget allows, when they have one. */
+  /** What their language-model budget allows, when they have one: remaining is cut to what the caller's delegate chain has left when a delegate's budget is lower (source is then that delegate's id). */
   llm?: { allowed: boolean; budget?: number; used: number; remaining: number | null; source?: string };
+  /** When the store acts as itself (a reactor, another store's call made {as: 'self'}): the id of who made it act. Provenance, not authority. */
+  cause?: string;
+  /**
+   * What the caller's delegate chain claims for this app (`slop delegate new … --claims <app>='{…}'`):
+   * the nearest link that has claims for this app. null for a session, the store, or a chain without
+   * claims for this app. Another app's claims are never shown. slop never reads claims; the app decides
+   * what they mean, and may check that each link narrows the one before (via.delegate.claims). Tell
+   * whether the caller has claims here by via.delegate.claimed, not by this being truthy: a delegate
+   * made before slop refused claims that are not an object may carry null here.
+   */
+  claims: Json | null;
   /** How the caller came in: the door and the credential. */
   via: VisitorVia;
 }
@@ -38,17 +49,33 @@ interface Visitor {
  * How an event's caller came in (ctx.visitor.via). `door` is informational
  * (the CLI's door is a header the client sets); `kind` is what the caller
  * proved. Keep an operation to a person's own hand with
- * `ctx.visitor.via.kind === 'session'`.
+ * `ctx.visitor.via.kind === 'session' && !ctx.visitor.via.agent`.
  */
 interface VisitorVia {
   /** cli, http, mcp, eval, office or page for calls (an app verb's calls keep the door the verb was reached by; verb when it had none); route for an HTTP route; actor for a call from another store's actor; alarm, reactor or setup. */
   door: string;
-  /** session (a person in a browser: a guest's account too, which ctx.visitor.guest says), token (also an admin's call as someone else), store (the store itself, or another store's actor), system, or anonymous (a visitor without an id). */
-  kind: 'session' | 'token' | 'store' | 'system' | 'anonymous';
-  /** The token's id (tok_…) when kind is token, never its secret; otherwise null. */
-  token: string | null;
-  /** The name its person gave the token, with the profile scope (like name); otherwise null. */
-  tokenName: string | null;
+  /** session (a person in a browser: a guest's account too, which ctx.visitor.guest says), delegate (a delegate's secret from the CLI, MCP or the API; also an admin's call as someone else, and a person whose call another store passed on), store (the store itself: alarms, reactors, setup, or another store's actor acting as itself), system, or none (a visitor without an id). */
+  kind: 'session' | 'delegate' | 'store' | 'system' | 'none';
+  /** The delegate the caller presented, when there is one (kind is delegate); absent otherwise. Never its secret. */
+  delegate?: ViaDelegate;
+  /** true when an assistant inside the visitor's page made the call for them (the page's slop.call(action, args, {via: 'agent'})), or a store passed such a call on; absent otherwise. A page adds it to its assistant's calls; keep what is the person's own to calls with kind session and no agent. */
+  agent?: true;
+}
+
+/** The delegate a caller presented (ctx.visitor.via.delegate). */
+interface ViaDelegate {
+  /** dlg_… (tok_… for tokens made before delegates). */
+  id: string;
+  /** The name its person gave it, with the profile scope (like the visitor's name); otherwise null. */
+  name: string | null;
+  /** The delegate it was minted from; null for a root (minted from a session). */
+  parent: string | null;
+  /** Its chain of delegate ids, root first; the last is id. */
+  chain: string[];
+  /** This app's claims at each link of chain, root first (null where a link has none). */
+  claims: (Json | null)[];
+  /** Whether each link of chain has claims for this app: the one way to tell a link without claims from one whose claims are null. slop refuses claims that are not a JSON object when a delegate is made; one made before it did may carry null, a list or a scalar, which an app treats as claims it cannot read, never as none. */
+  claimed: boolean[];
 }
 
 /** What every handler receives first. A turn is one transaction: ctx.now and ctx.rev change after an await. */
@@ -195,7 +222,7 @@ interface Commit {
 type Reactor = (ctx: Ctx, event: Commit & Record<string, unknown>) => Awaitable<unknown>;
 /** One change of a system log entry: before and after are JSON text. */
 interface SystemChange { kind: string; key: string; op: string; before?: string; after?: string }
-/** An entry of the system log (grants, links, policy, …): no store and no epoch. */
+/** An entry of the system log (grants, invitations, policy, …): no store and no epoch. */
 interface SystemEntry {
   rev: number;
   at: number;
@@ -270,6 +297,8 @@ interface SlopModules {
   sample: SampleModule | null;
   /** null unless app.json lists operations in slop.platform and the policy allows it. */
   platform: PlatformModule | null;
+  /** null unless app.json declares agents and the policy allows it for some audience. */
+  agents: AgentsModule | null;
 }
 /** The Go modules require() also returns (modules.d.ts fills it in). */
 interface SlopRequire {}
@@ -363,7 +392,12 @@ interface LogModule {
   debug(...args: unknown[]): void;
 }
 
-/** Another store, bound to this one under an alias, read with this store's own grant. */
+/**
+ * Another store, bound to this one under an alias. By default it is read
+ * and called as the caller (the person behind the event, narrowed to that
+ * store and to the binding's level); opened with {as: 'self'}, as this
+ * store itself, with the grants made to store:<id>.
+ */
 interface StoreHandle {
   id: string;
   docs: {
@@ -377,11 +411,16 @@ interface StoreHandle {
   /** Its latest rev. */
   rev(): number;
   log(after: number): Commit[];
-  /** Calls one of its actor's actions as this store. */
-  call(action: string, args?: unknown): Promise<unknown>;
+  /**
+   * Calls one of its actor's actions as the handle reads: the caller by
+   * default (the target sees them, and they pay for its model calls), or
+   * this store with {as: 'self'} (the target sees store:<id> and, as
+   * ctx.visitor.cause, who made it call).
+   */
+  call(action: string, args?: unknown, opts?: { as?: 'self' }): Promise<unknown>;
 }
 interface StoresModule {
-  open(alias: string): StoreHandle;
+  open(alias: string, opts?: { as?: 'self' }): StoreHandle;
 }
 
 interface FetchResponse {
@@ -434,6 +473,38 @@ interface PlatformModule {
   stores: { create(args: Record<string, unknown>): unknown };
   mounts: { set(args: Record<string, unknown>): unknown };
   grants: { set(args: Record<string, unknown>): unknown };
+}
+
+/** What use('agents').pair asks for: a delegate of the person in the page, for this store. */
+interface AgentPairSpec {
+  name: string;
+  /** Only this store (the default). */
+  stores?: string[];
+  /** view or interact (default), at most the person's own level here. */
+  level?: "view" | "interact";
+  effects?: "read" | "write";
+  /** 1 to 720 (default 24). */
+  hours?: number;
+  /** Model tokens it may spend in all; -1 (default): no cap of its own. */
+  budget?: number;
+  /** This app's claims about it; slop keeps them under the app's id and never reads them. */
+  claims?: Record<string, unknown>;
+}
+/** An agent paired through this app, as the app sees it. */
+interface PairedAgent {
+  id: string; name: string; holder: "pairing" | "bearer"; stores: string[]; level: string; effects: string;
+  budget: number; spent: number; createdAt: number; live: boolean; claims: unknown;
+  expiresAt?: number; codeExpiresAt?: number; lastUsedAt?: number; revokedAt?: number;
+  /** pair only: the code the agent exchanges once (slop auth pair <code>), within ten minutes. */
+  code?: string;
+}
+/** Agents the person in the page pairs for themselves through this app (a session only; each pairing is confirmed by the person). */
+interface AgentsModule {
+  pair(spec: AgentPairSpec): PairedAgent;
+  /** The agents this person paired through this app, newest first. */
+  ls(): PairedAgent[];
+  /** Revokes one of them (and every delegate made from it); the ids revoked. */
+  revoke(id: string): string[];
 }
 
 interface StorageListOptions { start?: string; startAfter?: string; end?: string; prefix?: string; reverse?: boolean; limit?: number }

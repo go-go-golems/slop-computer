@@ -15,7 +15,7 @@ const names = (o) => (o == null ? null : Object.getOwnPropertyNames(o));
 defineActor({ actions: { shape: { requires: 'view', run(ctx) {
   const db = use('db'), storage = use('storage');
   return {
-    Ctx: names(ctx), Visitor: names(ctx.visitor), VisitorVia: names(ctx.visitor.via),
+    Ctx: names(ctx), Visitor: names(ctx.visitor), VisitorVia: names(ctx.visitor.via), ViaDelegate: names(ctx.visitor.via.delegate),
     SqlModule: names(use('sql')), DbModule: names(db),
     DocRef: names(db.doc('notes/a')), DocSnapshot: names(db.doc('notes/a').get()), DocQuery: names(db.collection('notes')),
     FilesModule: names(use('files')), AlarmModule: names(use('alarm')), TimeModule: names(use('time')),

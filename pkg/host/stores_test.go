@@ -7,9 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/go-go-golems/slop-computer/pkg/commands"
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
 	"github.com/go-go-golems/slop-computer/pkg/store"
 )
 
@@ -48,7 +47,7 @@ return { books: rows.length, recent: recent.map(d => d.body.title),
 	// Every write is in the log as made by the person, via eval with the token.
 	log := h.call(admin, "log.show", map[string]any{"store": "library"}).([]any)
 	first := log[len(log)-1].(map[string]any)
-	if !strings.HasPrefix(first["via"].(string), "eval:tok_") || !strings.HasPrefix(first["principal"].(string), "usr_") {
+	if !strings.HasPrefix(first["via"].(string), "eval:dlg_") || !strings.HasPrefix(first["principal"].(string), "usr_") {
 		t.Fatalf("log entry = %v", first)
 	}
 	// Snapshot 1 still has the first index.html; main points at 2.
@@ -73,11 +72,8 @@ return { books: rows.length, recent: recent.map(d => d.body.title),
 	}
 	// Read-only programs cannot write.
 	h.fail(admin, "eval", map[string]any{"readOnly": true, "source": `slop.store.new({ id: 'nope' })`}, "permission_denied")
-	// Programs are interrupted.
-	old := commands.EvalTimeout
-	commands.EvalTimeout = 200 * time.Millisecond
-	defer func() { commands.EvalTimeout = old }()
-	h.fail(admin, "eval", map[string]any{"source": `while (true) {}`}, "unavailable")
+	// Programs are interrupted: TestEvalInfiniteLoop (the timeout is the
+	// pool's configuration since SLOP3-029, eval.timeout_s).
 }
 
 func TestStoreAccess(t *testing.T) {
@@ -145,7 +141,7 @@ func TestExportImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Do(context.Background(), store.Who{ID: "system", Via: "test"}, func(tt *store.Turn) error {
+	if _, err := s.Do(context.Background(), accesstest.Kernel(s.ID), func(tt *store.Turn) error {
 		for _, q := range []string{
 			`CREATE TABLE entries (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, words INTEGER, by TEXT DEFAULT (slop_principal()))`,
 			`CREATE TABLE audit (entry INTEGER, at INTEGER)`,

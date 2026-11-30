@@ -7,6 +7,6 @@ const stores = use('stores');
 
 defineActor({
   actions: {
-    catalog: { requires: 'view', run: () => stores.open('catalog').call('catalog', {}) },
+    catalog: { requires: 'view', run: () => stores.open('catalog', { as: 'self' }).call('catalog', {}) },
   },
 });

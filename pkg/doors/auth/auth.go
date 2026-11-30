@@ -14,15 +14,18 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
 
-// Routes registers sign-in, sign-out, the session probe, the OIDC callback
-// and device login.
+// Routes registers sign-in, sign-out, the session probe, the OIDC callback,
+// device login, the pairing exchange and the People and agents page.
 func (s *Door) Routes(m *http.ServeMux) {
 	s.deviceRoutes(m)
+	s.agentsRoutes(m)
+	s.confirmRoutes(m)
 	m.HandleFunc("GET /auth/login", s.loginPage)
 	m.HandleFunc("POST /auth/local", s.localSignIn)
 	m.HandleFunc("POST /auth/logout", s.logout)
 	m.HandleFunc("GET /auth/session", s.sessionInfo)
 	m.HandleFunc("GET /auth/callback", s.oidcCallback)
+	m.HandleFunc("POST /auth/pair", s.pairExchange)
 }
 
 var signInFailedTmpl = template.Must(template.New("failed").Parse(`<!doctype html><meta charset="utf-8">
@@ -133,9 +136,9 @@ func (s *Door) logout(w http.ResponseWriter, r *http.Request) {
 // sessionInfo tells the back office who is signed in and its CSRF token.
 func (s *Door) sessionInfo(w http.ResponseWriter, r *http.Request) {
 	p, sess, _ := s.Web.Principal(r)
-	if p == nil || sess == nil {
+	if !p.IsSession() {
 		httpx.JSON(w, 200, map[string]any{"signedIn": false, "login": "/auth/login"})
 		return
 	}
-	httpx.JSON(w, 200, map[string]any{"signedIn": true, "person": p.Person, "csrf": sess.CSRF})
+	httpx.JSON(w, 200, map[string]any{"signedIn": true, "person": p.Subject().Person, "csrf": sess.CSRF})
 }

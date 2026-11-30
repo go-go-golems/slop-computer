@@ -41,9 +41,9 @@ func TestBenchActorRuntime(t *testing.T) {
 		"actor.js": runtimeBenchActor,
 	})})
 	ctx := context.Background()
-	vis := actor.Visitor{ID: "usr_bench", Level: "owner", Audience: "admin"}
+	vis := actor.Visitor{ID: "usr_bench", Level: "owner", Audience: "admin"} // the runtime alone: no module acts for it
 	call := func(store, action string) {
-		if _, err := h.a.Call(ctx, store, action, nil, vis, "bench"); err != nil {
+		if _, err := h.a.Call(ctx, store, action, nil, h.k.People.Anonymous(), vis, "bench"); err != nil {
 			t.Fatalf("%s %s: %v", store, action, err)
 		}
 	}
@@ -88,7 +88,7 @@ func TestBenchActorRuntime(t *testing.T) {
 
 	// Interrupt timing at the real limit.
 	start := time.Now()
-	if _, err := h.a.Call(ctx, "bench", "spin", nil, vis, "bench"); err == nil {
+	if _, err := h.a.Call(ctx, "bench", "spin", nil, h.k.People.Anonymous(), vis, "bench"); err == nil {
 		t.Fatalf("spin returned")
 	}
 	t.Logf("endless loop interrupted after %v (limit %v)", time.Since(start).Round(time.Millisecond), actor.TurnLimit)

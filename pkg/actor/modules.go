@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/apps"
+	"github.com/go-go-golems/slop-computer/pkg/registry"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/store"
 )
@@ -105,7 +106,7 @@ func (a *Actor) Later() func(fn func() error, failed func(error)) {
 		ev = ev.parent
 	}
 	return func(fn func() error, failed func(error)) {
-		_ = a.m.push(a.st.ID, &event{kind: "cont", visitor: ev.visitor, via: ev.via, parent: ev, owner: a, failed: failed,
+		_ = a.m.push(a.st.ID, &event{kind: "cont", principal: ev.principal, visitor: ev.visitor, via: ev.via, parent: ev, owner: a, failed: failed,
 			run: func(*Actor, *goja.Object) (goja.Value, error) { return nil, fn() }})
 	}
 }
@@ -122,13 +123,59 @@ func (a *Actor) Watch(p *goja.Promise, done func(v goja.Value, err error)) {
 	ev.watches = append(ev.watches, &watch{p: p, done: done})
 }
 
-// Visitor is the visitor of the event in progress.
-func (a *Actor) Visitor() Visitor {
-	t := a.turn()
-	if t.ev.parent != nil {
-		return t.ev.parent.visitor
+// Visitor is the visitor of the event in progress: the principal's
+// projection, for what JavaScript sees and for the page view an event
+// came from. Authority comes from Principal, never from the Visitor.
+func (a *Actor) Visitor() Visitor { return a.turn().ev.root().visitor }
+
+// Principal is who the event in progress acts for: the principal the
+// request authenticated, derived on its way here, or the store itself
+// (Self) when nobody is behind the event (an alarm, a reactor, setup).
+// Modules and store calls derive from it.
+func (a *Actor) Principal() access.Principal { return a.turn().ev.root().principal }
+
+// Self is the app acting with its own authority (SLOP3-028 §10.5): the
+// store's principal, store:<id>, whatever it holds by being itself and by
+// grants to store:<id>. It is the one way actor-side Go code acts as the
+// app (alarms, reactors, setup, store calls made {as: 'self'}), and it
+// carries its cause: who made it act (provenance, never authority).
+func (a *Actor) Self() access.Principal { return a.m.selfOf(a.st.ID, a.Principal()) }
+
+// UsingTrust is a.Self() acting with its app's trust delegate for module
+// (SLOP3-028 §10.5 switch #4): the admin who trusted the app, read-only,
+// with this store as the cause. Identity makes it, after checking the
+// delegate is current (not revoked, its admin still an admin); otherwise
+// it throws permission_denied.
+func (a *Actor) UsingTrust(module string) access.Principal {
+	p, err := a.m.K.People.UseTrust(context.Background(), a.Self(), a.App(), module)
+	if err != nil {
+		a.throw(fail("permission_denied", "%s is no longer trusted with %s", a.App(), module))
 	}
-	return t.ev.visitor
+	return p
+}
+
+// selfOf is store id acting as itself because of p: p's own cause when p
+// is already the store (a reactor's Self keeps what woke it).
+func (m *Manager) selfOf(id string, p access.Principal) access.Principal {
+	if p.Kind() == access.SubjectStore && p.Subject().Store() == id {
+		return m.selfPrincipal(id, p.Cause())
+	}
+	return m.selfPrincipal(id, p.ID())
+}
+
+// selfPrincipal is store id acting as itself because of cause ("" for
+// nobody: an alarm, setup): a root of the apps minter, which only the
+// actor runtime holds (SLOP3-028 §10.5: a.Self() is the one way an
+// actor's code acts as the app).
+func (m *Manager) selfPrincipal(id, cause string) access.Principal {
+	if cause == "store:"+id {
+		cause = ""
+	}
+	p, err := m.mint.Root(access.StoreSubject(id), access.Cred{Kind: access.CredStore}, nil, cause)
+	if err != nil {
+		panic("actor: " + err.Error()) // only a zero minter refuses a store root
+	}
+	return p.Via("actor")
 }
 
 // Throw raises an error with a code in JavaScript.
@@ -260,9 +307,9 @@ func (a *Actor) snap(d store.Doc, exists bool, path string) goja.Value {
 // Paths serves an actor's db paths that are not its own store's (SLOP3-009
 // step 4): its store's aliases and _stores, resolved through the same
 // rt.Space as its pages' (pkg/caps/db implements it). The actor reads them
-// as the event's visitor: what that person could read through a page of
-// this app, no more. An alarm or a reactor has no visitor and reads as
-// nobody.
+// as the event's principal: what that person could read through a page
+// of this app, within their delegate's limits, no more. An alarm, a
+// reactor or setup reads as the store itself (Self), by its grants.
 type Paths interface {
 	Space(ctx context.Context, storeID string, caps rt.Caps, stores bool) *rt.Space
 	Get(ctx context.Context, v *rt.View, path string) (rt.Doc, bool, error)
@@ -282,7 +329,7 @@ func (a *Actor) dbView() *rt.View {
 	if a.run.Manifest != nil {
 		caps = a.run.Manifest.Caps
 	}
-	v := &rt.View{Target: a.st.ID, App: a.run.App, User: vis.ID, Role: vis.Audience, Level: level, Caps: caps, Kind: rt.KindActor}
+	v := &rt.View{Target: a.st.ID, App: a.run.App, User: vis.ID, Cred: a.Principal(), Role: vis.Audience, Level: level, Caps: caps, Kind: rt.KindActor}
 	if a.m.Paths != nil {
 		v.Space = a.m.Paths.Space(t.t.Context(), a.st.ID, caps, a.m.allowed(a, "stores"))
 	}
@@ -590,9 +637,60 @@ func (a *Actor) logModule() goja.Value {
 
 // --- stores: read aliases, other actors ----------------------------------
 
+// asSelf reads a {as: 'self'} option: the app acting with its own
+// authority instead of as the caller.
+func (a *Actor) asSelf(opts goja.Value) bool {
+	m, _ := a.fromJS(opts).(map[string]any)
+	switch as := m["as"]; as {
+	case nil:
+		return false
+	case "self":
+		return true
+	default:
+		a.throw(fail("invalid_argument", "as is 'self' (the app's own authority) or left out (the caller's), not %v", as))
+	}
+	return false
+}
+
+// viaBinding is the event's principal (or, with self, the app's own:
+// Self) narrowed by a transient link that binding b defines (SLOP3-028
+// §7.3, §9.4): held by this store, for the target only, at most the
+// binding's level when it has one (a binding into the pages' db, with a
+// prefix). It is never stored: it ends with the call. With nobody behind
+// the event the principal is the store itself, so an alarm's call is the
+// store's, narrowed the same way; so is a call made {as: 'self'} (§9.4:
+// "Binding.Level caps that too").
+func (a *Actor) viaBinding(b registry.Binding, self bool) access.Principal {
+	p := a.Principal()
+	if self {
+		p = a.Self()
+	}
+	lim := access.NoLimits
+	lim.Stores = []string{b.Target}
+	lim.CanDelegate = false
+	if l, ok := rt.ParseLevel(b.Level); ok && b.Prefix != "" {
+		lim.MaxLevel = l
+	}
+	link := access.Link(a.st.ID+" via "+b.Alias, "store:"+a.st.ID, access.Holder{Kind: access.HolderStore, Ref: a.st.ID}, lim.Meet(p.Limits()))
+	q, err := p.Narrow(link)
+	if err != nil {
+		a.throw(fail("permission_denied", "%v", err))
+	}
+	if self {
+		return q // the app itself: its own door and no step, as Self
+	}
+	return q.Through("store:" + a.st.ID)
+}
+
+// storesModule is use('stores'): another store, through one of this
+// store's aliases. By default a handle reads and calls as the caller (the
+// event's principal) narrowed by the binding, so the target decides on
+// the person behind the event, who pays for its model calls; with
+// {as: 'self'} (on open, or on one call) as the app itself, by the
+// target's grants to store:<id> (SLOP3-028 §9.4, D7).
 func (a *Actor) storesModule() goja.Value {
 	o := a.vm.NewObject()
-	_ = o.Set("open", func(alias string) goja.Value {
+	_ = o.Set("open", func(alias string, opts goja.Value) goja.Value {
 		t := a.turn()
 		ctx := t.t.Context()
 		b, err := a.m.K.Registry.BindingOf(ctx, a.st.ID, alias)
@@ -600,30 +698,43 @@ func (a *Actor) storesModule() goja.Value {
 			a.throw(fail("not_found", "no binding for %q on %s", alias, a.st.ID))
 		}
 		target := b.Target
-		me := &access.Principal{Kind: access.KindStore, Store: a.st.ID}
+		self := a.asSelf(opts)
+		// who is the handle's principal in the turn in progress: a handle
+		// kept across turns acts for each turn's own caller.
+		who := func(self bool) access.Principal { return a.viaBinding(b, self) }
 		// fresh decides again on every call through the handle, in the
 		// calling turn (SLOP3-007): a handle kept across turns stops working
-		// once the grant to store:<id> is gone. It returns the turn's
-		// context, the level, and the target's read rule at that level.
-		fresh := func() (context.Context, rt.Level, func(string) bool) {
+		// once the grant to store:<id> (or the caller's access) is gone. It
+		// returns the turn's context, the principal, the level, and the
+		// target's read rule at that level.
+		fresh := func(self bool) (context.Context, access.Principal, rt.Level, func(string) bool) {
 			cx := a.turn().t.Context()
+			me := who(self)
 			d, _, err := a.m.K.Access.Can(cx, me, target, rt.LevelView, "reading", true)
 			a.check(err)
 			if !d.OK {
-				a.throw(fail("permission_denied", "store:%s cannot read %s (grant it view)", a.st.ID, target))
+				if self {
+					a.throw(fail("permission_denied", "store:%s cannot read %s (grant it view)", a.st.ID, target))
+				}
+				a.throw(fail("permission_denied", "%s cannot read %s through %s (as the caller; {as: 'self'} reads with the store's own grants)", orNobody(me.ID()), target, alias))
 			}
 			// the target's read rules hold for a store as for anyone at its level
 			rules := a.m.K.Rules(cx, target)
-			return cx, d.Level, func(path string) bool { return rules.CanRead(path, me.ID(), d.Level) }
+			return cx, me, d.Level, func(path string) bool { return rules.CanRead(path, me.ID(), d.Level) }
 		}
-		fresh()
+		// read is the handle's own check; nothing is checked at open, so a
+		// handle opened as the caller may still call {as: 'self'}.
+		read := func() (context.Context, func(string) bool) {
+			cx, _, _, may := fresh(self)
+			return cx, may
+		}
 		ts, err := a.m.K.Store(ctx, target)
 		a.check(err)
 		r := a.vm.NewObject()
 		_ = r.Set("id", target)
 		docs := a.vm.NewObject()
 		_ = docs.Set("get", func(path string) goja.Value {
-			ctx, _, may := fresh()
+			ctx, may := read()
 			doc, err := ts.GetDoc(ctx, path, may)
 			if err != nil {
 				return a.snap(store.Doc{}, false, path)
@@ -631,7 +742,7 @@ func (a *Actor) storesModule() goja.Value {
 			return a.snap(doc, true, path)
 		})
 		_ = docs.Set("query", func(coll string, opts goja.Value) goja.Value {
-			ctx, _, may := fresh()
+			ctx, may := read()
 			q := rt.Query{Coll: coll}
 			if obj, ok := opts.(*goja.Object); ok && opts != nil {
 				b, _ := json.Marshal(a.fromJS(obj))
@@ -649,7 +760,7 @@ func (a *Actor) storesModule() goja.Value {
 		_ = r.Set("docs", docs)
 		files := a.vm.NewObject()
 		_ = files.Set("text", func(path string) goja.Value {
-			ctx, _, _ := fresh()
+			ctx, _ := read()
 			n, err := ts.Ref(ctx, "main")
 			a.check(err)
 			f, err := ts.SnapshotFile(ctx, n, path)
@@ -659,7 +770,7 @@ func (a *Actor) storesModule() goja.Value {
 			return a.vm.ToValue(string(b))
 		})
 		_ = files.Set("list", func() goja.Value {
-			ctx, _, _ := fresh()
+			ctx, _ := read()
 			n, err := ts.Ref(ctx, "main")
 			a.check(err)
 			fs, err := ts.SnapshotFiles(ctx, n)
@@ -677,7 +788,7 @@ func (a *Actor) storesModule() goja.Value {
 			}
 			assets := a.vm.NewObject()
 			_ = assets.Set("get", func(id string) goja.Value {
-				ctx, _, _ := fresh()
+				ctx, _ := read()
 				f, err := ts.File(ctx, "assets", id)
 				if err != nil {
 					return goja.Null()
@@ -685,7 +796,7 @@ func (a *Actor) storesModule() goja.Value {
 				return a.toJS(desc(f))
 			})
 			_ = assets.Set("list", func() goja.Value {
-				ctx, _, _ := fresh()
+				ctx, _ := read()
 				fs, err := ts.Files(ctx, "assets", "")
 				a.check(err)
 				out := make([]any, len(fs))
@@ -697,24 +808,47 @@ func (a *Actor) storesModule() goja.Value {
 			_ = r.Set("assets", assets)
 		}
 		// rev is the target's latest rev: whether it changed since a read.
-		_ = r.Set("rev", func() int64 { return ts.Head() })
+		_ = r.Set("rev", func() int64 {
+			read()
+			return ts.Head()
+		})
 		_ = r.Set("log", func(after int64) goja.Value {
-			ctx, _, _ := fresh()
+			ctx, _ := read()
 			cs, err := ts.Log(ctx, after, 100)
 			a.check(err)
 			return a.toJS(cs)
 		})
-		_ = r.Set("call", func(action string, args goja.Value) goja.Value {
-			ctx, lv, _ := fresh()
+		// call(action, args, {as: 'self'}): the target's action, for the
+		// handle's principal (or the app itself for this call); the target
+		// sees who that is in ctx.visitor (the cause of a call as self).
+		_ = r.Set("call", func(action string, args, opts goja.Value) goja.Value {
+			asSelf := self || a.asSelf(opts)
+			ctx, me, _, _ := fresh(asSelf)
+			// An action may write as its store's actor, which is why the
+			// actor.call verb is a write: a caller whose delegate may only
+			// read cannot call one through this store either.
+			if !access.EffectWrite.Within(me.Limits().Effects) {
+				a.throw(fail("permission_denied", "this token lacks the write scope (calling %s's action %s may write)", target, action))
+			}
 			payload := a.fromJS(args)
-			vis := Visitor{ID: "store:" + a.st.ID, Audience: string(access.AudStore), Level: lv.String(), Cred: "store"}
+			vis := a.m.VisitorOf(ctx, me, target)
+			// a call an assistant made in a page stays the assistant's when
+			// this store passes it on (not when the store calls as itself)
+			vis.Agent = !asSelf && a.cur != nil && a.cur.ev.root().visitor.Agent
 			return a.io(func() (any, error) {
-				return a.m.Call(ctx, target, action, payload, vis, "store:"+a.st.ID)
+				return a.m.Call(ctx, target, action, payload, me, vis, "store:"+a.st.ID)
 			}, func(v any) (goja.Value, error) { return a.toJS(v), nil })
 		})
 		return r
 	})
 	return o
+}
+
+func orNobody(id string) string {
+	if id == "" {
+		return "nobody"
+	}
+	return id
 }
 
 // --- fetch, secrets --------------------------------------------------------

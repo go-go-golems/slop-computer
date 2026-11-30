@@ -109,7 +109,10 @@ error: accepts between 1 and 1 arg(s), received 0
 - List flags repeat or take commas: `--tags a --tags b` = `--tags a,b`.
 - `--format table|json|jsonl|csv|tsv|yaml` chooses the output of verbs that
   return rows (`--output-fields` picks columns). `-o json` works too: on an
-  app verb it means `--format json`.
+  app verb it means `--format json`. An app verb's JSON is always a list of
+  rows, even when the verb answers one object (`q show`, `lab whoami`): read
+  it with `jq '.[0]'`. slop's own commands print an object as an object.
+  Glazed, which runs the verbs, writes every answer as rows, so this stays.
 - Verbs that print text (Pinboard's `board ask`, `board describe`) have no
   `--format` (`unknown flag: --format`). Their help shows no `--format` flag.
 - A verb that returns nothing prints nothing.

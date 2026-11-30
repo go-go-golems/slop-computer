@@ -5,7 +5,7 @@
 //
 //   the static views (site host)  GET <api>/catalog.json, across origins (CORS)
 //   Shelf and Curator pages       GET /catalog/api/catalog.json, same host
-//   the Curator's actor           use('stores').open('catalog').call('catalog')
+//   the Curator's actor           use('stores').open('catalog', { as: 'self' }).call('catalog')
 //   agents                        POST / (MCP), /apps, /llms.txt, /search-index.json, /feed.xml
 //
 // Writes (admin): upsertApp(item), removeApp({id}), importCatalog({items, prune, …}),

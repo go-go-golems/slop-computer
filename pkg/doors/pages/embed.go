@@ -117,20 +117,17 @@ func (s *Door) toolOrigin(toolStore, toolApp string) string {
 // answer is what the tool needs to frame the view and to answer its
 // runtime's hello: {src, view, secret, version, expiresAt, origin, level,
 // caps, dev}.
-func (s *Door) Embed(ctx context.Context, p *access.Principal, storeID, toolStore, toolApp string, dev bool) (map[string]any, error) {
+func (s *Door) Embed(ctx context.Context, p access.Principal, storeID, toolStore, toolApp string, dev bool) (map[string]any, error) {
 	out, err := s.embed(ctx, p, storeID, toolStore, toolApp, dev)
 	return out, verbErr(err)
 }
 
-func (s *Door) embed(ctx context.Context, p *access.Principal, storeID, toolStore, toolApp string, dev bool) (map[string]any, error) {
+func (s *Door) embed(ctx context.Context, p access.Principal, storeID, toolStore, toolApp string, dev bool) (map[string]any, error) {
 	if s.Cfg.Hosts.Sandbox == "" {
 		return nil, rtErr("unavailable", "this server has no sandbox host")
 	}
-	if p == nil || p.ID() == "" {
+	if p.ID() == "" {
 		return nil, rtErr("not_granted", "an embedded view is opened for a person")
-	}
-	if p.Kind == access.KindToken {
-		return nil, rtErr("not_granted", tokenEmbed)
 	}
 	if dev {
 		d, _, err := s.K.Access.Can(ctx, p, storeID, rt.LevelAdmin, "developing", true)
@@ -154,12 +151,6 @@ func (s *Door) embed(ctx context.Context, p *access.Principal, storeID, toolStor
 		"origin": v.Origin, "level": v.Level, "caps": v.Caps, "dev": dev}, nil
 }
 
-// tokenEmbed refuses embeds to a caller with a token. A view keeps only its
-// person, and its calls act with the person's full authority, so a view
-// opened for a token would shed the token's scopes (and outlive its
-// revocation). An embed is for a page in a browser, opened by a person.
-const tokenEmbed = "embedded views are opened for a person in a browser, not for a token: a view would not keep the token's scopes"
-
 // verbErr gives the page door's protocol errors their codes as verb
 // errors, for the workshop module that calls Embed and RenewEmbed.
 func verbErr(err error) error {
@@ -174,18 +165,15 @@ func verbErr(err error) error {
 // for, asked by the tool that opened it (the runtime's renew, answered by
 // the tool instead of the shell). A view whose access changed is not
 // renewed; the tool opens a new one.
-func (s *Door) RenewEmbed(ctx context.Context, p *access.Principal, viewID, toolStore, toolApp string) (map[string]any, error) {
+func (s *Door) RenewEmbed(ctx context.Context, p access.Principal, viewID, toolStore, toolApp string) (map[string]any, error) {
 	out, err := s.renewEmbed(ctx, p, viewID, toolStore, toolApp)
 	return out, verbErr(err)
 }
 
-func (s *Door) renewEmbed(ctx context.Context, p *access.Principal, viewID, toolStore, toolApp string) (map[string]any, error) {
-	if p != nil && p.Kind == access.KindToken {
-		return nil, rtErr("not_granted", tokenEmbed) // the answer carries the view's secret
-	}
+func (s *Door) renewEmbed(ctx context.Context, p access.Principal, viewID, toolStore, toolApp string) (map[string]any, error) {
 	v := s.rt.views.Get(viewID)
 	x, ok := s.rt.embeds.byView(viewID)
-	if v == nil || !ok || p == nil || v.User != p.ID() || x.parent != s.toolOrigin(toolStore, toolApp) {
+	if v == nil || !ok || p.ID() == "" || v.User != p.ID() || x.parent != s.toolOrigin(toolStore, toolApp) {
 		return nil, rtErr("not_found", "no such embedded view")
 	}
 	if row, err := s.Registry.StoreByID(ctx, v.Target); err != nil || s.recheck(ctx, v, row) {
@@ -199,13 +187,10 @@ func (s *Door) renewEmbed(ctx context.Context, p *access.Principal, viewID, tool
 // CloseEmbed ends an embedded view, for the person and the tool that
 // opened it (a tool reloading a frame opens a new view and closes the old
 // one, as the shell does with its own views).
-func (s *Door) CloseEmbed(ctx context.Context, p *access.Principal, viewID, toolStore, toolApp string) (map[string]any, error) {
-	if p != nil && p.Kind == access.KindToken {
-		return nil, verbErr(rtErr("not_granted", tokenEmbed))
-	}
+func (s *Door) CloseEmbed(ctx context.Context, p access.Principal, viewID, toolStore, toolApp string) (map[string]any, error) {
 	v := s.rt.views.Get(viewID)
 	x, ok := s.rt.embeds.byView(viewID)
-	if v == nil || !ok || p == nil || v.User != p.ID() || x.parent != s.toolOrigin(toolStore, toolApp) {
+	if v == nil || !ok || p.ID() == "" || v.User != p.ID() || x.parent != s.toolOrigin(toolStore, toolApp) {
 		return nil, verbErr(rtErr("not_found", "no such embedded view"))
 	}
 	s.rt.views.CloseFor(v, false, "the page that embedded it closed it")

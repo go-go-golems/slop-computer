@@ -1127,7 +1127,7 @@ The same `needs` runs `can()` before the handler, whichever door the call came t
 | History | `log.show`, `log.watch`, `snap.ls`, `ref.ls`, `ref.move`, `ref.rm`, `step.start`, `step.end`, `step.ls`, `step.keep`, `step.revert` |
 | Actors | `actor.call`, `actor.status`, `actor.logs`, `actor.restart`, `alarm.ls`, `alarm.fire` |
 | Sites | `mount.ls`, `mount.set`, `mount.rm`, `mount.undo` |
-| People and access | `whoami`, `grant.ls`, `grant.set`, `grant.rm`, `link.new`, `link.rm`, `approve.ls`, `approve.set`, `token.ls`, `token.rm`, `secret.ls`, `secret.set` |
+| People and access | `whoami`, `grant.ls`, `grant.set`, `grant.rm`, `link.new`, `link.rm`, `approve.ls`, `approve.set`, `delegate.ls`, `delegate.rm`, `secret.ls`, `secret.set` |
 | Talking | `comments.ls`, `comments.wait`, `comments.reply`, `room.watch`, `room.emit`, `ask`, `answer` |
 
 ### 12.2 Outside agents: Claude Code, Pi, Codex

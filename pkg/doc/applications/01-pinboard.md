@@ -118,7 +118,7 @@ a new board.
 ```sh
 slop grant set s-e3owvugb usr_… interact        # one person may edit
 slop grant set s-e3owvugb @member view          # every member may look
-slop link new s-e3owvugb interact --days 7      # a share link (token shown once)
+slop invite new s-e3owvugb --level interact --hours 168   # a share link (secret shown once)
 ```
 
 Levels on a board: `view` reads everything and may ask the agent read-only

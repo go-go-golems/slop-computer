@@ -20,9 +20,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
-	"github.com/go-go-golems/slop-computer/pkg/commands"
 	"github.com/go-go-golems/slop-computer/pkg/config"
+	"github.com/go-go-golems/slop-computer/pkg/identity"
+	"github.com/go-go-golems/slop-computer/pkg/ids"
 	"github.com/go-go-golems/slop-computer/pkg/kernel"
 	"github.com/go-go-golems/slop-computer/pkg/store"
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
@@ -48,7 +50,9 @@ func newHarness(t *testing.T) *harness {
 // is built.
 func newHarnessWith(t *testing.T, change func(*config.Config)) *harness {
 	t.Helper()
-	cfg := &config.Config{Local: true, Data: t.TempDir(), Listen: "127.0.0.1:18399", AdminEmails: []string{"admin@example.com"}}
+	// Eval workers small, so tests that exhaust one are quick and light.
+	cfg := &config.Config{Local: true, Data: t.TempDir(), Listen: "127.0.0.1:18399", AdminEmails: []string{"admin@example.com"},
+		Eval: config.Eval{MemoryMB: 128}}
 	if change != nil {
 		change(cfg)
 	}
@@ -58,12 +62,13 @@ func newHarnessWith(t *testing.T, change func(*config.Config)) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sys.Close() })
-	k, err := kernel.New(cfg, sys)
+	env, err := Open(cfg, sys)
 	if err != nil {
 		t.Fatal(err)
 	}
+	k := env.K
 	t.Cleanup(k.Close)
-	env := &commands.Env{Cfg: cfg, K: k, A: actor.New(k)}
+	t.Cleanup(env.Eval.Close)
 	srv, err := Build(context.Background(), cfg, sys, env)
 	if err != nil {
 		t.Fatal(err)
@@ -105,6 +110,18 @@ func (b *browser) do(method, path, host string, body io.Reader, hdr map[string]s
 	return resp
 }
 
+// verb calls a verb on /api/v1 with the browser's main-host session (and
+// its CSRF token): the person themselves, no delegate. It returns the
+// status and the answer.
+func (b *browser) verb(name string, args map[string]any) (int, map[string]any) {
+	b.h.t.Helper()
+	sess := readJSON(b.h.t, b.do("GET", "/auth/session", b.h.cfg.Hosts.Main, nil, nil))
+	csrf, _ := sess["csrf"].(string)
+	body, _ := json.Marshal(args)
+	r := b.do("POST", "/api/v1/"+name, b.h.cfg.Hosts.Main, bytes.NewReader(body), map[string]string{"X-CSRF-Token": csrf, "Content-Type": "application/json"})
+	return r.StatusCode, readJSON(b.h.t, r)
+}
+
 func readJSON(t *testing.T, r *http.Response) map[string]any {
 	t.Helper()
 	defer r.Body.Close()
@@ -137,7 +154,12 @@ func api(t *testing.T, h *harness, token, verb string, args any) (int, map[strin
 	return resp.StatusCode, readJSON(t, resp)
 }
 
-// tokenFor signs a person in (making them on first use) and mints a token.
+// tokenFor signs a person in (making them on first use) and gives them a
+// root delegate with the limits the scope words ask for (default read and
+// write) and, like a CLI login, the right to delegate. It writes the row
+// itself rather than through identity.Mint, as CreateToken did: tests give
+// members admin-scoped credentials ("the role decides") and credentials to
+// people who are pending, which Mint refuses to make.
 func (h *harness) tokenFor(email string, scopes ...string) string {
 	h.t.Helper()
 	ctx := context.Background()
@@ -148,8 +170,14 @@ func (h *harness) tokenFor(email string, scopes ...string) string {
 	if len(scopes) == 0 {
 		scopes = []string{"read", "write"}
 	}
-	secret, _, err := h.k.People.CreateToken(ctx, p.ID, "test", scopes, 30)
-	if err != nil {
+	lim := access.ScopeLimits(scopes, 0)
+	if lim.Effects == access.EffectNone {
+		h.t.Fatalf("tokenFor %s: no scopes", email)
+	}
+	secret, now := ids.Secret("slp_"), h.sys.NowMs()
+	if _, err := h.sys.ExecContext(ctx, `INSERT INTO delegates (id, subject, issued_by, holder_kind, holder_ref, name, effects, admin, can_delegate, created_at, expires_at, login)
+		VALUES (?, ?, ?, 'bearer', ?, 'test', ?, ?, 1, ?, ?, 1)`, ids.New("dlg_", 12), p.ID, p.ID, ids.Hash(secret), string(lim.Effects), lim.Admin,
+		now, now+30*int64(identity.Day/time.Millisecond)); err != nil {
 		h.t.Fatal(err)
 	}
 	return secret
@@ -344,7 +372,7 @@ func signInSite(t *testing.T, h *harness, s *site, b *browser, host, ret string)
 // openView opens a view of the store mounted at path, with an optional
 // share link, and returns the status and the view.
 func openView(s *site, host, path, link string) (int, map[string]any) {
-	r, v := s.do("POST", host, "/_site/views", map[string]any{"path": path, "link": link}, nil)
+	r, v := s.do("POST", host, "/_site/views", map[string]any{"path": path, "invite": link}, nil)
 	return r.StatusCode, v
 }
 

@@ -1,7 +1,7 @@
 ---
 Title: "Access control: people, levels, grants, rules, policy and explain can"
 Slug: "access-control"
-Short: "How slop decides who may do what: roles and audiences, tokens and scopes, levels and grants, share links, document rules, action requires, the policy matrix, trust, and how to read an explain can trace."
+Short: "How slop decides who may do what: roles and audiences, delegates and their limits, levels and grants, invitations (share links), document rules, action requires, the policy matrix, trust, and how to read an explain can trace."
 Topics:
 - access
 - security
@@ -10,9 +10,10 @@ Commands:
 - people
 - grant
 - link
+- invite
 - policy
 - explain
-- token
+- delegate
 - app
 - guest
 Flags:
@@ -46,7 +47,7 @@ A **principal** is whoever makes a call:
 | Kind | Id | Who |
 | --- | --- | --- |
 | user | `usr_…` | A person who signed in, in the browser |
-| token | `tok_…` (acts as its user) | The CLI or a script, through `slop auth login` or `slop token new` |
+| delegate | `dlg_…` (acts as its user, within limits) | The CLI or a script, through `slop auth login`, `slop delegate new` or `slop auth pair` |
 | guest | `vis_…` | A visitor without an account, given an id when they open a store that admits guests or bring a share link |
 | store | `store:<id>` | A store's actor acting on its own (alarms, reactors, calls to other stores) |
 
@@ -54,10 +55,10 @@ A user has a platform **role**, which an admin sets:
 
 | Role | Meaning |
 | --- | --- |
-| `pending` | Signed up on a server with approval signup; waits for an admin. Acts as a guest, holds at most `interact`, and cannot make tokens (so cannot log in the CLI). |
+| `pending` | Signed up on a server with approval signup; waits for an admin. Acts as a guest, holds at most `interact`, and cannot make delegates (so cannot log in the CLI). |
 | `member` | A normal account. |
 | `admin` | Runs the server: `admin` level on every store, the admin-only verbs, and the only role that may push app code. |
-| `disabled` | Holds nothing. Disabling a person also ends their sessions and **revokes all their tokens**; setting the role back does not bring the tokens back, so they must log in again. |
+| `disabled` | Holds nothing. Disabling a person also ends their sessions and **revokes all their delegates**; setting the role back does not bring the delegates back, so they must log in again. |
 
 **How someone becomes a member.** A person signs in once (the **Sign in**
 link in the bar above every app) with their email; that creates their
@@ -92,7 +93,7 @@ People commands (admins):
 slop people ls -o table                     # users; --kind guest for guests
 slop people role usr_3fb66e2782b745b1925754e4 member
 slop guest sweep                            # delete guests unseen for 90 days (--days)
-slop log system --limit 20 -o table         # sign-ups, roles, tokens, grants, mounts, policy
+slop log system --limit 20 -o table         # sign-ups, roles, delegates, grants, mounts, policy
 ```
 
 `people role` takes the `usr_…` id, not an email. Who signs up as what is
@@ -102,35 +103,169 @@ or `signup: approval` (new people are `pending` until an admin runs
 --admin-email`) for people who become admins on first sign-in. See
 `slop help server-configuration`.
 
-## Tokens and scopes
+## Delegates: the CLI's and scripts' credentials
 
-A token acts as its person, limited by its **scopes**:
+A **delegate** is a secret (`slp_…`) that acts as its person within
+**limits**. `slop auth login` makes one for the CLI; `slop delegate new`
+makes more, for a script, a bot or a coding agent. Every limit is a
+ceiling: a delegate never holds more than its person.
 
-| Scope | Allows |
-| --- | --- |
-| `read` | Verbs with effect `read` |
-| `write` | Also verbs that change things (implies `read`) |
-| `admin` | Acting with the person's admin role. **Without it, an admin's token acts as a member**: no admin level on other stores, no admin-only verbs, no code push. |
+| Limit | Flag | Allows |
+| --- | --- | --- |
+| stores | `--store a,b` | Only these stores (default: any) |
+| level | `--level interact` | At most this level on any store (default: `owner`, no cap) |
+| effects | `--effects read` | `read`: verbs with effect read; `write` (default): also verbs that change things; `govern`: also grants, roles and policy |
+| admin | `--admin` | Acting with the person's admin role. **Without it, an admin's delegate acts as a member**: no admin level on other stores, no admin-only verbs, no code push. |
+| can delegate | `--canDelegate` | Making delegates of its own |
+| lifetime | `--days N` or `--hours N` | Default 30 days; `--days 0` never expires (not with `--admin`) |
+| budget | `--budget N` | At most N model tokens (input and output, as `slop llm usage` counts them) in all, its children's calls included (default: the calling delegate's chain's, or no cap) |
 
-Scopes do not change what a person *owns*: an admin's token without `admin`
-is still the owner of the admin's own stores, so it cannot stand in for a
-member there. To see what a member or a guest may do, ask the server instead:
-`slop explain can <store> <level> --subject <usr_…|anonymous>`, or
+`--claims app='{json}'` stores facts for one app: its actor sees them as
+`ctx.visitor.claims` (the nearest link of the chain with claims for it), and
+no other app sees them. They are a JSON object (null, a list or a scalar is
+refused). slop itself never reads them, so a child's claims are
+whatever its maker wrote: an app that gives them meaning checks that each link
+narrows the one before (`slop help actors`, `ctx.visitor.via.delegate`).
+
+Limits do not change what a person *owns*: an admin's delegate without
+`admin` is still the owner of the admin's own stores, so it cannot stand in
+for a member there. To see what a member or a guest may do, ask the server
+instead: `slop explain can <store> <level> --subject <usr_…|anonymous>`, or
 `--action <action>` for an action of the store's actor.
 
-Members may give a token `read` and `write`; admins also `admin`. A token
-lives 0–366 days (0: no expiry); a token with `admin` must expire within
-1–90 days.
+Members and admins make delegates; only admins give `--admin`, which must
+expire within 90 days. A delegate lives at most 366 days.
+
+**Made from a delegate.** A delegate made with another delegate (the CLI's
+login, for instance) is its **child**: it needs that delegate to have
+`can delegate` (the CLI login has it), its limits must fit inside the
+parent's (asking for more is refused; unspecified limits are the parent's),
+it expires no later than the parent, and **revoking the parent revokes the
+child**. One made in the browser's session is a root.
+
+**What a delegate sees of its person's delegates.** A delegate lists, shows
+and revokes only itself and the delegates made from it (`delegate ls`,
+`delegate show`, `delegate rm`, `--dryRun` too): an agent cannot revoke its
+reviewer, its coordinator or the person's login, nor read their claims
+(`permission_denied: … a delegate revokes only itself and its own
+descendants`). The person sees and revokes all of hers from the People and
+agents page (a session) or her CLI login. A login is the delegate `slop auth
+login` made (marked `login` in `delegate ls`); a delegate made by hand with
+the same limits (no store list, `--canDelegate`) is not one and sees only its
+own subtree. Platform admins keep `--all`. `delegate ls` shows each one's `state` (live, pairing,
+revoked, expired); `--live` hides the ended ones.
+
+**An agent acts only as its delegate.** It does not sign in as the person
+(in a browser or with their CLI login), and does not widen who can see a
+store (a grant, a policy, a mount) to look at a page. If the person needs to
+see a page, the agent asks them to open it. `delegate new` (its `conduct`)
+and `auth pair` say so.
+
+**A delegate limits a secret, not a process.** A delegate limits what its
+secret can do through slop's API (stores, level, effects, expiry). It does
+not limit what a process running as the same operating-system user can do:
+such a process can read the person's own login (`~/.config/slop/`,
+`SLOP_CREDENTIALS`), her files and her SSH keys, and act as her. Isolating
+an agent from the person's machine is the person's job, outside slop: run
+the agent as another OS user, or in a container or VM, given only the
+delegate's secret (for example, a user `agent-t2` whose home holds just the
+file `slop delegate new … --secretFile` wrote, with `SLOP_TOKEN` read from
+it, and no access to the person's home).
+
+**Other credentials are not the agent's.** An agent never reads, copies or
+prints a model provider's credentials (API keys, `auth.json`, `.env` files)
+or any other credential file in its environment; the person sets up any
+model account an agent needs. `delegate new`'s `conduct` and `auth pair`
+say so.
+
+**Secrets and codes never go through a chat.** Never paste a delegate's
+secret or a pairing code into a chat, a brief, an issue or a file others
+read, and never show one to the person in a reply. Hand it to the agent by an
+environment variable (`SLOP_TOKEN`) or a file only the agent reads: `slop
+delegate new <name> … --secretFile ~/.config/agent-t2/token` writes the
+secret to that file (mode 0600) and prints `secret: written to …` instead of
+it. `delegate new -o json` without `--secretFile` keeps the secret in its own
+`secret` field, next to `keep` (what to do with it) and `conduct`.
+
+**A delegate cannot be changed in place.** To narrow one (no more
+`canDelegate`, a lower level, fewer stores), revoke it (`slop delegate rm
+<id>`; `--dryRun` lists the delegates made from it, which end with it) and
+make or pair it again.
+
+**Why can someone not open my store?** A store's owner or admin asks: `slop
+explain can <store> view --subject <email|usr_…|@member|anonymous>`; `slop
+grant ls <store>` lists who holds what. A person with no grant of their own
+on the store is answered as any signed-in member without one, the same
+whether or not that email or id has an account: explain is not a way to
+find out who has one. `people ls` is for platform admins, who are told when
+an account does not exist.
+
+**What `--store` covers.** A delegate with a store list acts only on those
+stores: elsewhere it holds no level, and it makes no new store (`store new`,
+`import folder`, a mount's create), mounts nothing and changes no platform
+setting, even with admin power (`permission_denied: store.new acts outside the
+stores this delegate is limited to (lab-cw)`). Inside its stores it writes
+what its level and each app's db rules allow: an app that wants only its
+actor to write (Grove) says so in its rules. Stores are made from a person's
+session or a delegate without a store list. When the parent ends
+before the lifetime you asked for, the answer says so in `note`: `expires
+2026-11-30T04:10Z, not in 14 days as asked: capped by dlg_… (slop CLI on
+build-box), which expires then`. To give agents a parent that outlives a CLI
+login, make the parent in the People and agents page (a root) or log in with
+a longer `--days`. `slop auth logout` revokes the login's delegate and every
+delegate made from it, and says how many.
 
 ```bash
-slop token new deploy-bot --scopes read,write --days 30   # the secret (slp_…) is shown once
-SLOP_TOKEN=slp_… slop whoami                              # use it
-slop token ls -o table                                    # yours; admins: --all
-slop token rm tok_80f257a47c77061423422b97                # revoke
+slop delegate new deploy-bot --store notes --effects write --days 30   # the secret (slp_…) is shown once
+SLOP_TOKEN=slp_… slop whoami                                            # use it: shows its chain and limits
+slop delegate ls --tree -o table                                        # yours, each under its parent; admins: --all
+slop delegate show dlg_80f257a47c77061423422b97                         # it in full: limits, claims, the chain above, the live delegates below
+slop delegate rm dlg_80f257a47c77061423422b97 --dryRun                  # what rm would revoke: it and every live delegate made from it
+slop delegate rm dlg_80f257a47c77061423422b97                           # revoke it and every delegate made from it
 ```
 
-A missing scope answers `permission_denied: this token lacks the write
+A missing effect answers `permission_denied: this token lacks the write
 scope`, or `… needs a token with the admin scope`.
+
+**Pairing an agent.** `slop delegate pair <name>` takes the same limits as
+`delegate new` but, instead of a secret, prints a short **pairing code**
+(`K7QM-2PXD`). Give the code to the agent; it runs `slop auth pair <code>`
+(which stores the login as `slop auth login` does), or, without the CLI,
+posts `{"code": "K7QM-2PXD"}` to `/auth/pair` and gets `{token, tokenId,
+name, scopes, expiresAt, user, delegate}`. The code works **once**, for **10
+minutes**: after the exchange the delegate is held by the agent's own secret
+(`holder: bearer`), keeps its id, limits and claims, and the code no longer
+works. Until then nobody can act with it. Only the code's hash is stored, and
+one address may try ten codes a minute (then `429 rate_limited`). The People
+and agents page (`/agents` on the main host) pairs from the browser too.
+
+A code that expired, or that you want to hand to an agent you start later,
+is not lost: `slop delegate code <id>` gives the same delegate a fresh code
+(the old one stops working), from a session of its person or a delegate above
+it that may make delegates, as long as nobody exchanged it yet. Testing a code
+consumes it; for an agent you will start much later, `slop delegate new` and
+handing it the secret (`SLOP_TOKEN`) avoids the clock.
+
+```bash
+slop delegate pair CELL-A --store lab-cw --level interact --hours 24   # code (shown once), codeExpiresAt, next
+slop delegate code dlg_80f257a47c77061423422b97                        # a fresh code for it, another 10 minutes
+slop auth pair K7QM-2PXD --server https://slop.example                 # on the agent's machine
+```
+
+**Apps that pair.** An app that declares `agents` in its capabilities may let
+the person in its page pair an agent for themselves through its actor
+(`use('agents')`, `slop help actors`), when the `agents` policy cell is on
+for their audience (`slop policy set <app> agents @member on`). Such an
+agent is a root delegate of that person, for the app's store only, holding at
+most the person's own level there (view or interact), without admin power or
+delegating, for at most 30 days; its claims are the app's own; slop asks the
+person to allow each pairing; `slop delegate ls` shows it with `app`.
+
+**The People and agents page.** `/agents` on the main host lists your
+delegates as a tree (holder, stores, level, effects, admin, expiry, budget
+spent, claims, last use) with revoke, pairs new agents, and, for the stores
+you administer, shows their grants and invitations with their issuers and
+why a grant no longer counts.
 
 ## Levels: what you hold on one store
 
@@ -144,13 +279,15 @@ Sources:
 - the **admin** role: `admin` on every store;
 - every live **grant** that names you or a group you are in: at most
   `admin`. A grant of `owner` gives `admin`; ownership comes only from
-  being the owner;
+  being the owner. A grant is live while its **issuer** still holds its
+  level (see Grants);
 - a store acting on itself: `owner`.
 
 Ceilings:
 
 - guests and pending people: at most `interact`, whatever the grants say;
-- a disabled account, or a token without scopes: nothing.
+- a disabled account: nothing;
+- a delegate: at most its `--level`, and nothing on a store outside its `--store` list (every delegate in its chain counts).
 
 What each level is for, in the platform's own checks (an app can ask for
 more, never less):
@@ -161,8 +298,7 @@ more, never less):
 | Read and write documents | `view`, then the app's document rules decide (default: read `view`, write `interact`) |
 | Call an actor action | `view`, then the action's `requires` decides |
 | Upload assets | `interact` |
-| Files, snapshots, refs, grants, read aliases, alarms, SQL (`push`, `ref move`, `grant set`, `alarm fire`) | `admin` |
-| Share links (`link new/ls/rm`) | `owner` |
+| Files, snapshots, refs, grants, invitations, read aliases, alarms, SQL (`push`, `ref move`, `grant set`, `invite new`, `alarm fire`) | `admin` |
 | Push app code (a tree with `app.json`) | `admin` level **and** the admin role |
 
 The last row is deliberate: owning a store is not enough to change an app's
@@ -194,41 +330,64 @@ everywhere, and a store's actor holds only grants made to `store:<id>`.
 ```bash
 $ slop grant set notes @member view
 $ slop grant ls notes -o table
-CREATEDAT      CREATEDBY                     LEVEL  STORE  SUBJECT  VIA
-1795564326045  usr_968742abdb3c7862154e0636  view   notes  @member  direct
+CREATEDAT      CREATEDBY                     ISSUER                        LEVEL  STORE  SUBJECT  VIA
+1795564326045  usr_968742abdb3c7862154e0636  usr_968742abdb3c7862154e0636  view   notes  @member  direct
 $ slop grant rm notes @member            # all of @member's grants on notes
-$ slop grant rm kitchen vis_bb26… --via lnk_70626eda09221bd4ec30cff7   # only the one a link gave
+$ slop grant rm kitchen vis_bb26… --via inv_70626eda09221bd4ec30cff7   # only the one an invitation gave
 ```
 
 `VIA` says where a grant came from: `direct` (`grant set`) or the id of the
-share link that gave it. `grant ls` marks a grant that no longer counts with
-`inactive` and the reason.
+invitation that gave it. `ISSUER` is whose authority it spends: whoever ran
+`grant set` (for an invitation's grant, the invitation's maker; for the kernel's,
+`system`). A grant counts only while its issuer still holds the level it
+gave on that store (at most `admin`), so when Ada, an admin of `notes` by
+a grant, gives Bob `view` and later loses her own grant, Bob's `view` stops
+counting too; if she regains it, Bob's counts again. To judge an issuer,
+slop looks at what they hold without grants (ownership, the admin role)
+plus the grants made by the store's owner or the system, so grants never
+hold each other up: if Ada and Bob grant each other, neither counts unless
+one of them holds the level some other way. The owner's and the system's
+grants count as long as the owner is not disabled; an admin's as long as
+they stay admin. `grant ls` marks a grant that no longer counts with
+`inactive` and the reason, and `explain can` shows it as `grant … ignored:
+its issuer … no longer holds …`.
 
-## Share links
+## Invitations (share links)
 
-A **share link** gives whoever opens it `view` or `interact` on one store,
-without an account. Only the store's owner (or an admin) makes one.
+An **invitation** gives whoever opens it `view` or `interact` on one store,
+without an account. A store's admins (and its owner) make them. It is
+issued by whoever made it, so its grants last only while that person
+still holds the level it gives (like any grant, above).
 
 ```bash
-$ slop link new kitchen view --days 7 --url https://apps.example.com/k -o json
+$ slop invite new kitchen --level view --hours 168 --uses 5 --email bea@example.com --url https://apps.example.com/k -o json
 {
-  "link": { "id": "lnk_70626eda09221bd4ec30cff7", "level": "view", "store": "kitchen",
-            "expiresAt": 1796169161305, "uses": 0, … },
-  "token": "k_q9Qc…",
+  "invite": { "id": "inv_70626eda09221bd4ec30cff7", "level": "view", "store": "kitchen",
+              "issuer": "usr_…", "email": "bea@example.com", "maxUses": 5, "used": 0,
+              "expiresAt": 1796169161305, "uses": 0, … },
+  "secret": "k_q9Qc…",
   "url": "https://apps.example.com/k?k=k_q9Qc…"
 }
 ```
 
-- The token is shown **once**. `--url` is the page's address on a live host
-  (where the store is mounted); slop appends `?k=<token>`.
-- `--days` limits its life (0 or none: until revoked).
+- The secret is shown **once**. `--url` is the page's address on a live
+  host (where the store is mounted); slop appends `?k=<secret>`.
+- `--hours` limits its life (0 or none: until revoked); when it expires,
+  the grants it gave stop counting too.
+- `--uses` bounds how many people it may let in (0 or none: no bound);
+  `used` counts them. Opening it again by someone it already let in uses
+  nothing.
+- `--email` is recorded for you to remember whom it was for; slop sends
+  no mail.
 - Opening the URL gives the visitor (a new guest `vis_…` if they are not
-  signed in) a grant `via lnk_…`. A link never lowers a level.
-- A link grant counts only while the link is live **and** its creator still
-  holds the link's level on the store.
-- `slop link ls kitchen` lists links with `uses` (grants they gave that
-  still stand); `slop link rm lnk_…` revokes one and removes the grants it
-  gave, at once.
+  signed in; the same guest again, by their cookie) a grant `via inv_…`
+  issued by the invitation's maker. An invitation never lowers a level.
+  A revoked, expired or used-up one answers `invite_invalid`.
+- `slop invite ls kitchen` lists invitations with `used` and `uses` (grants
+  they gave that still stand); `slop invite rm inv_…` revokes one and
+  removes the grants it gave, at once.
+- Share links made before invitations existed are invitations now, with
+  their `lnk_…` ids.
 
 ## Document rules: `capabilities.db.rules`
 
@@ -324,6 +483,7 @@ use them. These are the **policy cells**:
 | `secrets` | `slop.secrets` | off |
 | `platform` | `slop.platform` | off |
 | `stores` | `capabilities.db.stores` | off |
+| `agents` | `capabilities.agents` (people in the page pair agents through the actor; a `store` cell changes nothing, since only a person pairs) | off |
 
 Columns are `guest`, `member`, `subscriber`, `admin`, and `store` (the app's
 own actor in alarms and reactors). A cell is **effective** when it, or the
@@ -363,7 +523,7 @@ actor.
 An actor can `require()` Go modules. Most are on by default (`buffer`,
 `crypto`, `database`, `events`, `express`, `fs`, `path`, `yaml`). Two are
 **trusted** modules that act across the platform as the visitor: `system`
-(people, grants, links, mounts, policy, LLM budgets, secrets, the system log)
+(people, grants, invitations, mounts, policy, LLM budgets, secrets, the system log)
 and `workshop` (stores, snapshots, refs, files, drafts and dev instances).
 An admin grants them per app, and the app must also declare them in
 `app.json` under `slop.modules`:
@@ -379,6 +539,21 @@ slop app untrust shelf database
 Trusting an app is giving its code admin-like reach through that module;
 trust only apps you control. Trust restarts the app's actors.
 
+A trust is a **trust delegate**: a delegate of the admin who ran
+`app trust`, held by the app (holder `app`), for that module (`module` in
+`slop delegate ls`), with effects `read`, admin power, and at most `admin`
+on any store. It does two things:
+
+- It is the module's gate and configuration. It is current while it is not
+  revoked and its admin is still an admin; `app untrust` revokes it, and
+  demoting the admin makes it lapse at once, without a restart (a default
+  module's configuration keeps restricting it while it stands).
+- With a person behind an event, `system` and `workshop` call verbs as that
+  person. With nobody behind it (an alarm, a reactor, setup), they act as
+  the trusting admin through the trust delegate, so they may only read
+  (both modules, `workshop` included), and the log names the admin and the
+  delegate. A store that calls the app as itself does not borrow its trust.
+
 ## explain can: the whole decision, as a trace
 
 `slop explain can <store> [level]` answers "does this caller hold this
@@ -389,7 +564,7 @@ level here?" and says why. It never fails because the answer is no: it exits
 | --- | --- |
 | `[level]` | `view` (default), `interact`, `admin` or `owner` |
 | `--path p` (with `--op read\|write`) | May the caller read or write this document, under the app's rules? |
-| `--action a` | Does the platform floor for an action hold (`doc.write`, `store.admin`, `code.push`, `asset.write`, `store.owner`, …)? |
+| `--action a` | Does the platform floor for an action hold (`doc.write`, `store.admin`, `code.push`, `asset.write`, …)? |
 | `--subject s` | Ask about someone else: `usr_…`, `vis_…`, an email, `store:<id>`, or `anonymous`. Only admins may ask about others. |
 
 ```yaml
@@ -413,7 +588,7 @@ Reading a trace, line by line:
 | `owner of notes` | A source: the caller owns the store |
 | `admins are admin on every store` | A source: the admin role |
 | `grant @member view on notes (direct)` | A source: a grant that matched (subject, level, store, how it was made) |
-| `grant vis_… view on kitchen (lnk_…): its link was revoked or has expired` | A grant that matched but does not count, and why |
+| `grant vis_… view on kitchen (inv_…) ignored: its invite was revoked or has expired` | A grant that matched but does not count, and why (also `its issuer … no longer holds …`) |
 | `no grant on kitchen matches` | No source at all |
 | `ceiling: guests and pending accounts hold at most interact (interact)` | A ceiling lowered the level |
 | `rule shelves/x: write needs owner` | What the app's rule for that path needs |
@@ -465,13 +640,14 @@ see them from the CLI.
 To prove it, run the action as a guest. A platform admin's
 `slop call <store> <action> '<json>' --as anonymous` runs it as a fresh
 signed-out visitor, with the store's guest level and the guest audience,
-and returns what a stranger's page would get:
+and returns what a stranger's page would get (`--write` lets it write as
+them; without it the call is read-only):
 
 ```text
-$ slop call guestbook sign '{"text":"hello"}' --as anonymous
+$ slop call guestbook sign '{"text":"hello"}' --as anonymous --write
 id: emwvinpup
 $ slop grant rm guestbook @guest
-$ slop call guestbook sign '{"text":"hello"}' --as anonymous
+$ slop call guestbook sign '{"text":"hello"}' --as anonymous --write
 error: not_found: guestbook has no action "sign"
 ```
 
@@ -481,7 +657,10 @@ With no level the action is hidden (`not_found`), as the store is; with
 that person's level, audience and LLM access, writes what it writes in
 their name (`ctx.visitor.id`), and charges a model call to them. The call
 records the admin who made it (`via: cli (as bob@example.com, by usr_…)`).
-A group is not a person (`--as @member` fails): name one of its people. A page's direct `db`
+Without `--write` a call `--as` someone may only read: an action that
+writes fails (`permission_denied`) and writes nothing. With it, the store's
+log names the person as principal and the admin as its cause. A group is
+not a person (`--as @member` fails): name one of its people. A page's direct `db`
 writes are not actions: `explain can <store> --path p --op write --subject
 anonymous` is the check for those.
 ## Troubleshooting
@@ -493,20 +672,20 @@ anonymous` is the check for those.
 | `permission_denied: writing p needs owner` | A rule like `shelves` write `owner`, and `p` is not under your `{self}` | Write under your own id, or ask the owner |
 | A guest cannot get past `interact` | Guests and pending people are capped at `interact` | Sign in, or approve the person (`people role … member`) |
 | `permission_denied: only admins change app code …` | Pushing `app.json` needs the admin role (D9) | An admin pushes; or push without `app.json` |
-| `permission_denied: … needs a token with the admin scope` | An admin's token without `admin` acts as a member | Log in again with the admin scope |
+| `permission_denied: … needs a token with the admin scope` | An admin's delegate without `admin` acts as a member | Log in again with the admin scope, or `slop delegate new … --admin` |
 | `permission_denied: you cannot grant more than your own level` | Grants are capped at the granter's level | Ask someone who holds more |
 | `invalid_argument: a subject is usr_…, vis_…, store:<id>, @guest, @member or @subscriber` | `@admin`, an email or a name as subject | Use the id (`slop people ls`) or a group |
 | `not_found: no person bob@example.com` from `people role` | `people role` takes the `usr_…` id | `slop people ls -o table` |
 | `invalid_argument: X does not declare sample, so it cannot be turned on` | Policy cells exist only for what `app.json` declares | Declare it, push, then `policy set` |
 | `not_granted` from a page or actor | Capability not declared, or its policy cell is off for the audience | `slop policy ls <app>` |
-| A share link stopped working | Revoked, expired, or its creator lost the level | `slop link ls <store>`; make a new one |
-| A person's CLI stopped working after a role change | `disabled` revokes every token | Set the role back, then they log in again |
+| An invitation (share link) stopped working | Revoked, expired, used up, or its issuer lost the level | `slop invite ls <store>`; make a new one |
+| A person's CLI stopped working after a role change | `disabled` revokes every delegate | Set the role back, then they log in again |
 | `permission_denied: draft declares no requires, so it needs admin` | The action has no `requires` | Add `requires: 'interact'` (or the level meant) |
 
 ## See Also
 
 - `slop help slop-overview` — the vocabulary
-- `slop help agent-quickstart` — logging in, tokens and scopes from the CLI side
+- `slop help agent-quickstart` — logging in and delegates from the CLI side
 - `slop help app-manifest` — every `app.json` field
 - `slop help actors` — `requires`, `ctx.need`, store principals
 - `slop help llm-access` — LLM access rows and budgets, the second half of model calls

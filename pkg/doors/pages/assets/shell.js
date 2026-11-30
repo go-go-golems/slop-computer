@@ -24,7 +24,7 @@
     });
     return { status: r.status, body: await r.json().catch(() => ({})) };
   };
-  // A share link's token arrives as ?k=; it is sent once, then taken out
+  // An invitation's secret arrives as ?k=; it is sent once, then taken out
   // of the address bar so it is not bookmarked, shared or sent as a Referer.
   const params = new URLSearchParams(location.search);
   let link = params.get("k") || "";
@@ -34,7 +34,7 @@
     history.replaceState(history.state, "", location.pathname + (q ? "?" + q : "") + location.hash);
   }
   const here = () => location.pathname + location.search;
-  // signIn keeps a share link that has not been used yet across the
+  // signIn keeps an invitation that has not been used yet across the
   // handoff, and the page's place (the fragment).
   const signIn = () => {
     const back = here() + (link ? (location.search ? "&" : "?") + "k=" + encodeURIComponent(link) : "") + location.hash;
@@ -90,14 +90,14 @@
   }
 
   async function open(keepFrame) {
-    const { status, body } = await call("POST", "/_site/views", { path: location.pathname, link });
+    const { status, body } = await call("POST", "/_site/views", { path: location.pathname, invite: link });
     if (status === 401) return say(link ? "Sign in to open what was shared with you." : "Sign in to open this.", signIn(), "Sign in");
     if (body.error?.code === "no_instance") {
       if (body.mayCreate) return say("There is nothing here yet.", create, "Create a new one");
       if (body.create && !signedIn) return say("There is nothing here yet. Sign in to create one.", signIn(), "Sign in");
       return say("There is nothing here.");
     }
-    if (body.error?.code === "link_invalid") { link = ""; return say("This share link has expired or was revoked.", here(), "Try without it"); }
+    if (body.error?.code === "invite_invalid") { link = ""; return say("This link has expired, was used up or was revoked.", here(), "Try without it"); }
     if (status === 403) return say("You do not have access to this.");
     if (status !== 200) return say(body.error?.message || "This could not be opened.");
     const old = view;
@@ -174,22 +174,22 @@
         render();
       };
       const people = a.grants.filter((g) => g.subject[0] !== "@").map((g) =>
-        el("div", { className: "shell-line" }, el("span", { textContent: (g.name || g.subject) + (g.via && g.via.startsWith("lnk_") ? " (by link)" : "") }), el("span", { className: "shell-dim", textContent: said[g.level] || g.level }),
+        el("div", { className: "shell-line" }, el("span", { textContent: (g.name || g.subject) + (g.via && g.via !== "direct" ? " (by link)" : "") }), el("span", { className: "shell-dim", textContent: said[g.level] || g.level }),
           el("button", { type: "button", className: "shell-link", textContent: "Remove", onclick: () => grant(g.subject, "") })));
       const out = el("div", { className: "shell-made" });
       const make = el("button", { type: "button", className: "shell-btn", textContent: "Make a link" });
       const lv = select("view", () => {});
       lv.querySelector('option[value=""]').remove();
       make.onclick = async () => {
-        const r = await call("POST", "/_site/links", { path, level: lv.value, days: 30 });
+        const r = await call("POST", "/_site/invites", { path, level: lv.value, hours: 30 * 24 });
         if (r.status !== 201) return alert(r.body.error?.message || "No link was made.");
         const input = el("input", { className: "shell-url", readOnly: true, value: r.body.url });
         const copy = el("button", { type: "button", className: "shell-btn primary", textContent: "Copy", onclick: async () => { await navigator.clipboard.writeText(r.body.url).catch(() => input.select()); copy.textContent = "Copied"; } });
         out.replaceChildren(input, copy, el("p", { className: "shell-dim", textContent: "Shown once. It works for 30 days, for whoever opens it." }));
       };
-      const links = a.links.map((l) =>
+      const links = a.invites.map((l) =>
         el("div", { className: "shell-line" }, el("span", { textContent: `Link ${l.id.slice(4, 10)}` }), el("span", { className: "shell-dim", textContent: said[l.level] }),
-          el("button", { type: "button", className: "shell-link", textContent: "Revoke", onclick: async () => { await call("POST", `/_site/links/${l.id}/revoke`, { path }); render(); } })));
+          el("button", { type: "button", className: "shell-link", textContent: "Revoke", onclick: async () => { await call("POST", `/_site/invites/${l.id}/revoke`, { path }); render(); } })));
       body.replaceChildren(
         el("div", { className: "shell-line" }, el("span", { textContent: "Everyone signed in" }), select(level("@member"), (v) => grant("@member", v))),
         el("div", { className: "shell-line" }, el("span", { textContent: "Anyone, guests too" }), select(level("@guest"), (v) => grant("@guest", v))),

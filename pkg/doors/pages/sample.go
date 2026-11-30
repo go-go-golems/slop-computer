@@ -103,12 +103,18 @@ func sampleStatus(code string) int {
 	switch code {
 	case "unavailable":
 		return 503
-	case "quota_exceeded":
+	case "quota_exceeded", "budget_exceeded":
 		return 429
 	case "permission_denied", "not_granted", "not_declared":
 		return 403
 	}
 	return 400
+}
+
+// charge is who a view's model call is charged to: its person, and the
+// budgeted delegates of the credential that opened it.
+func (s *Door) charge(ctx context.Context, v *rt.View) llm.Charge {
+	return llm.Charge{Account: v.User, Links: s.viewPrincipal(ctx, v).Budgets()}
 }
 
 // sampleView checks a view may sample now.
@@ -131,7 +137,7 @@ func (s *Door) sampleView(w http.ResponseWriter, r *http.Request) (*rt.View, llm
 		httpx.Fail(w, 403, "permission_denied", "no LLM access")
 		return nil, llm.LLM{}, false
 	}
-	l, err := s.sampler().Check(r.Context(), v.User, v.Role)
+	l, err := s.sampler().Check(r.Context(), s.charge(r.Context(), v), v.Role)
 	var f *llm.Failure
 	if errors.As(err, &f) {
 		if f.Code == "permission_denied" {
@@ -209,9 +215,9 @@ func (s *Door) startSample(w http.ResponseWriter, r *http.Request) {
 			return llm.ToolResult{}, tctx.Err()
 		}
 	}
-	_, err = s.sampler().Run(ctx, v.User, l, req, emit, execute)
+	_, err = s.sampler().Run(ctx, s.charge(ctx, v), l, req, emit, execute)
 	switch {
-	case errors.As(err, &f) && f.Code == "quota_exceeded":
+	case errors.As(err, &f) && (f.Code == "quota_exceeded" || f.Code == "budget_exceeded"):
 		send("error", map[string]string{"code": f.Code, "message": f.Message})
 	case err != nil && ctx.Err() == nil:
 		send("error", map[string]string{"code": "upstream_error", "message": "the model failed"})

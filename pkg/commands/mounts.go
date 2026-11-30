@@ -11,6 +11,7 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/actor"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
+	"github.com/go-go-golems/slop-computer/pkg/doc"
 	"github.com/go-go-golems/slop-computer/pkg/registry"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/store"
@@ -20,12 +21,12 @@ import (
 
 func mountVerbs(e mountEnv) []*verbs.Verb {
 	return []*verbs.Verb{
-		verbs.Def[ServerHostsIn, ServerHostsOut]{Name: "server.hosts", Doc: "This server's hosts: main, live, static and sandbox.", Scope: verbs.Read, Action: authz.Platform,
+		verbs.Def[ServerHostsIn, ServerHostsOut]{Name: "server.hosts", Doc: "This server's hosts: main, live, static and sandbox.", Action: authz.Platform,
 			Run: func(req verbs.Req, in ServerHostsIn) (ServerHostsOut, error) {
 				h := e.Cfg.Hosts
 				return ServerHostsOut{Main: h.Main, Live: h.Live, Static: h.Static, Sandbox: h.Sandbox}, nil
 			}}.Verb(),
-		verbs.Def[MountLsIn, []map[string]any]{Name: "mount.ls", Doc: "List mounts (of one host).", Scope: verbs.Read, Action: authz.Platform,
+		verbs.Def[MountLsIn, []map[string]any]{Name: "mount.ls", Doc: "List mounts (of one host).", Action: authz.Platform,
 			Run: func(req verbs.Req, in MountLsIn) ([]map[string]any, error) {
 				ctx := req.Context
 				ms, err := e.K.Registry.Mounts(ctx, in.Host)
@@ -53,7 +54,8 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				return out, nil
 			}}.Verb(),
 		verbs.Def[MountSetIn, MountSetOut]{Name: "mount.set", Doc: "Mount a store (or a :param naming stores) at host+path. A host is live or static, set in configuration.",
-			Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+			Refused: "a server admin mounts it: ask them to run slop mount set <live host> /<store> <store> (slop server hosts lists the live hosts); until then the store's page is not served",
+			Effect:  access.EffectWrite, Action: authz.PlatformAdmin,
 			Run: func(r verbs.Req, in MountSetIn) (MountSetOut, error) {
 				e, p := e, r.Principal
 				m := registry.Mount{Host: in.Host, Path: in.Path, Store: in.Store, StoreParam: in.StoreParam,
@@ -74,7 +76,7 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				e.restartServed(r, before, &m)
 				out := MountSetOut{Mount: m, URL: e.Cfg.Origin(m.Host) + m.Path}
 				if m.Store != "" {
-					if d, _, _ := e.K.Access.Can(r, nil, m.Store, rt.LevelView, "", true); !d.OK {
+					if d, _, _ := e.K.Access.ExplainCan(r, access.ImagineAnonymous(), m.Store, rt.LevelView, "", true); !d.OK {
 						out.Note = "guests cannot read " + m.Store + ": signed-in visitors with a grant can; grant @guest view to make it public"
 						if e.Cfg.HostKind(m.Host) == "static" {
 							out.Note = "a static host serves guests only, and guests cannot read " + m.Store + ": grant @guest view to publish it"
@@ -83,7 +85,7 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[MountRmIn, MountRmOut]{Name: "mount.rm", Doc: "Remove a mount (mount undo brings it back).", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[MountRmIn, MountRmOut]{Name: "mount.rm", Doc: "Remove a mount (mount undo brings it back).", Effect: access.EffectWrite, Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in MountRmIn) (MountRmOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -97,7 +99,7 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				}
 				return MountRmOut{Removed: in.Host + in.Path}, err
 			}}.Verb(),
-		verbs.Def[MountUndoIn, MountUndoOut]{Name: "mount.undo", Doc: "Restore a mount to its value before its last change.", Scope: verbs.Write, AdminOnly: true, Action: authz.PlatformAdmin,
+		verbs.Def[MountUndoIn, MountUndoOut]{Name: "mount.undo", Doc: "Restore a mount to its value before its last change.", Effect: access.EffectWrite, Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in MountUndoIn) (MountUndoOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -113,11 +115,11 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				return MountUndoOut{Restored: m}, nil
 			}}.Verb(),
 		verbs.Def[MountRoutesIn, []MountRoute]{Name: "mount.routes", Doc: "The actor routes a mount serves: each route key of the store, whether the mount's API policy allows it, and the level and audiences it needs there.",
-			Scope: verbs.Read, AdminOnly: true, Action: authz.PlatformAdmin,
+			Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in MountRoutesIn) ([]MountRoute, error) {
 				return e.mountRoutes(req.Context, in)
 			}}.Verb(),
-		verbs.Def[AppStatusIn, AppStatusOut]{Name: "app.status", Doc: "The app a store runs: app store, snapshot, manifest, and why it is broken if it is.", Scope: verbs.Read, Action: authz.StoreRead,
+		verbs.Def[AppStatusIn, AppStatusOut]{Name: "app.status", Doc: "The app a store runs: app store, snapshot, manifest, and why it is broken if it is.", Action: authz.StoreRead,
 			Run: func(req verbs.Req, in AppStatusIn) (AppStatusOut, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -152,11 +154,11 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				}
 				return out, nil
 			}}.Verb(),
-		verbs.Def[StoreShowIn, map[string]any]{Name: "store.show", Doc: "Everything about one store in one answer: the app it runs and where its code is, where it is mounted, its data (collections, SQL tables), grants, aliases, actions and alarms, and what to run next.", Scope: verbs.Read, Action: authz.StoreRead, StoreArg: "store",
+		verbs.Def[StoreShowIn, map[string]any]{Name: "store.show", Doc: "Everything about one store in one answer: the app it runs and where its code is, where it is mounted, its data (collections, SQL tables), grants, aliases, actions and alarms, and what to run next.", Action: authz.StoreRead, StoreArg: "-", // show opens it, so a refusal can name the stores that run an app store
 			Run: func(req verbs.Req, in StoreShowIn) (map[string]any, error) {
 				return e.show(req.Context, req.Principal, in.Store)
 			}}.Verb(),
-		verbs.Def[AppLsIn, []map[string]any]{Name: "app.ls", Doc: "List the stores that are apps (their tree's main snapshot holds app.json).", Scope: verbs.Read, Action: authz.Platform,
+		verbs.Def[AppLsIn, []map[string]any]{Name: "app.ls", Doc: "List the apps you can read (stores whose tree's main snapshot holds app.json), and the apps your stores run that you cannot read (readable false: used through those stores, not pulled).", Action: authz.Platform,
 			Run: func(req verbs.Req, in AppLsIn) ([]map[string]any, error) {
 				ctx := req.Context
 				p := req.Principal
@@ -168,15 +170,36 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 					return nil, err
 				}
 				out := []map[string]any{}
+				listed := map[string]bool{}
+				runs := map[string][]string{} // app → the caller's stores that run it
 				for _, row := range rows {
 					if row.App != "" {
+						runs[row.App] = append(runs[row.App], row.ID)
 						continue
 					}
 					r, err := e.K.Running(ctx, row.ID)
 					if err != nil || r.Manifest == nil {
 						continue
 					}
-					out = append(out, map[string]any{"app": row.ID, "title": r.Manifest.Title, "type": r.Manifest.Type, "n": r.N, "live": r.Manifest.Live()})
+					listed[row.ID] = true
+					out = append(out, map[string]any{"app": row.ID, "title": r.Manifest.Title, "type": r.Manifest.Type, "n": r.N, "live": r.Manifest.Live(), "readable": true})
+				}
+				// A member sees lab-cw but not grove, the app it runs (round
+				// g-1 P-13: app ls was empty). It is listed with the stores
+				// that run it; what it is comes from those stores' status.
+				apps := []string{}
+				for a := range runs {
+					if !listed[a] {
+						apps = append(apps, a)
+					}
+				}
+				slices.Sort(apps)
+				for _, a := range apps {
+					row := map[string]any{"app": a, "readable": false, "runs": runs[a]}
+					if r, err := e.K.Peek(ctx, runs[a][0]); err == nil && r.Manifest != nil {
+						row["title"], row["type"] = r.Manifest.Title, r.Manifest.Type
+					}
+					out = append(out, row)
 				}
 				return out, nil
 			}}.Verb(),
@@ -277,7 +300,7 @@ func splitSlash(p string) []string {
 // aliasTemplate reads mount.set's aliases: the bindings each store the mount
 // creates gets (SLOP3-008 phase 4), checked as bind.set checks them, against
 // the admin setting the mount (who must hold what they template).
-func aliasTemplate(ctx context.Context, e mountEnv, p *access.Principal, in []AliasIn, m registry.Mount) ([]registry.Binding, error) {
+func aliasTemplate(ctx context.Context, e mountEnv, p access.Principal, in []AliasIn, m registry.Mount) ([]registry.Binding, error) {
 	if len(in) > 0 && m.CreateApp == "" {
 		return nil, verbs.Errf("invalid_argument", "aliases go with createApp: they bind the stores a mount creates")
 	}
@@ -449,6 +472,59 @@ func statusOf(ctx context.Context, e kernelEnv, a *actor.Manager, st *store.Stor
 	return out, nil
 }
 
+// storesRunning are the stores p can see that run app.
+func (e mountEnv) storesRunning(ctx context.Context, p access.Principal, app string) []string {
+	rows, err := e.K.VisibleStores(ctx, p)
+	if err != nil {
+		return nil
+	}
+	out := []string{}
+	for _, r := range rows {
+		if r.App == app && r.ID != app {
+			out = append(out, r.ID)
+		}
+	}
+	return out
+}
+
+// canRead reports whether p may view store id (without a refusal's trace).
+func (e mountEnv) canRead(ctx context.Context, p access.Principal, id string) bool {
+	d, err := e.K.Access.Decide(ctx, p, access.Op{Store: id, Need: rt.LevelView, Name: "reading", Hidden: true})
+	return err == nil && d.OK
+}
+
+// appUseOf is how a store's app is used from the CLI: its verbs (with the
+// alias), their source, and the app's help page when slop has one.
+type appUseOf struct {
+	how  string   // appended to "you use the app through this store"
+	next []string // for store.show's next
+}
+
+func (e mountEnv) appUse(ctx context.Context, id string) appUseOf {
+	r, err := e.K.Peek(ctx, id)
+	if err != nil || r.Manifest == nil || r.Manifest.Slop.Verbs == nil {
+		return appUseOf{how: ": slop call " + id + " <action> '{…}' (store show lists its actions)"}
+	}
+	cmd := "slop on " + id
+	if a := r.Manifest.Slop.Verbs.Alias; a != "" {
+		cmd = "slop " + a + " " + id
+	}
+	// the verbs' help and the guide answer how to use it; the source is
+	// last, for changing the app, not for using it (round g-4 G4-7: agents
+	// read the source because store show offered it first)
+	u := appUseOf{how: ": its verbs are " + cmd + " --help", next: []string{cmd + " --help (the app's verbs, run as you)"}}
+	for _, slug := range []string{r.Manifest.Slop.Verbs.Alias, r.App} {
+		if slug != "" && doc.Has(slug) {
+			u.how += "; slop help " + slug + " explains it"
+			u.next = append(u.next, "slop help "+slug+" (the app's guide: what each verb and the page do)")
+			break
+		}
+	}
+	u.how += "; its source (to change the app, not to use it): slop app verbs " + id
+	u.next = append(u.next, "slop app verbs "+id+" (the verbs' source: to change the app, not to use it)")
+	return u
+}
+
 // mountAt is the mount at host+path, or nil.
 func (e mountEnv) mountAt(ctx context.Context, host, path string) *registry.Mount {
 	ms, err := e.K.Registry.Mounts(ctx, host)
@@ -568,9 +644,16 @@ type StoreShowIn struct {
 // show is store.show: the questions a person new to a store asks (round
 // js-3, the inheritor: store ls, mount ls, app status and explain can took
 // four commands to say what /tasks is).
-func (e mountEnv) show(ctx context.Context, p *access.Principal, id string) (map[string]any, error) {
+func (e mountEnv) show(ctx context.Context, p access.Principal, id string) (map[string]any, error) {
 	st, d, err := e.open(ctx, p, id, rt.LevelView, "reading")
 	if err != nil {
+		// an app store the caller cannot read, which their stores run
+		// (round g-3 G3-13: app ls lists grove, store show grove said
+		// not_found)
+		if runs := e.storesRunning(ctx, p, id); len(runs) > 0 {
+			return nil, &verbs.Error{Code: "not_found", Message: fmt.Sprintf("%s is the app store of %s, which your stores run (%s); you cannot read the app store itself", id, id, strings.Join(runs, ", ")),
+				Extra: map[string]any{"fix": "slop store show " + runs[0] + " says how to use it: its verbs (slop on " + runs[0] + " --help) and its guide"}}
+		}
 		return nil, err
 	}
 	row, _ := e.K.Registry.StoreByID(ctx, id)
@@ -585,12 +668,20 @@ func (e mountEnv) show(ctx context.Context, p *access.Principal, id string) (map
 				out["type"] = m["type"]
 			}
 		}
-		if status.App == id {
+		// what the caller can do with the app: its verbs, its help page,
+		// and its code only where they may read it (round g-1 P-13: a member
+		// was sent to slop pull grove, which answered no store grove)
+		use := e.appUse(ctx, id)
+		switch {
+		case status.App == id:
 			app["code"] = "in this store: slop pull " + id + " <dir>, edit, slop push <dir> --store " + id
-		} else {
+		case e.canRead(ctx, p, status.App):
 			app["code"] = "in the app store " + status.App + " (this store runs it): slop pull " + status.App + " <dir>"
+		default:
+			app["code"] = "in the app store " + status.App + ", which you cannot read; you use the app through this store" + use.how
 		}
 		out["app"] = app
+		next = append(next, use.next...)
 		if status.Broken != "" {
 			next = append(next, "slop app status "+id+" (why it is broken)")
 		}
@@ -606,6 +697,15 @@ func (e mountEnv) show(ctx context.Context, p *access.Principal, id string) (map
 			}
 		}
 		out["mounted"] = urls
+		// an app with a page that is not mounted has no page yet (round
+		// g-3 G3-5: a new lab's page was said to be at /<lab>)
+		if app, _ := out["app"].(map[string]any); len(urls) == 0 && app != nil && app["page"] != nil && app["page"] != "" {
+			who := "a server admin runs"
+			if p.IsAdmin() {
+				who = "run"
+			}
+			next = append(next, "no page yet: "+id+" is not mounted; "+who+" slop mount set <live host> /"+id+" "+id+" (slop server hosts lists the hosts)")
+		}
 	}
 	data := map[string]any{}
 	colls, _ := st.Collections(ctx)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
@@ -50,12 +51,12 @@ func (a Audience) Groups() []Group {
 func (a Audience) In(g Group) bool { return sysdb.InGroup(string(a), string(g)) }
 
 // Groups computes a principal's groups.
-func (c *Checker) Groups(ctx context.Context, p *Principal) []Group {
+func (c *Checker) Groups(ctx context.Context, p Principal) []Group {
 	return c.AudienceOf(ctx, p).Groups()
 }
 
 // In reports whether p is in group g.
-func (c *Checker) In(ctx context.Context, p *Principal, g Group) bool {
+func (c *Checker) In(ctx context.Context, p Principal, g Group) bool {
 	return c.AudienceOf(ctx, p).In(g)
 }
 
@@ -88,23 +89,31 @@ type Checker struct {
 	Subscribed func(ctx context.Context, person string) bool
 }
 
-// AudienceOf computes a principal's audience.
-func (c *Checker) AudienceOf(ctx context.Context, p *Principal) Audience {
-	switch {
-	case p == nil:
+// AudienceOf computes a principal's audience: the subject's, lowered from
+// admin to member when its chain does not allow admin power (an admin's
+// token without the admin scope), so that neither the admin-only verbs nor
+// the @admin source apply to it.
+func (c *Checker) AudienceOf(ctx context.Context, p Principal) Audience {
+	if p.Nobody() {
+		return AudNone
+	}
+	switch p.subject.Kind {
+	case SubjectNone:
 		return AudGuest
-	case p.Kind == KindSystem:
+	case SubjectSystem:
 		return AudAdmin
-	case p.Kind == KindStore && p.Trusted:
-		// A store admitted by a live trust row (an admin trusted its app
-		// with a module): it acts with admin's reads through that module.
-		return AudAdmin
-	case p.Kind == KindStore:
+	case SubjectStore:
 		return AudStore
-	case p.Person == nil, p.Kind == KindGuest, p.Person.Kind == "guest":
+	}
+	person := p.subject.Person
+	if person == nil || person.Kind == "guest" {
 		return AudGuest
 	}
-	switch p.Role() {
+	role := person.Role
+	if role == sysdb.RoleAdmin && !p.Limits().Admin {
+		role = sysdb.RoleMember
+	}
+	switch role {
 	case sysdb.RoleDisabled:
 		return AudNone
 	case sysdb.RolePending:
@@ -112,7 +121,7 @@ func (c *Checker) AudienceOf(ctx context.Context, p *Principal) Audience {
 	case sysdb.RoleAdmin:
 		return AudAdmin
 	case sysdb.RoleMember:
-		if c.Subscribed != nil && c.Subscribed(ctx, p.Person.ID) {
+		if c != nil && c.Subscribed != nil && c.Subscribed(ctx, person.ID) {
 			return AudSubscriber
 		}
 		return AudMember
@@ -121,8 +130,8 @@ func (c *Checker) AudienceOf(ctx context.Context, p *Principal) Audience {
 }
 
 // Matches reports whether a grant subject names this principal.
-func Matches(subject string, p *Principal, aud Audience) bool {
-	if p != nil && p.Kind == KindStore {
+func Matches(subject string, p Principal, aud Audience) bool {
+	if p.subject.Kind == SubjectStore {
 		// A store's actor holds only the grants made to store:<id>:
 		// cross-store access is always explicit.
 		return subject == p.ID()
@@ -143,6 +152,10 @@ type Decision struct {
 	Level    rt.Level `json:"-"`
 	Audience Audience `json:"audience"`
 	Trace    []string `json:"trace"`
+	Fix      string   `json:"fix,omitempty"` // what to do instead, when the refusal has one
+	// Permit is the proof Decide made, when it was Decide that decided and
+	// the decision is OK; the zero permit otherwise.
+	Permit Permit `json:"-"`
 }
 
 // LevelName is the decision's level as a word.
@@ -154,18 +167,39 @@ func (d Decision) LevelName() string { return d.Level.String() }
 //
 //	sources   the kernel (owner); a store on itself (owner); the store's
 //	          owner column (owner); @admin (admin on every store); each
-//	          live grant matching p (at most admin)
-//	ceilings  kindCap: none for a disabled account or a token without
-//	          scopes, interact for guests and pending people, else owner
-func (c *Checker) Level(ctx context.Context, p *Principal, st sysdb.StoreRow) Decision {
-	return c.level(ctx, p, st, true)
+//	          live grant matching p (at most admin), live while its invite
+//	          stands and its issuer still holds its level (deadGrant)
+//	ceilings  the audience: none for a disabled account, interact for
+//	          guests and pending people; each delegate in the chain: none
+//	          when it has ended or is not for this store, else its MaxLevel
+//	          (a token without scopes has MaxLevel none)
+func (c *Checker) Level(ctx context.Context, p Principal, st sysdb.StoreRow) Decision {
+	return c.level(ctx, p, st, everyGrant)
 }
 
-// level is Level; withLinks false leaves out grants that came from links,
-// which is how a link's creator is judged (so links can't hold each other
-// up).
-func (c *Checker) level(ctx context.Context, p *Principal, st sysdb.StoreRow, withLinks bool) Decision {
+// grantsSeen is which grants a level computation looks at.
+type grantsSeen uint8
+
+const (
+	everyGrant  grantsSeen = iota // Level
+	ownersGrant                   // judging a grant's issuer (O8)
+	noGrant                       // judging the owner behind an owner's grant
+)
+
+// level is Level, looking at the grants seen says. A grant's issuer is
+// judged (SLOP3-028 O8) by its sources other than grants (the owner
+// column, a store on itself, @admin) plus the grants whose own issuer is
+// the store's owner or the system; an owner's grant there counts while
+// the owner holds the level by those other sources alone. That ends every
+// chain of issuers within two steps, so grants can't hold each other up
+// (A grants B while B grants A: neither counts unless one of them holds
+// the level some other way).
+func (c *Checker) level(ctx context.Context, p Principal, st sysdb.StoreRow, seen grantsSeen) Decision {
 	d := Decision{Audience: c.AudienceOf(ctx, p)}
+	if p.Nobody() {
+		d.Trace = append(d.Trace, "nobody (no credential) holds nothing")
+		return d
+	}
 	who := p.ID()
 	if who == "" {
 		who = "an anonymous visitor"
@@ -177,34 +211,35 @@ func (c *Checker) level(ctx context.Context, p *Principal, st sysdb.StoreRow, wi
 		src = max(src, l)
 	}
 	switch {
-	case p != nil && p.Kind == KindSystem:
+	case p.subject.Kind == SubjectSystem:
 		from(rt.LevelOwner, "the kernel itself")
-	case p != nil && p.Kind == KindStore && p.Store == st.ID:
+	case p.subject.Kind == SubjectStore && p.subject.Store() == st.ID:
 		from(rt.LevelOwner, "a store on itself")
 	}
 	if st.Owner != "" && st.Owner == p.ID() {
 		from(rt.LevelOwner, "owner of "+st.ID)
 	}
-	if d.Audience.In(GroupAdmin) && p.Kind != KindSystem {
+	if d.Audience.In(GroupAdmin) && p.subject.Kind != SubjectSystem {
 		from(rt.LevelAdmin, "admins are admin on every store")
 	}
-	grants, err := c.Dir.Grants(ctx, st.ID)
-	if err != nil {
-		d.Trace = append(d.Trace, "grants unreadable: "+err.Error())
+	var grants []sysdb.Grant
+	if seen != noGrant {
+		var err error
+		if grants, err = c.Dir.Grants(ctx, st.ID); err != nil {
+			d.Trace = append(d.Trace, "grants unreadable: "+err.Error())
+		}
 	}
 	matched := false
 	for _, g := range grants {
 		if !Matches(g.Subject, p, d.Audience) {
 			continue
 		}
-		if g.Link != nil {
-			if !withLinks {
-				continue
-			}
-			if why := c.deadLink(ctx, g, st); why != "" {
-				d.Trace = append(d.Trace, fmt.Sprintf("grant %s %s on %s (%s): %s", g.Subject, g.Level, st.ID, g.Via, why))
-				continue
-			}
+		if seen == ownersGrant && !byOwner(g, st) {
+			continue
+		}
+		if why := c.deadGrant(ctx, g, st, seen); why != "" {
+			d.Trace = append(d.Trace, fmt.Sprintf("grant %s %s on %s (%s) ignored: %s", g.Subject, g.Level, st.ID, g.Via, why))
+			continue
 		}
 		l, _ := rt.ParseLevel(g.Level)
 		matched = true
@@ -214,21 +249,43 @@ func (c *Checker) level(ctx context.Context, p *Principal, st sysdb.StoreRow, wi
 	if !matched && src == rt.LevelNone {
 		d.Trace = append(d.Trace, "no grant on "+st.ID+" matches")
 	}
-	ceil, why := kindCap(p, d.Audience)
+	ceil, why := audienceCap(p, d.Audience)
 	if ceil < src {
 		d.Trace = append(d.Trace, fmt.Sprintf("ceiling: %s (%s)", why, ceil))
+	}
+	now := int64(0)
+	if len(p.chain) > 0 {
+		now = c.Dir.NowMs()
+	}
+	for _, dl := range p.chain {
+		name := dl.name
+		if name == "" {
+			name = dl.id
+		}
+		switch {
+		case !dl.Live(now):
+			ceil = rt.LevelNone
+			d.Trace = append(d.Trace, fmt.Sprintf("ceiling: delegate %s has ended (none)", name))
+		case !dl.limits.Allows(st.ID):
+			ceil = rt.LevelNone
+			d.Trace = append(d.Trace, fmt.Sprintf("ceiling: delegate %s is not for %s (none)", name, st.ID))
+		case dl.limits.MaxLevel == rt.LevelNone:
+			ceil = rt.LevelNone
+			d.Trace = append(d.Trace, fmt.Sprintf("ceiling: delegate %s holds nothing, a token without scopes (none)", name))
+		default:
+			ceil = min(ceil, dl.limits.MaxLevel)
+			d.Trace = append(d.Trace, fmt.Sprintf("ceiling: delegate %s holds at most %s", name, dl.limits.MaxLevel))
+		}
 	}
 	d.Level = min(src, ceil)
 	return d
 }
 
-// kindCap is the ceiling a principal's kind puts on every source.
-func kindCap(p *Principal, aud Audience) (rt.Level, string) {
+// audienceCap is the ceiling a principal's audience puts on every source.
+func audienceCap(p Principal, aud Audience) (rt.Level, string) {
 	switch {
-	case p != nil && (p.Kind == KindSystem || p.Kind == KindStore):
+	case p.subject.Kind == SubjectSystem || p.subject.Kind == SubjectStore:
 		return rt.LevelOwner, "no ceiling"
-	case p != nil && p.Kind == KindToken && len(p.Scopes) == 0:
-		return rt.LevelNone, "a token without scopes holds nothing"
 	case aud == AudNone:
 		return rt.LevelNone, "a disabled account holds no level"
 	case aud == AudGuest:
@@ -237,40 +294,62 @@ func kindCap(p *Principal, aud Audience) (rt.Level, string) {
 	return rt.LevelOwner, "no ceiling"
 }
 
-// GrantInactive says why a grant no longer counts, or "" while it does
-// (only link grants can stop counting on their own).
-func (c *Checker) GrantInactive(ctx context.Context, g sysdb.Grant, st sysdb.StoreRow) string {
-	if g.Link == nil {
-		return ""
-	}
-	return c.deadLink(ctx, g, st)
+// bySystem reports a grant the system issued (no issuer recorded is the
+// system's): always live.
+func bySystem(g sysdb.Grant) bool { return g.Issuer == "" || g.Issuer == "system" }
+
+// byOwner reports a grant issued by the store's owner or the system.
+func byOwner(g sysdb.Grant, st sysdb.StoreRow) bool {
+	return bySystem(g) || (st.Owner != "" && g.Issuer == st.Owner)
 }
 
-// deadLink says why a grant made by redeeming a link no longer counts, or
-// "" while it does: the link is revoked or expired, or its creator no
-// longer holds the link's level on the store (decision 7). The creator's
-// level leaves link grants out, so links can't hold each other up.
-func (c *Checker) deadLink(ctx context.Context, g sysdb.Grant, st sysdb.StoreRow) string {
-	if !g.Link.Live(c.Dir.NowMs()) {
-		return "its link was revoked or has expired"
+// GrantInactive says why a grant no longer counts, or "" while it does.
+func (c *Checker) GrantInactive(ctx context.Context, g sysdb.Grant, st sysdb.StoreRow) string {
+	return c.deadGrant(ctx, g, st, everyGrant)
+}
+
+// deadGrant says why a grant no longer counts, or "" while it does
+// (SLOP3-028 D3, generalizing the share-link rule of SLOP3-007 decision
+// 7): its invite was revoked or has expired, or its issuer no longer holds
+// the level it gave on the store. The level a grant gives is at most
+// admin, so that is the most its issuer needs. The issuer is judged with
+// fewer grants than seen (O8): owners' grants only, and an owner with
+// none, so this recurses at most twice and cannot cycle.
+func (c *Checker) deadGrant(ctx context.Context, g sysdb.Grant, st sysdb.StoreRow, seen grantsSeen) string {
+	if g.Invite != nil && !g.Invite.Live(c.Dir.NowMs()) {
+		return "its invite was revoked or has expired"
 	}
-	if g.Link.Creator == "system" || g.Link.Creator == "" {
+	if bySystem(g) {
 		return ""
 	}
-	creator, err := c.Dir.Person(ctx, g.Link.Creator)
-	if err != nil {
-		return "its link's creator is gone"
+	judge := ownersGrant
+	if seen != everyGrant {
+		judge = noGrant
 	}
-	need, _ := rt.ParseLevel(g.Link.Level)
-	if c.level(ctx, PersonPrincipal(creator, ""), st, false).Level < need {
-		return "its link's creator no longer holds " + g.Link.Level
+	need, _ := rt.ParseLevel(g.Level)
+	need = min(need, rt.LevelAdmin)
+	var issuer Principal
+	if id, ok := strings.CutPrefix(g.Issuer, "store:"); ok {
+		if _, err := c.Dir.StoreByID(ctx, id); err != nil {
+			return "its issuer " + g.Issuer + " is gone"
+		}
+		issuer = storeRoot(id, "")
+	} else {
+		person, err := c.Dir.Person(ctx, g.Issuer)
+		if err != nil {
+			return "its issuer " + g.Issuer + " is gone"
+		}
+		issuer = personRoot(person, "")
+	}
+	if c.level(ctx, issuer, st, judge).Level < need {
+		return "its issuer " + g.Issuer + " no longer holds " + need.String()
 	}
 	return ""
 }
 
 // Can checks that p holds at least need on store. hidden makes a failure
 // read as not_found (reads of things the caller may not know exist).
-func (c *Checker) Can(ctx context.Context, p *Principal, store string, need rt.Level, what string, hidden bool) (Decision, sysdb.StoreRow, error) {
+func (c *Checker) Can(ctx context.Context, p Principal, store string, need rt.Level, what string, hidden bool) (Decision, sysdb.StoreRow, error) {
 	st, err := c.Dir.StoreByID(ctx, store)
 	if errors.Is(err, sysdb.ErrNotFound) {
 		return Decision{Code: "not_found", Trace: []string{"no store " + store}}, st, nil

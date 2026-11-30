@@ -3,7 +3,8 @@
 // file for every host; all it needs is a store with call(action, args):
 //
 //   verbs:  grove.create(require('slop').board())     calls return values
-//   page:   grove.create({ call: (a, x) => slop.call(a, x) })   calls return promises
+//   page:   GroveLib.create({ call: (a, x) => slop.call(a, x) })   calls return promises
+//           (the page loads this file as a script: it is window.GroveLib)
 //   Node:   grove.create(grove.httpStore({ url, token, store }))
 //
 // Methods return what the store returns, so the library is synchronous
@@ -51,18 +52,18 @@ function create(store, env) {
     directions: () => call('directions'),
     brief: question => call('brief', { question }),
     check: () => call('lab.check'),
+    attention: () => call('lab.attention'),
     export: o => call('lab.export', o || {}),
-    identities: () => call('identity.ls'),
+    // the whole lab as of the store's revision; since: the rev you hold
+    snapshot: since => call('lab.snapshot', since === undefined || since === null ? {} : { since }),
     // layer 1 writes
     question: (id, set) => call('question.put', { id, set: set || {} }),
     record: (kind, question, fields) => call('record.add', Object.assign({}, fields || {}, { kind, question })),
-    correct: (id, set) => call('record.correct', { id, set: set || {} }),
+    correct: (id, set, o) => call('record.correct', Object.assign({ id, set: set || {} }, o && o.dry ? { dry: true } : {})),
     withdraw: (id, why) => call('record.withdraw', { id, why }),
     link: (origin, verb, target, o) => call('link.add', Object.assign({}, o || {}, { origin, verb, target })),
     unlink: (origin, verb, target) => call('link.rm', { origin, verb, target }),
     direction: (id, o) => call('direction.add', Object.assign({}, o || {}, { id })),
-    register: (token, o) => call('identity.register', Object.assign({}, o || {}, { token })),
-    unregister: token => call('identity.rm', { token }),
     configure: set => call('config.set', { set }),
     adopt: (question, decision) => store.call('adopt', { question, decision }),
     // plans: many operations in one turn
@@ -106,16 +107,26 @@ function httpStore({ url, token, store }) {
 }
 
 // kv turns ["a=1", "b=true", "c=x"] (a CLI list flag) into {a: 1, b: true, c: 'x'}.
-function kv(list) {
+// A CLI list flag splits its value on commas, so --value notes="a, b" arrives
+// as ["notes=a", " b"]: a piece without '=' is the rest of the value before
+// it (round g-1 P-7: it was a TypeError). flag names the flag in a refusal.
+function kv(list, flag) {
   if (!list || !list.length) return undefined;
-  const o = {};
-  for (const s of list) {
-    const i = String(s).indexOf('=');
-    if (i < 1) throw new TypeError(`'${s}' is not name=value`);
-    const k = s.slice(0, i), v = s.slice(i + 1);
-    o[k] = v === 'true' ? true : v === 'false' ? false : v !== '' && !isNaN(Number(v)) ? Number(v) : v;
+  const pairs = [];
+  for (const s of list.map(String)) {
+    const i = s.indexOf('=');
+    if (i >= 1) { pairs.push([s.slice(0, i).trim(), s.slice(i + 1)]); continue; }
+    if (!pairs.length || i === 0) {
+      throw Object.assign(new Error(`--${flag || 'value'} takes name=value; '${s}' has no name`), { code: 'invalid_argument',
+        extra: { fix: `--${flag || 'value'} state=ready --${flag || 'value'} "notes=a, b": one name=value per flag; a comma inside a value is kept` } });
+    }
+    pairs[pairs.length - 1][1] += ',' + s;
   }
+  const o = {};
+  for (const [k, v] of pairs) o[k] = v === 'true' ? true : v === 'false' ? false : v !== '' && !isNaN(Number(v)) ? Number(v) : v;
   return o;
 }
 
-module.exports = { create, plan, httpStore, kv };
+const GroveLib = { create, plan, httpStore, kv };
+if (typeof module !== 'undefined' && module.exports) module.exports = GroveLib;
+else if (typeof window !== 'undefined') window.GroveLib = GroveLib;
