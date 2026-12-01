@@ -815,3 +815,115 @@ The policy effect (six Codex configurations, both judges averaged):
 
 Claude judge sessions ran 18.7–19.1 million ms; Codex judges ended at
 10:26–10:28 UTC.
+
+## Step 7: The two final guides, and a policy round for Opus and Fable
+
+I wrote the final intern guides into SLOP3-033 and SLOP3-034 from the
+top-ranked documents, the judges' `best_ideas` and the adjudicated facts,
+checked every code reference against `4e65125`, and uploaded both. While
+writing, the user asked for my judgment on the models and then for a policy
+round on the two Claude configurations; I started it (generic policy, round
+3) and prepared its judging.
+
+### Prompt Context
+
+**User prompts (verbatim):** "what's your judgment on the  models?" and
+"do a policy round on fable and opus".
+
+### What I did
+
+- Agent guide (`SLOP3-033/design-doc/01-use-agent-for-actors-…md`, 5,400
+  words). Spine: Terra high r2. Changed from the spine after reading the
+  actor runtime: the run is a private root event queued after commit
+  (Astra r3's idea), not a new retention mechanism. The code already has
+  what that needs: `Later` posts turns of a parked event
+  (`pkg/actor/modules.go:103`), a parked event blocks retirement
+  (`actor.go:700`), `event.owner` drops a stopped actor's continuations
+  (`actor.go:711`), and after-commit hooks run on the actor goroutine before
+  the next event (`actor.go:853`). The guide proposes `Actor.Spawn` and
+  `Actor.Stopped` and an inbox-limit exemption, nothing more. Other changes
+  from the spine: streaming through the app's own document instead of room
+  deltas (one channel, late joiners included); `onText` with the whole text
+  so far, at most one queued and ≥ 400 ms apart (the chat app's
+  `UPDATE_MS`); policy checked at `send` only, as actor `sample` and the
+  page agent do; the error codes of actor `sample` and the page agent
+  (`invalid_argument`, `prompt_too_large`, `run_active`, …); the chat app's
+  existing `staleMs` raised to 200 s instead of a new deadline field.
+- Vendoring guide (`SLOP3-034/design-doc/01-slop-vendor-add-…md`, 4,300
+  words). Spine: Astra r3. Removed from the spine: the requirement that a
+  new pin equal current `main` and the running `n`, the proposed `active`
+  field on `app.status`, `LockedSource`, and the repointed-instance rules.
+  Instead a ref name (default `main`) is resolved once to a number and every
+  read uses it; a number is checked with `snap.ls` because `Store.Ref` does
+  not. Replaced the spine's "fixed empty tsconfig" with `TsconfigRaw` = the
+  kit's own `tsconfig.json` (no `extends`), following `tscompile`'s rule:
+  an empty config would build a Preact kit's TSX with the wrong JSX runtime
+  (Fable's probe showed both behaviours).
+- Checked every `path:line` (a script compares the identifier at the line;
+  `scratchpad/slop3-035/checkrefs.py`) and every path's existence; only the
+  three proposed new files are missing.
+- Uploaded: `/ai/2026/12/01/SLOP3-033/SLOP3-033 Actor Agent Intern Guide`,
+  `/ai/2026/12/01/SLOP3-034/SLOP3-034 Vendor From Folder or Store Intern
+  Guide`. Commits `4fc4dec6`, `9941cffd`.
+- Policy round for A (Opus low) and J (Fable low): worktrees
+  `slop3-035-r3-a`, `slop3-035-r3-j` from `4e65125`; tickets A3, J3; the
+  prompt is the generic policy, then `common.md.tmpl`, then the harness
+  note, then the first task, in each cell's round-1 task order; the second
+  task goes by `SendMessage`. Prompts in `slop3-035-runs/{A3,J3}/`.
+  Started 10:49 UTC.
+- Wrote `scripts/03-judging/pack3.mjs`: per task one batch of 8 (A and J
+  rounds 1 and 3, plus the round-3 documents of C, E, G and F as anchors),
+  each judged by one Claude and one Codex session.
+
+### Why
+
+- A policy round for the Claude cells makes the model comparison fair: so
+  far only the Codex configurations had one.
+- The generic policy, not the slop one: it is the text meant for reuse.
+
+### What worked
+
+- The reference checker found five moved lines in the spines (e.g.
+  `turnPermit` at `manager.go:377`, not `:370`; `WithRunTools` at
+  `chat.go:118`, not `:80`), all fixed in the guides.
+
+### What didn't work
+
+- `docmgr changelog update … --file-note "$PWD/$A:the guide"` in zsh:
+  `Error: malformed --file-note value ".../01-use-agent-…mdhe guide"`:
+  zsh read `$A:t` as the tail modifier. Fixed with `${A}`.
+- A zsh loop `for t in $o` over a space-separated string did not split
+  (`turn-1-agent vendor.md`); regenerated the turn files explicitly.
+
+### What I learned
+
+- The highest-scoring document still carried a mechanism the runtime makes
+  unnecessary; a lower-ranked one (Astra r3, 7.5) had the simpler correct
+  one. Scores rank documents; the design needs merging.
+
+### What was tricky to build
+
+- The Claude cells' prompt carries the policy at its top, where Codex has
+  it in `developer_instructions`: a harness difference recorded in design
+  doc 01 §2.
+
+### What warrants a second pair of eyes
+
+- The Claude cells can read the whole disk, including the final guides now
+  in the main checkout's SLOP3-033 and SLOP3-034. The brief forbids reading
+  SLOP3-031 to SLOP3-035; the isolation check must look for these paths in
+  their transcripts.
+
+### What should be done in the future
+
+- After A3 and J3 finish: isolation check, `pack3.mjs`, two Claude and two
+  Codex judges, aggregation, then design doc 02.
+
+### Code review instructions
+
+- The two guides; `scripts/03-judging/pack3.mjs`.
+
+### Technical details
+
+- SLOP3-032's B is in turn 3 (poll) since 03:48 UTC, at 10:29 UTC inside
+  a `sleep 1800` it chose itself.
