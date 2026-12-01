@@ -689,3 +689,129 @@ No new user prompt; this step carries out the plan in design doc 01 §6–6c.
 Judge sessions: Codex agent-1 `01a23007-8d5f`, agent-2 `01a23007-8d1c`,
 vendor-1 `01a23007-8d30`, vendor-2 `01a23007-8d22`; the Claude judges are
 subagents of this session.
+
+## Step 6: Scores, the policy effect, and the judges' disagreements checked
+
+All eight judges finished between 10:26 and about 10:40 UTC (the Claude
+judges ran about 5.2 hours each). Every one of 1,407 quotes is verbatim. I
+aggregated by configuration and round, then checked the facts behind the
+judges' largest disagreements and behind the claims the final guides will
+rest on.
+
+### Prompt Context
+
+No new user prompt; design doc 01 §6.
+
+### What I did
+
+- Ran `07-verify-quotes.mjs` on each judge directory: Claude agent-1
+  135/135, agent-2 209/209, vendor-1 182/182, vendor-2 179/179; Codex
+  agent-1 175/175, agent-2 190/190, vendor-1 151/151, vendor-2 180/180.
+- Wrote and ran `scripts/03-judging/aggregate.py` (joins both families'
+  scores with the blind key and the config key); output
+  `results/summary.md` and `results/scores-joined.json`.
+- Copied every judge's `scores.json`, prompt and (Codex) reply into
+  `results/judges/`; committed both keys (scoring is done).
+- Added the judge-facing files without frontmatter (`RUBRIC.md`,
+  `spec-agent.md`, `spec-vendor.md`, `summary.md`) to `ttmp/.docmgrignore`
+  by name, as the playbook advises; doctor passes.
+- Checked against `4e65125` the facts behind the disagreements and the
+  load-bearing claims (results below).
+
+### Why
+
+- The playbook's rule: prefer evidence a judge cannot bias, and verify
+  load-bearing claims before reporting a ranking.
+
+### What worked
+
+The policy effect (six Codex configurations, both judges averaged):
+
+| Feature | Round | Over-engineering | Score | Names the simplest alternative |
+|---|---|---:|---:|---:|
+| agent | baseline | 6.33 | 5.50 | 3/12 |
+| agent | slop policy | 2.00 | 7.25 | 12/12 |
+| agent | generic policy | 3.17 | 6.83 | 12/12 |
+| vendor | baseline | 5.83 | 5.83 | 8/12 |
+| vendor | slop policy | 2.83 | 6.92 | 12/12 |
+| vendor | generic policy | 2.92 | 6.67 | 11/12 |
+
+- Fitness rose with the policy; coverage (K1, about 12 of 12 decided in
+  every round) did not fall. The generic policy recovers about three
+  quarters of the slop policy's score gain and of its agent-guide
+  over-engineering reduction, and almost all of the vendoring reduction.
+  The exception is Luna: with the generic policy its low-effort agent
+  guide fell to 4.5 (baseline 5.5), and its high-effort vendoring guide to
+  6.0 (baseline 7.0).
+- Top documents: agent: Terra high, slop policy (8.5; over-engineering
+  1.0; 3,983 words), Terra low, slop policy (8.0); vendor: Astra low,
+  generic policy (8.0), Astra low and Sol low with either policy (7.5).
+
+### What didn't work
+
+- My rubric's list of existing error codes was incomplete: `run_active`
+  and `session_not_found` exist in pinocchio, and `resource_exhausted`,
+  `prompt_too_large` and `upstream_error` in slop (`pkg/verbs/verb.go`,
+  `pkg/doors/pages/agent/agent.go`, `pkg/doors/*/sample.go`). The Claude
+  judges counted those as existing, the Codex judges followed the list;
+  R1 is therefore compared within a family only. My step-2 count of "new"
+  codes overstated Sol's and Astra's error interfaces for the same reason.
+
+### What I learned
+
+- Family bias, in score points (Claude judge minus Codex judge): Claude
+  authors +2.25, Pi authors +2.50, OpenAI authors −0.56. The Pi and Claude
+  documents are also the longest (6,000–16,000 words). The Codex judges
+  list 7–8 design errors in each of them where the Claude judges list 0–1,
+  so the gap is largely strictness about long designs, not only taste.
+- Adjudicated facts (all at `4e65125`):
+  - `Rooms.EmitFromStore` (`pkg/caps/room/room.go:201`) and the actor's
+    `room.emit` (`pkg/doors/actors/room.go:15`) have no size check; the
+    4096-byte bound is checked only in `Rooms.Emit` for pages
+    (`room.go:170`). The Codex judge's error against cell A's room payload
+    is wrong; the Claude judge's E1 against another document is right.
+  - `llm.NewRequest` sets `MaxRounds: 10` (`pkg/llm/request.go:38`).
+  - `turnPermit` gives a write permit when the principal's limits allow
+    write effects (`pkg/actor/manager.go:378`), not by store level.
+  - An actor retires only when `parks == 0` and it is idle
+    (`pkg/actor/actor.go:700`): a run that keeps JavaScript closures after
+    its action returned needs a pin or a detached-event primitive.
+  - The page agent asks for a final answer after its tool iterations
+    (`WithMaxIterations(rounds).WithFinalAnswer(...)`,
+    `pkg/doors/pages/agent/agent.go:296`): a design reusing it makes one
+    model call more than its round count.
+  - `Store.Ref` returns any number as a snapshot without checking it
+    (`pkg/store/files.go:399`), so `files.ls` at a missing snapshot lists
+    nothing; `client.RefAt` reads only named refs and returns 0 for a
+    number (`pkg/client/folder.go:132`).
+  - `files.push` and `files.commit` require `authz.StoreAdmin`
+    (`pkg/commands/files.go:161`), and `guardCode` adds the code permit for
+    a store that holds app code (`pkg/store/files.go:535`).
+- Tools running as the store (cells A and J) is flagged by both families
+  as a permit escalation for a read-only or restricted caller.
+
+### What was tricky to build
+
+- Batches put each Codex configuration's three rounds in one session, so
+  the per-round means are within-session for every configuration; the ten
+  baseline configurations are compared across two sessions per family.
+
+### What warrants a second pair of eyes
+
+- The judges were not fully blind to the round: the policy documents have
+  recognizable sections. The judges' quoted counts and the adjudicated
+  errors are the less circular evidence, as the playbook notes.
+
+### What should be done in the future
+
+- Synthesize the final guides from the top documents and the judges'
+  `best_ideas`, with every fact above built in; upload; write design doc 02.
+
+### Code review instructions
+
+- `results/summary.md`, `results/judges/`, `scripts/03-judging/aggregate.py`.
+
+### Technical details
+
+Claude judge sessions ran 18.7–19.1 million ms; Codex judges ended at
+10:26–10:28 UTC.
