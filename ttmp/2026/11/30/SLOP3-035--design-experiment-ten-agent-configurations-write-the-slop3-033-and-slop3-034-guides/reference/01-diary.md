@@ -473,3 +473,102 @@ both rounds together.
 Policy round sessions: C2 `01a22fc8-b6f1`, D2 `01a22fc8-bf36`, E2
 `01a22fc8-c739`, F2 `01a22fc8-cee0`, G2 `01a22fc8-d7b5`, I2
 `01a22fc8-dfb8` (prefixes).
+
+## Step 4: A generic policy, and round 3
+
+The user asked whether the slop-specific rules could become generic
+guidelines for the OpenAI models. Half of the slop rules already were; the
+other half encoded knowledge I had supplied about slop. I drafted a generic
+policy that makes the agent find that knowledge itself (a precedents table
+before designing) and builds the missing comparison into the document's
+structure (the smallest design first, additions as decisions). On the
+user's go, round 3 runs the six Codex configurations with it.
+
+### Prompt Context
+
+**User prompt (verbatim):** "so here you had guideines that were pretty
+slop specific. Do you think you can create "generic" guidelines for oepnai
+models to not exhibit this kind of behavior? what would you do?"
+
+**User prompt (verbatim):** "third round"
+
+**Assistant interpretation:** Write a domain-free design policy, test it
+within slop as a third round judged with the other two, and propose an
+out-of-repository check.
+
+### What I did
+
+- Split the slop policy's rules into transferable (necessity per
+  component, one path per job, one value per limit, the code's names) and
+  knowledge-bearing (slop's error codes, where slop checks authority,
+  which mechanisms exist).
+- Wrote `scripts/02-briefs/policy-generic-design.md.tmpl` (402 words;
+  committed locally as `bfee1a04`): the vault's general rules, the
+  transferable rules, and two procedures in place of the domain block.
+- Wrote `scripts/01-harness/run-codex-round.sh LETTER ROUND POLICY` by
+  `sed` from `run-codex-policy.sh` (which was still running for D2, E2, F2
+  and I2, so it was copied, not edited); `bash -n` passes and every
+  substitution was checked with `grep`.
+- Saved refs (`results/refs-before-round-3.txt`, 56 refs) and launched C3
+  to I3 five seconds apart from 04:26:52 UTC (background task
+  `btlbqk9bi`). Added §6c to design doc 01.
+
+### Why
+
+- The precedents table is how a generic policy can carry "use slop's error
+  codes" and "check authority where slop does" into any repository: the
+  agent writes down what the nearest existing feature does, with
+  `path:line`, and follows it. It also replaces the system prompt's "full
+  range of inputs" with the codebase's own practice as the reference.
+- "Smallest design first, additions as decisions" turns the requested
+  comparison into the document's structure; in IRWB-018 a rule alone
+  produced "would … but" weighings, and the structure makes them
+  unavoidable.
+- Within-slop first, because it is cheap and judged with the same rubric;
+  the out-of-repository check (IRWB-018's compiler items, whose rounds and
+  judge are reproducible) is what would make "generic" a finding.
+
+### What worked
+
+- Early candidate metrics for round 2 (before this step): Astra's agent
+  guide went from 9 codes (5 new) to 1 (0 new) and 4,389 to 3,371 words;
+  Terra low's from 13 (7 new) to 5 (1 new); both gained "would … but"
+  weighings (0.43 and 0.39 per 1,000 words) where every baseline document
+  had none.
+
+### What didn't work
+
+- My first status check after the launch found only C3, D3 and E3 with
+  sessions; F3, G3 and I3 were still waiting on the five-second stagger
+  and worktree creation.
+
+### What I learned
+
+- Nothing new yet about round 3 itself.
+
+### What was tricky to build
+
+- `sed` over a launcher with `$` and quotes: each replacement escapes `$`
+  and `{`, and the result was checked line by line before launching.
+
+### What warrants a second pair of eyes
+
+- A precedent can be weak: following the nearest feature copies its
+  faults. The judges' design-soundness item should catch a design that
+  inherits a known problem; it is worth adding to the error checks.
+
+### What should be done in the future
+
+- Judge rounds 1–3 together; then, if round 3 holds, the IRWB-018 check,
+  an ablation of the two procedures, and the vault briefing playbook's §1.
+
+### Code review instructions
+
+- `scripts/02-briefs/policy-generic-design.md.tmpl` against
+  `policy-slop-design.md.tmpl`; `scripts/01-harness/run-codex-round.sh`;
+  design doc 01 §6c.
+
+### Technical details
+
+Round-3 sessions (prefixes): C3 `01a22fdb-0381`, D3 `01a22fdb-1779`, E3
+`01a22fdb-2b29`; F3, G3, I3 starting.

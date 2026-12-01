@@ -307,6 +307,39 @@ pack (32 documents), so the policy's effect is measured with the same
 rubric and judges: over-engineering counts (R1–R7) should fall while K1,
 Q1–Q3 and `score` hold.
 
+## 6c. Round 3: a generic policy (added 2026-12-01, at the user's request)
+
+The slop policy's domain rules encode knowledge the coordinator supplied
+(slop's error codes, where slop checks authority, which mechanisms exist).
+Round 3 asks whether a policy without that knowledge does the same work.
+`scripts/02-briefs/policy-generic-design.md.tmpl` keeps the transferable
+rules (necessity per component, one path per job, one value per limit, the
+code's own names, a "Later" list, probes) and replaces the domain block
+with two procedures:
+
+- a **precedents table** written before designing: for each concern the
+  design touches, the nearest existing feature in the repository, how it
+  handles it, and `path:line`; the design follows the precedents unless it
+  names a failure they do not handle;
+- the **smallest design first**, then each addition as its own decision
+  with the requirement it serves and the simpler alternative.
+
+Same six configurations, base, task order and task briefs;
+`developer_instructions` = the generic policy, then the working rules
+(`scripts/01-harness/run-codex-round.sh C 3 policy-generic-design.md.tmpl`);
+worktrees `slop3-035-r3-<l>`, branches `design/slop3-035-r3-<l>`, tickets
+`SLOP3-033-<L>3` and `SLOP3-034-<L>3`; refs at launch in
+`results/refs-before-round-3.txt`.
+
+The blind pack then holds three rounds of the six Codex configurations plus
+the baseline's Pi and Claude cells (44 documents). Reading the result:
+round 3 close to round 2 on R1–R7 with K1, Q1–Q3 and `score` held means
+the precedents procedure replaces the domain block in this repository;
+whether it transfers to other repositories needs the out-of-repository
+check (IRWB-018's items), which is not part of this experiment. The
+transcripts also show whether the agents built the precedents table from
+searches or from memory.
+
 ## 7. Files
 
 | Path | What |
@@ -317,6 +350,8 @@ Q1–Q3 and `score` hold.
 | `scripts/01-harness/run-codex.sh` | Codex cells: `codex exec`, then `codex exec resume` |
 | `scripts/01-harness/run-codex-policy.sh` | the policy round of the six Codex configurations |
 | `scripts/02-briefs/policy-slop-design.md.tmpl` | the slop design policy (vault briefing playbook §1, slop block) |
+| `scripts/01-harness/run-codex-round.sh` | any later policy round: `LETTER ROUND POLICY` |
+| `scripts/02-briefs/policy-generic-design.md.tmpl` | the generic design policy (round 3) |
 | `scripts/02-briefs/` | the policy, the two tasks, the Claude harness line |
 | `results/codex-model-probe/` | the model probes behind the substitution |
 | `results/refs-before.txt` | every ref before the launch, for the isolation check |
@@ -330,3 +365,4 @@ Q1–Q3 and `score` hold.
   documents; rubric amended with the playbook's families (diary step 2).
 - 2026-12-01 04:07 UTC: policy round of the six Codex configurations
   launched (diary step 3).
+- 2026-12-01 04:27 UTC: round 3 (generic policy) launched (diary step 4).
