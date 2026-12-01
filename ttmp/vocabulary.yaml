@@ -61,6 +61,12 @@ topics:
       description: the eval verb and JavaScript evaluation
     - slug: sandbox
       description: process and runtime sandboxing
+    - slug: actors
+      description: actors
+    - slug: vendoring
+      description: vendoring
+    - slug: experiment
+      description: experiment
 docTypes:
     - slug: design-doc
       description: Structured rationale and architecture notes

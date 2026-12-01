@@ -1,0 +1,19 @@
+Reading additional input from stdin...
+OpenAI Codex v0.172.0
+--------
+workdir: /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/codex-probe
+model: gpt-6.2-astra
+provider: openai
+approval: on-request
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a22fb3-b603-79d3-9513-1edd64c40933
+--------
+user
+Reply with exactly: OK
+codex
+OK
+tokens used
+11,639
+OK
