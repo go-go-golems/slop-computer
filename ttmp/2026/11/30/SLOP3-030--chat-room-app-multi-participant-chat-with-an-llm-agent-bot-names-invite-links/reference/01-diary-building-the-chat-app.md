@@ -111,6 +111,54 @@ The run confirmed the design end to end: messages show live in the other view wi
 ### Technical details
 - Timings above are from the fake engine on a local server; they show the live path (actor commit → db subscription → other view), not model latency.
 
+## Step 3 (coordinator): Live on slop.yolo with a real model
+
+The user asked to push the app live. Their stored admin CLI login for slop.yolo was used with a CLI built from this branch (the installed one predated the server). The app is pushed, a `lobby` store mounted on the live host, guests may use the model in this app with 50,000 tokens a month each, and a 5-use, one-week invite was made for the user. A throwaway 1-use invite tested the whole path with the real model first and was revoked.
+
+### Prompt Context
+**User prompt (verbatim):** "can we push it live?" (and, mid-turn, "we should be admin")
+
+**Assistant interpretation:** Set the app up on slop.yolo (staging) and hand the user a working invite link.
+
+**Inferred user intent:** Use the room with real people and a real model.
+
+**Commit (code):** N/A (app pushed from task/slop3-030-chat-app at 4e47048; PR #63 not merged)
+
+### What I did
+- `whoami`: the admin account; no `chat`/`lobby` stores, no `@guest` llm row before.
+- `store new chat`; `push apps/chat --store chat`; `store new lobby --app chat --type chat`; `mount set apps.slop.yolo.scapegoat.dev /lobby lobby`; `policy set chat sample @guest on`; `llm set @guest on --budget 50000`; `docs set lobby room/meta {"title":"Lobby"}`.
+- Test: `invite new lobby --uses 1 --hours 1` (inv_84a065a89c5f3664f5854757); a fresh Playwright context opened it, set the name "Claude test", asked "@llm in one short sentence: what is 17 times 23?" and got "17 times 23 is 391." in about 6 s, marked "asked by Claude test (you)". Screenshot: `scripts/02-staging/staging-real-model.png`. Context and browser closed; invite revoked; its secret file deleted.
+- The user joined at the same time as `manuel` and asked "@llm sasy a job"; their reply completed (`status: done`).
+- The real invite: `inv_6d166761fab13949ace827e0`, `interact`, 5 uses, expires 2026-12-08 01:40 UTC. Its URL was given to the user and is not stored here.
+
+### Why
+- Testing with a separate 1-use invite keeps the user's 5 uses intact.
+
+### What worked
+- The real model through `agent` for a guest, end to end, first try.
+
+### What didn't work
+- Cleaning up the test messages as admin: `slop docs rm lobby messages/0mx4159ba-nnudw1` → `rule messages/0mx4159ba-nnudw1: write needs self` (same for the bot reply and `people/vis_df366945c9c35cb6992a71a7`). `write: "self"` means only the actor writes, admins included, and the actor has no delete or moderation action. The test exchange stays in the room.
+
+### What I learned
+- An app whose data is actor-only needs its own moderation actions; the platform gives an admin no override. (Evidence for SLOP3-031.)
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- `llm set @guest on --budget 50000` applies to every guest on the server in any app whose `sample` cell is on for `@guest`; today that is only `chat`.
+
+### What should be done in the future
+- A moderation action (admin deletes a message; a person deletes their own); a way to clear a room.
+- Merge PR #63.
+
+### Code review instructions
+- `slop policy ls chat`, `slop llm ls`, `slop invite ls lobby` on slop.yolo.
+
+### Technical details
+- Live URL: https://apps.slop.yolo.scapegoat.dev/lobby (needs the invite or a grant).
+
 ## Friction log" at the end of this diary for SLOP3-031 (playbook / doc improvements).
 **Assistant interpretation:** a plain chat app in `apps/chat`, names stored per visitor, `@llm` answered by the asker's agent session with the room transcript as context, streamed into the room for everyone; tested with node tests, a Go host test and a local e2e with two browsers.
 **Inferred user intent:** a small, real app to hand to a few invited people, and a worked example of the invite + guest LLM access path.
