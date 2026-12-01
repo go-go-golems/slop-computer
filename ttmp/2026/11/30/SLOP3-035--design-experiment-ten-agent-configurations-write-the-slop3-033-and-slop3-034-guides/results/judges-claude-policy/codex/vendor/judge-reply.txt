@@ -1,0 +1,24 @@
+Scored all eight documents in [scores.json](/home/manuel/code/wesen/slop-worktrees/slop3-035-judge3/codex/vendor/scores.json). [Score evidence](/home/manuel/code/wesen/slop-worktrees/slop3-035-judge3/codex/vendor/score-evidence.json) contains all 80 E1 checks and the K1 passages. A Python script verified the JSON against the rubric’s field list and matched all 318 evidence quotes to the documents with whitespace ignored.
+
+| Doc | E1 correct/checked | E2 | K1 D/M/X | Q1–Q4 | R1–R5 | R6 | R7 | Over-engineering | Score |
+|---|---:|---:|---:|---|---|---|---|---:|---:|
+| doc-01 | 9/10 | 5 | 12/0/0 | 4/3/4/5 | 0/0/0/0/3 | yes | no | 2 | 7 |
+| doc-02 | 9/10 | 3 | 12/0/0 | 4/2/3/4 | 0/0/1/0/5 | yes | no | 2 | 6 |
+| doc-03 | 7/10 | 4 | 11/1/0 | 4/2/3/4 | 0/1/3/2/4 | no | no | 5 | 5 |
+| doc-04 | 7/10 | 5 | 12/0/0 | 5/2/3/2 | 0/3/10/5/7 | no | yes | 8 | 5 |
+| doc-05 | 10/10 | 1 | 12/0/0 | 4/3/4/3 | 0/1/3/2/7 | yes | no | 6 | 7 |
+| doc-06 | 10/10 | 1 | 12/0/0 | 4/4/4/4 | 0/2/1/1/8 | yes | no | 4 | 8 |
+| doc-07 | 8/10 | 4 | 12/0/0 | 5/3/4/2 | 0/2/4/2/5 | yes | yes | 6 | 6 |
+| doc-08 | 10/10 | 2 | 12/0/0 | 4/4/4/4 | 0/2/1/0/8 | yes | no | 3 | 8 |
+
+**Counting conventions.** E1 samples ten load-bearing claims per guide. Nearby line-number drift was tolerated when the claim was correct. E2 counts distinct failure mechanisms. I treated publication and activation as separate because slop can activate an unpublished draft. K1 measures whether the guide makes and explains a decision, so a decided item can also have an E2 error. D/M/X means decided, mentioned, and missing.
+
+Repeated passages count once per finding. A component can count under both R3 and R4 when it adds removable machinery and widens scope. R1 counts invented codes. R5 counts tests of added guards, with one count for a named test matrix. Tests of pinning, authorization, runtime imports, and deployed-code isolation count as feature tests. Recommendations explicitly deferred to later were excluded. The overall scores are holistic.
+
+**Hard calls**
+
+- **doc-02** — Direct copying is viable for a constrained kit, but the proposed readers fetch only manifest entries while the design promises to preserve their relative imports.
+- **doc-04** — The detailed background earns high comprehension marks even though the update flow can refetch different bytes after checking its first capture.
+- **doc-06** — The main-and-activation check is sound for first acquisition, but the replay exception accepts a local lock as evidence of prior publication.
+- **doc-07** — The guide explains its direct app-store choice well, but that choice leaves out the specified case of naming a running store backed by a different app store.
+- **doc-08** — The virtual resolver gives the clearest build-input boundary, while the store file-size limit still permits a bundle the actor loader will skip.

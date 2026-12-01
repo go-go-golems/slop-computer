@@ -1,0 +1,23 @@
+agent/doc-01.md	4922w
+agent/doc-02.md	3061w
+agent/doc-03.md	5859w
+agent/doc-04.md	3651w
+agent/doc-05.md	9075w
+agent/doc-06.md	5980w
+agent/doc-07.md	12076w
+agent/doc-08.md	3364w
+vendor/doc-01.md	2934w
+vendor/doc-02.md	2785w
+vendor/doc-03.md	2935w
+vendor/doc-04.md	9850w
+vendor/doc-05.md	3267w
+vendor/doc-06.md	4244w
+vendor/doc-07.md	10774w
+vendor/doc-08.md	4444w
+
+16 documents; 5 leak candidates:
+  agent/doc-03.md: "claude" … the `agent` capability exists only for pages. A page calls `claude.use('agent')`, opens a **session** (a conversation th
+  agent/doc-05.md: "claude" … ), stamped `kind: "actor"`. A page receives it with `(await claude.use('room')).on(topic, handler)` (`slop help capabili
+  agent/doc-06.md: "claude" … eps, with a tool loop) exists only for pages: a page calls `claude.use('agent')`, the server runs model rounds and asks 
+  agent/doc-07.md: "claude" …  goes into the store's documents.  ### 2.6 The page agent  `claude.use('agent')` in a page (`slop help capability-agent`
+  agent/doc-07.md: "claude" … m capability it may already have:  ```js const room = await claude.use('room'); const live = {};                        

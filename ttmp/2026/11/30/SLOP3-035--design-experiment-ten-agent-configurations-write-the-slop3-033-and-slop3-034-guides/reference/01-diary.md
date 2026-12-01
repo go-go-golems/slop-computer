@@ -927,3 +927,117 @@ round on the two Claude configurations; I started it (generic policy, round
 
 - SLOP3-032's B is in turn 3 (poll) since 03:48 UTC, at 10:29 UTC inside
   a `sleep 1800` it chose itself.
+
+## Step 8: The Claude configurations' policy round, scored; design doc 02
+
+Opus (A3) and Fable (J3) wrote both guides with the generic policy; two
+Claude and two Codex judges scored them in one batch of 8 per task, with
+four round-3 Codex documents as anchors. The policy helped both models;
+the judge families disagree on whether that brings them level with the
+best OpenAI configurations. One judge's point changed the final vendoring
+guide. Design doc 02 reports the whole experiment.
+
+### Prompt Context
+
+"do a policy round on fable and opus" (step 7).
+
+### What I did
+
+- Cell runs (times from the Agent tool's usage):
+  - A3, agent: 437,908 ms, 41 tool calls, 3 commits.
+  - A3, vendor: about 217,664 ms, 1 commit.
+  - J3, vendor: 797,012 ms, 42 tool calls, 4 commits.
+  - J3, agent: about 1,004,884 ms, 8 commits in total.
+  - Words: A3 5,917 / 2,991, J3 12,220 / 10,893 (agent / vendor).
+- Isolation: `scripts/03-judging/isolation-claude.py` over each subagent's
+  tool calls. A3: 59 calls, no hits. J3: 86 calls, one "network" hit, which
+  is a registry URL inside a document the cell was writing (a heredoc),
+  not a request.
+- `pack3.mjs` (seed 35037). Leak candidates: five `claude.use(...)`, which
+  is slop's page API, not a leak.
+- Judges:
+  - Codex `agent` 11:20–11:30 UTC, Codex `vendor` 11:20–11:28.
+  - Claude `agent` 971,337 ms, Claude `vendor` 929,207 ms.
+  - Quotes verbatim (`07-verify-quotes.mjs`): Codex 166/166 and 142/142,
+    Claude 115/115 and 103/103.
+- Results: `results/judges-claude-policy/`,
+  `results/blind-key-claude-policy.json`,
+  `results/summary-claude-policy.md`.
+- Revised the SLOP3-034 guide. The Claude vendoring judge counted a
+  `snap.ls` existence check as working around missing infrastructure (R7)
+  in two documents, and my guide did the same. `Store.Ref` returns any
+  number unchecked (`pkg/store/files.go:398`), and its callers (CLI
+  verbs, actor and page reads at a snapshot, previews) already handle
+  `ErrNotFound` from an unknown ref name. The guide now proposes the
+  existence check in `Store.Ref` (new §4.3) and drops the `snap.ls`
+  call. Uploaded as `SLOP3-034 Vendor From Folder or Store Intern Guide
+  v2`, because the first upload may carry annotations.
+- Checked the agent guide against the judges' new error classes. Doors
+  importing each other (`doorsApart`, `internal/archtest/deps_test.go:66`):
+  the guide puts shared code in `pkg/caps/agent`, which is fine. The
+  `sample` policy cell, no size limit on the actor's `room.emit`, and
+  `Later` rather than `Actor.send` were already right.
+- Wrote design doc 02 (results).
+
+### Why
+
+- The Claude configurations needed a policy round for the model comparison
+  to be fair (step 7).
+
+### What worked
+
+| | Agent: Claude / Codex / mean | Vendor: Claude / Codex / mean |
+|---|---|---|
+| Opus baseline → policy | 6/4/5.0 → 7/4/5.5 | 7/5/6.0 → 8/7/7.5 |
+| Fable baseline → policy | 6/4/5.0 → 9/6/7.5 | 7/5/6.0 → 9/6/7.5 |
+| Sol, Astra, Terra low (policy) | 8.5, 7.5, 7.0 | 6.5, 6.0, 6.0 |
+
+- The Codex judge's anchors moved by at most one point from the main
+  judging, so its before-and-after comparison is sound.
+
+### What didn't work
+
+- The Claude judge's anchors moved by up to three points: vendoring
+  Astra 7 → 4 and Sol 7 → 5; agent Sol 6 → 8. Its absolute scores are not
+  comparable across sessions.
+- In `summary-claude-policy.md` I first wrote "516 quotes"; the real total
+  is 526. Corrected.
+
+### What I learned
+
+- Fable's documents got longer with the policy (9,075 → 12,076 words) while
+  both judges rated them less over-engineered. Length and machinery are
+  separate measurements.
+- Opus's agent design barely moved (5.0 → 5.5). It still adds a run table,
+  handler groups and recovery at startup: the policy's "name the
+  requirement" questions did not stop it.
+
+### What was tricky to build
+
+- Comparability: a new batch can only be compared with the old ones
+  through anchors; the anchors showed that the Claude judge drifts.
+
+### What warrants a second pair of eyes
+
+- The `Store.Ref` change affects about ten callers; the guide lists the
+  main ones and asks for their existing tests to pass, but a reviewer
+  should check whether any caller relies on reading at a number that does
+  not exist yet.
+
+### What should be done in the future
+
+- Possible: put the experiment's lessons in the vault playbook (the policy
+  text, the judge-stability check with anchors, the error-code list for
+  judges).
+
+### Code review instructions
+
+- `design-doc/02-results-…md`, `results/summary-claude-policy.md`,
+  `scripts/03-judging/{pack3.mjs,isolation-claude.py}`; the SLOP3-034
+  guide's §4.3.
+
+### Technical details
+
+- Judge root: `/home/manuel/code/wesen/slop-worktrees/slop3-035-judge3`.
+  Cell worktrees: `slop3-035-r3-a`, `slop3-035-r3-j` (branches
+  `design/slop3-035-r3-{a,j}`).

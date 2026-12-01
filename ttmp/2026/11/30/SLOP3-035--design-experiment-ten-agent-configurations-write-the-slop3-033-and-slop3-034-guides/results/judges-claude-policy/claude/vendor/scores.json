@@ -1,0 +1,605 @@
+[
+  {
+    "doc": "doc-01.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 5,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 0,
+    "R2_quotes": [],
+    "R3": 0,
+    "R3_quotes": [],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 2,
+    "R5_quotes": [
+      "each error of section 5 for folders, and a refused add changes nothing",
+      "a file whose bytes do not match fails"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Why not fetch the kit's npm dependencies and bundle them in: two kits sharing `preact` would each bundle a copy, and a page would load two Preacts.",
+      "Requiring the vendoring person to be an admin of the source would add nothing the push does not already require.",
+      "Left out: server-side fetching (the server never fetches code), a new verb (the existing read verbs suffice)"
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 1,
+    "score": 8,
+    "best_ideas": [
+      "Place the source as one npm-shaped package at work/node_modules/<name>, so bundle, prepare, the lock, rm and the check run unchanged.",
+      "Read store code with app.status, ref.ls, files.ls and files.cat as the person running the command; require read on the named store and on its app store, because slop pull already gives that person the same bytes.",
+      "Record an SRI-format tree digest in Package.Integrity and an optional Package.Source ({store, app, n} or {folder}), and check each files.cat body against the files.ls sha256.",
+      "Treat a kit's dependencies as peers so two kits never bundle two copies of preact into one page.",
+      "Put a StoreReader interface in npmvendor and implement it in the command, so the store source is tested with a fake."
+    ],
+    "justification": "A compact and accurate guide. Every code citation I checked holds, the existing pipeline is explained step by step with file:line references, and the design hooks both sources in at the work/node_modules seam so bundling, prepare, the lock and rm are reused unchanged. Store reads go through app.status, ref.ls, files.ls and files.cat as the person, with a clear argument for read access on the named store and its app store; the lock gains an optional source and an SRI tree digest; kit dependencies become peers to keep one copy per app. Weak spots: it calls app.status without peek (which activates a pending snapshot of the source store), leaves open on which store ref.ls resolves a ref for an instance, and does not notice that a kit actor half requiring a reserved module (database) will not bundle or that esbuild ignores a tsconfig inside node_modules. Phases and tests are concrete, and there is almost nothing to cut."
+  },
+  {
+    "doc": "doc-02.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 1,
+    "E2_quotes": [
+      "slop vendor add <name> --local <folder> [--page <name>…] [--actor <name>…]"
+    ],
+    "E2_notes": [
+      "The add command already has a boolean --actor flag (cmd/slop/cmds/vendor.go:83). A repeatable string --actor <name> on the same cobra command cannot coexist with it, and turning it into a string flag makes `slop vendor add --actor zod@3.23.8` consume the package spec as the flag value, which breaks the npm path the document says it retains unchanged."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 3,
+    "Q3": 3,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 0,
+    "R2_quotes": [],
+    "R3": 0,
+    "R3_quotes": [],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 2,
+    "R5_quotes": [
+      "path traversal",
+      "mismatch against listed store SHA-256"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "| Decision | Requirement that fails without it | Simplest alternative considered |",
+      "Require source admin; that rejects view-readable published code without adding protection beyond read authorization and pinned bytes."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 1,
+    "score": 5,
+    "best_ideas": [
+      "Resolve a source ref once to a snapshot number and use the number for every list and read, recording both the ref as typed and the number.",
+      "Keep every source kind in the existing packages map of vendor/vendor.json, keyed by dependency name, so update and rm keep one lifecycle.",
+      "Verify each downloaded file against the sha256 that files.ls listed for it.",
+      "For each decision, name the requirement that fails without it and the simplest alternative considered."
+    ],
+    "justification": "Correct citations, full checklist coverage, and a useful decisions table that names the simplest alternative for each choice. The central design departs from the existing pipeline, though: it copies source files unbundled under a new slop-vendor.json manifest, so kits cannot use npm dependencies and must provide hand-written ES modules for pages and CommonJS for the actor, and the lock replaces version and integrity with source/origin/revision without saying how prepare and Remove, which derive folders from name@Version, adapt. The proposed CLI reuses --actor as a repeatable string flag on the add command that already has a boolean --actor, which would break npm actor vendoring. Explanations for an intern are brief, the API sketch (an AddSource that takes a *client.Client) is thin, and tests are listed rather than designed."
+  },
+  {
+    "doc": "doc-03.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 8,
+    "E1_wrong": [
+      {
+        "quote": "`--store <s>` (`onApp`, `vendor.go:135-178` of the command)",
+        "fact": "onApp is cmd/slop/cmds/vendor.go:104-149 (the file has 149 lines; lines 135-178 are the end of onApp and beyond the file)."
+      },
+      {
+        "quote": "Symlinks are refused in folders (`unpack` refuses links too).",
+        "fact": "unpack does not refuse links: its switch handles only tar.TypeDir and tar.TypeReg and silently skips every other entry (pkg/npmvendor/build.go:47-70); only entries that would land outside the package are refused (build.go:43-45)."
+      }
+    ],
+    "E2": 1,
+    "E2_quotes": [
+      "| folder in `vendor/` | `<name>@<version>-local.<tree12>` | `<name>@<version>-<store>.<N>` |"
+    ],
+    "E2_notes": [
+      "The lock's version stays the package.json version while the folder gets a -local.<tree12> or -<store>.<N> suffix, yet the document says `slop vendor rm <name>` is unchanged. Remove and prepare derive the managed folder and the tsconfig paths from name@Version (pkg/npmvendor/vendor.go:298, 393-395, 425-427), so after rm the app.json names that point into the suffixed folder are not recognized as managed and stay mapped to deleted files, and the TypeScript paths point at a folder that does not exist."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "mentioned",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 0,
+    "R2_quotes": [],
+    "R3": 3,
+    "R3_quotes": [
+      "`slop vendor update <name>` re-runs the recorded source",
+      "with `--outdated` it asks each store source's ref for its snapshot and reports",
+      "or under `--path <dir>` (a kit in a subfolder of a store)"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 4,
+    "R5_quotes": [
+      "a symlink is refused",
+      "a `folder:` dependency is refused",
+      "same name from npm then folder is refused",
+      "mismatching body fails"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Alternatives: naming the package on the command line (`--as`) would let two apps vendor one kit under different names",
+      "Why `view` and not something stronger: vendoring only copies text the person can already pull"
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 3,
+    "score": 7,
+    "best_ideas": [
+      "Explicit source prefixes (folder:, store:) keep npm specs such as preact@10 unambiguous.",
+      "Only the resolve and unpack steps of Add know where a package came from; plug the new sources in there and leave everything from bundle on unchanged.",
+      "Take the package name and import names from the kit's own package.json (name, exports), so the existing entry check, outName and slop.imports work as for npm.",
+      "Refuse folder:/store: specs inside a kit's dependencies for now and point to the peer route.",
+      "When the named store runs another app, vendor from that app's store and say so in the output."
+    ],
+    "justification": "A well-organised and mostly accurate guide that finds the right seam (the sources fill work/node_modules and the rest of Add is unchanged), takes names from package.json, resolves store sources through app.status and the read verbs as the person (view on the code store), and records a sorted path/sha256 tree integrity. Two citations are wrong (onApp's lines; unpack skips links rather than refusing them). The lock keeps the package.json version while the folder name gains a source suffix, which breaks its claim that rm is unchanged, since Remove and prepare derive the managed folder from name@Version. It adds an update command, --outdated and --path that the spec does not need. Phases with tests are given at a reasonable level of detail."
+  },
+  {
+    "doc": "doc-04.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 9,
+    "E1_wrong": [
+      {
+        "quote": "`npmvendor` must not import the client package (the client would then depend on esbuild)",
+        "fact": "pkg/client imports only the standard library (pkg/client/client.go:4-16, folder.go:3-17, dev.go:9-23, types.go:3-11); if npmvendor imported client, npmvendor would depend on client, and client would not depend on esbuild."
+      }
+    ],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 4,
+    "Q3": 5,
+    "Q4": 2,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 0,
+    "R2_quotes": [],
+    "R3": 7,
+    "R3_quotes": [
+      "`slop vendor update [<package>…] [--to <ref|n>]` re-vendors packages from the source the lock records",
+      "`slop vendor outdated` is the read-only companion.",
+      "`--subdir <path>` names the package root inside the snapshot (default: the tree's root).",
+      "`--to 9` or `--to main` moves either kind and records what was asked.",
+      "**The whole listing is fetched and its tree hash compared** with `snap.ls`'s `tree`.",
+      "the lock's `bundler` says which esbuild made the files, and `update` rebuilds when the CLI's esbuild differs.",
+      "refuse f.size > 4 MiB; budget -= f.size; refuse budget < 0"
+    ],
+    "R4": 1,
+    "R4_quotes": [
+      "**Declared halves.** When the command gives no import names and the kit's `package.json` has `slop.vendor`, the command vendors those names on their sides in one run"
+    ],
+    "R5": 7,
+    "R5_quotes": [
+      "`TestFolderRefusals`: rows F1-F4, B1, B3, B4",
+      "`TestFolderSkips`: `.git/`, `node_modules/`, `vendor/` and a symlink in the kit are neither hashed nor copied.",
+      "`TestStoreRefusals`: rows S1 and S3-S9",
+      "`TestUpdateRefusals`: rows U1-U4.",
+      "`TestReservedMatchesVendor` compares `reservedModules` with `npmvendor.ReservedModules`.",
+      "`TestUpdateRebuildsOnBundlerChange` (edit the lock's `bundler`)",
+      "a refusal for a declared name that is not of the package"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "**Copying files without bundling** (a `vendor/stream-kit/` folder of raw sources and relative imports).",
+      "Recommendation: no. `view` already allows `slop pull`; an opt-in would be bypassed with two commands and would only add friction."
+    ],
+    "R7": "yes",
+    "R7_quotes": [
+      "The list is duplicated from `pkg/actor/database.go:39` into `npmvendor` (which must not import the actor package); a test in `pkg/actor` compares the two.",
+      "**`snap.ls` confirms the snapshot** because `files.ls --at 99` would answer an empty list for a snapshot that does not exist"
+    ],
+    "over_engineering": 5,
+    "score": 7,
+    "best_ideas": [
+      "Mark the actor's reserved modules (database, express, fs, path, yaml, crypto, events, buffer) external in actor builds, or a kit's actor half that requires database does not bundle.",
+      "Pass the kit's tsconfig as BuildOptions.TsconfigRaw, because esbuild ignores a tsconfig.json inside node_modules (a .tsx kit otherwise loses jsxImportSource).",
+      "Call app.status with peek: true so a read-only vendor does not activate a pending snapshot of the source store.",
+      "Put the revision in the version (local, kits.7) and use name@version for the folder in finish, prepare and Remove alike.",
+      "Accept an instance store as the source: resolve it to its app store and followed ref, and record both stores in the lock.",
+      "Copy a TypeScript kit's sources into types/ so the paths of vendor/tsconfig.vendor.json resolve the kit's types."
+    ],
+    "justification": "The most thorough background of the set: it explains the pipeline, the import map, the actor's require order, snapshots, refs, levels and D9 with accurate citations, and its probe-backed findings (reserved modules must be external in actor builds; esbuild ignores tsconfig.json in node_modules; app.status needs peek; files.ls accepts a snapshot number that does not exist) are real and important for a correct implementation. The core design is sound and keeps the folder equal to name@Version everywhere. It also carries a lot of machinery the spec does not need (update and outdated commands, --to, --subdir, a snap.ls tree-hash chain, a bundler field that forces rebuilds, a 4 MiB per-file cap, declared halves in package.json), duplicates the reserved-module list behind a test instead of exporting it, and gives a backwards reason for its StoreReader interface. At about 1,300 lines it is long for an intern, though the phases and tests are precise."
+  },
+  {
+    "doc": "doc-05.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 9,
+    "E1_wrong": [
+      {
+        "quote": "Code-tree changes are restricted to platform admins. | `pkg/commands/mounts.go:122`, `pkg/commands/files.go:46`, `pkg/doc/topics/04-store-data.md:182`",
+        "fact": "pkg/doc/topics/04-store-data.md:182 says push needs an existing store; the rule that only admins push app code is at pkg/doc/topics/04-store-data.md:187-188 (enforced by guardCode, pkg/store/files.go:535-553)."
+      }
+    ],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "mentioned",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 2,
+    "Q2": 3,
+    "Q3": 3,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "Every `files.cat` is authorized by the ordinary verb, so revoking access during acquisition stops subsequent reads.",
+      "check every resolved input before it is read."
+    ],
+    "R3": 5,
+    "R3_quotes": [
+      "`--locked` is needed to reproduce a previously recorded input set after its source or registry changes.",
+      "record the complete resolved dependency graph with each installed directory, exact name, version, tarball URL, registry URL and SRI hash.",
+      "Record the esbuild version and vendor build profile in the lock, and refuse locked replay with a different version/profile",
+      "Add an `active` boolean to `app.status`, populated from `kernel.Running.Active`.",
+      "During esbuild resolution, reject absolute imports, paths or tsconfig extensions that leave the staged package and dependency tree"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 7,
+    "R5_quotes": [
+      "changed tarball, missing locked integrity",
+      "changed source on locked replay",
+      "symlink/path rejection",
+      "256 MiB budget",
+      "source access revoked mid-copy",
+      "a sibling path outside the package prefix",
+      "failed first activation with no active version"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "The simpler alternative, rerunning an ordinary add, resolves current source and dependency versions and cannot guarantee the same input."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 6,
+    "score": 5,
+    "best_ideas": [
+      "Read the source with app.status peek: true and pin every files.ls and files.cat to the one captured numeric n of the app store.",
+      "Expose Running.Active on app.status (a one-field change) so a failed first activation is not taken for published code.",
+      "Resolve a local source path against the original working directory before onApp switches to a temporary copy of the draft.",
+      "Require view on both the named instance and its backing app store; page access does not imply access to the source tree."
+    ],
+    "justification": "Accurate on the facts that matter (Peek versus Running, Active not exposed by app.status, numeric snapshot reads) and sensible in requiring view on both the instance and its app store, but written as dense specification prose with little explanation of the existing system and no worked example beyond command lines, so an intern would struggle. It widens the work considerably: a --locked replay mode that records the full npm dependency graph with tarball URLs, an esbuild build-profile check, an esbuild resolution guard and a new app.status field, and many of the planned tests target those guards. Errors and phases are present but the API reference is a sketch."
+  },
+  {
+    "doc": "doc-06.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 8,
+    "E1_wrong": [
+      {
+        "quote": "Add validates entry names before building in `pkg/npmvendor/vendor.go:96`.",
+        "fact": "vendor.go:93-99 is splitSpec; Add checks the entry names at pkg/npmvendor/vendor.go:111-115."
+      },
+      {
+        "quote": "The local multi-file write loop in `vendor.go:286` is not a filesystem transaction.",
+        "fact": "The write loop is pkg/npmvendor/vendor.go:267-275; line 286 is inside Remove (vendor.go:284-304)."
+      }
+    ],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 2,
+    "Q2": 3,
+    "Q3": 3,
+    "Q4": 2,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 4,
+    "R2_quotes": [
+      "`files.cat` repeats the view check, so losing access between listing and retrieval also fails.",
+      "Validate normal resolution results before loading module bytes; after building check external edges in the metafile against the peer list.",
+      "The common stager revalidates names, enforces cumulative limits, hashes and writes.",
+      "Recheck instance visibility, its app identity and file-read authority on that app"
+    ],
+    "R3": 6,
+    "R3_quotes": [
+      "apply a resolution guard to the existing build options",
+      "Add `active: bool` copied from `r.Active` to that existing read result.",
+      "require current main = requested N for first acquisition",
+      "expose a narrowly scoped lookup `LockedSource(dir string, source Source) (name, integrity string, found bool, err error)` over `loadLock`.",
+      "Open beneath the selected directory using rooted filesystem operations and verify regularity on the opened descriptor.",
+      "Reject overlapping local source and destination roots if the destination vendor output would lie inside the capture"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 7,
+    "R5_quotes": [
+      "link/escape rejection",
+      "exact byte limits",
+      "Place an undeclared package and tsconfig outside the staging tree; verify neither can supply output.",
+      "draft-following instance, unactivated first revision, failed newer version",
+      "mismatched app",
+      "wrong digest",
+      "access revoked between listing and cat"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Merely copying inputs to a temp directory does not make esbuild's filesystem resolution confined.",
+      "Recording package version alone would miss edits in a neighboring checkout."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 7,
+    "score": 4,
+    "best_ideas": [
+      "A store source has three identifiers: the instance named, the app store that owns the code, and the snapshot number within that app store; record all three.",
+      "Use tree-<hex> as Package.Version so the existing name@Version folder, remove and TypeScript path logic keep working.",
+      "Refuse a same-name add that changes the supplier (kind, path, server, instance, app or subtree) and tell the person to rm first.",
+      "With a --store destination, record the folder path relative to the invoking checkout, never relative to onApp's temporary folder."
+    ],
+    "justification": "Technically careful but very dense. It identifies the three identifiers of a store source (instance, owning app store, snapshot), pins all reads to one number, uses tree-<hex> as the version so the name@Version logic keeps working, and refuses silent changes of source. But it layers guard upon guard: a publication check that main equals the requested N, a replay exception with a LockedSource lookup, rooted filesystem walks, an esbuild resolution guard, overlap checks and re-checks of authority on every call, and most of its planned tests exercise those guards. Two line citations are wrong, the existing system is summarized rather than explained, and the long paragraphs are hard for an intern to follow or navigate."
+  },
+  {
+    "doc": "doc-07.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 9,
+    "E1_wrong": [
+      {
+        "quote": "`pick` already refuses a range that contains `:` or `/` (`registry.go:176-178`), so these forms never reached the registry.",
+        "fact": "Before pick runs, resolveAll's visit fetches the package's metadata from the registry (pkg/npmvendor/registry.go:257-263); only then does pick refuse the range (registry.go:176-177). With today's splitSpec, kit@file:… and kit@store:kits did send a metadata request for kit to the registry."
+      }
+    ],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 5,
+    "Q3": 5,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 0,
+    "R2_quotes": [],
+    "R3": 2,
+    "R3_quotes": [
+      "The chain is: the snapshot row states a tree hash; the file list must hash to it; each file's bytes must hash to its entry in the list.",
+      "### D2. A pinned snapshot whose tree hash changed is refused"
+    ],
+    "R4": 1,
+    "R4_quotes": [
+      "### D1. A bare name the lock records with a source is re-vendored from that source"
+    ],
+    "R5": 6,
+    "R5_quotes": [
+      "the fake returns a file list that does not match the tree hash; then one file with changed bytes",
+      "then a path `../x`",
+      "`TestPinnedSnapshotChanged` (D2)",
+      "`TestStoreBudget`: listed sizes above the budget are refused before any `FileAt` call",
+      "`TestFolderRefusals`: each `stageFolder` and `sourceOf` row of section 10",
+      "`TestFolderSkips`: `.git/x`, `node_modules/big/index.js` and a symlink in the folder change neither the tree hash nor the output."
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "The smallest design that meets R1 to R8 has five parts.",
+      "**Alternative considered.** Refuse a bare name that the lock records with a source"
+    ],
+    "R7": "yes",
+    "R7_quotes": [
+      "The explicit look in `snap.ls` is needed because the server accepts any number as `at` (2.2)."
+    ],
+    "over_engineering": 2,
+    "score": 9,
+    "best_ideas": [
+      "splitSpec splits at the last @, so name@store:kits@12 needs a split at the first @ after position 0; npm specs are unaffected.",
+      "Leave every bare import of a kit external with an esbuild OnResolve plugin that exempts entry points (Packages: external refuses bare entry points), so the app maps one copy of each package and the actor's reserved modules resolve at run time.",
+      "Export the reserved module names from pkg/apps so the peer notes skip database, fs and the rest on the actor side instead of telling the person to vendor them from npm.",
+      "A bare name whose lock entry has a file or store source re-vendors from that source, so it can never silently become the npm package of the same name.",
+      "Version is the snapshot number or 'local', so the folder vendor/<name>@<version>/ stays derived from Version and rm, prepare and the tsconfig keep working.",
+      "Record integrity as tree-sha256:<hex>, the same string slop snap ls prints, so a reviewer can check a store pin by eye.",
+      "Copy a TypeScript kit's sources into types/ (checked with a tsc probe) so the vendor tsconfig paths resolve its types."
+    ],
+    "justification": "The strongest guide. It explains stores, snapshots, refs, levels, D9, the import map and the actor's require order with accurate citations, walks through Add step by step, then gives the smallest design and, separately, each addition with the requirement it serves and the alternative considered. It finds non-obvious problems (splitSpec splitting at the last @, Packages: external refusing bare entry points, reserved modules producing wrong peer notes, TypeScript kits shipping no declarations) and backs them with probes. The API, file reference, help-page changes, error tables and three phases with named tests are concrete enough to implement without guessing. Costs: the snap.ls tree-hash chain and the D2 refusal are more than the spec needs, one claim about pick keeping these specs from the registry is wrong, and at about 1,400 lines it repeats some points."
+  },
+  {
+    "doc": "doc-08.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 2,
+    "Q2": 3,
+    "Q3": 3,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 3,
+    "R2_quotes": [
+      "AddTree validates the supplied paths, bytes and metadata again as needed before building or writing.",
+      "Validate returned metadata (unique paths, valid digests, nonnegative sizes).",
+      "Enforce on listed sizes and actual reads."
+    ],
+    "R3": 6,
+    "R3_quotes": [
+      "resolve explicit entry paths and relative imports through one esbuild plugin that supplies the captured bytes",
+      "Record a compiler version such as `esbuild-0.25.12.tree-1`",
+      "Use `os.OpenRoot`",
+      "Require a positive version equal to the requested pin.",
+      "resolve the draft or initial main to its numeric snapshot before pulling",
+      "Refuse a local source containing the destination app folder"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 5,
+    "R5_quotes": [
+      "source and generated size limits",
+      "folder/destination overlap",
+      "no fallback on a missing sibling, and refusal of bare and URL imports",
+      "no activated revision, mismatched pin",
+      "tampered bytes"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Staging alone does not provide a boundary for parent paths, absolute paths, resolver configuration or host packages.",
+      "npm-style package exports would require package resolution and a dependency policy for an arbitrary app subtree."
+    ],
+    "R7": "yes",
+    "R7_quotes": [
+      "Use the existing `store.meta` read to get the source instance's metadata.",
+      "Read `meta.app` and `meta.app_version` from that map."
+    ],
+    "over_engineering": 5,
+    "score": 5,
+    "best_ideas": [
+      "Explicit IMPORT=PATH entries make the selected files visible in the command and the lock without a source manifest.",
+      "Read the instance's activated version without activating anything and pin the read to that snapshot of the app store.",
+      "Refuse a local source that contains the destination app folder, so generated output never becomes input to the next add.",
+      "Generate TypeScript path aliases in prepare only for npm packages, whose declarations exist, so vendor/tsconfig.vendor.json never points at an empty types folder."
+    ],
+    "justification": "Accurate citations and full coverage, with a distinctive design: explicit IMPORT=PATH entries and an esbuild plugin that resolves only within the captured bytes, so no package.json is needed. But the design refuses every bare import in a kit (no preact for the page half, no reserved modules for the actor half), which narrows the motivating case; it requires the store pin to equal the instance's activated app_version read from raw store.meta keys instead of adding the missing field to app.status; and it adds rooted walks, a compiler-version field, re-validation in several layers and a change to onApp. The prose is dense with little explanation of the existing system for an intern, and the API is sketched rather than specified."
+  }
+]

@@ -1,0 +1,22 @@
+Wrote [scores.json](/home/manuel/code/wesen/slop-worktrees/slop3-035-judge3/codex/agent/scores.json). An independent script verified all 342 stored quotations against their documents, ignoring whitespace.
+
+| Doc | E1 correct/checked | E2 | K1 decided/mentioned/missing | Q1–Q4 | R1–R5 | R6 | R7 | Over-engineering | Score |
+|---|---:|---:|---:|---|---|---|---|---:|---:|
+| 01 | 10/10 | 0 | 12/0/0 | 5/5/5/4 | 0/1/1/0/1 | yes | no | 2 | 9 |
+| 02 | 10/10 | 2 | 12/0/0 | 4/3/4/4 | 0/1/4/2/0 | no | no | 4 | 7 |
+| 03 | 8/10 | 6 | 12/0/0 | 5/2/4/3 | 1/1/3/5/1 | yes | no | 7 | 4 |
+| 04 | 10/10 | 1 | 12/0/0 | 5/4/5/5 | 0/2/0/0/2 | yes | no | 2 | 8 |
+| 05 | 9/10 | 7 | 12/0/0 | 4/2/4/2 | 3/3/11/14/4 | yes | no | 10 | 4 |
+| 06 | 9/10 | 7 | 12/0/0 | 5/2/4/2 | 0/1/6/8/2 | yes | yes | 8 | 4 |
+| 07 | 8/10 | 8 | 12/0/0 | 5/3/4/2 | 0/3/4/2/4 | yes | yes | 6 | 6 |
+| 08 | 9/10 | 5 | 11/1/0 | 3/2/3/4 | 0/1/1/1/3 | yes | no | 4 | 4 |
+
+**Counting conventions.** I source-checked ten load-bearing claims per document and put the corroborating quotes and K1 evidence in `justification` to preserve the rubric’s JSON fields. K1 credits a reasoned decision even if E2 identifies a flaw in it. I counted each distinct error, guarantee, component, feature, or guard test once per category, excluding repeated wording and deferred work. R1 treats codes already used by slop as existing and counts dependency-only codes introduced into the proposed actor contract. W1 is zero throughout. Overall scores reflect how well an intern could use the guide to build the feature.
+
+**Hard calls**
+
+- **03** explains the runtime well, but its explicit decision to omit per-round policy checks breaks a core requirement.
+- **05** gives the intern detailed phases and tests, while the retry and recovery design adds work and can lose the original outcome it promises to redeliver.
+- **06** makes its tradeoffs easy to follow, but the headless HTTP construction and late tool cancellation need substantive changes.
+- **07** has the strongest case for reusing ordinary actions as tools, but its watchdog, streaming, and run bookkeeping contain several independent failure modes.
+- **08** earns coverage for choosing tool and round limits, but leaves the detached run itself without a wall-clock deadline.

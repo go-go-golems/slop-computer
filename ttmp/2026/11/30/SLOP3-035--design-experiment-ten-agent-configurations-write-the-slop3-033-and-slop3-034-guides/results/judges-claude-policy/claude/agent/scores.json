@@ -1,0 +1,626 @@
+[
+  {
+    "doc": "doc-01.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 5,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "At admission, before each model round, and before each JavaScript entry, call `Accounts.Resume`",
+      "Recheck cancellation and owner before each entry."
+    ],
+    "R3": 0,
+    "R3_quotes": [],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 4,
+    "R5_quotes": [
+      "Test the app-version metadata gate in the interval before the stop notification.",
+      "Script several tool rounds with `/tools` to exercise the final-answer limit.",
+      "Use `/sleep` for timeout and replacement cases.",
+      "same-store contention"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "This lets old replies display as interrupted without a recovery worker or privileged write.",
+      "This provides a stable lookup with no extra key table.",
+      "Supporting both would need an app-visible way to choose which account is charged and separate rules for when a visitor can spend store funds."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 2,
+    "score": 8,
+    "best_ideas": [
+      "Bind callbacks and tool closures to the actor instance that ran send, hold an idle-retirement reference while the run lives, and cancel the run on replacement so old closures never run under new code.",
+      "Keep the initiating principal as a credential reference and resume it (Accounts.Resume) so sign-out, expiry or revocation stops later rounds and tool turns.",
+      "Stream through Chat's existing onSnapshot subscription: one coalesced cumulative update in flight at the 400 ms cadence, so late joiners read the committed text.",
+      "Report server stops with a display-side stale deadline on the pending reply instead of a recovery worker or privileged write.",
+      "Read pinocchio events with chatapp.WithHooks/OnBackendEvent without blocking, accumulate text per segment and reconcile with ChatTextSegmentFinished.",
+      "Arm a server-side worker that calls Service.Stop because chatapp detaches the run context (runtime_inference.go:53)."
+    ],
+    "justification": "The most accurate guide in the set: every code claim checked holds (page agent wiring, Principal.Ref, Accounts.Resume, via.agent provenance, chatapp's detached context and hook timing, kernel app_version metadata, test fixtures), and the design keeps closures with an instance-bound dispatcher, the person pays with a reasoned rejection of store and either, tools and callbacks run as the single resumed principal, the run is detached and writes through onUpdate into the documents Chat already subscribes to, and limits, push, shutdown, persistence and fake-engine tests are all decided. It covers all twelve checklist items with reasons and names the simpler choices it takes (no recovery worker, no key table). Its weakness for the stated reader is density: concepts such as continuations, parks, bound root events and idle-retirement references are introduced in one sentence each, with little scaffolding for an intern. Some re-validation at every JavaScript entry goes beyond what the spec asks, and the store-wide single run is restrictive for a busy room."
+  },
+  {
+    "doc": "doc-02.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 1,
+    "E2_quotes": [
+      "new shared agent package under `pkg/doors/`"
+    ],
+    "E2_notes": [
+      "A package directly under pkg/doors/ is its own door for the architecture test (doorsApart, internal/archtest/deps_test.go:66-71); pkg/doors/actors importing it fails TestDependencyRules. The shared meter and runtime must live below the doors (pkg/caps or pkg/llm)."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 4,
+    "Q3": 3,
+    "Q4": 5,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 0,
+    "R2_quotes": [],
+    "R3": 1,
+    "R3_quotes": [
+      "Add `defineActor({ onStart(ctx) { ... } })`: the manager runs it as a store-principal event after activation and before accepting actions."
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 4,
+    "R5_quotes": [
+      "queue failure",
+      "concurrent session rejection",
+      "three-minute cancellation using controlled time",
+      "serialized tools"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "the simpler alternative, an in-memory completion callback alone, cannot run after a process stops.",
+      "Choosing a store payer for a person's call would create a separate authority choice without a request for one."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 2,
+    "score": 7,
+    "best_ideas": [
+      "start returns a run ID in the starting turn and submits only after that turn commits; rollback releases the reservation and submits nothing.",
+      "Deliver accumulated text (not deltas) to onText and a terminal onDone with {id, text, error}, each in its own actor turn in order.",
+      "Extract the page meter and add an actor-specific per-round policy guard before the hold, since the page meter checks ledger access but not policy.",
+      "Make phase 1 an integration test of the direct hub path (subscribe before submit, tool call, completion, stop) before wiring the actor."
+    ],
+    "justification": "A compact, accurate guide (all ten checked claims hold) that decides every checklist item with a reason: initiator pays, tool and callback turns keep the originating principal with fresh permits, the action does not wait, results and streaming go through the app's own documents and subscriptions, per-session limits, cancellation on push and stop, SQLite persistence and scripted-engine tests. The one design error is placing the shared agent package under pkg/doors/, which the architecture test treats as a separate door. It adds an onStart startup hook and activeRuns() for crash reconciliation, which the spec does not require, though it names why. For an intern it is terse: the existing system is explained in a paragraph per concept, the API reference is four lines and the phases are short, so an implementer has to fill in a fair amount."
+  },
+  {
+    "doc": "doc-03.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 9,
+    "E1_wrong": [
+      {
+        "quote": "The event's `data` is at most 4,096 bytes of JSON",
+        "fact": "Rooms.EmitFromStore, which room.emit in an actor calls, has no size check; the 4,096-byte rt.MaxRoomData limit is enforced only on a page's Emit (pkg/caps/room/room.go:170-172 vs pkg/caps/room/room.go:201-205)."
+      }
+    ],
+    "E2": 1,
+    "E2_quotes": [
+      "the actors door fills them in."
+    ],
+    "E2_notes": [
+      "The shared Service and Run live in pkg/doors/pages/agent while pkg/doors/actors fills Run and holds an Agent field of that type, so the actors door imports the pages door, which the architecture test forbids (doorsApart, internal/archtest/deps_test.go:66-71)."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 4,
+    "Q3": 5,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 1,
+    "R1_quotes": [
+      "error `timeout`"
+    ],
+    "R2": 0,
+    "R2_quotes": [],
+    "R3": 2,
+    "R3_quotes": [
+      "`_agent_runs` kernel table",
+      "Session labels `state`, `run`"
+    ],
+    "R4": 4,
+    "R4_quotes": [
+      "stop(): void;",
+      "history(): Promise<{ role: string; text: string }[]>;",
+      "delete(): Promise<void>;",
+      "allowed(): boolean;"
+    ],
+    "R5": 5,
+    "R5_quotes": [
+      "a second `Start` on the same key while running gets `run_active`",
+      "a page principal cannot list or read a store-owned session (`authorize`)",
+      "and the 4-run cap",
+      "completion handler that throws leaves the row deleted and logs",
+      "not in `send`'s list is not offered"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Simplest alternative considered",
+      "An in-memory map: a rolled-back turn would leave a reservation, and a restart forgets `done`"
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 4,
+    "score": 7,
+    "best_ideas": [
+      "Make tools and the completion named handlers in defineActor groups so a run survives idle retirement and code pushes, as alarms do.",
+      "Run the completion as the store (selfEvent with the sender as cause) so the answer is recorded even when the sender's principal is gone.",
+      "Delete the run row in its own kernel turn before calling the completion handler, as alarmDone does, so a throwing handler cannot block the key with run_active.",
+      "Keep a table of additions with the requirement each serves and the simplest alternative considered.",
+      "Split resolve into a runtime builder that takes charge and audience as arguments so pages and actors build runtimes one way."
+    ],
+    "justification": "A well-organised intern guide: it explains actors, turns, continuations, principals, the page agent and pinocchio before the design, gives decisions with rejected alternatives, a step-by-step algorithm, API and file references, and five phases with concrete scripted-engine tests. Nine of ten checked claims hold; the room data limit it cites applies to page emits, not to actor emits. The design is sound in shape (sender pays, tools as sender in root events, completion as the store, room streaming), but the shared service placed in the pages door and filled from the actors door would fail the architecture test. It also adds a run table plus session labels for recovery and a session management surface (stop, history, delete, allowed/limits) the spec does not ask for, and a new timeout error code."
+  },
+  {
+    "doc": "doc-04.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 8,
+    "E1_wrong": [
+      {
+        "quote": "Page tools run serially without executor retries in `pkg/doors/pages/agent/agent.go:320`.",
+        "fact": "MaxParallelTools = 1 and RetryConfig.MaxRetries = 0 are set at pkg/doors/pages/agent/agent.go:303-304; line 320 is the comment of engine()."
+      },
+      {
+        "quote": "actor model and tool deadlines live in `pkg/doors/pages/agent/agent.go:45` and `pkg/doors/actors/sample.go:19,156`",
+        "fact": "The actor tool deadline ToolTimeout (60 s) is declared at pkg/doors/actors/sample.go:140-142; line 156 is inside sampleTools' argument parsing."
+      }
+    ],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 3,
+    "R2_quotes": [
+      "drain the latest full text into exactly one terminal callback",
+      "Check run ID, owner validity and cancellation at dequeue and in any tool continuation before executing JS.",
+      "Extend context checking into transaction commit for cancelled tool turns and prevent late asynchronous tool continuations from performing writes after timeout"
+    ],
+    "R3": 1,
+    "R3_quotes": [
+      "scope this to the individual tool branch"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 6,
+    "R5_quotes": [
+      "cancellation before dequeuing a late continuation",
+      "forged handle reuse across callers/stores",
+      "Race two sends in different sessions of one store; only one contacts the provider.",
+      "Open the same key twice and assert one metadata row.",
+      "expire a run",
+      "Force the round limit with a repeating-tool fake and count at most 30 provider invocations and 30 holds."
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "This is a presentation fallback, not an instruction to retry, overwrite history or run a reconciliation job.",
+      "using it here would require reconciling an ephemeral second stream with the durable answer."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 3,
+    "score": 7,
+    "best_ideas": [
+      "Admit one active run per store with a host-owned map, matching slop's single running actor per store; other stores admit independently.",
+      "Fold hub UI batches into text under a lock and let a worker keep at most one actor update turn outstanding, coalescing newer snapshots.",
+      "Arm the deadline and owner-stop listener before submission and handle submit errors directly, because chatapp detaches the run context.",
+      "Derive the session ID from (store, app, principal subject, key) so the same app installed twice never shares a transcript.",
+      "Store a deadline on each pending reply and show it as interrupted when it expires, driven by a UI timer as well as snapshots."
+    ],
+    "justification": "Dense, expert guide with a correct core: a private owner-bound root event parked on one I/O promise for the whole run, tools posted through Later with fresh permits, a host-owned per-store admission map, ledger and policy checks before each provider call, delivery through the document subscription, and a display-side interruption fallback. Eight of ten checked claims hold; two precedent-table line citations point at unrelated code. All checklist items are decided with reasons and the phase table is concrete. Readability for an intern is the weak point (terms like owner-bound root, flatten to the event root, branch cancellation are used with little explanation), and it adds guarantees beyond the spec: exactly one terminal callback, re-checks at every dequeue, and cancellation carried into transaction commit for individual tool branches."
+  },
+  {
+    "doc": "doc-05.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 3,
+    "Q3": 5,
+    "Q4": 2,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 1,
+    "R1_quotes": [
+      "reason: 'time_limit'"
+    ],
+    "R2": 2,
+    "R2_quotes": [
+      "Delivery of `onDone` is at least once.",
+      "reconciliation at actor build is what guarantees every row is eventually handled"
+    ],
+    "R3": 7,
+    "R3_quotes": [
+      "system table `_agent_runs`",
+      "by a sweep every minute",
+      "(`agent_open(store)`)",
+      "queued runs wait in order; the row stays `queued`",
+      "a checkpoint of the text so far",
+      "`slop agent runs <store>`",
+      "repairs them: when the manager builds an actor for a store"
+    ],
+    "R4": 6,
+    "R4_quotes": [
+      "`s.history()`",
+      "`s.reset()`, `s.delete()`",
+      "`agent.stop(id)`",
+      "`agent.runs()`",
+      "`agent.allowed(o)`, `agent.limits(o)`",
+      "`ChatToolCallStarted` / `ChatToolCallFinished`"
+    ],
+    "R5": 9,
+    "R5_quotes": [
+      "a definition with a bad agent does not build, with the messages of section 7",
+      "a promise that awaits I/O; the timeout",
+      "`System` and the handler commit or roll back together.",
+      "a second `send` on the same key while `/sleep 2000 x` runs throws `run_active`",
+      "a fifth concurrent run throws `unavailable`",
+      "`maxTime: 500` with `/sleep 5000 x` ends `stopped`, `time_limit`",
+      "`/tools 5 add {}` with `maxRounds: 2` ends `finished`, `truncated: true`",
+      "never faster than `progressEvery`",
+      "`onDone` that throws twice then succeeds: delivered once successfully, `attempts = 3`"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Why a group in the definition instead of options passed to a call, as `sample` does",
+      "An app that needs a short, awaited answer already has `sample`."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 7,
+    "score": 6,
+    "best_ideas": [
+      "Declare agents, their tools and onDone by name in defineActor so runs survive actor replacement and code pushes.",
+      "Put the shared metered engine and runtime builder below the doors (pkg/llm/agentrt) because doors may not import each other.",
+      "Record the run in a row inserted by send in the action's own transaction and start it from AfterCommit, so a rolled-back action starts and spends nothing.",
+      "Rely on probe-verified chatapp facts: NewRunner needs an explicit TurnStore for history, ChatTextPatch carries offset and sequence, Stop ends with ChatRunStopped.",
+      "Make the room stream reconcilable with offsets and a stored checkpoint so a page joining mid-run can fill gaps."
+    ],
+    "justification": "Excellent background for an intern (actor runtime, parks and continuations, principals and the store itself, sample, room, ledger, geppetto and chatapp with probe results) and every checked code claim holds. The core design (named agents in defineActor, detached runs started after commit, tools and handlers as store events with the starter as cause, either payer with both policy cells for the store, per-round policy in the metered engine) is coherent and reasoned. But it builds a great deal the spec does not need: a run table with status, attempts and retention, at-least-once onDone redelivery with a minute sweep and give-up, a system-database index of stores with open runs, a per-server queue and dispatcher, progress checkpoints, tool events in the stream, admin verbs and CLI, and a broad session management API. The phases and tests are concrete but many test the design's own guards and limits. An implementer would have to cut much of it."
+  },
+  {
+    "doc": "doc-06.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 8,
+    "E1_wrong": [
+      {
+        "quote": "The page agent freezes them because a page is not trusted to be consistent across tabs",
+        "fact": "The page agent fixes a session's settings at creation 'so the prompt prefix stays the same' (pkg/doors/pages/agent/agent.go:79-80), not for tab consistency."
+      },
+      {
+        "quote": "the door retries after 1 min, 5 min, then 30 min, the way a failing alarm is retried (`alarmDone`)",
+        "fact": "A failed scheduled alarm is retried every minute with no backoff and no give-up (alarmRetry = 60_000, pkg/actor/manager.go:1154-1166)."
+      }
+    ],
+    "E2": 1,
+    "E2_quotes": [
+      "return a.send(ctx, ev)"
+    ],
+    "E2_notes": [
+      "Manager.Deliver delivers tool calls through Actor.send, which wraps the context with CallTimeout (60 s) and returns 'the actor did not answer in time' (pkg/actor/actor.go:1233-1246); the declared tool timeout maximum of 10 minutes cannot be honoured on this path."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "exactly-once delivery with respect to its data",
+      "the door retries after 1 min, 5 min, then 30 min"
+    ],
+    "R3": 3,
+    "R3_quotes": [
+      "Each store gets a kernel table, created like `_alarms`",
+      "keeps an index (`runs.db` in",
+      "`deliverDone` with retries"
+    ],
+    "R4": 5,
+    "R4_quotes": [
+      "`stop(session)`",
+      "`running(session)`",
+      "`history(session)`",
+      "`delete(session)`",
+      "`limits(payer?)`"
+    ],
+    "R5": 6,
+    "R5_quotes": [
+      "checking the round limit",
+      "a missing tool returns `not_found`",
+      "`done` marks the row delivered only when it commits",
+      "a wall time of 100 ms ends `stopped`",
+      "`\"/tools 40 t {}\"` with `maxRounds: 3` ends `truncated`",
+      "a second `start` on a busy session throws `run_active`"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Alternatives rejected: exposing pinocchio's SSE/WebSocket stream for store-owned sessions to pages would need a second authorization model",
+      "The alternative, an awaitable `session.send()` like the page's, would make the run a parked continuation"
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 5,
+    "score": 6,
+    "best_ideas": [
+      "Add a RoundGuard to the composed runtime that re-checks the app's sample policy before every round, since a policy change already restarts actors.",
+      "Emit the whole accumulated text (not deltas) on the room, throttled, so a page that opens mid-run converges on the next emit.",
+      "Restate the task as requirements R1-R7 and map every decision D1-D10 to the requirements it answers.",
+      "Explain why the action does not wait: CallTimeout, loss on push, and tying up the caller's request."
+    ],
+    "justification": "A clear chapter for an intern: four parts of slop are explained with line references before the design, and ten numbered decisions each name alternatives and the requirement they answer. Eight of ten checked claims hold; it misstates why the page agent fixes session settings and likens its 1/5/30-minute retry backoff to alarms, which retry every minute. The design is close to doc-05's (named agents, tools and done as store events, room streaming, either payer), with a RoundGuard for per-round policy. Delivering tools through Actor.send caps every tool at 60 s despite the advertised 10-minute maximum. It adds a kernel run table, a runs.db index, done retries with backoff, an exactly-once claim and a six-member management API the spec does not need."
+  },
+  {
+    "doc": "doc-07.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 5,
+    "Q3": 5,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "so a result is applied once",
+      "the watchdog later calls `done` again with a failure, so the app's state still converges"
+    ],
+    "R3": 1,
+    "R3_quotes": [
+      "alarm names starting with _ are slop's"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 7,
+    "R5_quotes": [
+      "`TestAgentGroupRefusals`",
+      "`TestAgentDoneRunsOnceAsTheStore`",
+      "`TestDoneThatThrowsIsRetriedByTheWatchdog`",
+      "`TestAlarmNamesWithUnderscoreAreRefused`",
+      "`TestToolArgumentsAreChecked`",
+      "`TestOneRunPerSessionAndEightPerStore`",
+      "`TestRunTimesOut`"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "The smallest design has seven parts; section 6 explains each.",
+      "A separate table `_agent_runs` with its own scheduling.",
+      "Always stream (simplest; wrong for private runs)."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 2,
+    "score": 9,
+    "best_ideas": [
+      "Make tools the actor's existing actions, called through Manager.Call as the run's principal, so requires, the args schema and via.agent apply with no second permission path.",
+      "Fix one principal per run at send (the caller by default, the store with as: 'self') and use it for both payment and tool authority.",
+      "Record each run as a one-shot watchdog alarm written in send's transaction, so a lost run is reported durably by the existing scheduler without a new table.",
+      "Deliver the outcome through done(ctx, run), a store-principal handler no page can call, which deletes the watchdog row in the same turn.",
+      "Throw common refusals (policy, access, budget, limits) at send time so the action can answer the person immediately.",
+      "Offer only the tools whose action the principal's level allows when the run starts."
+    ],
+    "justification": "The strongest guide for the stated reader: it explains actors, alarms, principals and levels, the ledger and policy, the room, the page agent, geppetto, pinocchio and the architecture rules before the design, then gives the smallest design in seven parts with a running chat example, decisions with what fails without them and the alternatives, pseudocode, an error table, an API and file reference, help-page changes and four phases of named tests on the scripted engine. Every checked code claim holds, and it reuses existing machinery (Manager.Call for tools, alarms for the watchdog, the room for streaming) instead of inventing it. Costs it states openly: tools must be public actions, streaming is opt-in, and a lost run is reported up to 11 minutes late. It is long, with some repetition between the design, limits and what-happens-when sections, and several planned tests check its own guards."
+  },
+  {
+    "doc": "doc-08.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 8,
+    "E1_wrong": [
+      {
+        "quote": "the existing actor action declaration parser (`pkg/actor/argschema.go:185-230`)",
+        "fact": "argschema.go has 206 lines and 185-206 is ActionDecls, a lister; action groups and requires are read by readShape (pkg/actor/actor.go:507-559) and args schemas by readSchema (pkg/actor/argschema.go:90)."
+      },
+      {
+        "quote": "`pkg/doors/pages/agent/agent.go:180-210`",
+        "fact": "The page agent passes its state directory with httpapi.WithStateDir(cfg.Dir) at pkg/doors/pages/agent/agent.go:136-138; lines 180-210 are ServeHTTP, authenticate and authorize."
+      }
+    ],
+    "E2": 3,
+    "E2_quotes": [
+      "Every method checks the current event's visitor with `Need(\"agent\")`.",
+      "The completion declaration names an ordinary app callback action and its `requires` level.",
+      "These calls save their request in the actor turn and enqueue the worker only after commit."
+    ],
+    "E2_notes": [
+      "There is no 'agent' policy cell (pkg/policy/policy.go:20); the page agent and sample are both governed by the 'sample' cell (pkg/doors/pages/views.go:124-128, pkg/doors/actors/sample.go:53), so Need(\"agent\") checks a cell the admin cannot meaningfully set and breaks the policy guarantee.",
+      "An ordinary action is callable by pages through Manager.Call, so anyone at its level can call onFinish with arbitrary text: the forged-reply problem the feature exists to remove.",
+      "open and send return promises and the run records live in the server data directory, so the request is written by I/O outside the action's transaction; it is not saved in the actor turn as stated, and rollback-coupling is not achieved as described."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 2,
+    "Q2": 2,
+    "Q3": 2,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 1,
+    "R2_quotes": [
+      "Each tool call carries the run's original principal and visitor, and rechecks policy, the tool's `requires`, and the app version."
+    ],
+    "R3": 0,
+    "R3_quotes": [],
+    "R4": 1,
+    "R4_quotes": [
+      "`status(runId)` returns queued/running/complete/interrupted/failed and the session ID."
+    ],
+    "R5": 5,
+    "R5_quotes": [
+      "session owner partition",
+      "malformed schema is rejected",
+      "no tool runs twice",
+      "one run per session",
+      "final callback commits once"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Simplest alternative considered",
+      "Charge the store for all runs."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 2,
+    "score": 3,
+    "best_ideas": [
+      "Declare model tools as private named actor functions with their own requires level, so they are not public actions, and check the level again at dispatch.",
+      "Do not replay an interrupted run automatically: a provider call or tool effect may already have happened."
+    ],
+    "justification": "A short design that touches every checklist item but rarely gives the intern enough to build from: the existing system is described in a few sentences, declaration syntax is deferred to implementation, phases list test names without setup, and two of ten checked citations point at the wrong code. Three design errors would surface in implementation: it gates every call on a nonexistent 'agent' policy cell instead of 'sample', it delivers the result through an ordinary (page-callable) action, which reintroduces forged replies, and it returns promises for open and send while claiming the request is saved in the action's transaction. Payer, authority, detached runs, room streaming and cancellation on push and shutdown are reasonable, and the decision table names simpler alternatives, but the guide would mislead more than it helps on the policy and trust points."
+  }
+]
