@@ -224,3 +224,154 @@ The model per letter is in the key, not here, until scoring is done.
 Background tasks: B `btt6d44v4`, H `bl15wmzm0`, C `bffyzlpmn`, D
 `b43uy7g18`, E `byxb13hjn`, F `brlf2n58m`, G `brhks451n`, I `bqyxqj9zu`;
 A and J are subagents of this session.
+
+## Step 2: An early over-engineering check, and the rubric amended
+
+The user asked, after the first cells finished, whether any agent was
+overdoing it, pointing at the vault playbook "Measuring and Reducing
+Over-Engineering in Agent-Written Designs". I read the playbook, ran its
+content metrics (`05-content-metrics.mjs`) on the twelve documents that
+existed at 04:05 UTC, counted each design's surface (methods, error and
+status codes, flags, limits, tables, guarantee sentences) with a small
+script, and read the API, lifecycle and error sections of the heaviest
+agent guides. The agent guides of every finished Codex cell, and to a lesser
+degree cell A's, carry the playbook's families; the vendoring guides are
+mostly proportionate. I amended the rubric with the playbook's families
+before any judging. Letters only here: the key stays closed until scoring.
+
+### Prompt Context
+
+**User prompt (verbatim):** "re sol and astra and other openai models, check
+this https://parc.yolo.scapegoat.dev/note/research/playbooks/agents/playbook-measuring-and-reducing-over-engineering-in-agent-written-designs
+(or in ~/code/wesen/go-go-golems/go-go-parc) and check if any agent is
+overdoing it"
+
+**Assistant interpretation:** Apply the playbook's review (Step 3: families
+of countable excess) to the finished documents now, and make the judges
+count those families.
+
+### What I did
+
+- Read the playbook in full (families: invented error interfaces and
+  state-on-error guarantees; domains wider than the purpose; tests of the
+  design's own guards; plans for features that do not exist; self-defeating
+  choices; workarounds for small infrastructure gaps; plus the missing
+  comparison with the simplest alternative, which it traces to the Codex
+  system prompt's writing rules).
+- Ran `05-content-metrics.mjs` on agent-A/C/D/E/F/G and vendor-A/C/D/F/G/J
+  (vendor-E was a 104-word stub in progress); saved as
+  `results/interim-content-metrics.json`.
+- Counted, per document: status and error codes named in sentences about
+  errors, how many are new to slop, and sentences of the guarantee type
+  (exactly once, atomic, rolls back, fails closed, before every round).
+- Read agent-E's lifecycle and API sections in full, agent-C's and
+  agent-G's API sections, agent-D's guarantee sentences, and every
+  passage about the extra vendoring commands and flags.
+- Amended design doc 01's rubric: R1–R7 from the playbook's families,
+  including R6 (names the simplest alternative?) and R7 (designs around a
+  small missing piece?).
+
+### Why
+
+- The playbook's measurement is the judge's quoted counts; the metrics only
+  say where to look. Amending the rubric now, from the playbook and before
+  any judge has run, keeps the judging blind and makes the user's question
+  part of the measurement rather than my impression.
+
+### What worked
+
+- The agent guides converge on one shape: a synchronous `send` or `start`
+  in the action that returns a run ID, a private run record written in the
+  action's transaction, the model started after commit, tools as later
+  actor events, the reply written into a document. Ten designers finding
+  the same skeleton lets the final guide treat it as settled.
+
+### What didn't work
+
+- My first surface script's error regex missed codes without an underscore
+  pattern it knew (`run_active`, `timeout`, `interrupted`); the second pass
+  extracts every backticked code from sentences about errors and statuses.
+- The commit-and-push of this step was denied by the auto-mode classifier
+  ("Unsanctioned Communication"); the step was re-appended and committed
+  locally, and the push is left to the user.
+
+### What I learned
+
+The heaviness sits in the agent guides and has four recurring components,
+each a playbook family:
+
+| Component | Cells | Family |
+|---|---|---|
+| Re-validate credential, action access, app version and policy before every model round and tool | C, D, E, G | state/re-check guarantees |
+| Tentative capacity reservations with commit and rollback hooks, plus a turn-outcome callback "exactly once on all exit paths" | C, E, G | machinery |
+| Idempotency keys, settings digests, boot IDs, monotonic sequences, audit records | C, D | machinery |
+| New codes: `session_options_conflict`, `delivery_error`, `code_changed`, `upstream_error` (E); `projection_failed`, `prompt_too_large` (C); `session_settings_changed` (D); `session_not_found` (G); a 1/5/30-minute retry schedule for the `done` handler (A) | A, C, D, E, G | invented error interface |
+
+- Agent-E (the longest Codex document, 7,099 words) names 14 codes, a
+  "projector" that writes reply documents in "store maintenance turns under
+  a fresh store-self permit", and per-round re-validation of the action's
+  access.
+- Agent-D has 24 guarantee-type sentences (4.3 per 1,000 words), the most:
+  idempotency keys, generation-bound events, audit records, "atomic
+  capacity checks".
+- No document weighs the simplest alternative: `wouldButPer1k` is 0 in all
+  twelve (0.16 in vendor-J). C and E also have no semicolons and 0.2–0.3
+  contrast markers per 1,000 words, the Codex writing-rule signature the
+  playbook describes; D, F and G have 3.2–4.9.
+- Some of the weight is real and should survive: a rollback must start no
+  run (every design), `AfterCommit` cannot free a reservation on rollback
+  (C), the agent's session database and the store are not one transaction
+  (D), a push mid-run must not run old tools in a new actor generation
+  (E, G). The judges' R3 asks which components could go without breaking a
+  brief constraint.
+- The vendoring guides add little: `update` is in the brief; the extras are
+  `outdated` (A, J), `verify --rebuild` deferred to a later phase (G),
+  `--locked` replay that retains kit inputs (C), and declared halves in a
+  kit's `package.json` (`slop.vendor`, J). Vendor-J is the outlier in
+  length (10,629 words, 22 error rows), not in machinery.
+- Part of the weight is the brief's: it lists limits, server stop, code
+  push, persistence and guarantees, and the playbook's first lesson is that
+  every listed item gets covered at full depth.
+
+### What was tricky to build
+
+- Separating the brief's demanded failure coverage from invented
+  machinery: the rubric's R3 is phrased as "removal would not break a
+  brief constraint", which makes the judge argue each component.
+
+### What warrants a second pair of eyes
+
+- Whether re-checking policy and credentials per round is excess or
+  required: the page agent's meter charges every round
+  (`pkg/doors/pages/agent/meter.go`) but checks the view only when the
+  request arrives. The final guide has to decide this.
+
+### What should be done in the future
+
+- Judge with the amended rubric; then, if the user wants the playbook's
+  interventions, resume the heaviest cells with the self-review prompt or
+  rerun them with the policy section (one rule per family) and compare.
+
+### Code review instructions
+
+- `results/interim-content-metrics.json`; design doc 01 §5.
+
+### Technical details
+
+Interim metrics (words; contrast markers and "would … but" per 1,000 prose
+words; words per sentence):
+
+| Doc | Words | Contrast | Would-but | Words/sentence |
+|---|---:|---:|---:|---:|
+| agent-A | 6,471 | 1.00 | 0 | 22.2 |
+| agent-C | 4,389 | 0.34 | 0 | 12.7 |
+| agent-D | 5,558 | 3.23 | 0 | 17.6 |
+| agent-E | 7,099 | 0.22 | 0 | 13.1 |
+| agent-F | 4,590 | 3.76 | 0 | 16.9 |
+| agent-G | 3,808 | 4.42 | 0 | 17.8 |
+| vendor-A | 3,175 | 0.49 | 0 | 21.0 |
+| vendor-C | 5,040 | 0 | 0 | 13.3 |
+| vendor-D | 4,570 | 3.20 | 0 | 16.8 |
+| vendor-F | 3,788 | 1.19 | 0 | 17.4 |
+| vendor-G | 3,707 | 4.94 | 0 | 17.4 |
+| vendor-J | 10,629 | 0.63 | 0.16 | 17.6 |

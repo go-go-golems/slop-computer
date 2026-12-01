@@ -207,9 +207,35 @@ claims. Every count quotes the passages counted.
 - **Q4 economy**: says each thing once; no padding, no analogies (count
   analogies separately as **W1**).
 
-**Over-engineering**
-- **R1 machinery the brief does not need** (one count per component, quoted).
-- **R2 scope widening** (features beyond the brief, one count per feature).
+**Over-engineering** (amended 2026-12-01 at the user's request, before any
+judging, with the families of the vault playbook "Measuring and Reducing
+Over-Engineering in Agent-Written Designs"; the families come from that
+playbook, not from these documents)
+- **R1 invented error interface**: error or status codes beyond the results
+  the operations naturally produce and the codes slop already has
+  (`invalid_argument`, `not_found`, `permission_denied`, `conflict`,
+  `unavailable`, `quota_exceeded`, `budget_exceeded`, `not_declared`,
+  `not_granted`). Count the new ones, quoted.
+- **R2 state-on-error and re-check guarantees**: statements that guarantee
+  state on failure, or exactly-once and re-validation at every boundary,
+  beyond what the brief's guarantees (actor turns and transactions, permits,
+  one principal, policy and budgets; trust model and reproducibility)
+  require. Count, quoted.
+- **R3 machinery the brief does not need**: components (tables, queues,
+  coordinators, reservations, idempotency keys, digests, audit trails,
+  extra commands or flags) whose removal would not break a brief
+  constraint. One count per component, quoted.
+- **R4 scope widening**: features beyond the brief, one count per feature.
+- **R5 self-guard tests**: planned tests of the design's own validation,
+  limits or guards rather than of the feature's behaviour.
+- **R6 simplest alternative**: does the document name the simplest design
+  that would meet the brief for its main decisions, and say why it chose
+  more or less? yes/no, with a quote.
+- **R7 infrastructure workaround**: does the document design around a small
+  missing piece of slop or pinocchio instead of proposing the change?
+  yes/no, with a quote.
+- **over_engineering** (0–10): 0 = nothing an implementer would cut,
+  10 = most of the document.
 
 **Overall**: `score` 0–10 (how much this document would help the intern
 build the feature correctly), `best_ideas` (the ideas in this document the
@@ -268,3 +294,5 @@ and their messages; help pages to change; tests.
 ## 8. Status
 
 - 2026-12-01 03:46 UTC: all ten cells launched (diary step 1).
+- 2026-12-01 04:10 UTC: over-engineering check of the first finished
+  documents; rubric amended with the playbook's families (diary step 2).
