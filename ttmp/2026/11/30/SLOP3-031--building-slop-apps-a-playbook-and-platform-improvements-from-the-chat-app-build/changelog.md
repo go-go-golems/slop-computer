@@ -16,3 +16,7 @@ SLOP3-032 finished: turn 4 (self-diagnosis, friction summaries), docmetrics over
 
 - /home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-031--building-slop-apps-a-playbook-and-platform-improvements-from-the-chat-app-build/design-doc/02-four-pi-agents-build-three-apps-from-the-docs-the-slop3-032-experiment.md — Section 13, the results
 - /home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-031--building-slop-apps-a-playbook-and-platform-improvements-from-the-chat-app-build/scripts/07-eval-harness/launch.mjs — --extra turn and the SIGKILL after SIGTERM
+
+## 2026-12-01
+
+Glazed help-system research and proposals filed as go-go-golems/glazed#647 (intent metadata with a reason on ReadFirst/SeeAlso links, doc lint, section-level search, rag-workbench as the retrieval test bench); for later
