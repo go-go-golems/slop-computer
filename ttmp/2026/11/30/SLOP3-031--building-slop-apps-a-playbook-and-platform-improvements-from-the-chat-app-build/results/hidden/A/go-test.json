@@ -1,0 +1,348 @@
+{"Time":"2026-11-30T22:03:01.070900848-05:00","Action":"start","Package":"github.com/go-go-golems/slop-computer/pkg/host"}
+{"Time":"2026-11-30T22:03:01.099297328-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard"}
+{"Time":"2026-11-30T22:03:01.099319387-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard","Output":"=== RUN   TestEvalBoard\n"}
+{"Time":"2026-11-30T22:03:01.321939699-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/agent_capability"}
+{"Time":"2026-11-30T22:03:01.321970685-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/agent_capability","Output":"=== RUN   TestEvalBoard/agent_capability\n"}
+{"Time":"2026-11-30T22:03:01.321976394-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/manifest_type"}
+{"Time":"2026-11-30T22:03:01.321978725-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/manifest_type","Output":"=== RUN   TestEvalBoard/manifest_type\n"}
+{"Time":"2026-11-30T22:03:01.323879895-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_valid"}
+{"Time":"2026-11-30T22:03:01.323896036-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_valid","Output":"=== RUN   TestEvalBoard/setName_valid\n"}
+{"Time":"2026-11-30T22:03:01.325089151-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_32_after_trimming"}
+{"Time":"2026-11-30T22:03:01.325099895-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_32_after_trimming","Output":"=== RUN   TestEvalBoard/setName_32_after_trimming\n"}
+{"Time":"2026-11-30T22:03:01.327334168-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_too_long"}
+{"Time":"2026-11-30T22:03:01.327338907-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_too_long","Output":"=== RUN   TestEvalBoard/setName_too_long\n"}
+{"Time":"2026-11-30T22:03:01.328372032-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_empty"}
+{"Time":"2026-11-30T22:03:01.32837493-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_empty","Output":"=== RUN   TestEvalBoard/setName_empty\n"}
+{"Time":"2026-11-30T22:03:01.329485656-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_duplicate_ignoring_case"}
+{"Time":"2026-11-30T22:03:01.329490203-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_duplicate_ignoring_case","Output":"=== RUN   TestEvalBoard/setName_duplicate_ignoring_case\n"}
+{"Time":"2026-11-30T22:03:01.331870287-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_llm_refused"}
+{"Time":"2026-11-30T22:03:01.331877-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_llm_refused","Output":"=== RUN   TestEvalBoard/setName_llm_refused\n"}
+{"Time":"2026-11-30T22:03:01.332513619-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/no_direct_page_writes"}
+{"Time":"2026-11-30T22:03:01.332520952-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/no_direct_page_writes","Output":"=== RUN   TestEvalBoard/no_direct_page_writes\n"}
+{"Time":"2026-11-30T22:03:01.33519509-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/no_direct_page_writes_by_the_store_owner"}
+{"Time":"2026-11-30T22:03:01.335212362-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/no_direct_page_writes_by_the_store_owner","Output":"=== RUN   TestEvalBoard/no_direct_page_writes_by_the_store_owner\n"}
+{"Time":"2026-11-30T22:03:01.343372304-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/add"}
+{"Time":"2026-11-30T22:03:01.34338678-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/add","Output":"=== RUN   TestEvalBoard/add\n"}
+{"Time":"2026-11-30T22:03:01.344708864-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/add_columns"}
+{"Time":"2026-11-30T22:03:01.344715039-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/add_columns","Output":"=== RUN   TestEvalBoard/add_columns\n"}
+{"Time":"2026-11-30T22:03:01.357276718-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/add_text_length"}
+{"Time":"2026-11-30T22:03:01.357290405-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/add_text_length","Output":"=== RUN   TestEvalBoard/add_text_length\n"}
+{"Time":"2026-11-30T22:03:01.361744293-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/move_by_anyone"}
+{"Time":"2026-11-30T22:03:01.361751003-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/move_by_anyone","Output":"=== RUN   TestEvalBoard/move_by_anyone\n"}
+{"Time":"2026-11-30T22:03:01.372054065-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/move_to_an_unknown_column"}
+{"Time":"2026-11-30T22:03:01.372066353-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/move_to_an_unknown_column","Output":"=== RUN   TestEvalBoard/move_to_an_unknown_column\n"}
+{"Time":"2026-11-30T22:03:01.375734345-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_author"}
+{"Time":"2026-11-30T22:03:01.375752567-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_author","Output":"=== RUN   TestEvalBoard/edit_by_author\n"}
+{"Time":"2026-11-30T22:03:01.377823464-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_another_guest_refused"}
+{"Time":"2026-11-30T22:03:01.377835472-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_another_guest_refused","Output":"=== RUN   TestEvalBoard/edit_by_another_guest_refused\n"}
+{"Time":"2026-11-30T22:03:01.380067689-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_store_owner"}
+{"Time":"2026-11-30T22:03:01.380079848-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_store_owner","Output":"=== RUN   TestEvalBoard/edit_by_store_owner\n"}
+{"Time":"2026-11-30T22:03:01.382117523-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_store_admin"}
+{"Time":"2026-11-30T22:03:01.382127481-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_store_admin","Output":"=== RUN   TestEvalBoard/edit_by_store_admin\n"}
+{"Time":"2026-11-30T22:03:01.384663694-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_author"}
+{"Time":"2026-11-30T22:03:01.384668631-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_author","Output":"=== RUN   TestEvalBoard/remove_by_author\n"}
+{"Time":"2026-11-30T22:03:01.38616061-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_another_guest_refused"}
+{"Time":"2026-11-30T22:03:01.386173561-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_another_guest_refused","Output":"=== RUN   TestEvalBoard/remove_by_another_guest_refused\n"}
+{"Time":"2026-11-30T22:03:01.388414736-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_store_owner"}
+{"Time":"2026-11-30T22:03:01.388422501-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_store_owner","Output":"=== RUN   TestEvalBoard/remove_by_store_owner\n"}
+{"Time":"2026-11-30T22:03:01.390020081-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_store_admin"}
+{"Time":"2026-11-30T22:03:01.390029588-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_store_admin","Output":"=== RUN   TestEvalBoard/remove_by_store_admin\n"}
+{"Time":"2026-11-30T22:03:01.392049222-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/suggest_by_author"}
+{"Time":"2026-11-30T22:03:01.392057243-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/suggest_by_author","Output":"=== RUN   TestEvalBoard/suggest_by_author\n"}
+{"Time":"2026-11-30T22:03:01.394021279-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/suggest_by_another_guest_refused"}
+{"Time":"2026-11-30T22:03:01.394028065-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/suggest_by_another_guest_refused","Output":"=== RUN   TestEvalBoard/suggest_by_another_guest_refused\n"}
+{"Time":"2026-11-30T22:03:01.39633209-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/suggest_by_store_owner_refused"}
+{"Time":"2026-11-30T22:03:01.396345954-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/suggest_by_store_owner_refused","Output":"=== RUN   TestEvalBoard/suggest_by_store_owner_refused\n"}
+{"Time":"2026-11-30T22:03:01.417569628-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard","Output":"--- PASS: TestEvalBoard (0.32s)\n"}
+{"Time":"2026-11-30T22:03:01.417597413-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/agent_capability","Output":"    --- PASS: TestEvalBoard/agent_capability (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417602022-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/agent_capability","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.4176082-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/manifest_type","Output":"    --- PASS: TestEvalBoard/manifest_type (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417612652-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/manifest_type","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417616371-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_valid","Output":"    --- PASS: TestEvalBoard/setName_valid (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417620767-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_valid","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417624234-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_32_after_trimming","Output":"    --- PASS: TestEvalBoard/setName_32_after_trimming (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.41762888-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_32_after_trimming","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417637767-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_too_long","Output":"    --- PASS: TestEvalBoard/setName_too_long (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417654019-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_too_long","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.4176569-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_empty","Output":"    --- PASS: TestEvalBoard/setName_empty (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417660496-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_empty","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417663789-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_duplicate_ignoring_case","Output":"    --- PASS: TestEvalBoard/setName_duplicate_ignoring_case (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417668135-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_duplicate_ignoring_case","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417671473-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_llm_refused","Output":"    --- PASS: TestEvalBoard/setName_llm_refused (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417675342-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/setName_llm_refused","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417680701-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/no_direct_page_writes","Output":"    --- PASS: TestEvalBoard/no_direct_page_writes (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417684883-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/no_direct_page_writes","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417688065-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/no_direct_page_writes_by_the_store_owner","Output":"    --- PASS: TestEvalBoard/no_direct_page_writes_by_the_store_owner (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.417692119-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/no_direct_page_writes_by_the_store_owner","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.417696511-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/add","Output":"    --- PASS: TestEvalBoard/add (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417706096-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/add","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417710262-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/add_columns","Output":"    --- PASS: TestEvalBoard/add_columns (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.417714867-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/add_columns","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.417718475-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/add_text_length","Output":"    --- PASS: TestEvalBoard/add_text_length (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417723095-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/add_text_length","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417726697-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/move_by_anyone","Output":"    --- PASS: TestEvalBoard/move_by_anyone (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.417730733-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/move_by_anyone","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.417736517-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/move_to_an_unknown_column","Output":"    --- PASS: TestEvalBoard/move_to_an_unknown_column (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417740398-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/move_to_an_unknown_column","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417743793-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_author","Output":"    --- PASS: TestEvalBoard/edit_by_author (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417748375-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_author","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417751992-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_another_guest_refused","Output":"    --- PASS: TestEvalBoard/edit_by_another_guest_refused (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.41775611-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_another_guest_refused","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417759628-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_store_owner","Output":"    --- PASS: TestEvalBoard/edit_by_store_owner (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417763758-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_store_owner","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417767356-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_store_admin","Output":"    --- PASS: TestEvalBoard/edit_by_store_admin (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417771311-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/edit_by_store_admin","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417774544-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_author","Output":"    --- PASS: TestEvalBoard/remove_by_author (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417781513-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_author","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417784611-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_another_guest_refused","Output":"    --- PASS: TestEvalBoard/remove_by_another_guest_refused (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417788324-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_another_guest_refused","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417791713-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_store_owner","Output":"    --- PASS: TestEvalBoard/remove_by_store_owner (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417796483-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_store_owner","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417800224-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_store_admin","Output":"    --- PASS: TestEvalBoard/remove_by_store_admin (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417803947-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/remove_by_store_admin","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417807444-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/suggest_by_author","Output":"    --- PASS: TestEvalBoard/suggest_by_author (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417813423-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/suggest_by_author","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417817105-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/suggest_by_another_guest_refused","Output":"    --- PASS: TestEvalBoard/suggest_by_another_guest_refused (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417821179-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/suggest_by_another_guest_refused","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417824414-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/suggest_by_store_owner_refused","Output":"    --- PASS: TestEvalBoard/suggest_by_store_owner_refused (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.417833272-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard/suggest_by_store_owner_refused","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.417836994-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalBoard","Elapsed":0.32}
+{"Time":"2026-11-30T22:03:01.417840963-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll"}
+{"Time":"2026-11-30T22:03:01.417845205-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll","Output":"=== RUN   TestEvalPoll\n"}
+{"Time":"2026-11-30T22:03:01.47235384-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/agent_capability"}
+{"Time":"2026-11-30T22:03:01.472386277-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/agent_capability","Output":"=== RUN   TestEvalPoll/agent_capability\n"}
+{"Time":"2026-11-30T22:03:01.472396098-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/manifest_type"}
+{"Time":"2026-11-30T22:03:01.472400339-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/manifest_type","Output":"=== RUN   TestEvalPoll/manifest_type\n"}
+{"Time":"2026-11-30T22:03:01.472929645-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_valid"}
+{"Time":"2026-11-30T22:03:01.472938248-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_valid","Output":"=== RUN   TestEvalPoll/setName_valid\n"}
+{"Time":"2026-11-30T22:03:01.474031964-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_32_after_trimming"}
+{"Time":"2026-11-30T22:03:01.474040914-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_32_after_trimming","Output":"=== RUN   TestEvalPoll/setName_32_after_trimming\n"}
+{"Time":"2026-11-30T22:03:01.475777004-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_too_long"}
+{"Time":"2026-11-30T22:03:01.475785527-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_too_long","Output":"=== RUN   TestEvalPoll/setName_too_long\n"}
+{"Time":"2026-11-30T22:03:01.476405155-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_empty"}
+{"Time":"2026-11-30T22:03:01.476415408-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_empty","Output":"=== RUN   TestEvalPoll/setName_empty\n"}
+{"Time":"2026-11-30T22:03:01.481811924-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_duplicate_ignoring_case"}
+{"Time":"2026-11-30T22:03:01.481825557-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_duplicate_ignoring_case","Output":"=== RUN   TestEvalPoll/setName_duplicate_ignoring_case\n"}
+{"Time":"2026-11-30T22:03:01.484934862-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_llm_refused"}
+{"Time":"2026-11-30T22:03:01.484940733-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_llm_refused","Output":"=== RUN   TestEvalPoll/setName_llm_refused\n"}
+{"Time":"2026-11-30T22:03:01.490174498-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/no_direct_page_writes"}
+{"Time":"2026-11-30T22:03:01.490183389-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/no_direct_page_writes","Output":"=== RUN   TestEvalPoll/no_direct_page_writes\n"}
+{"Time":"2026-11-30T22:03:01.501680378-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/no_direct_page_writes_by_the_store_owner"}
+{"Time":"2026-11-30T22:03:01.501691107-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/no_direct_page_writes_by_the_store_owner","Output":"=== RUN   TestEvalPoll/no_direct_page_writes_by_the_store_owner\n"}
+{"Time":"2026-11-30T22:03:01.50491691-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create"}
+{"Time":"2026-11-30T22:03:01.504927813-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create","Output":"=== RUN   TestEvalPoll/create\n"}
+{"Time":"2026-11-30T22:03:01.507286077-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_question_length"}
+{"Time":"2026-11-30T22:03:01.507296498-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_question_length","Output":"=== RUN   TestEvalPoll/create_question_length\n"}
+{"Time":"2026-11-30T22:03:01.516162434-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_option_count"}
+{"Time":"2026-11-30T22:03:01.516171314-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_option_count","Output":"=== RUN   TestEvalPoll/create_option_count\n"}
+{"Time":"2026-11-30T22:03:01.524679578-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_option_length"}
+{"Time":"2026-11-30T22:03:01.524693686-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_option_length","Output":"=== RUN   TestEvalPoll/create_option_length\n"}
+{"Time":"2026-11-30T22:03:01.527479468-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_options_distinct"}
+{"Time":"2026-11-30T22:03:01.527503771-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_options_distinct","Output":"=== RUN   TestEvalPoll/create_options_distinct\n"}
+{"Time":"2026-11-30T22:03:01.52856548-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote"}
+{"Time":"2026-11-30T22:03:01.528579691-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote","Output":"=== RUN   TestEvalPoll/vote\n"}
+{"Time":"2026-11-30T22:03:01.530872792-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote_option_out_of_range"}
+{"Time":"2026-11-30T22:03:01.530884216-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote_option_out_of_range","Output":"=== RUN   TestEvalPoll/vote_option_out_of_range\n"}
+{"Time":"2026-11-30T22:03:01.533699825-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote_option_not_an_integer"}
+{"Time":"2026-11-30T22:03:01.533714089-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote_option_not_an_integer","Output":"=== RUN   TestEvalPoll/vote_option_not_an_integer\n"}
+{"Time":"2026-11-30T22:03:01.540095074-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/second_vote_replaces"}
+{"Time":"2026-11-30T22:03:01.540102821-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/second_vote_replaces","Output":"=== RUN   TestEvalPoll/second_vote_replaces\n"}
+{"Time":"2026-11-30T22:03:01.548927219-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/counts_across_people"}
+{"Time":"2026-11-30T22:03:01.548942268-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/counts_across_people","Output":"=== RUN   TestEvalPoll/counts_across_people\n"}
+{"Time":"2026-11-30T22:03:01.562414738-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote_on_closed_poll"}
+{"Time":"2026-11-30T22:03:01.562427982-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote_on_closed_poll","Output":"=== RUN   TestEvalPoll/vote_on_closed_poll\n"}
+{"Time":"2026-11-30T22:03:01.570885336-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_creator"}
+{"Time":"2026-11-30T22:03:01.570899985-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_creator","Output":"=== RUN   TestEvalPoll/close_by_creator\n"}
+{"Time":"2026-11-30T22:03:01.573574629-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_another_guest_refused"}
+{"Time":"2026-11-30T22:03:01.573581432-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_another_guest_refused","Output":"=== RUN   TestEvalPoll/close_by_another_guest_refused\n"}
+{"Time":"2026-11-30T22:03:01.577010916-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_store_owner"}
+{"Time":"2026-11-30T22:03:01.577023194-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_store_owner","Output":"=== RUN   TestEvalPoll/close_by_store_owner\n"}
+{"Time":"2026-11-30T22:03:01.5797421-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_store_admin"}
+{"Time":"2026-11-30T22:03:01.579750708-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_store_admin","Output":"=== RUN   TestEvalPoll/close_by_store_admin\n"}
+{"Time":"2026-11-30T22:03:01.594557636-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/results"}
+{"Time":"2026-11-30T22:03:01.594569382-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/results","Output":"=== RUN   TestEvalPoll/results\n"}
+{"Time":"2026-11-30T22:03:01.596495473-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/results_summary_null"}
+{"Time":"2026-11-30T22:03:01.596505471-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/results_summary_null","Output":"=== RUN   TestEvalPoll/results_summary_null\n"}
+{"Time":"2026-11-30T22:03:01.598452892-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/saveSummary"}
+{"Time":"2026-11-30T22:03:01.598470784-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/saveSummary","Output":"=== RUN   TestEvalPoll/saveSummary\n"}
+{"Time":"2026-11-30T22:03:01.614486994-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll","Output":"--- PASS: TestEvalPoll (0.20s)\n"}
+{"Time":"2026-11-30T22:03:01.614508372-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/agent_capability","Output":"    --- PASS: TestEvalPoll/agent_capability (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.614511969-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/agent_capability","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614514991-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/manifest_type","Output":"    --- PASS: TestEvalPoll/manifest_type (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.614517422-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/manifest_type","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614519302-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_valid","Output":"    --- PASS: TestEvalPoll/setName_valid (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.614521615-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_valid","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614523443-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_32_after_trimming","Output":"    --- PASS: TestEvalPoll/setName_32_after_trimming (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.614525823-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_32_after_trimming","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614531356-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_too_long","Output":"    --- PASS: TestEvalPoll/setName_too_long (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.614533944-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_too_long","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.61453585-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_empty","Output":"    --- PASS: TestEvalPoll/setName_empty (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.614539265-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_empty","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.614542126-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_duplicate_ignoring_case","Output":"    --- PASS: TestEvalPoll/setName_duplicate_ignoring_case (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.614545018-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_duplicate_ignoring_case","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614547126-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_llm_refused","Output":"    --- PASS: TestEvalPoll/setName_llm_refused (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.614550275-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/setName_llm_refused","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.61455231-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/no_direct_page_writes","Output":"    --- PASS: TestEvalPoll/no_direct_page_writes (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.614555155-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/no_direct_page_writes","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.614558613-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/no_direct_page_writes_by_the_store_owner","Output":"    --- PASS: TestEvalPoll/no_direct_page_writes_by_the_store_owner (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.614567958-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/no_direct_page_writes_by_the_store_owner","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614570193-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create","Output":"    --- PASS: TestEvalPoll/create (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.614573185-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614575236-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_question_length","Output":"    --- PASS: TestEvalPoll/create_question_length (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.614577819-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_question_length","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.614579783-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_option_count","Output":"    --- PASS: TestEvalPoll/create_option_count (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.614581924-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_option_count","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.614584058-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_option_length","Output":"    --- PASS: TestEvalPoll/create_option_length (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.614586302-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_option_length","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614588695-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_options_distinct","Output":"    --- PASS: TestEvalPoll/create_options_distinct (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.61459102-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/create_options_distinct","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614593306-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote","Output":"    --- PASS: TestEvalPoll/vote (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.614595745-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614598412-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote_option_out_of_range","Output":"    --- PASS: TestEvalPoll/vote_option_out_of_range (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.614600646-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote_option_out_of_range","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614602781-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote_option_not_an_integer","Output":"    --- PASS: TestEvalPoll/vote_option_not_an_integer (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.614605053-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote_option_not_an_integer","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.614607374-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/second_vote_replaces","Output":"    --- PASS: TestEvalPoll/second_vote_replaces (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.614609561-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/second_vote_replaces","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.614611775-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/counts_across_people","Output":"    --- PASS: TestEvalPoll/counts_across_people (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.614615711-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/counts_across_people","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.614617884-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote_on_closed_poll","Output":"    --- PASS: TestEvalPoll/vote_on_closed_poll (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.614620711-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/vote_on_closed_poll","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.614623162-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_creator","Output":"    --- PASS: TestEvalPoll/close_by_creator (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.614625439-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_creator","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614627752-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_another_guest_refused","Output":"    --- PASS: TestEvalPoll/close_by_another_guest_refused (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.61462991-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_another_guest_refused","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614632372-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_store_owner","Output":"    --- PASS: TestEvalPoll/close_by_store_owner (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.614634568-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_store_owner","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614636982-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_store_admin","Output":"    --- PASS: TestEvalPoll/close_by_store_admin (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.614639127-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/close_by_store_admin","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.614641388-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/results","Output":"    --- PASS: TestEvalPoll/results (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.61464347-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/results","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614645696-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/results_summary_null","Output":"    --- PASS: TestEvalPoll/results_summary_null (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.614648317-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/results_summary_null","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.614650536-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/saveSummary","Output":"    --- PASS: TestEvalPoll/saveSummary (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.614671493-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll/saveSummary","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.6146738-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalPoll","Elapsed":0.2}
+{"Time":"2026-11-30T22:03:01.614675771-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA"}
+{"Time":"2026-11-30T22:03:01.614678824-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA","Output":"=== RUN   TestEvalQA\n"}
+{"Time":"2026-11-30T22:03:01.663579353-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/agent_capability"}
+{"Time":"2026-11-30T22:03:01.663600614-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/agent_capability","Output":"=== RUN   TestEvalQA/agent_capability\n"}
+{"Time":"2026-11-30T22:03:01.663605086-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/manifest_type"}
+{"Time":"2026-11-30T22:03:01.663609353-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/manifest_type","Output":"=== RUN   TestEvalQA/manifest_type\n"}
+{"Time":"2026-11-30T22:03:01.664061467-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_valid"}
+{"Time":"2026-11-30T22:03:01.664068099-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_valid","Output":"=== RUN   TestEvalQA/setName_valid\n"}
+{"Time":"2026-11-30T22:03:01.668797068-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_32_after_trimming"}
+{"Time":"2026-11-30T22:03:01.66881733-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_32_after_trimming","Output":"=== RUN   TestEvalQA/setName_32_after_trimming\n"}
+{"Time":"2026-11-30T22:03:01.670709588-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_too_long"}
+{"Time":"2026-11-30T22:03:01.670719583-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_too_long","Output":"=== RUN   TestEvalQA/setName_too_long\n"}
+{"Time":"2026-11-30T22:03:01.671341602-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_empty"}
+{"Time":"2026-11-30T22:03:01.671345343-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_empty","Output":"=== RUN   TestEvalQA/setName_empty\n"}
+{"Time":"2026-11-30T22:03:01.672571643-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_duplicate_ignoring_case"}
+{"Time":"2026-11-30T22:03:01.672576689-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_duplicate_ignoring_case","Output":"=== RUN   TestEvalQA/setName_duplicate_ignoring_case\n"}
+{"Time":"2026-11-30T22:03:01.674772527-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_llm_refused"}
+{"Time":"2026-11-30T22:03:01.67478174-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_llm_refused","Output":"=== RUN   TestEvalQA/setName_llm_refused\n"}
+{"Time":"2026-11-30T22:03:01.675361465-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/no_direct_page_writes"}
+{"Time":"2026-11-30T22:03:01.675368768-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/no_direct_page_writes","Output":"=== RUN   TestEvalQA/no_direct_page_writes\n"}
+{"Time":"2026-11-30T22:03:01.678200447-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/no_direct_page_writes_by_the_store_owner"}
+{"Time":"2026-11-30T22:03:01.678211178-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/no_direct_page_writes_by_the_store_owner","Output":"=== RUN   TestEvalQA/no_direct_page_writes_by_the_store_owner\n"}
+{"Time":"2026-11-30T22:03:01.681136824-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/ask"}
+{"Time":"2026-11-30T22:03:01.681147421-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/ask","Output":"=== RUN   TestEvalQA/ask\n"}
+{"Time":"2026-11-30T22:03:01.682422952-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/ask_text_length"}
+{"Time":"2026-11-30T22:03:01.682431647-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/ask_text_length","Output":"=== RUN   TestEvalQA/ask_text_length\n"}
+{"Time":"2026-11-30T22:03:01.686663676-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote"}
+{"Time":"2026-11-30T22:03:01.686672571-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote","Output":"=== RUN   TestEvalQA/upvote\n"}
+{"Time":"2026-11-30T22:03:01.690106467-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote_again_no_change"}
+{"Time":"2026-11-30T22:03:01.690118077-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote_again_no_change","Output":"=== RUN   TestEvalQA/upvote_again_no_change\n"}
+{"Time":"2026-11-30T22:03:01.6934222-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote_again_succeeds"}
+{"Time":"2026-11-30T22:03:01.693432258-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote_again_succeeds","Output":"=== RUN   TestEvalQA/upvote_again_succeeds\n"}
+{"Time":"2026-11-30T22:03:01.695742807-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote_own_question_refused"}
+{"Time":"2026-11-30T22:03:01.695752738-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote_own_question_refused","Output":"=== RUN   TestEvalQA/upvote_own_question_refused\n"}
+{"Time":"2026-11-30T22:03:01.698956171-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/answer_by_store_owner"}
+{"Time":"2026-11-30T22:03:01.698978993-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/answer_by_store_owner","Output":"=== RUN   TestEvalQA/answer_by_store_owner\n"}
+{"Time":"2026-11-30T22:03:01.703071128-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/answer_by_store_admin"}
+{"Time":"2026-11-30T22:03:01.703083819-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/answer_by_store_admin","Output":"=== RUN   TestEvalQA/answer_by_store_admin\n"}
+{"Time":"2026-11-30T22:03:01.708589591-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/answer_by_guests_refused"}
+{"Time":"2026-11-30T22:03:01.708611359-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/answer_by_guests_refused","Output":"=== RUN   TestEvalQA/answer_by_guests_refused\n"}
+{"Time":"2026-11-30T22:03:01.711324684-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_asker"}
+{"Time":"2026-11-30T22:03:01.711338876-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_asker","Output":"=== RUN   TestEvalQA/hide_by_asker\n"}
+{"Time":"2026-11-30T22:03:01.714911409-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_store_owner"}
+{"Time":"2026-11-30T22:03:01.714920654-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_store_owner","Output":"=== RUN   TestEvalQA/hide_by_store_owner\n"}
+{"Time":"2026-11-30T22:03:01.718414962-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_store_admin"}
+{"Time":"2026-11-30T22:03:01.718421693-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_store_admin","Output":"=== RUN   TestEvalQA/hide_by_store_admin\n"}
+{"Time":"2026-11-30T22:03:01.736823201-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_another_guest_refused"}
+{"Time":"2026-11-30T22:03:01.736847081-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_another_guest_refused","Output":"=== RUN   TestEvalQA/hide_by_another_guest_refused\n"}
+{"Time":"2026-11-30T22:03:01.743036096-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/draft_by_store_owner"}
+{"Time":"2026-11-30T22:03:01.743053559-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/draft_by_store_owner","Output":"=== RUN   TestEvalQA/draft_by_store_owner\n"}
+{"Time":"2026-11-30T22:03:01.745444258-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/draft_by_store_admin"}
+{"Time":"2026-11-30T22:03:01.745461212-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/draft_by_store_admin","Output":"=== RUN   TestEvalQA/draft_by_store_admin\n"}
+{"Time":"2026-11-30T22:03:01.748047018-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/draft_by_guests_refused"}
+{"Time":"2026-11-30T22:03:01.748054801-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/draft_by_guests_refused","Output":"=== RUN   TestEvalQA/draft_by_guests_refused\n"}
+{"Time":"2026-11-30T22:03:01.750569659-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/queue_order"}
+{"Time":"2026-11-30T22:03:01.750582858-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/queue_order","Output":"=== RUN   TestEvalQA/queue_order\n"}
+{"Time":"2026-11-30T22:03:01.813696488-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/queue_excludes_hidden_and_answered"}
+{"Time":"2026-11-30T22:03:01.813749794-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/queue_excludes_hidden_and_answered","Output":"=== RUN   TestEvalQA/queue_excludes_hidden_and_answered\n"}
+{"Time":"2026-11-30T22:03:01.824175868-05:00","Action":"run","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/queue_fields"}
+{"Time":"2026-11-30T22:03:01.824202453-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/queue_fields","Output":"=== RUN   TestEvalQA/queue_fields\n"}
+{"Time":"2026-11-30T22:03:01.838738617-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA","Output":"--- PASS: TestEvalQA (0.22s)\n"}
+{"Time":"2026-11-30T22:03:01.838773849-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/agent_capability","Output":"    --- PASS: TestEvalQA/agent_capability (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838779768-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/agent_capability","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838786875-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/manifest_type","Output":"    --- PASS: TestEvalQA/manifest_type (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838790995-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/manifest_type","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838794397-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_valid","Output":"    --- PASS: TestEvalQA/setName_valid (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838798399-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_valid","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838807377-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_32_after_trimming","Output":"    --- PASS: TestEvalQA/setName_32_after_trimming (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838811462-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_32_after_trimming","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838814846-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_too_long","Output":"    --- PASS: TestEvalQA/setName_too_long (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838818704-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_too_long","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838822125-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_empty","Output":"    --- PASS: TestEvalQA/setName_empty (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838826456-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_empty","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.83882976-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_duplicate_ignoring_case","Output":"    --- PASS: TestEvalQA/setName_duplicate_ignoring_case (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838833781-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_duplicate_ignoring_case","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838837172-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_llm_refused","Output":"    --- PASS: TestEvalQA/setName_llm_refused (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838842737-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/setName_llm_refused","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838846849-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/no_direct_page_writes","Output":"    --- PASS: TestEvalQA/no_direct_page_writes (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.83885033-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/no_direct_page_writes","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838852681-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/no_direct_page_writes_by_the_store_owner","Output":"    --- PASS: TestEvalQA/no_direct_page_writes_by_the_store_owner (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838855985-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/no_direct_page_writes_by_the_store_owner","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838858869-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/ask","Output":"    --- PASS: TestEvalQA/ask (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838863188-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/ask","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838866913-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/ask_text_length","Output":"    --- PASS: TestEvalQA/ask_text_length (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838870782-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/ask_text_length","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838874207-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote","Output":"    --- PASS: TestEvalQA/upvote (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838878023-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838884637-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote_again_no_change","Output":"    --- PASS: TestEvalQA/upvote_again_no_change (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838889514-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote_again_no_change","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838893671-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote_again_succeeds","Output":"    --- PASS: TestEvalQA/upvote_again_succeeds (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838896525-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote_again_succeeds","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.83889957-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote_own_question_refused","Output":"    --- PASS: TestEvalQA/upvote_own_question_refused (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838903109-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/upvote_own_question_refused","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838905404-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/answer_by_store_owner","Output":"    --- PASS: TestEvalQA/answer_by_store_owner (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838908039-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/answer_by_store_owner","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838910311-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/answer_by_store_admin","Output":"    --- PASS: TestEvalQA/answer_by_store_admin (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.838912864-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/answer_by_store_admin","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.838916057-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/answer_by_guests_refused","Output":"    --- PASS: TestEvalQA/answer_by_guests_refused (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838918706-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/answer_by_guests_refused","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838920963-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_asker","Output":"    --- PASS: TestEvalQA/hide_by_asker (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838923505-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_asker","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838925721-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_store_owner","Output":"    --- PASS: TestEvalQA/hide_by_store_owner (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838928308-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_store_owner","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838930554-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_store_admin","Output":"    --- PASS: TestEvalQA/hide_by_store_admin (0.02s)\n"}
+{"Time":"2026-11-30T22:03:01.838933099-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_store_admin","Elapsed":0.02}
+{"Time":"2026-11-30T22:03:01.838935499-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_another_guest_refused","Output":"    --- PASS: TestEvalQA/hide_by_another_guest_refused (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.838938226-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/hide_by_another_guest_refused","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.83894356-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/draft_by_store_owner","Output":"    --- PASS: TestEvalQA/draft_by_store_owner (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838946348-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/draft_by_store_owner","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838948645-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/draft_by_store_admin","Output":"    --- PASS: TestEvalQA/draft_by_store_admin (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838951299-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/draft_by_store_admin","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.83895354-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/draft_by_guests_refused","Output":"    --- PASS: TestEvalQA/draft_by_guests_refused (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838956162-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/draft_by_guests_refused","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838958455-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/queue_order","Output":"    --- PASS: TestEvalQA/queue_order (0.06s)\n"}
+{"Time":"2026-11-30T22:03:01.838961075-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/queue_order","Elapsed":0.06}
+{"Time":"2026-11-30T22:03:01.838963401-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/queue_excludes_hidden_and_answered","Output":"    --- PASS: TestEvalQA/queue_excludes_hidden_and_answered (0.01s)\n"}
+{"Time":"2026-11-30T22:03:01.838966751-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/queue_excludes_hidden_and_answered","Elapsed":0.01}
+{"Time":"2026-11-30T22:03:01.838969126-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/queue_fields","Output":"    --- PASS: TestEvalQA/queue_fields (0.00s)\n"}
+{"Time":"2026-11-30T22:03:01.838975502-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA/queue_fields","Elapsed":0}
+{"Time":"2026-11-30T22:03:01.838977736-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Test":"TestEvalQA","Elapsed":0.22}
+{"Time":"2026-11-30T22:03:01.838980172-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Output":"PASS\n"}
+{"Time":"2026-11-30T22:03:01.841705411-05:00","Action":"output","Package":"github.com/go-go-golems/slop-computer/pkg/host","Output":"ok  \tgithub.com/go-go-golems/slop-computer/pkg/host\t0.771s\n"}
+{"Time":"2026-11-30T22:03:01.841737387-05:00","Action":"pass","Package":"github.com/go-go-golems/slop-computer/pkg/host","Elapsed":0.771}

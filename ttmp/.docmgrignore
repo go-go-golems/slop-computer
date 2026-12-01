@@ -8,3 +8,7 @@ RUBRIC.md
 spec-agent.md
 spec-vendor.md
 summary.md
+
+# SLOP3-032 hidden suite and its results: files without frontmatter
+10-hidden/
+hidden/

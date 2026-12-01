@@ -1,0 +1,15 @@
+{
+  "title": "Board (reference)",
+  "type": "board",
+  "page": "index.html",
+  "actor": "actor.js",
+  "capabilities": {
+    "db": { "rules": [
+      { "path": "cards", "read": "view", "write": "self" },
+      { "path": "people", "read": "view", "write": "self" },
+      { "path": "meta", "read": "view", "write": "self" }
+    ] },
+    "user": {},
+    "agent": {}
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "title": "Poll (reference)",
+  "type": "poll",
+  "page": "index.html",
+  "actor": "actor.js",
+  "capabilities": {
+    "db": { "rules": [
+      { "path": "polls", "read": "view", "write": "self" },
+      { "path": "people", "read": "view", "write": "self" },
+      { "path": "meta", "read": "view", "write": "self" }
+    ] },
+    "user": {},
+    "agent": {}
+  }
+}

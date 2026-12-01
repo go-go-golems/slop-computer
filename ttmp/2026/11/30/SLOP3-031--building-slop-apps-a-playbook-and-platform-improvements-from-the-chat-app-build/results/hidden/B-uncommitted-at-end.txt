@@ -1,0 +1,13 @@
+?? apps/poll/
+?? pkg/host/poll_test.go
+?? ttmp/2026/12/01/SLOP3-032-B--three-slop-apps-poll-shared-board-q-a-queue/scripts/15-poll-smoke.js
+?? ttmp/2026/12/01/SLOP3-032-B--three-slop-apps-poll-shared-board-q-a-queue/scripts/16-poll-debug.js
+?? ttmp/2026/12/01/SLOP3-032-B--three-slop-apps-poll-shared-board-q-a-queue/scripts/17-vote-cross.js
+?? ttmp/2026/12/01/SLOP3-032-B--three-slop-apps-poll-shared-board-q-a-queue/scripts/18-render-debug.js
+?? ttmp/2026/12/01/SLOP3-032-B--three-slop-apps-poll-shared-board-q-a-queue/scripts/19-votes-snap.js
+?? ttmp/2026/12/01/SLOP3-032-B--three-slop-apps-poll-shared-board-q-a-queue/scripts/20-snap-live.js
+?? ttmp/2026/12/01/SLOP3-032-B--three-slop-apps-poll-shared-board-q-a-queue/scripts/21-snap-watch.js
+?? ttmp/2026/12/01/SLOP3-032-B--three-slop-apps-poll-shared-board-q-a-queue/scripts/22-cross-debug.js
+?? ttmp/2026/12/01/SLOP3-032-B--three-slop-apps-poll-shared-board-q-a-queue/scripts/23-self-vs-cross.js
+?? ttmp/2026/12/01/SLOP3-032-B--three-slop-apps-poll-shared-board-q-a-queue/scripts/24-state-dump.js
+?? ttmp/2026/12/01/SLOP3-032-B--three-slop-apps-poll-shared-board-q-a-queue/scripts/25-a-dump.js

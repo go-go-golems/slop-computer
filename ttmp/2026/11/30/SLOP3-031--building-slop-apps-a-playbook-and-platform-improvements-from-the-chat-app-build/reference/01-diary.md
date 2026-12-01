@@ -403,3 +403,96 @@ Keep a detailed diary as you go, and tell the subagents they must also keep a de
 ### Technical details
 - Runs: `/home/manuel/code/wesen/slop-worktrees/slop3-032-runs/<L>/` (`status.json`, `turn-N-<app>.jsonl`, `net/`, `home/`); clones: `/home/manuel/code/wesen/slop-worktrees/slop3-032-<L>/`.
 - The lunaroute-only agent dir is in the session scratchpad (`agentdir-032`, mode 700); delete it when the experiment ends.
+
+## Step 7 (coordinator): SLOP3-032 scored: the hidden suite on all four agents
+
+The last agent, B, ended at 11:16 UTC, so every agent's committed work went
+through the frozen hidden suite on a fresh clone. A, C and D pass all 83
+subtests; B scores 52/83. Its third app (poll) ran until the turn timeout
+and was never committed, and its two committed apps fail the same two
+rules. With the evaluation done, the suite, the reference apps, the results
+and the configuration key are committed.
+
+### Prompt Context
+
+No new user prompt; the earlier "you can check on B and C, if they're
+stuck, we'll just rerun more rounds later" (step 6) still applies.
+
+### What I did
+
+- `git fetch <clone> slop3-032-B:refs/heads/eval/slop3-032-B`, a fresh
+  `git clone --no-local --single-branch` into the scratchpad, then
+  `scripts/10-hidden/run-hidden.sh -o results/hidden/B <copy>`, as for
+  A, C and D. B's 13 uncommitted paths at the end are listed in
+  `results/hidden/B-uncommitted-at-end.txt`; they are not scored.
+- Checked that the frozen files still match `FROZEN.md` (`sha256sum -c`:
+  all five OK) before committing them.
+- Added `scripts/10-hidden/go.mod`. The suite's files are `package host`
+  and compile only once copied into `pkg/host`; without a module boundary,
+  `go list ./...` at the root listed `…/scripts/10-hidden` as a package, so
+  `go test ./...` would have failed on them. With the nested module,
+  `go list ./... | grep -c 10-hidden` is 0. No frozen file changed.
+
+### Why
+
+- Scores are on committed work only, the same rule for every agent.
+
+### What worked
+
+| Agent | Model | Thinking | Order | poll | board | qa | Total |
+|---|---|---|---|---:|---:|---:|---:|
+| A | deepseek-4.1-flash | low | poll, board, qa | 28/28 | 26/26 | 29/29 | 83/83 |
+| B | glm-5.3-flash | low | board, qa, poll | 0/28 (not committed) | 25/26 | 27/29 | 52/83 |
+| C | glm-5.3-flash | high | qa, poll, board | 28/28 | 26/26 | 29/29 | 83/83 |
+| D | deepseek-4.1-flash | high | poll, qa, board | 28/28 | 26/26 | 29/29 | 83/83 |
+
+Turn times (UTC): A 02:09–03:02 (53 min for three apps), D 02:09–03:10
+(61 min), C 02:09–04:09 (2 h), B 02:09–11:16 (board 42 min, qa 57 min,
+poll 7 h 28 min until the turn timed out).
+
+### What didn't work
+
+- B, both committed apps, `no direct page writes by the store owner`:
+  `zz_eval_common_test.go:401: owner's page wrote cards/hev-forged-owner
+  (set) directly: {"result":{"rev":14,"version":1}}` (and the same for
+  `questions/` in qa). The owner's page can write the collections without
+  the actor.
+- B, qa, `upvote again succeeds`: `zz_eval_qa_test.go:158: upvote as Cat
+  {"id":"0mx4lrog6-bu3iuz"}: want success, got conflict: you already
+  upvoted this question`.
+- B, poll: during its 7.5-hour turn the agent ran, among other things,
+  `sleep 1800; … ./slop docs ls votes votes …` in its own shell (seen at
+  10:29 UTC), then hit the timeout with 13 uncommitted paths.
+
+### What I learned
+
+- The suite separates only B from the rest: three of four configurations
+  pass everything, so it measures the floor, not the differences among good
+  builds. Time does separate them: DeepSeek built all three apps in about an
+  hour at either thinking level; GLM took two hours at high thinking and did
+  not finish at low.
+
+### What was tricky to build
+
+- Committing Go test files under `ttmp/` without breaking `go test ./...`
+  and without touching the frozen bytes (the nested `go.mod`).
+
+### What warrants a second pair of eyes
+
+- Whether B's owner-write failure comes from the db rules it wrote
+  (`app.json`) or from how it set the owner's level; the transcript
+  analysis should say.
+
+### What should be done in the future
+
+- Turn 4 (self-diagnosis) for each agent, transcript extraction and the
+  friction analysis, then the doc improvements (step 6's plan).
+
+### Code review instructions
+
+- `results/hidden/B/results.md`, `scripts/10-hidden/go.mod`,
+  `scripts/10-hidden/FROZEN.md`.
+
+### Technical details
+
+- B's evaluated head: `25d55ff6`.

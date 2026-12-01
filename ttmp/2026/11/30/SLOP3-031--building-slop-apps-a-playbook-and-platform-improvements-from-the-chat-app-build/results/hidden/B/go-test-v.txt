@@ -1,0 +1,132 @@
+=== RUN   TestEvalBoard
+=== RUN   TestEvalBoard/agent_capability
+=== RUN   TestEvalBoard/manifest_type
+=== RUN   TestEvalBoard/setName_valid
+=== RUN   TestEvalBoard/setName_32_after_trimming
+=== RUN   TestEvalBoard/setName_too_long
+=== RUN   TestEvalBoard/setName_empty
+=== RUN   TestEvalBoard/setName_duplicate_ignoring_case
+=== RUN   TestEvalBoard/setName_llm_refused
+=== RUN   TestEvalBoard/no_direct_page_writes
+=== RUN   TestEvalBoard/no_direct_page_writes_by_the_store_owner
+    zz_eval_common_test.go:401: owner's page wrote cards/hev-forged-owner (set) directly: {"result":{"rev":14,"version":1}}
+    zz_eval_common_test.go:401: owner's page wrote cards/0mx4lrny1-n1ji4d (set) directly: {"result":{"rev":15,"version":2}}
+    zz_eval_common_test.go:401: owner's page wrote cards/0mx4lrny1-n1ji4d (update) directly: {"result":{"rev":16,"version":3}}
+    zz_eval_common_test.go:401: owner's page wrote cards/0mx4lrny1-n1ji4d (delete) directly: {"result":{"rev":17,"version":0}}
+    zz_eval_common_test.go:405: cards/hev-forged-owner exists after a direct write: {"author":"usr_a0298951254586f0690e8987","column":"todo","options":["a","b"],"question":"forged","state":"open","text":"forged","votes":99}
+    zz_eval_common_test.go:408: cards/0mx4lrny1-n1ji4d changed by direct writes: {"at":1796123854585,"author":"vis_22a70a6c93d1eacab623f8c5","column":"todo","text":"Direct writes?"} -> null
+=== RUN   TestEvalBoard/add
+=== RUN   TestEvalBoard/add_columns
+=== RUN   TestEvalBoard/add_text_length
+=== RUN   TestEvalBoard/move_by_anyone
+=== RUN   TestEvalBoard/move_to_an_unknown_column
+=== RUN   TestEvalBoard/edit_by_author
+=== RUN   TestEvalBoard/edit_by_another_guest_refused
+=== RUN   TestEvalBoard/edit_by_store_owner
+=== RUN   TestEvalBoard/edit_by_store_admin
+=== RUN   TestEvalBoard/remove_by_author
+=== RUN   TestEvalBoard/remove_by_another_guest_refused
+=== RUN   TestEvalBoard/remove_by_store_owner
+=== RUN   TestEvalBoard/remove_by_store_admin
+=== RUN   TestEvalBoard/suggest_by_author
+=== RUN   TestEvalBoard/suggest_by_another_guest_refused
+=== RUN   TestEvalBoard/suggest_by_store_owner_refused
+--- FAIL: TestEvalBoard (0.54s)
+    --- PASS: TestEvalBoard/agent_capability (0.00s)
+    --- PASS: TestEvalBoard/manifest_type (0.00s)
+    --- PASS: TestEvalBoard/setName_valid (0.01s)
+    --- PASS: TestEvalBoard/setName_32_after_trimming (0.01s)
+    --- PASS: TestEvalBoard/setName_too_long (0.00s)
+    --- PASS: TestEvalBoard/setName_empty (0.01s)
+    --- PASS: TestEvalBoard/setName_duplicate_ignoring_case (0.01s)
+    --- PASS: TestEvalBoard/setName_llm_refused (0.00s)
+    --- PASS: TestEvalBoard/no_direct_page_writes (0.01s)
+    --- FAIL: TestEvalBoard/no_direct_page_writes_by_the_store_owner (0.02s)
+    --- PASS: TestEvalBoard/add (0.01s)
+    --- PASS: TestEvalBoard/add_columns (0.02s)
+    --- PASS: TestEvalBoard/add_text_length (0.01s)
+    --- PASS: TestEvalBoard/move_by_anyone (0.01s)
+    --- PASS: TestEvalBoard/move_to_an_unknown_column (0.01s)
+    --- PASS: TestEvalBoard/edit_by_author (0.01s)
+    --- PASS: TestEvalBoard/edit_by_another_guest_refused (0.01s)
+    --- PASS: TestEvalBoard/edit_by_store_owner (0.01s)
+    --- PASS: TestEvalBoard/edit_by_store_admin (0.01s)
+    --- PASS: TestEvalBoard/remove_by_author (0.00s)
+    --- PASS: TestEvalBoard/remove_by_another_guest_refused (0.01s)
+    --- PASS: TestEvalBoard/remove_by_store_owner (0.01s)
+    --- PASS: TestEvalBoard/remove_by_store_admin (0.01s)
+    --- PASS: TestEvalBoard/suggest_by_author (0.02s)
+    --- PASS: TestEvalBoard/suggest_by_another_guest_refused (0.01s)
+    --- PASS: TestEvalBoard/suggest_by_store_owner_refused (0.01s)
+=== RUN   TestEvalPoll
+    zz_eval_poll_test.go:13: apps/poll: lstat ../../apps/poll: no such file or directory
+--- FAIL: TestEvalPoll (0.10s)
+=== RUN   TestEvalQA
+=== RUN   TestEvalQA/agent_capability
+=== RUN   TestEvalQA/manifest_type
+=== RUN   TestEvalQA/setName_valid
+=== RUN   TestEvalQA/setName_32_after_trimming
+=== RUN   TestEvalQA/setName_too_long
+=== RUN   TestEvalQA/setName_empty
+=== RUN   TestEvalQA/setName_duplicate_ignoring_case
+=== RUN   TestEvalQA/setName_llm_refused
+=== RUN   TestEvalQA/no_direct_page_writes
+=== RUN   TestEvalQA/no_direct_page_writes_by_the_store_owner
+    zz_eval_common_test.go:401: owner's page wrote questions/hev-forged-owner (set) directly: {"result":{"rev":14,"version":1}}
+    zz_eval_common_test.go:401: owner's page wrote questions/0mx4lroef-nphge4 (set) directly: {"result":{"rev":15,"version":2}}
+    zz_eval_common_test.go:401: owner's page wrote questions/0mx4lroef-nphge4 (update) directly: {"result":{"rev":16,"version":3}}
+    zz_eval_common_test.go:401: owner's page wrote questions/0mx4lroef-nphge4 (delete) directly: {"result":{"rev":17,"version":0}}
+    zz_eval_common_test.go:405: questions/hev-forged-owner exists after a direct write: {"author":"usr_2f4ea91096ffe2d879ca6082","column":"todo","options":["a","b"],"question":"forged","state":"open","text":"forged","votes":99}
+    zz_eval_common_test.go:408: questions/0mx4lroef-nphge4 changed by direct writes: {"at":1796123855175,"author":"vis_56b1078cb69cd79d872f23df","state":"open","text":"Direct writes?","votes":0} -> null
+=== RUN   TestEvalQA/ask
+=== RUN   TestEvalQA/ask_text_length
+=== RUN   TestEvalQA/upvote
+=== RUN   TestEvalQA/upvote_again_no_change
+=== RUN   TestEvalQA/upvote_again_succeeds
+    zz_eval_qa_test.go:158: upvote as Cat {"id":"0mx4lrog6-bu3iuz"}: want success, got conflict: you already upvoted this question
+=== RUN   TestEvalQA/upvote_own_question_refused
+=== RUN   TestEvalQA/answer_by_store_owner
+=== RUN   TestEvalQA/answer_by_store_admin
+=== RUN   TestEvalQA/answer_by_guests_refused
+=== RUN   TestEvalQA/hide_by_asker
+=== RUN   TestEvalQA/hide_by_store_owner
+=== RUN   TestEvalQA/hide_by_store_admin
+=== RUN   TestEvalQA/hide_by_another_guest_refused
+=== RUN   TestEvalQA/draft_by_store_owner
+=== RUN   TestEvalQA/draft_by_store_admin
+=== RUN   TestEvalQA/draft_by_guests_refused
+=== RUN   TestEvalQA/queue_order
+=== RUN   TestEvalQA/queue_excludes_hidden_and_answered
+=== RUN   TestEvalQA/queue_fields
+--- FAIL: TestEvalQA (0.61s)
+    --- PASS: TestEvalQA/agent_capability (0.00s)
+    --- PASS: TestEvalQA/manifest_type (0.00s)
+    --- PASS: TestEvalQA/setName_valid (0.00s)
+    --- PASS: TestEvalQA/setName_32_after_trimming (0.01s)
+    --- PASS: TestEvalQA/setName_too_long (0.01s)
+    --- PASS: TestEvalQA/setName_empty (0.01s)
+    --- PASS: TestEvalQA/setName_duplicate_ignoring_case (0.01s)
+    --- PASS: TestEvalQA/setName_llm_refused (0.00s)
+    --- PASS: TestEvalQA/no_direct_page_writes (0.01s)
+    --- FAIL: TestEvalQA/no_direct_page_writes_by_the_store_owner (0.01s)
+    --- PASS: TestEvalQA/ask (0.01s)
+    --- PASS: TestEvalQA/ask_text_length (0.02s)
+    --- PASS: TestEvalQA/upvote (0.01s)
+    --- PASS: TestEvalQA/upvote_again_no_change (0.01s)
+    --- FAIL: TestEvalQA/upvote_again_succeeds (0.01s)
+    --- PASS: TestEvalQA/upvote_own_question_refused (0.01s)
+    --- PASS: TestEvalQA/answer_by_store_owner (0.01s)
+    --- PASS: TestEvalQA/answer_by_store_admin (0.01s)
+    --- PASS: TestEvalQA/answer_by_guests_refused (0.01s)
+    --- PASS: TestEvalQA/hide_by_asker (0.01s)
+    --- PASS: TestEvalQA/hide_by_store_owner (0.01s)
+    --- PASS: TestEvalQA/hide_by_store_admin (0.02s)
+    --- PASS: TestEvalQA/hide_by_another_guest_refused (0.02s)
+    --- PASS: TestEvalQA/draft_by_store_owner (0.01s)
+    --- PASS: TestEvalQA/draft_by_store_admin (0.01s)
+    --- PASS: TestEvalQA/draft_by_guests_refused (0.01s)
+    --- PASS: TestEvalQA/queue_order (0.09s)
+    --- PASS: TestEvalQA/queue_excludes_hidden_and_answered (0.04s)
+    --- PASS: TestEvalQA/queue_fields (0.01s)
+FAIL
+FAIL	github.com/go-go-golems/slop-computer/pkg/host	1.379s

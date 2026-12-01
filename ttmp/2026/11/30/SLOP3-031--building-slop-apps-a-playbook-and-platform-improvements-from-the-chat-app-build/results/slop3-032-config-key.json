@@ -1,0 +1,45 @@
+{
+  "seed": 32032,
+  "key": {
+    "A": {
+      "model": "deepseek-4.1-flash",
+      "thinking": "low",
+      "provider": "lunaroute",
+      "order": [
+        "poll",
+        "board",
+        "qa"
+      ]
+    },
+    "B": {
+      "model": "glm-5.3-flash",
+      "thinking": "low",
+      "provider": "lunaroute",
+      "order": [
+        "board",
+        "qa",
+        "poll"
+      ]
+    },
+    "C": {
+      "model": "glm-5.3-flash",
+      "thinking": "high",
+      "provider": "lunaroute",
+      "order": [
+        "qa",
+        "poll",
+        "board"
+      ]
+    },
+    "D": {
+      "model": "deepseek-4.1-flash",
+      "thinking": "high",
+      "provider": "lunaroute",
+      "order": [
+        "poll",
+        "qa",
+        "board"
+      ]
+    }
+  }
+}
