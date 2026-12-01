@@ -221,6 +221,53 @@ The user asked to push the app live. Their stored admin CLI login for slop.yolo 
 ### Technical details
 - Live URL: https://apps.slop.yolo.scapegoat.dev/lobby (needs the invite or a grant).
 
+
+## Step 4 (coordinator): The tutorial, `slop help tutorial-chat-app`
+
+The user asked for a tutorial-type help page about building the chat app and how it works, in a textbook style. It is `pkg/doc/tutorials/05-tutorial-chat-app.md` on this branch (PR #63), modelled on `tutorial-first-app`: ten steps in the order the app's decisions depend on each other, each opening with the decision and its reason before the code, plus a moderation exercise, the design's costs, troubleshooting and See Also.
+
+### Prompt Context
+**User prompt (verbatim):** "ceate a tutorial doc (see glazed help entries) about building a chat app, and how it works, in a textbook authoring style. Do you know how to self improve testing with agents? like in https://parc.yolo.scapegoat.dev/note/research/playbooks/agents/playbook-comparing-coding-agent-configurations-on-the-same-design-and-implement-tasks (see ~/code/wesen/go-go-golems/go-go-parc for the local version )"
+
+**Assistant interpretation:** A Glazed `SectionType: Tutorial` page for the chat app; and an answer on applying the agent-comparison playbook to improve slop's docs and tests.
+
+**Inferred user intent:** A tutorial good enough that the next builder needs no brief; and a measured loop that improves it.
+
+**Commit (code):** see the branch log ("doc: slop help tutorial-chat-app …")
+
+### What I did
+- Read the code the tutorial quotes (`app.json`, `actor.js`, `chat.js`, `app.js`, the node and host tests) and the existing tutorials' frontmatter and closing sections.
+- Checked every API claim against the code or help: `mentionsLlm`'s regex, `db.doc().delete()` (capability-db), `ctx.visitor.level` (actors), the refusal text and "Try without it" (`pkg/doors/pages/assets/shell.js:100`), the line count (actor 89 + chat 198 + app 316).
+- Fixed two CLI examples in my draft: actions without app verbs are called with `slop call <store> <action> '<json>'`, not `slop on`.
+- `go test ./pkg/doc` (every page parses, slugs unique) → ok; `slop help tutorial-chat-app` renders.
+
+### Why
+- SLOP3-031 found that builders skip the overview pages and that the missing knowledge is cross-cutting (shared bots, guest names, test layers); a tutorial on a real app puts those in one place.
+
+### What worked
+- The doc test caught nothing; the render shows the frontmatter and body correctly.
+
+### What didn't work
+- My first draft used `slop on lobby remove --id …`, which needs app verbs the chat does not ship (`using-app-verbs`: "Use the app's pages or `slop call <store> <action>`").
+
+### What I learned
+- The tutorial is also the treatment in a doc experiment: a build from a one-line prompt with and without it measures whether it helps (see the coordinator's answer to the user).
+
+### What was tricky to build
+- Keeping code excerpts faithful while shortening them; each is marked "abridged" or "shape".
+
+### What warrants a second pair of eyes
+- The moderation exercise's code is not in the app; it is untested by design (an exercise).
+
+### What should be done in the future
+- Link the tutorial from `building-apps` and from the playbook (SLOP3-031 improvement 1).
+
+### Code review instructions
+- `slop help tutorial-chat-app`; compare its excerpts with `apps/chat/*.js`.
+
+### Technical details
+- Slug `tutorial-chat-app`, `SectionType: Tutorial`, `IsTopLevel: true`.
+
 ## Friction log
 
 - **Can rules express "own messages in a shared collection"?** Looked first: `slop help capability-db` ("Levels and rules"), `03-access-control.md`. Docs answered: **yes**, clearly — `{self}` only as the last segment, and capability-db says `write: "self"` is "the way to say 'only through an action'". Guestbook's `sign` was the right template. Cost: ~3 tool calls. Would have saved a minute: a sentence in capability-db like "a chat or comment list where people edit only their own entries needs an actor; see guestbook".
