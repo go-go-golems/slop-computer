@@ -572,3 +572,120 @@ out-of-repository check.
 
 Round-3 sessions (prefixes): C3 `01a22fdb-0381`, D3 `01a22fdb-1779`, E3
 `01a22fdb-2b29`; F3, G3, I3 starting.
+
+## Step 5: All rounds finished, isolation checked, eight judges started
+
+Every cell of every round finished between 04:16 and 05:14 UTC. One cell
+left its worktree's index out of step with its commit, which I repaired
+after checking the files. The isolation check over all 28 cell-rounds found
+nothing. I packed the 44 documents blind and started eight judge sessions,
+four Codex and four Claude; the Codex judges first refused to start outside
+a git repository.
+
+### Prompt Context
+
+No new user prompt; this step carries out the plan in design doc 01 §6–6c.
+
+### What I did
+
+- Checked each round-2 and round-3 cell: both turns exit 0, commits,
+  clean worktrees, nothing outside the cell's tickets (table below).
+- Pi cell B (24 + 26 minutes) and Pi cell H (30 + 23 minutes) finished;
+  credential scans clean.
+- Cell F3 ended with 7 paths reported by `git status`: staged deletions
+  of its whole SLOP3-033-F3 ticket plus the same directory untracked. Its
+  final message says the worktree's git metadata was read-only, so it
+  committed "through the writable common Git metadata"; commit `a7304332`
+  holds the ticket. I compared all six files on disk with `git show
+  HEAD:<path>` (all identical) and ran `git -C <worktree> reset -q` (index
+  to HEAD, files untouched); the worktree is clean.
+- Isolation check: every command in the Codex logs, the Pi event streams
+  and the two Claude subagent transcripts, searched for other branches
+  (`--all`, `design/`, `eval/`, `main`, `origin`), other worktrees, and
+  tickets SLOP3-031 to 035. Codex and Claude cells: no hits. B and H: three
+  and one hits, each a heredoc that writes the cell's own document (false
+  positives). No Claude cell used the network.
+- Wrote the judging kit (`scripts/03-judging/`): `pack.mjs` (per task, two
+  batches of 11; each Codex configuration's three rounds in one batch;
+  frontmatter, worktree paths and ticket letters neutralized; a leak scan),
+  `RUBRIC.md` (design doc 01 §5 with the step-2 amendment, plus the JSON
+  output format), `spec-agent.md` and `spec-vendor.md` (the task briefs
+  without ticket names, plus the K1 checklists), `judge-prompt.md.tmpl`,
+  and `run-codex-judges.sh`. Exported `4e65125` with `git archive` to
+  `slop3-035-judge/code` (270 MB, no `.git`) for the judges' code checks.
+- Packed: 44 documents; no document lost more than 10% of its words; six
+  leak candidates, all `claude.use(…)` (slop's page API). Key in
+  `results/blind-key.json` (uncommitted until scoring is done).
+- Started four Claude Opus judges (Agent tool) and four Codex
+  `gpt-6.2-sol` medium judges, one per family per batch.
+
+### Why
+
+- Each Codex configuration's three rounds in one batch: the policy effect
+  is then read within one judge session, so batch-to-batch calibration
+  does not enter it. The four other baseline cells are split two per batch.
+- The judges check claims in an export without `.git`, so they cannot
+  reach the cells' branches.
+
+### What worked
+
+- All 28 cell-rounds completed without a timeout; every worktree is clean
+  and inside its tickets (after the F3 repair).
+
+### What didn't work
+
+- The first Codex judge launch exited 1 in all four batches, each log
+  saying: `Not inside a trusted directory and --skip-git-repo-check was not
+  specified.` The judge directories are deliberately not git repositories;
+  `run-codex-judges.sh` now passes `--skip-git-repo-check`, and the failed
+  start's exits are kept as `codex/exits-failed-start.txt`.
+- The F3 read-only metadata error does not appear as a plain line in its
+  `codex exec` log; the rollout will show the failing command.
+
+### What I learned
+
+- Durations and commits per cell (minutes, both tasks):
+
+| Config | R1 | R2 (slop policy) | R3 (generic) |
+|---|---|---|---|
+| C | 14, 8 commits | 13, 6 | 14, 6 |
+| D | 12, 6 | 14, 9 | 14, 8 |
+| E | 19, 7 | 19, 6 | 15, 6 |
+| F | 11, 2 | 23, 4 | 18, 2 |
+| G | 8, 5 | 10, 5 | 10, 5 |
+| I | 34, 8 | 27, 6 | 47, 5 |
+| A | 16, 5 | | |
+| J | 32, 5 | | |
+| B | 50, 2 | | |
+| H | 53, 61 | | |
+
+- H changed `ttmp/vocabulary.yaml` (docmgr's vocabulary, when it added
+  topics), the only change outside a cell's tickets in any round.
+- H's documents (16,150 and 13,368 words after packing) and B's (7,274 and
+  6,560) are the longest; the Pi cells also wrote the longest diaries.
+
+### What was tricky to build
+
+- The leak scan has to tell slop's `claude.use(...)` page API from a model
+  name; the scan prints context so each hit can be read.
+
+### What warrants a second pair of eyes
+
+- The policy rounds' documents are recognizable by structure (a precedents
+  table, a "Later" list); the judges are not fully blind to the round, as
+  the playbook also notes for its revised round.
+
+### What should be done in the future
+
+- Verify quotes, aggregate per configuration and round, adjudicate E1
+  errors, then synthesize the two final guides.
+
+### Code review instructions
+
+- `scripts/03-judging/`, `results/pack-output.txt`.
+
+### Technical details
+
+Judge sessions: Codex agent-1 `01a23007-8d5f`, agent-2 `01a23007-8d1c`,
+vendor-1 `01a23007-8d30`, vendor-2 `01a23007-8d22`; the Claude judges are
+subagents of this session.

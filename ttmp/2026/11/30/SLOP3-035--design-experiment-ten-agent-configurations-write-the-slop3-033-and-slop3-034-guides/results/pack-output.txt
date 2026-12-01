@@ -1,0 +1,52 @@
+agent-1/doc-01.md	3983w
+agent-1/doc-02.md	3061w
+agent-1/doc-03.md	3604w
+agent-1/doc-04.md	3467w
+agent-1/doc-05.md	13368w
+agent-1/doc-06.md	5980w
+agent-1/doc-07.md	5149w
+agent-1/doc-08.md	3113w
+agent-1/doc-09.md	4413w
+agent-1/doc-10.md	3364w
+agent-1/doc-11.md	3983w
+agent-2/doc-01.md	3640w
+agent-2/doc-02.md	3893w
+agent-2/doc-03.md	6455w
+agent-2/doc-04.md	4765w
+agent-2/doc-05.md	6560w
+agent-2/doc-06.md	3651w
+agent-2/doc-07.md	3083w
+agent-2/doc-08.md	4922w
+agent-2/doc-09.md	4862w
+agent-2/doc-10.md	9075w
+agent-2/doc-11.md	4001w
+vendor-1/doc-01.md	3501w
+vendor-1/doc-02.md	4444w
+vendor-1/doc-03.md	3260w
+vendor-1/doc-04.md	16150w
+vendor-1/doc-05.md	6391w
+vendor-1/doc-06.md	2785w
+vendor-1/doc-07.md	2935w
+vendor-1/doc-08.md	4793w
+vendor-1/doc-09.md	4531w
+vendor-1/doc-10.md	4411w
+vendor-1/doc-11.md	2589w
+vendor-2/doc-01.md	4244w
+vendor-2/doc-02.md	3425w
+vendor-2/doc-03.md	3481w
+vendor-2/doc-04.md	3267w
+vendor-2/doc-05.md	3383w
+vendor-2/doc-06.md	7274w
+vendor-2/doc-07.md	9850w
+vendor-2/doc-08.md	4465w
+vendor-2/doc-09.md	3452w
+vendor-2/doc-10.md	4254w
+vendor-2/doc-11.md	3717w
+
+44 documents; 6 leak candidates:
+  agent-1/doc-05.md: "claude" … e('agent')` requires), and `room` is added so the page can `claude.use('room')` and listen. The policy cell is still `sa
+  agent-1/doc-05.md: "claude" … e live answer, as the server produces it const room = await claude.use('room'); const live = new Map();                 
+  agent-1/doc-06.md: "claude" … eps, with a tool loop) exists only for pages: a page calls `claude.use('agent')`, the server runs model rounds and asks 
+  agent-2/doc-05.md: "claude" … one API twice; the differences are the actor's:  | | Page (`claude.use('agent')`) | Actor (`use('agent')`) | | --- | ---
+  agent-2/doc-10.md: "claude" … ), stamped `kind: "actor"`. A page receives it with `(await claude.use('room')).on(topic, handler)` (`slop help capabili
+  vendor-1/doc-05.md: "claude" …  The consumer page passes its own room obtained with `await claude.use("room")` and supplies its rendering callback. The
