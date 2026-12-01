@@ -567,3 +567,32 @@ scripts/11-friction/run.sh <scratch dir>
 ```
 
 **Correction (same day, while writing the vault report).** The `AGENT.md` line in `165e0da5` does not reach the agents it was written for: Pi loads `AGENTS.md` and `CLAUDE.md` (design doc 02, section 5 already said so), Codex `AGENTS.md`, Claude Code `CLAUDE.md`, and the repository has none of them. Table 13.4 and doc 01 section 5.2 now say "not fixed" and "partly done". Adding an `AGENTS.md` (or a `CLAUDE.md`) is left to the repository's owner, since it changes what every agent session in this repository loads.
+
+## Step 9 (coordinator): SLOP3-036 launched, a before-and-after rerun of SLOP3-032
+
+The doc fixes from step 8 needed a test. This step fixed the one fix that could not have worked (the pointer lived in `AGENT.md`, which no agent framework loads), installed a `slop` binary in the box, and launched twelve sessions: two documentation arms × DeepSeek and GLM at low thinking × three app orders. The design and the measures, written before any result, are design doc 03.
+
+### Prompt Context
+
+**User prompt (verbatim):** "Ok, now run the improvement slop sessions after fixing AGENTS.md and install slop binary."
+
+Asked before acting, because both were the user's decisions: what `AGENTS.md` should contain (answer: a short file with only the repository-specific part of `AGENT.md`, which keeps the generic interactive rules such as "Then STOP. Don't do anything else", which could halt a sandboxed agent), and the scale (answer: twelve sessions, all in parallel).
+
+### What I did
+
+- `AGENTS.md` on PR #63 (`0b2e7c5b`): the build commands, the layout and the help pointer from `AGENT.md`; `AGENT.md` unchanged.
+- `eval/slop3-036-before` = `eval/slop3-032-base`; `eval/slop3-036-after` = one commit (`3a37f2b3`, neutral message) on the same base with PR #63's head tree (`git diff --quiet` against the PR head: equal). The arms differ in five files.
+- Harness: `launch.mjs` takes `EXP` (clone `CLONES/EXP-L`, git identity, `@EXP@` in the system prompt) and mounts `RUNS/bin/<arm>/slop` when the key gives an arm; `box.sh` binds `SLOP_BIN` at `/opt/bin/slop` when set; `--dry` takes `DRY_MSG`.
+- `scripts/12-slop3-036/`: `assign.mjs` (seed 36036), `briefs/` (SLOP3-032's briefs and turn template byte for byte; the system prompt with `@EXP@` and one line about `/opt/bin/slop`), `env.sh`, `setup.sh` (twelve clones, the arm's branch deleted from each, two binaries).
+- Recreated the lunaroute-only agent dir as `agentdir-036` (scratchpad, mode 700), as step 6 did for 032.
+- Checks: in boxes, the before arm has no `AGENTS.md` and the old playbook, the after arm both fixes; a throwaway Pi session quoted `AGENTS.md` in an after clone and answered `NONE` in a before clone.
+- Launched A–L at about 15:21 UTC.
+
+### Why
+
+- A neutral after commit: PR #63's commit messages describe the SLOP3-032 failures and the hidden suite.
+- The same binary line in both arms, so the installed `slop` is not a difference between them.
+
+### What should be done in the future
+
+- When the sessions end: fetch the clones as `eval/slop3-036-<L>`, run the hidden suite, compute the measures of design doc 03, decide on turn 4, delete `agentdir-036`.

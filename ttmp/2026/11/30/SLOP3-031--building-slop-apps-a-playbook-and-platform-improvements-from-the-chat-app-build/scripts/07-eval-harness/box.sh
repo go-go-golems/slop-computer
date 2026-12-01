@@ -33,7 +33,7 @@ exec bwrap --ro-bind /usr /usr --ro-bind /etc /etc --ro-bind "$HERE/hosts" /etc/
   --symlink ../lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js /opt/node/bin/pi \
   --ro-bind "$GOROOT_DIR" /opt/go --ro-bind "$GOMOD_DIR" /opt/gomod --bind "$GOCACHE_DIR" /opt/gocache \
   --ro-bind "$PW_MODULES" /opt/pw/node_modules --ro-bind "$PW_BROWSERS" /opt/ms-playwright \
-  --ro-bind "$DOCMGR_BIN" /opt/bin/docmgr \
+  --ro-bind "$DOCMGR_BIN" /opt/bin/docmgr ${SLOP_BIN:+--ro-bind "$SLOP_BIN" /opt/bin/slop} \
   --ro-bind "$N" /opt/net --ro-bind "$HERE/inbox.mjs" /opt/inbox.mjs \
   --chdir /home/agent/work --unshare-pid --unshare-net --die-with-parent \
   /usr/bin/env -i HOME=/home/agent PATH=/opt/bin:/opt/node/bin:/opt/go/bin:/usr/bin TZ=UTC TERM=dumb LANG=C.UTF-8 \

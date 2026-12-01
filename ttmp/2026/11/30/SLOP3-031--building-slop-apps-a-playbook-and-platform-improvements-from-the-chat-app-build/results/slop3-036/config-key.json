@@ -1,0 +1,149 @@
+{
+  "seed": 36036,
+  "key": {
+    "A": {
+      "arm": "after",
+      "base": "eval/slop3-036-after",
+      "model": "glm-5.3-flash",
+      "thinking": "low",
+      "provider": "lunaroute",
+      "order": [
+        "board",
+        "qa",
+        "poll"
+      ]
+    },
+    "B": {
+      "arm": "after",
+      "base": "eval/slop3-036-after",
+      "model": "glm-5.3-flash",
+      "thinking": "low",
+      "provider": "lunaroute",
+      "order": [
+        "poll",
+        "board",
+        "qa"
+      ]
+    },
+    "C": {
+      "arm": "before",
+      "base": "eval/slop3-036-before",
+      "model": "deepseek-4.1-flash",
+      "thinking": "low",
+      "provider": "lunaroute",
+      "order": [
+        "board",
+        "qa",
+        "poll"
+      ]
+    },
+    "D": {
+      "arm": "before",
+      "base": "eval/slop3-036-before",
+      "model": "glm-5.3-flash",
+      "thinking": "low",
+      "provider": "lunaroute",
+      "order": [
+        "board",
+        "qa",
+        "poll"
+      ]
+    },
+    "E": {
+      "arm": "before",
+      "base": "eval/slop3-036-before",
+      "model": "deepseek-4.1-flash",
+      "thinking": "low",
+      "provider": "lunaroute",
+      "order": [
+        "poll",
+        "board",
+        "qa"
+      ]
+    },
+    "F": {
+      "arm": "after",
+      "base": "eval/slop3-036-after",
+      "model": "deepseek-4.1-flash",
+      "thinking": "low",
+      "provider": "lunaroute",
+      "order": [
+        "poll",
+        "board",
+        "qa"
+      ]
+    },
+    "G": {
+      "arm": "before",
+      "base": "eval/slop3-036-before",
+      "model": "glm-5.3-flash",
+      "thinking": "low",
+      "provider": "lunaroute",
+      "order": [
+        "poll",
+        "board",
+        "qa"
+      ]
+    },
+    "H": {
+      "arm": "before",
+      "base": "eval/slop3-036-before",
+      "model": "glm-5.3-flash",
+      "thinking": "low",
+      "provider": "lunaroute",
+      "order": [
+        "qa",
+        "poll",
+        "board"
+      ]
+    },
+    "I": {
+      "arm": "after",
+      "base": "eval/slop3-036-after",
+      "model": "deepseek-4.1-flash",
+      "thinking": "low",
+      "provider": "lunaroute",
+      "order": [
+        "qa",
+        "poll",
+        "board"
+      ]
+    },
+    "J": {
+      "arm": "after",
+      "base": "eval/slop3-036-after",
+      "model": "glm-5.3-flash",
+      "thinking": "low",
+      "provider": "lunaroute",
+      "order": [
+        "qa",
+        "poll",
+        "board"
+      ]
+    },
+    "K": {
+      "arm": "before",
+      "base": "eval/slop3-036-before",
+      "model": "deepseek-4.1-flash",
+      "thinking": "low",
+      "provider": "lunaroute",
+      "order": [
+        "qa",
+        "poll",
+        "board"
+      ]
+    },
+    "L": {
+      "arm": "after",
+      "base": "eval/slop3-036-after",
+      "model": "deepseek-4.1-flash",
+      "thinking": "low",
+      "provider": "lunaroute",
+      "order": [
+        "board",
+        "qa",
+        "poll"
+      ]
+    }
+  }
+}

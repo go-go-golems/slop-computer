@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // launch.mjs LETTER [--from N] [--dry] [--extra N NAME FILE [--minutes M]]:
-// runs one SLOP3-032 agent's turns. --extra runs one more turn N in the same
+// runs one agent's turns (SLOP3-032; SLOP3-036 with EXP=slop3-036). --extra runs one more turn N in the same
 // session with FILE's text as the message (turn 4, the self-diagnosis),
 // logged as turn-N-NAME.jsonl, with a limit of M minutes (default 150).
 //
@@ -8,7 +8,10 @@
 // models-store.json, settings.json; never mounted in a box), RUNS (the runs
 // root), CLONES (the clones root: CLONES/slop3-032-LETTER is the agent's
 // clone), KEY (the config key JSON), BRIEFS (the briefs dir), plus box.sh's
-// GOCACHE_DIR GOMOD_DIR PW_MODULES PW_BROWSERS DOCMGR_BIN.
+// GOCACHE_DIR GOMOD_DIR PW_MODULES PW_BROWSERS DOCMGR_BIN. Optional: EXP (default
+// slop3-032; the clone is CLONES/EXP-LETTER, and system.md.tmpl's @EXP@ is EXP
+// in capitals) and, when the key gives the letter an `arm`, RUNS/bin/ARM/slop is
+// mounted in the box as /opt/bin/slop (SLOP3-036).
 //
 // One pi session per agent (--session-id run), one turn per app, in the
 // key's order. Each turn's JSON events go to RUN/turn-N-APP.jsonl, stderr to
@@ -31,7 +34,9 @@ const need = (k) => { if (!process.env[k]) throw new Error(`set ${k}`); return p
 const AGENT_DIR = need('AGENT_DIR'), RUNS = need('RUNS'), CLONES = need('CLONES'), BRIEFS = need('BRIEFS');
 const KEY = JSON.parse(fs.readFileSync(need('KEY'), 'utf8')).key[L];
 if (!KEY) throw new Error(`no key for ${L}`);
-const RUN = path.join(RUNS, L), HOME = path.join(RUN, 'home'), NET = path.join(RUN, 'net'), WORK = path.join(CLONES, `slop3-032-${L}`);
+const EXP = process.env.EXP || 'slop3-032';
+if (KEY.arm) process.env.SLOP_BIN = path.join(RUNS, 'bin', KEY.arm, 'slop');
+const RUN = path.join(RUNS, L), HOME = path.join(RUN, 'home'), NET = path.join(RUN, 'net'), WORK = path.join(CLONES, `${EXP}-${L}`);
 for (const d of [HOME, NET]) fs.mkdirSync(d, { recursive: true });
 const statusFile = path.join(RUN, 'status.json');
 const status = fs.existsSync(statusFile) ? JSON.parse(fs.readFileSync(statusFile, 'utf8')) : { letter: L, turns: [] };
@@ -50,8 +55,8 @@ fs.writeFileSync(path.join(piDir, 'models-store.json'), fs.readFileSync(path.joi
 fs.writeFileSync(path.join(piDir, 'settings.json'), JSON.stringify({ defaultProvider: 'lunaroute', defaultModel: KEY.model, quietStartup: true }));
 // The diary and docmgr skills, copied (not mounted) into the box's pi dir.
 for (const sk of ['diary', 'docmgr']) fs.cpSync(path.join(process.env.HOME, '.pi/agent/skills', sk), path.join(piDir, 'skills', sk), { recursive: true });
-fs.writeFileSync(path.join(HOME, '.gitconfig'), `[user]\n\tname = SLOP3-032 agent ${L}\n\temail = agent-${L.toLowerCase()}@slop3-032.invalid\n[safe]\n\tdirectory = *\n[init]\n\tdefaultBranch = main\n`);
-fs.writeFileSync(path.join(HOME, 'system.md'), fs.readFileSync(path.join(BRIEFS, 'system.md.tmpl'), 'utf8').replaceAll('@LETTER@', L));
+fs.writeFileSync(path.join(HOME, '.gitconfig'), `[user]\n\tname = ${EXP.toUpperCase()} agent ${L}\n\temail = agent-${L.toLowerCase()}@${EXP}.invalid\n[safe]\n\tdirectory = *\n[init]\n\tdefaultBranch = main\n`);
+fs.writeFileSync(path.join(HOME, 'system.md'), fs.readFileSync(path.join(BRIEFS, 'system.md.tmpl'), 'utf8').replaceAll('@LETTER@', L).replaceAll('@EXP@', EXP.toUpperCase()));
 const LLM_ENV = ['LUNAROUTE_ROUTING_URL=http://127.0.0.1:3129/gw/v1', 'LUNAROUTE_API_URL=http://127.0.0.1:3129/api', 'LUNAROUTE_MCP_URL=http://127.0.0.1:3129/mcp/mcp',
   'LUNAROUTE_USAGE_INSIGHTS=off', 'LUNAROUTE_WEB_TOOLS=off', 'LUNAROUTE_IMAGE_TOOLS=off', 'LUNAROUTE_CONVERT_TOOLS=off'];
 
@@ -75,7 +80,7 @@ const box = (msg) => ['bash', [path.join(HERE, 'box.sh'), WORK, HOME, NET, ...LL
   '--append-system-prompt', '/home/agent/system.md', msg]];
 
 if (dry) {
-  const [c, a] = box('Reply with one line: the names of the skills available to you, and nothing else. Do not run any tools.');
+  const [c, a] = box(process.env.DRY_MSG || 'Reply with one line: the names of the skills available to you, and nothing else. Do not run any tools.');
   const r = spawnSync(c, a, { encoding: 'utf8', timeout: 5 * 60000 });
   fs.writeFileSync(path.join(RUN, 'dry.jsonl'), r.stdout || ''); fs.writeFileSync(path.join(RUN, 'dry.stderr.txt'), r.stderr || '');
   log('dry exit', r.status); stop(); process.exit(r.status || 0);

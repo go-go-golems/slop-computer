@@ -20,3 +20,7 @@ SLOP3-032 finished: turn 4 (self-diagnosis, friction summaries), docmetrics over
 ## 2026-12-01
 
 Glazed help-system research and proposals filed as go-go-golems/glazed#647 (intent metadata with a reason on ReadFirst/SeeAlso links, doc lint, section-level search, rag-workbench as the retrieval test bench); for later
+
+## 2026-12-01
+
+SLOP3-036 launched: 12 Pi sessions, before vs. after the doc fixes and AGENTS.md, DeepSeek/GLM low × 3 orders; design and pre-registered measures in design doc 03
