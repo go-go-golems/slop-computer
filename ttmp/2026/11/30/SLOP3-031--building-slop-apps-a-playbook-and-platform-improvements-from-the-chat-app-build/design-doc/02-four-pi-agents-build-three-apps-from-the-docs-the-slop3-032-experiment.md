@@ -211,7 +211,7 @@ The table lists the friction reported by at least two agents, or by one agent at
 | `pkill -f` matching its own shell | C (named in its summary), D (exit 143) | D: `pkill -f keep.sh` killed the shell running it | — | Fixed: a pitfall with the pid-file pattern |
 | An element with `hidden` stays visible | A, D | A: `<div hidden="" id="namedlg" class="overlay">…</div> intercepts pointer events` | a class that sets `display` overrides the attribute | Fixed: a troubleshooting row |
 | `429` when opening views in a browser run | B | many guests from 127.0.0.1 | `guests_per_hour`, default 30 (`pkg/config/config.go:48`), documented only in `server-configuration` | Fixed: a pitfall line |
-| No pointer from `AGENT.md` to `slop help` | all (13.2) | B never found the playbook | `AGENT.md` at the base | Fixed: one line under Project Structure |
+| No pointer from the agent instructions to `slop help` | all (13.2) | B never found the playbook | `AGENT.md` at the base; section 5 of this document: Pi loads `AGENTS.md` and `CLAUDE.md`, not `AGENT.md`, and the repository has neither | A line added to `AGENT.md`, which reaches no agent automatically. Not fixed until the repository has an `AGENTS.md` or `CLAUDE.md` (a decision for the repository's owner) |
 
 ### 13.5 Corrections ledger
 

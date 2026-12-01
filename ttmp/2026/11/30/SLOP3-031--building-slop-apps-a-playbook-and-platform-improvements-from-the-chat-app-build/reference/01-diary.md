@@ -565,3 +565,5 @@ source scripts/07-eval-harness/env.sh
 node scripts/07-eval-harness/launch.mjs B --extra 4 diagnose scripts/09-turn4/turn4-B.txt --minutes 45
 scripts/11-friction/run.sh <scratch dir>
 ```
+
+**Correction (same day, while writing the vault report).** The `AGENT.md` line in `165e0da5` does not reach the agents it was written for: Pi loads `AGENTS.md` and `CLAUDE.md` (design doc 02, section 5 already said so), Codex `AGENTS.md`, Claude Code `CLAUDE.md`, and the repository has none of them. Table 13.4 and doc 01 section 5.2 now say "not fixed" and "partly done". Adding an `AGENTS.md` (or a `CLAUDE.md`) is left to the repository's owner, since it changes what every agent session in this repository loads.

@@ -417,7 +417,7 @@ Four Pi agents built three apps each from these pages (design doc 02, section 13
 
 | # | Status after SLOP3-032 | Evidence |
 | --- | --- | --- |
-| 1 | Done: the playbook is published and `building-apps` links it (`78a354ef`); `AGENT.md` now points at `slop help` and the playbook (`165e0da5`). | Two of four agents never opened the playbook; one read the `building-apps` paragraph that links it and did not follow it. Nothing in `AGENT.md` mentioned `slop help`. |
+| 1 | Partly done: the playbook is published and `building-apps` links it (`78a354ef`); `AGENT.md` now points at `slop help` and the playbook (`165e0da5`), but Pi, Codex and Claude Code load `AGENTS.md` or `CLAUDE.md`, not `AGENT.md`, so the pointer reaches an agent only if it opens the file. | Two of four agents never opened the playbook; one read the `building-apps` paragraph that links it and did not follow it. Nothing in `AGENT.md` mentioned `slop help`. |
 | 2 | Partly done: a table of the host-test helpers in the playbook's step 8. The 30-line skeleton and the agent HTTP endpoints are not written. | Three of four agents looked the helpers up in `pkg/host/harness_test.go`; one used `h.call` where `h.fail` was needed. |
 | 5 | Still open, and confirmed: all four agents scripted or worked around the local CLI login. A second person cannot log in without `slop people role … member` first, because a pending person cannot approve a device; the playbook now says so. | D lost about 25 minutes to a second login that waited until a 420 s timeout. |
 | 6 | Still open, and the largest remaining cost: each agent wrote its own browser driver. | A about 40 minutes over three apps; C about half its e2e time. |
