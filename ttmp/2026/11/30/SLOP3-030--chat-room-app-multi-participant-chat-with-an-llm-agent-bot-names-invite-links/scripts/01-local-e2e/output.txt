@@ -1,0 +1,206 @@
+server: slop serve --local --llm fake (listen 127.0.0.1:53227) (pid 3929411)
+$ slop whoami -o json
+  {
+    "about": "you are chat-e2e, a delegate of admin: any store at most owner, effects govern, until 2026-12-02T01:23Z",
+    "chain": [
+      "dlg_81427dc26c50aea43d5ac44f"
+    ],
+    "delegate": "dlg_81427dc26c50aea43d5ac44f",
+    "id": "usr_05b6f3a04d36d222ec1b7bb7",
+    "kind": "delegate",
+    "limits": {
+      "admin": true,
+      "canDelegate": true,
+      "effects": "govern",
+      "expiresAt": 1796174637610,
+      "maxLevel": "owner",
+      "stores": null
+    },
+    "person": {
+      "createdAt": 1796088237599,
+      "email": "admin@example.com",
+      "id": "usr_05b6f3a04d36d222ec1b7bb7",
+      "kind": "user",
+      "lastSeenAt": 1796088237599,
+      "name": "admin",
+      "role": "admin"
+    },
+    "via": "cli:dlg_81427dc26c50aea43d5ac44f"
+  }
+$ slop store new chat
+  createdAt: 1796088239568
+  id: chat
+  madeBy: usr_05b6f3a04d36d222ec1b7bb7
+  owner: usr_05b6f3a04d36d222ec1b7bb7
+$ slop push /home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat --store chat -m chat app
+  files: 7
+  "n": 1
+  removed: 0
+  rev: 2
+$ slop store new lobby --app chat --type chat
+  app: chat
+  createdAt: 1796088239866
+  id: lobby
+  madeBy: usr_05b6f3a04d36d222ec1b7bb7
+  owner: usr_05b6f3a04d36d222ec1b7bb7
+  type: chat
+$ slop mount set apps.localhost:53227 /lobby lobby
+  mount:
+      changedAt: 1796088239931
+      changedBy: usr_05b6f3a04d36d222ec1b7bb7
+      host: apps.localhost:53227
+      path: /lobby
+      store: lobby
+  note: 'guests cannot read lobby: signed-in visitors with a grant can; grant @guest view to make it public'
+  url: http://apps.localhost:53227/lobby
+$ slop app status lobby
+  app: chat
+  broken: ""
+  manifest:
+      actor: actor.js
+      capabilities:
+          - agent
+          - db
+          - user
+      live: true
+      page: index.html
+      slop: {}
+      title: Chat
+      type: chat
+  "n": 1
+  ref: main
+  store: lobby
+$ slop policy set chat sample @guest on
+  allowed: true
+  app: chat
+  audience: guest
+  capability: sample
+$ slop llm set @guest on --budget 50000
+  allowed: true
+  budget: 50000
+  subject: '@guest'
+$ slop invite new lobby --level interact --uses 2 --hours 24 --url http://apps.localhost:53227/lobby -o json
+  {
+    "invite": {
+      "createdAt": 1796088240308,
+      "expiresAt": 1796174640308,
+      "id": "inv_4921b7470e816efcc6a8e337",
+      "issuer": "usr_05b6f3a04d36d222ec1b7bb7",
+      "level": "interact",
+      "maxUses": 2,
+      "store": "lobby",
+      "used": 0,
+      "uses": 0
+    },
+    "secret": "REDACTED",
+    "url": "http://apps.localhost:53227/lobby?k=k_REDACTED"
+  }
+## browsers
+bea: the name form is shown (What should people call you?)
+bea: joined as Bea
+cy: tries "bea": "bea" is taken: pick another name
+cy: joined as Cy
+cy sees bea's message live
+bea sees cy's message live
+cy sees the bot reply appear after 21 ms: llmbotasked by Bea08:24 PMthinking…
+bea sees the answer: llmbotasked by Bea (you)08:24 PMecho: Bea: @llm hello
+cy sees the answer:  llmbotasked by Bea08:24 PMecho: Bea: @llm hello
+answered in both views after 137 ms
+bea sees cy's old message under her new name, Cyrus
+Shift+Enter keeps a newline
+bea's list: ["Bea08:24 PMHi Cy, welcome!","Cyrus08:24 PMThanks! Shall we ask the bot?","Bea08:24 PM@llm hello","llmbotasked by Bea (you)08:24 PMecho: Bea: @llm hello","Cyrus08:24 PMline one line two"]
+cy's list:  ["Bea08:24 PMHi Cy, welcome!","Cyrus08:24 PMThanks! Shall we ask the bot?","Bea08:24 PM@llm hello","llmbotasked by Bea08:24 PMecho: Bea: @llm hello","Cyrus08:24 PMline one line two"]
+screenshots: /home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-030--chat-room-app-multi-participant-chat-with-an-llm-agent-bot-names-invite-links/scripts/01-local-e2e/shots/01-bea-desktop.png, /home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-030--chat-room-app-multi-participant-chat-with-an-llm-agent-bot-names-invite-links/scripts/01-local-e2e/shots/02-cy-phone.png
+a third browser: "This link has expired, was used up or was revoked."
+no page errors
+E2E OK
+## after
+$ slop invite ls lobby -o table
+  ID                            STORE  LEVEL     CREATEDAT      EXPIRESAT      ISSUER                        MAXUSES  USED  USES
+  inv_4921b7470e816efcc6a8e337  lobby  interact  1796088240308  1796174640308  usr_05b6f3a04d36d222ec1b7bb7  2        2     2
+$ slop docs ls lobby people -o table
+  NAME   PATH                                 AT             BY                            KEY    REV  SINCE          VERSION
+  Bea    people/vis_249ee43d9186416ac511caea  1796088241046  vis_249ee43d9186416ac511caea  bea    3    1796088241046  1
+  Cyrus  people/vis_955f77ef2d63e7f1c0e5ae14  1796088241596  vis_955f77ef2d63e7f1c0e5ae14  cyrus  10   1796088241314  2
+$ slop docs ls lobby messages -o json
+  [
+    {
+      "at": 1796088241353,
+      "body": {
+        "at": 1796088241353,
+        "author": "vis_249ee43d9186416ac511caea",
+        "kind": "person",
+        "name": "Bea",
+        "text": "Hi Cy, welcome!"
+      },
+      "by": "vis_249ee43d9186416ac511caea",
+      "path": "messages/0mx40kcll-1szu0n",
+      "rev": 5,
+      "version": 1
+    },
+    {
+      "at": 1796088241388,
+      "body": {
+        "at": 1796088241388,
+        "author": "vis_955f77ef2d63e7f1c0e5ae14",
+        "kind": "person",
+        "name": "Cy",
+        "text": "Thanks! Shall we ask the bot?"
+      },
+      "by": "vis_955f77ef2d63e7f1c0e5ae14",
+      "path": "messages/0mx40kcmk-f3m8xt",
+      "rev": 6,
+      "version": 1
+    },
+    {
+      "at": 1796088241411,
+      "body": {
+        "at": 1796088241411,
+        "author": "vis_249ee43d9186416ac511caea",
+        "kind": "person",
+        "name": "Bea",
+        "text": "@llm hello"
+      },
+      "by": "vis_249ee43d9186416ac511caea",
+      "path": "messages/0mx40kcn7-lj35l7",
+      "rev": 7,
+      "version": 1
+    },
+    {
+      "at": 1796088241460,
+      "body": {
+        "askedBy": "vis_249ee43d9186416ac511caea",
+        "at": 1796088241412,
+        "author": "vis_249ee43d9186416ac511caea",
+        "kind": "llm",
+        "name": "Bea",
+        "replyTo": "0mx40kcn7-lj35l7",
+        "status": "done",
+        "text": "echo: Bea: @llm hello",
+        "updatedAt": 1796088241460
+      },
+      "by": "vis_249ee43d9186416ac511caea",
+      "path": "messages/0mx40kcn8-ehx85g",
+      "rev": 9,
+      "version": 3
+    },
+    {
+      "at": 1796088241645,
+      "body": {
+        "at": 1796088241645,
+        "author": "vis_955f77ef2d63e7f1c0e5ae14",
+        "kind": "person",
+        "name": "Cyrus",
+        "text": "line one\nline two"
+      },
+      "by": "vis_955f77ef2d63e7f1c0e5ae14",
+      "path": "messages/0mx40kctp-p841ls",
+      "rev": 11,
+      "version": 1
+    }
+  ]
+$ slop llm ls -o table
+  SUBJECT  ALLOWED  BUDGET  CHANGEDAT      CHANGEDBY
+  @admin   true             0              system
+  @guest   true     50000   1796088240247  usr_05b6f3a04d36d222ec1b7bb7
+## server log (warnings/errors)
