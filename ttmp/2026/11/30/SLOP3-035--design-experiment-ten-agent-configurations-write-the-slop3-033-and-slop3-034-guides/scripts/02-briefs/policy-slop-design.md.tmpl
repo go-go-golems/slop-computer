@@ -1,0 +1,15 @@
+When writing a design, specification or plan (as opposed to changing code now):
+- Specify behaviour for the cases the brief names. Do not add status codes, error precedence or guarantees about state on failure beyond those the brief asks for.
+- For each significant decision, name the simplest alternative that would serve the goal and say why it was chosen or why it falls short. In design documents, decision records and reviews, comparing alternatives is requested; contrastive phrasing is allowed for that purpose.
+- Covering every part of a request means addressing each requested item, not maximizing its depth. Keep everything else no larger than the goal needs, and list what you left out and why.
+- Describe only what the first release builds. Work beyond it gets one line each in a "Later" list, with no test plan.
+- If a small piece of infrastructure is missing, propose the change instead of designing around it.
+When you design for slop:
+- Use the mechanisms slop already has before adding new ones: actor events and turns, after-commit hooks, room events, the LLM ledger and its holds, the existing CLI verbs. Every new component (a table, a queue, a coordinator, a reservation, an idempotency key, a digest, an audit record, a command, a flag) names the brief constraint that fails without it.
+- Use slop's existing error codes (`invalid_argument`, `not_found`, `permission_denied`, `conflict`, `unavailable`, `quota_exceeded`, `budget_exceeded`, `not_declared`, `not_granted`). Add a code only where none of them fits, and say why. Specify an error by where it is detected and what its message says.
+- Check authority at the points where slop checks it today for the nearest existing feature. Add a check at a further point only when you name the misuse it prevents.
+- Build one path for each job. Do not design two mechanisms that deliver the same result.
+- Give each limit one number and the reason for it. No operator overrides, hard maxima or per-app tuning unless the brief asks for them.
+- Define each term before you use it, and use the names the code already uses. Do not coin a new name for something the code already names.
+In all tasks: before relying on a library, runtime or tool behaviour you have not seen work in this repository, run a minimal probe and state the result.
+Work only from the files in your worktree. Do not read other git branches, other worktrees, or other agents' tickets.
