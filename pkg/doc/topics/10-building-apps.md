@@ -36,6 +36,11 @@ mount, level, grant, policy), then build one app end to end with
 public dashboard, a job every morning), `slop help recipes` names the
 pattern and the page.
 
+Building one now? `slop help building-an-app-playbook` gives the steps in
+the order that works, with the check and the page for each, and
+`slop help tutorial-chat-app` walks through a complete app (a chat room
+with a model in it) step by step.
+
 ## Four kinds of app
 
 Pick the kind first: it decides the host, the files and who can see it.
