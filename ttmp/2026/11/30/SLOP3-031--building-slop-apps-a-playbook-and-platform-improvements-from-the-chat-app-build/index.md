@@ -22,7 +22,7 @@ WhenToUse: ""
 
 ## Overview
 
-<!-- Provide a brief overview of the ticket, its goals, and current status -->
+Study of the SLOP3-030 chat-app build (an agent building apps/chat from slop's help pages): findings, a playbook for building slop apps, and ranked doc/tooling/platform improvements. Design doc: design-doc/01-…; playbook draft (Glazed help page, slug building-an-app-playbook): playbooks/01-building-an-app-playbook.md; evidence: scripts/01-06; diary: reference/01-diary.md.
 
 ## Key Links
 

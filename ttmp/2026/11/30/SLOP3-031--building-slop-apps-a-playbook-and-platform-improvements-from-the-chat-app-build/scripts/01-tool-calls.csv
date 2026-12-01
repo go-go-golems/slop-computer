@@ -1,0 +1,991 @@
+i,t,sec,dur,tool,input,result_bytes,is_error,result_head
+1,2026-12-01T01:12:17.208Z,2,1.1,Bash,cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && git status | head -5 && git log --oneline -3 && ls && cat AGENT.md | head -150 && ls apps apps/examples pkg/doc/topics && ls /home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/,4584,False,"On branch task/slop3-030-chat-app
+nothing to commit, working tree clean
+9fc983d Merge pull request #62 from go-go-golems/task/eval-memory-256
+76f6b9f eval: memory_mb defaults to 256 MiB
+0596af2 Merge #59: SLOP3-027 Grove, SLOP3-028 One Principal, SLOP3-029 eval workers
+AGENT.md
+apps
+cmd
+deploy
+doc
+Dockerfile
+go.mod
+go.sum
+internal
+Makefile
+pkg
+README.md
+scripts
+ttmp
+web
+# Agent Guidelines for go-g"
+2,2026-12-01T01:12:17.407Z,3,0.9,Skill,skill=diary,22,False,Launching skill: diary
+3,2026-12-01T01:12:19.999Z,5,0.5,Bash,cat /home/manuel/.claude/skills/diary/references/investigation-entry.md; cd /home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-030*/ && find . -type f | head; cat index.md 2>/dev/null | head -30,2331,False,"# Investigation entry
+
+Use this full format for substantive implementation, design, debugging, or an explicit detailed-diary request. Begin each step with 1–2 prose paragraphs. The prompt is verbatim once, then referenced. Preserve exact failures, not invented or reconstructed diagnostics.
+
+```markdown
+## Step N: Descriptive title
+
+One or two short paragraphs explaining intent, change and outcome."
+4,2026-12-01T01:12:22.637Z,8,1.0,Bash,cd /home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/doc/topics && wc -l 10-building-apps.md 11-app-manifest.md 20-page-runtime.md 21-capability-db.md 25-capability-user.md 26-capability-room.md 31-capability-agent.md 30-capability-sample.md 50-llm-access.md 03-access-control.md; cat 31-capability-agent.md,17394,False,"   314 10-building-apps.md
+   367 11-app-manifest.md
+   300 20-page-runtime.md
+   408 21-capability-db.md
+   265 25-capability-user.md
+   270 26-capability-room.md
+   360 31-capability-agent.md
+   365 30-capability-sample.md
+   248 50-llm-access.md
+   692 03-access-control.md
+  3589 total
+---
+Title: ""The agent capability: conversations the server keeps""
+Slug: ""capability-agent""
+Short: ""agent.open,"
+5,2026-12-01T01:12:25.243Z,10,0.3,Bash,cd /home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/doc/topics && cat 21-capability-db.md 25-capability-user.md,2221,False,"<persisted-output>
+Output too large (30.4KB). Full output saved to: /home/manuel/.claude/projects/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/tool-results/bu33cf9t1.txt
+
+Preview (first 2KB):
+---
+Title: ""The db capability: documents, rules and live queries""
+Slug: ""capability-db""
+Short: ""A page's realtime JSON documents: paths, read and write rules, {self}, other store"
+6,2026-12-01T01:12:27.119Z,12,0.5,Bash,"sed -n 60,408p /home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/doc/topics/21-capability-db.md",18351,False,"  `interact` and above write.
+- `rules` (optional, at most 64) sets levels per path; see below.
+- `stores` (optional: `view`, `interact` or `admin`) asks to reach other
+  stores under `_stores/<id>/…`; it also needs an admin to turn on the
+  `stores` policy cell. See ""Other stores"".
+- Declare `user` too when the page needs the viewer's id (per-person paths).
+
+`claude.use(""db"")` is granted whenever"
+7,2026-12-01T01:12:34.626Z,20,0.7,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/doc/topics && sed -n 1,200p 25-capability-user.md",7800,False,"---
+Title: ""The user capability: who is viewing""
+Slug: ""capability-user""
+Short: ""Read the viewer's id, name, level and permissions from a page, resolve stored ids to names, and search the store's people.""
+Topics:
+- capabilities
+- page-runtime
+- people
+- user
+Commands:
+- policy
+- grant
+- push
+IsTopLevel: false
+IsTemplate: false
+ShowPerDefault: true
+SectionType: GeneralTopic
+---
+`user` tells a page "
+8,2026-12-01T01:12:37.256Z,22,0.7,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/doc/topics && sed -n 200,265p 25-capability-user.md; grep -n -i ""invite"" 03-access-control.md | head -40",4407,False,"## Rules
+
+- **Store ids, never names or emails.** Names change and differ per scope.
+- **Names are other people's input.** Set them with `textContent`.
+- **Not a security boundary.** Every viewer gets the same HTML; hide data with
+  `db` rules, not by checking `user` in the page.
+- **Guests are real viewers.** A store granted to `@guest` (or opened by a
+  link) gives anonymous visitors a `vis_…` i"
+9,2026-12-01T01:12:39.616Z,25,0.8,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/doc/topics && sed -n 340,420p 03-access-control.md; grep -n -i ""guest"" 03-access-control.md | head -40",6487,False,"invitation that gave it. `ISSUER` is whose authority it spends: whoever ran
+`grant set` (for an invitation's grant, the invitation's maker; for the kernel's,
+`system`). A grant counts only while its issuer still holds the level it
+gave on that store (at most `admin`), so when Ada, an admin of `notes` by
+a grant, gives Bob `view` and later loses her own grant, Bob's `view` stops
+counting too; if sh"
+10,2026-12-01T01:12:42.805Z,28,0.5,Bash,cd /home/manuel/code/wesen/slop-worktrees/slop3-030/apps && ls -la examples/guestbook pinboard bench grove; cat examples/guestbook/app.json examples/guestbook/actor.js 2>/dev/null; ls examples/guestbook/*,4103,False,"bench:
+total 7240
+drwxrwxr-x  3 manuel manuel    4096 Nov 30 20:11 .
+drwxrwxr-x 27 manuel manuel    4096 Nov 30 20:11 ..
+-rw-rw-r--  1 manuel manuel   39225 Nov 30 20:11 actor.js
+-rw-rw-r--  1 manuel manuel  502617 Nov 30 20:11 app.js
+-rw-rw-r--  1 manuel manuel     234 Nov 30 20:11 app.json
+-rw-rw-r--  1 manuel manuel 5968583 Nov 30 20:11 checker.js
+-rw-rw-r--  1 manuel manuel   43420 Nov 30 20:1"
+11,2026-12-01T01:12:57.551Z,43,0.4,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/doc/topics && grep -n """" 24-capability-slop.md | sed -n 1,400p | grep -v ""^\s*$"" | head -250",11194,False,"1:---
+2:Title: ""The slop capability: the actor, bound stores and the visitor from a page""
+3:Slug: ""capability-slop""
+4:Short: ""slop's own page API: call(action, args) on the store's actor, read stores bound by alias, list stores of a type, visitor(), signIn(); what a page may and may not do, and its errors.""
+5:Topics:
+6:- apps
+7:- pages
+8:- capabilities
+9:- actors
+10:Commands:
+11:- call
+12:- bind
+1"
+12,2026-12-01T01:13:01.644Z,47,0.6,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && ls apps/pinboard/test apps/grove/test apps/pinboard/js apps/pinboard/verbs; cat apps/pinboard/app.json; head -60 apps/pinboard/test/*.js | head -120; grep -rn ""apps/pinboard\|apps/examples/guestbook\|apps/chat"" --include=*.go -l . | head; cat Makefile | grep -n -i ""test\|node"" | head -20",6735,False,"apps/grove/test:
+ops.test.cjs
+testdata
+
+apps/pinboard/js:
+agent.js
+apps.js
+board.js
+dsl.js
+frame.js
+frames.js
+main.js
+presence.js
+render.js
+steps.js
+store.js
+
+apps/pinboard/test:
+agent.test.js
+core.test.js
+frames.test.js
+harness.js
+render.test.js
+source.test.js
+steps.test.js
+
+apps/pinboard/verbs:
+board.js
+clip.js
+coll.js
+{
+  ""title"": ""Pinboard"",
+  ""type"": ""pinboard"",
+  ""page"": ""index.html"",
+  ""act"
+13,2026-12-01T01:13:04.089Z,49,0.4,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -rln ""pinboard/test\|node --test\|apps/pinboard\|apps/examples"" --include=*.go . | head; ",42,False,(eval):1: no matches found: --include=*.go
+14,2026-12-01T01:13:06.246Z,51,0.7,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -rln -e ""pinboard/test"" -e ""node --test"" -e ""apps/pinboard"" -e ""apps/examples"" --include='*.go' . | head -20",82,False,"pkg/host/examples_test.go
+pkg/host/pinboard_verbs_test.go
+pkg/host/harness_test.go"
+15,2026-12-01T01:13:08.758Z,54,0.6,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -n ""node\|apps/"" pkg/host/examples_test.go | head -40; grep -n ""func \|node"" pkg/host/harness_test.go | head -40; wc -l pkg/host/examples_test.go",2259,False,"16:// P3 exit: apps/examples/journal works — drafts per person through a view that
+157:// P3 exit: apps/examples/guestbook — a guest signs through the page.
+44:func newHarness(t *testing.T) *harness {
+51:func newHarnessWith(t *testing.T, change func(*config.Config)) *harness {
+89:func (h *harness) browser() *browser {
+94:func (b *browser) do(method, path, host string, body io.Reader, hdr map[strin"
+16,2026-12-01T01:13:11.047Z,56,0.3,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && sed -n 150,194p pkg/host/examples_test.go; sed -n 360,460p pkg/host/harness_test.go; grep -rln ""agent"" pkg/host/*_test.go | head",5898,False,"		t.Fatalf(""delivered more than once: %v"", b)
+	}
+	if seen := h.call(admin, ""docs.ls"", map[string]any{""store"": ""counter"", ""coll"": ""seen""}).([]any); len(seen) != 4 {
+		t.Fatalf(""seen = %v"", seen)
+	}
+}
+
+// P3 exit: apps/examples/guestbook — a guest signs through the page.
+func TestGuestbookExample(t *testing.T) {
+	h := newHarness(t)
+	admin := h.tokenFor(""admin@example.com"", ""read"", ""write"", ""admin"")
+"
+17,2026-12-01T01:13:15.616Z,61,0.3,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -rn '""node""' --include='*_test.go' . | head; grep -n ""func Test\|llm\|fake"" pkg/host/agent_test.go | head -40",517,False,"pkg/host/apptypes_test.go:80:	out, err := exec.Command(""node"", tsc, ""-p"", filepath.Join(dir, project)).CombinedOutput()
+pkg/host/apptypes_test.go:165:	if _, err := exec.LookPath(""node""); err != nil {
+pkg/host/apptypes_test.go:168:	out, err := exec.Command(""node"", ""--input-type=module"", ""-e"", `
+9:	""github.com/go-go-golems/slop-computer/pkg/llm""
+15:func TestPageAgentSession(t *testing.T) {
+18:	h.a.S"
+18,2026-12-01T01:13:17.510Z,63,0.5,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && sed -n 1,140p pkg/host/agent_test.go",3187,False,"package host
+
+import (
+	""encoding/json""
+	""strings""
+	""testing""
+	""time""
+
+	""github.com/go-go-golems/slop-computer/pkg/llm""
+)
+
+// SLOP3-025: a page declares agent; it is granted like sample (the sample
+// policy for the audience); a session's messages are charged to the
+// person's LLM budget, round by round.
+func TestPageAgentSession(t *testing.T) {
+	h := newHarness(t)
+	admin := h.tokenFor(""admin@exa"
+19,2026-12-01T01:13:20.361Z,66,1.4,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/doc/topics && sed -n 20,140p 20-page-runtime.md",5964,False,"SectionType: GeneralTopic
+---
+An app's pages talk to slop through one global object, `window.claude`. A
+page asks for a **capability** by name with `claude.use(name)` and gets
+either an API object or `null`. Everything a page does to the server (read
+and write documents, upload files, call the actor, ask a model) goes through
+an object it got this way. This page explains where that object comes fr"
+20,2026-12-01T01:13:21.467Z,67,0.3,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/doc/topics && grep -n ""^#\|ctx\.\|requires\|limit\|rate"" 40-actors.md | head -100",6424,False,"4:Short: ""Write actor.js: actions with requires, ctx, documents and SQL, migrations, alarms, reactors, HTTP routes, calls to other stores and sample with tools.""
+44:## The module shape
+55:  actions: { /* name: { requires, run(ctx, args) } */ },
+80:app-verbs` (more actions, routes and alarms); the two are separate examples:
+95:      requires: 'interact',
+98:        if (!name) ctx.fail('invalid_argu"
+21,2026-12-01T01:13:23.698Z,69,0.3,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/doc/topics && sed -n 527,560p 40-actors.md; grep -n ""where\|query"" 40-actors.md | head",2807,False,"## The JavaScript dialect
+
+Actors run on goja, an ECMAScript engine in Go, not Node.js or a browser.
+
+- **Available:** ES2020-level syntax (classes with private fields,
+  `async`/`await`, optional chaining, `??`, `??=`, BigInt, regex lookbehind
+  and named groups, `Array.prototype.at`, `replaceAll`), `Promise`, `Proxy`,
+  `Reflect`, `Symbol`, `JSON`, `Math`, `Date`, `console.log/info/warn/error`
+ "
+22,2026-12-01T01:13:26.989Z,72,0.9,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -n ""db\.\(collection\|doc\)"" apps/pinboard/actor.js | head -10; grep -rn ""where("" apps/*/actor.js | head -5",1383,False,"15:  return db.collection(coll).get().docs.map(d => d.data());
+18:  return { clips: byId(readAll('clips')), apps: byKey(readAll('apps'), 'name'), collections: byKey(readAll('colls'), 'name'), records: byId(readAll('records')), meta: (db.doc('board/meta').get().data() || {}) };
+27:    get: (store, id) => { const s = db.doc(C.pathOf(store, id)).get(); return s.exists ? s.data() : undefined; },
+28:  "
+23,2026-12-01T01:13:30.596Z,76,0.7,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/doc/topics && grep -n -i ""guest\|budget"" 50-llm-access.md | head -30",2237,False,"4:Short: ""The llm table (people, groups, @store, one store), monthly budgets, the sample policy cell, how a model call is decided, and checking it with slop sample run.""
+9:- budgets
+16:- budget
+27:- **May this person spend, and is budget left?** That is the person's
+28:  **LLM access**, a row in the `llm` table with an optional monthly token budget
+29:  (`slop llm set @member on --budget 200000`)."
+24,2026-12-01T01:14:04.912Z,110,0.5,Bash,cd /home/manuel/code/wesen/slop-computer/ttmp/2026 && ls -d */*/SLOP3-029* */*/SLOP3-027*; cat */*/SLOP3-029*/scripts/04-live/live.sh; cat */*/SLOP3-027*/scripts/12-g3a/approve-device.sh,4945,False,"11/28/SLOP3-027--grove-on-slop-research-labs-for-agents-porting-the-grove-workbench
+11/29/SLOP3-029--eval-in-worker-processes-memory-and-cpu-limits-no-secrets-slots-p1w
+#!/usr/bin/env bash
+# SLOP3-029 live check: a built slop serve --local on a free port with a throwaway data dir; the CLI
+# logged in as a member (bob, read+write, through the device flow, approved over HTTP as in SLOP3-027's
+# scri"
+25,2026-12-01T01:14:07.787Z,113,0.7,Bash,cd /home/manuel/code/wesen/slop-worktrees/slop3-030/apps && cat examples/guestbook/index.html examples/guestbook/style.css; head -30 pinboard/index.html; head -40 pinboard/style.css,7590,False,"<!doctype html>
+<html lang=""en"">
+<head>
+<meta charset=""utf-8"">
+<meta name=""viewport"" content=""width=device-width, initial-scale=1"">
+<title>Guestbook</title>
+<link rel=""stylesheet"" href=""style.css"">
+</head>
+<body>
+<h1>Guestbook</h1>
+<form id=""f""><input name=""text"" placeholder=""Say something"" autocomplete=""off"" maxlength=""500""><button>Sign</button></form>
+<p id=""msg"" role=""status""></p>
+<ul id=""entri"
+26,2026-12-01T01:14:11.124Z,116,7.9,Bash,"docmgr doc add --ticket SLOP3-030 --doc-type reference --title ""Diary: building the chat app"" 2>&1 | tail -3; ls ttmp/2026/11/30/SLOP3-030*/reference/",190,False,"created ttmp/2026/11/30/SLOP3-030--chat-room-app-multi-participant-chat-with-an-llm-agent-bot-names-invite-links/reference/01-diary-building-the-chat-app.md
+01-diary-building-the-chat-app.md"
+27,2026-12-01T01:14:51.664Z,157,0.3,Write,/home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/chat.js,162,False,File created successfully at: /home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/chat.js (file state is current in your context — no need to Read it back)
+28,2026-12-01T01:14:55.579Z,161,0.8,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && ls .github/workflows 2>/dev/null && grep -n ""node\|test"" .github/workflows/*.yml | head -20; grep -rn ""node --test"" Makefile apps/*/README.md 2>/dev/null | head",410,False,"publish-image.yaml
+(eval):1: no matches found: .github/workflows/*.yml
+apps/grove/README.md:121:| `test/ops.test.cjs` | `node --test apps/grove/test/ops.test.cjs`; the server tests are `pkg/host/grove_test.go`, `grove_g1_test.go`, `grove_g2_test.go`, `grove_g3a_test.go` (the page's protocol) and `grove_g3b_test.go` (the assistant's tagged calls); the sandbox's are `web/sandbox/test/` (`make sandbo"
+29,2026-12-01T01:15:10.353Z,176,0.2,Write,/home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/actor.js,163,False,File created successfully at: /home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/actor.js (file state is current in your context — no need to Read it back)
+30,2026-12-01T01:15:13.902Z,179,0.7,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -rn '""fail""' --include='*.go' pkg | head -5",78,False,"pkg/actor/actor.go:1036:	_ = o.Set(""fail"", func(code, msg string) goja.Value {"
+31,2026-12-01T01:15:16.415Z,182,0.9,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && sed -n 1030,1050p pkg/actor/actor.go; grep -n ""func codeOf\|knownCodes\|validCode"" -r pkg/actor | head",530,False,"	_ = o.Set(""needAudience"", func(aud string) goja.Value {
+		if !sysdb.InGroup(ev.visitor.Audience, aud) {
+			a.throw(fail(""audience_required"", ""this is for %ss"", aud))
+		}
+		return goja.Undefined()
+	})
+	_ = o.Set(""fail"", func(code, msg string) goja.Value {
+		a.throw(fail(code, ""%s"", msg))
+		return goja.Undefined()
+	})
+	_ = o.Set(""log"", func(call goja.FunctionCall) goja.Value {
+		a.log(""log"", joinAr"
+32,2026-12-01T01:15:20.235Z,185,0.9,Bash,"mkdir -p /home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/test && cat > /home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/app.json <<'EOF'
+{
+  ""title"": ""Chat"",
+  ""type"": ""chat"",
+  ""page"": ""index.html"",
+  ""actor"": ""actor.js"",
+  ""capabilities"": {
+    ""db"": { ""rules"": [
+      { ""path"": ""room"", ""read"": ""view"", ""write"": ""admin"" },
+      { ""path"": ""people"", ""read"": ""view"", ""write"": ""self"" },
+      { ""path"": ""messages"", ""read"": ""view"", ""write"": ""self"" }
+    ] },
+    ""user"": {},
+    ""agent"": {}
+  }
+}
+EOF",31,False,(Bash completed with no output)
+33,2026-12-01T01:15:49.995Z,215,16.4,Write,/home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/index.html,165,False,File created successfully at: /home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/index.html (file state is current in your context — no need to Read it back)
+34,2026-12-01T01:16:06.308Z,231,0.1,Write,/home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/style.css,164,False,File created successfully at: /home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/style.css (file state is current in your context — no need to Read it back)
+35,2026-12-01T01:16:48.031Z,273,0.2,Write,/home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/app.js,161,False,File created successfully at: /home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/app.js (file state is current in your context — no need to Read it back)
+36,2026-12-01T01:16:52.336Z,278,37.0,Edit,/home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/app.js,171,False,The file /home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/app.js has been updated successfully. (file state is current in your context — no need to Read it back)
+37,2026-12-01T01:17:29.090Z,314,0.3,Write,/home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/test/chat.test.js,172,False,File created successfully at: /home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/test/chat.test.js (file state is current in your context — no need to Read it back)
+38,2026-12-01T01:17:30.879Z,316,0.8,Bash,cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && node --test apps/chat/test/ 2>&1 | tail -40,999,False,"node:internal/modules/cjs/loader:1520
+  throw err;
+  ^
+
+Error: Cannot find module '/home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/test'
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1517:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1071:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1095:10)
+    at resolveForCJSWithHo"
+39,2026-12-01T01:17:33.750Z,319,0.9,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && node --test apps/chat/test/chat.test.js 2>&1 | grep -v ""^ℹ\|duration_ms"" | grep -B2 -A25 ""not ok\|✖"" | head -60; node --test apps/chat/test/chat.test.js 2>&1 | grep ""^ℹ""",100,False,"ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 329.000925"
+40,2026-12-01T01:17:40.396Z,326,0.5,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -rhn '""db\.[a-z]*""' pkg/host/*_test.go | head -5; grep -rn ""invite.new\|invite_invalid"" pkg/host/*_test.go | head -8; grep -n ""func (h \*harness) site\|type site\|func newSite\|Jar"" pkg/host/harness_test.go | head",2270,False,"71:	if d := result(t, rpc(g, vg, ""db.get"", map[string]any{""path"": ""picks/"" + day})); d[""exists""] != true {
+148:	if out := rpc(g, v, ""db.write"", map[string]any{""path"": ""items/a"", ""op"": ""set"", ""body"": map[string]any{""x"": 1}}); out[""error""] != nil {
+173:	if out := rpc(g, v, ""db.get"", map[string]any{""path"": ""items/a""}); out[""error""] != nil {
+180:	if out := rpc(g, v, ""db.write"", map[string]any{""path"": "
+41,2026-12-01T01:17:42.140Z,327,0.5,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && sed -n 125,200p pkg/host/access_test.go",3710,False,"	// Nobody may open it yet.
+	g := h.site(live)
+	if st, _ := openView(g, live, ""/notes"", """"); st != 401 {
+		t.Fatalf(""closed store: %d"", st)
+	}
+	l := h.call(admin, ""invite.new"", map[string]any{""store"": ""notes"", ""level"": ""interact"", ""hours"": 720, ""url"": ""http://"" + live + ""/notes""}).(map[string]any)
+	token := l[""secret""].(string)
+	if !strings.HasSuffix(l[""url""].(string), ""/notes?k=""+url.QueryEscape("
+42,2026-12-01T01:17:44.798Z,330,0.3,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -rhno 'rpc([a-z]*, [a-z]*, ""[a-z.A-Z]*""' pkg/host/*_test.go | sed 's/.*""\(.*\)""/\1/' | sort | uniq -c | sort -rn | head -30",276,False,"     26 slop.call
+     25 db.get
+     17 db.write
+     10 db.subscribe
+      8 db.query
+      5 files.list
+      2 slop.stores
+      2 sample.limits
+      2 room.presence
+      2 files.read
+      2 assets.list
+      1 user.search
+      1 permissions.state
+      1 agent.limits"
+43,2026-12-01T01:17:46.721Z,332,0.8,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -rn '""user\.me""\|""slop.visitor""\|case ""user\.' pkg --include=*.go | grep -v _test | head",42,False,(eval):1: no matches found: --include=*.go
+44,2026-12-01T01:17:49.007Z,334,0.3,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -rn -e '""user\.me""' -e '""slop\.visitor""' -e '""user\.id""' pkg | grep -v _test | head",31,False,(Bash completed with no output)
+45,2026-12-01T01:17:50.986Z,336,0.5,Bash,cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -rn 'visitor' pkg/host/rt*.go 2>/dev/null | head; ls pkg/host | head -80 | tr '\n' ' ',1567,False,"(eval):1: no matches found: pkg/host/rt*.go
+access_test.go actor_bench_test.go actor_db_test.go actor_host_test.go actor_runtime_test.go actors_test.go actor_tools_test.go actor_types_test.go agent_test.go appcode_files_test.go apptypes_test.go argschema_test.go authority_test.go auth_test.go authz_test.go backoffice_app_test.go bench_test.go billing.go blocks_site_libs_test.go blocks_site_publish"
+46,2026-12-01T01:18:17.976Z,363,0.2,Write,/home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/host/chat_test.go,166,False,File created successfully at: /home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/host/chat_test.go (file state is current in your context — no need to Read it back)
+47,2026-12-01T01:18:20.100Z,365,23.2,Bash,cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && GOWORK=off go test -tags sqlite_fts5 -count=1 -run TestChatApp ./pkg/host/ 2>&1 | tail -30,237,False,"--- FAIL: TestChatApp (0.39s)
+    chat_test.go:160: bea reopens: 403 map[error:map[code:invite_invalid message:this invitation has expired, was used up or was revoked]]
+FAIL
+FAIL	github.com/go-go-golems/slop-computer/pkg/host	0.496s
+FAIL"
+48,2026-12-01T01:18:47.549Z,393,0.7,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -rn ""was used up or was revoked"" pkg | grep -v _test | head",316,False,"pkg/doors/pages/live.go:301:			httpx.Fail(w, 403, ""invite_invalid"", ""this invitation has expired, was used up or was revoked"")
+pkg/doors/pages/assets/shell.js:100:    if (body.error?.code === ""invite_invalid"") { link = """"; return say(""This link has expired, was used up or was revoked."", here(), ""Try without it""); }"
+49,2026-12-01T01:18:50.261Z,395,0.6,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && sed -n 270,320p pkg/doors/pages/live.go; sed -n 85,110p pkg/doors/pages/assets/shell.js",3085,False,"		m := res.m.Mount
+		out := map[string]any{""error"": map[string]string{""code"": ""no_instance"", ""message"": ""nothing is here yet""}, ""create"": m.CreateApp != """"}
+		if m.CreateApp != """" && p.ID() != """" && s.K.Access.In(ctx, p, access.Group(m.CreateAudience)) {
+			out[""mayCreate""] = true
+		}
+		httpx.JSON(w, 404, out)
+		return
+	}
+	if err != nil {
+		httpx.Fail(w, 404, ""not_found"", ""nothing is mounted here"""
+50,2026-12-01T01:18:55.787Z,401,0.7,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -rn ""func (s \*Door) redeemInvite"" -A30 pkg/doors/pages/ | head -45; grep -n ""replaceState\|k="" pkg/doors/pages/assets/shell.js | head",2480,False,"pkg/doors/pages/siteinvites.go:76:func (s *Door) redeemInvite(ctx context.Context, storeID, secret string, p access.Principal) error {
+pkg/doors/pages/siteinvites.go-77-	row, err := s.Registry.StoreByID(ctx, storeID)
+pkg/doors/pages/siteinvites.go-78-	if err != nil {
+pkg/doors/pages/siteinvites.go-79-		return err
+pkg/doors/pages/siteinvites.go-80-	}
+pkg/doors/pages/siteinvites.go-81-	have := s.K.A"
+51,2026-12-01T01:18:58.102Z,403,0.7,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -rn ""func (.*) RedeemInvite"" -A50 pkg | grep -v _test | head -70",2756,False,"pkg/registry/invites.go:120:func (d *Registry) RedeemInvite(ctx context.Context, store, secret, subject, have string) (string, bool, error) {
+pkg/registry/invites.go-121-	var id string
+pkg/registry/invites.go-122-	wrote := false
+pkg/registry/invites.go-123-	err := d.Tx(ctx, func(tx *sql.Tx) error {
+pkg/registry/invites.go-124-		now := d.NowMs()
+pkg/registry/invites.go-125-		var level, issuer strin"
+52,2026-12-01T01:19:12.986Z,418,11.8,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && python3 - <<'EOF'
+p='pkg/host/chat_test.go'
+s=open(p).read()
+s=s.replace('''	ga, va := open(""bea"")
+	gb, vb := open(""cy"")
+''','''	ga, va := open(""bea"")
+	// Opening the link again, while it has uses left, uses nothing.
+	if st, v := openView(ga, live, ""/lobby"", secret); st != 200 || v[""level""] != ""interact"" {
+		t.Fatalf(""bea reopens the link: %d %v"", st, v)
+	}
+	gb, vb := open(""cy"")
+	if l := h.call(admin, ""invite.ls"", map[string]any{""store"": ""lobby""}).([]any); l[0].(map[string]any)[""used""] != float64(2) {
+		t.Fatalf(""invite = %v"", l[0])
+	}
+''')
+s=s.replace('''	// The invite let in two people; bea opening it again uses nothing; a
+	// third person is refused.
+	if st, v := openView(ga, live, ""/lobby"", secret); st != 200 || v[""level""] != ""interact"" {
+		t.Fatalf(""bea reopens: %d %v"", st, v)
+	}
+''','''	// The invite let in two people and is used up. A third person is
+	// refused. So is bea when she brings the used-up link again (the
+	// registry checks ""used up"" before ""already let in""); the shell then
+	// offers ""Try without it"", which opens her room from her grant.
+	if st, v := openView(ga, live, ""/lobby"", secret); st != 403 || v[""error""].(map[string]any)[""code""] != ""invite_invalid"" {
+		t.Fatalf(""bea brings the used-up link: %d %v"", st, v)
+	}
+	if st, v := openView(ga, live, ""/lobby"", """"); st != 200 || v[""level""] != ""interact"" {
+		t.Fatalf(""bea reopens without the link: %d %v"", st, v)
+	}
+''')
+open(p,'w').write(s)
+EOF
+GOWORK=off go test -tags sqlite_fts5 -count=1 -run TestChatApp ./pkg/host/ 2>&1 | tail -10",58,False,ok  	github.com/go-go-golems/slop-computer/pkg/host	0.461s
+53,2026-12-01T01:19:29.302Z,434,4.3,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && gofmt -l pkg/host/chat_test.go; GOWORK=off go vet -tags sqlite_fts5 ./pkg/host/ 2>&1 | tail -3; git add apps/chat pkg/host/chat_test.go && git commit -q -m ""apps/chat: a chat room with an @llm bot on the agent capability
+
+Messages and names go through the actor (people and messages are
+write: self), so a message's author is always the caller; the asker's
+page runs its agent session and streams the answer into the bot reply,
+which only the asker may fill in. Node tests for the rules and the page
+controller; TestChatApp covers invites with a use limit, names, the
+rules, botUpdate ownership and a guest's agent session on the fake engine.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"" && git log --oneline -1",71,False,4184da2 apps/chat: a chat room with an @llm bot on the agent capability
+54,2026-12-01T01:19:35.231Z,440,0.7,Bash,cd /home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-030*/reference && cat 01-diary-building-the-chat-app.md,712,False,"---
+Title: 'Diary: building the chat app'
+Ticket: SLOP3-030
+Status: active
+Topics:
+    - slop
+    - llm
+    - agent
+    - apps
+DocType: reference
+Intent: long-term
+Owners: []
+RelatedFiles: []
+ExternalSources: []
+Summary: """"
+LastUpdated: 2026-11-30T20:14:18.995667927-05:00
+WhatFor: """"
+WhenToUse: """"
+---
+
+# Diary: building the chat app
+
+## Goal
+
+<!-- What is the purpose of this reference document? --"
+55,2026-12-01T01:20:28.716Z,494,0.7,Bash,"cd /home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-030*/reference && python3 - <<'PYEOF'
+import re
+p='01-diary-building-the-chat-app.md'
+s=open(p).read()
+head=s.split('# Diary: building the chat app')[0]
+body = r'''# Diary: building the chat app
+
+## Goal
+
+Build `apps/chat`: a multi-participant chat room where people join through an admin-made invite link (with a use limit), set their own display name, and address an LLM bot with `@llm`, using the `agent` page capability. Worktree `/home/manuel/code/wesen/slop-worktrees/slop3-030`, branch `task/slop3-030-chat-app`.
+
+## Step 1: Reading the platform, choosing the actor for writes, building the app and its tests
+
+I read the help pages named in the brief (building apps, manifest, page runtime, db, user, room, agent, sample, llm-access, access-control) and the guestbook, pinboard and grove apps, then built the app in one pass: a shared rules module (`chat.js`, loaded by the page, the actor and node), an actor with three actions, a page controller with no DOM (`createRoom` in `app.js`) plus a small DOM view, node tests, and a Go host test. All 15 node tests and `TestChatApp` passed on their first run, apart from one assertion about re-opening a used-up invite, which turned out to be a real platform behaviour (below).
+
+The one deliberate deviation from the agreed design: messages and names are **not** written by the page under document rules; they are written by the store's **actor** through actions (`setName`, `post`, `botUpdate`), and the rules make `people` and `messages` `write: ""self""` (only the actor writes them). The rule language cannot say ""a person may create documents in a shared collection but only edit their own"": `{self}` may only be the **last** segment of a rule path, so it can express `people/<my id>` but not `messages/<msg id>` owned by me. With page writes under rules, any participant could edit or delete anyone's message. With the actor, the author of every message is `ctx.visitor.id`, never what the page claims, and only the asker can fill in a bot reply. This is the documented way (""the way to say 'only through an action'"", capability-db; guestbook's `sign`).
+
+### Prompt Context
+**User prompt (verbatim):** ""create a simple multi-participant chat with a llm chat bot you can address with @llm, use the 'agent' framework. allow the people joining to set their name""
+(Context from just before, as relayed by the coordinator: the user asked whether they could, as an admin, create an invite link that gives people access to an app with LLM access, only via that link, with the link stopping after 5 uses; answer: yes with `slop invite new <store> --level interact --uses 5 --hours …`, `slop policy set <app> sample @guest on`, `slop llm set @guest on --budget N`.)
+Later addition from the user (via the coordinator): keep a running ""## Friction log"" at the end of this diary for SLOP3-031 (playbook / doc improvements).
+**Assistant interpretation:** a plain chat app in `apps/chat`, names stored per visitor, `@llm` answered by the asker's agent session with the room transcript as context, streamed into the room for everyone; tested with node tests, a Go host test and a local e2e with two browsers.
+**Inferred user intent:** a small, real app to hand to a few invited people, and a worked example of the invite + guest LLM access path.
+**Commit (code):** 4184da2 — ""apps/chat: a chat room with an @llm bot on the agent capability""
+
+### What I did
+- `apps/chat/app.json`: `db` rules `room` (read view, write admin), `people` and `messages` (read view, write self); `user: {}` (needed for `ctx.visitor.id` and `user.me()`); `agent: {}`; `actor: actor.js`; `type: chat`.
+- `apps/chat/chat.js`: UMD module (window.ChatCore / `module.exports`, also `require('./chat.js')` in the goja actor): `cleanName` (1–32 chars, one line, reserved `llm`/`bot`/`system`/`admin`), `nameKey`, `cleanText` (≤ 2000 chars, keeps newlines), `mentionsLlm` (word-boundary `@llm`), `messageId` (9 base-36 digits of ms + 6 random), `utf8Bytes` (no TextEncoder in goja), `buildContext` (last 50 messages, ≤ 32 KiB, cut from the oldest end), `SYSTEM` prompt, `promptFor`, `explainError`, `unavailableReason`, `throttle` (injectable clock), `inFlight` (pending/streaming and updated < 90 s ago), `hue`.
+- `apps/chat/actor.js`: `setName` (unique case-insensitive name via a `where('key','==',…)` query), `post` (needs a name; 30 messages/minute per person; with `bot: true` and an `@llm` mention also creates the `kind: 'llm'` reply `pending`, refusing `run_active` if the caller already has one in flight), `botUpdate` (only `askedBy === caller`, only `kind: 'llm'`, refuses after `done`/`failed`, text ≤ 16000).
+- `apps/chat/app.js`: `createRoom({db,user,slop,agent})` — subscriptions to `room/meta`, `people`, `messages` (orderBy at desc, limit 200, reversed); `send` posts and, for a reply, `ask()` opens the session `chat:room:default` (system prompt fixed there), sends `""<name>: <text>""` with `context` = `buildContext(...)`, pushes `onText` through a 400 ms throttle into serialised `botUpdate` calls, then `done` (or `failed` with a plain reason). `mount()` draws a keyed message list, name chip + first-visit name dialog, composer (Enter sends, Shift+Enter newline, autogrow), local notices, autoscroll when at the bottom, a 15 s re-render so abandoned replies turn ""interrupted"".
+- `apps/chat/index.html`, `style.css`: one column, max 52rem, `100dvh`, dark mode via `prefers-color-scheme`, phone breakpoint at 480 px.
+- `apps/chat/test/chat.test.js` (node): rules + controller with fakes (15 tests).
+- `pkg/host/chat_test.go` `TestChatApp`: push, store, mount, `policy.set sample @guest on`, `llm.set @guest on --budget 50000`, `invite.new --uses 2`; two guests join, names (required, unique, not `llm`), author stamping, direct `db.write` to `messages/…` and `people/…` refused, bot reply ownership and finality, a guest's agent session on `llm.Fake`, invite use counting.
+
+### Why
+- Actor instead of rules: see above; the cost is one actor turn per streamed update (every 400 ms per active reply), which the actor limits (256 queued events, 5 s per turn) easily absorb for a small room.
+- Names in `people/<id>` instead of `user` profile names: guests have no names (`""Guest""`), and the brief asked people to choose their own.
+- Name uniqueness and the reserved `llm` name: otherwise anyone could call themselves ""llm"" and post text that looks like the bot.
+- I left out `room` (presence/typing): the brief said keep it simple; a people count from `people` is enough.
+- `sample` is not declared: the fallback would duplicate the bot path and the brief says `agent`; when `agent` is null the chat works and `@llm` explains why.
+
+### What worked
+- `node --test apps/chat/test/chat.test.js`: `tests 15 / pass 15` on the first run.
+- `GOWORK=off go test -tags sqlite_fts5 -count=1 -run TestChatApp ./pkg/host/` → `ok … 0.461s` after one assertion change.
+- The actor's `require('./chat.js')` of a UMD file worked first time in goja (padStart, Set, arrow functions all fine).
+- Invited guests get the `agent` capability in `caps` with `policy sample @guest on` + `llm @guest on`, and their session answers on `llm.Fake` (`echo: Bea: @llm hi`).
+
+### What didn't work
+- `node --test apps/chat/test/` (a directory) failed: `Error: Cannot find module '/home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat/test'` — Node 24 treats a directory argument as a module; `node --test apps/chat/test/chat.test.js` works.
+- First `TestChatApp` run: `chat_test.go:160: bea reopens: 403 map[error:map[code:invite_invalid message:this invitation has expired, was used up or was revoked]]`. Bea, already let in by the invite, opened the same `?k=` link again **after** the second person had used it up. `pkg/registry/invites.go` `RedeemInvite` selects the invite with `AND (max_uses IS NULL OR used < max_uses)` before the ""already holds the level, adds nothing"" check, so a used-up link is refused even to someone it already let in. While uses remain, re-opening uses nothing (now asserted). I did **not** patch it (not obviously a bug: ""used up"" could be read as ""dead""); the test now documents the current behaviour, and the shell's ""Try without it"" button opens the room from the person's existing grant. The shell also strips `?k=` from the address bar after the first open (`shell.js` line ~34), so a reload is fine; only re-clicking the original link hits it.
+
+### What I learned
+- `{self}` is only allowed as the last rule segment; ""own documents inside a shared collection"" needs an actor.
+- `ctx.fail(code, msg)` passes any code through (`pkg/actor/actor.go` `fail`), so `run_active`/`resource_exhausted` reach the page as `e.code`.
+- Page `db` writes are per document with last-writer-wins; actor turns are atomic, so `post` creates the message and the pending reply in one commit.
+
+### What was tricky to build
+- Streaming into a shared document: `onText` fires per delta; throttling alone is not enough because two `slop.call`s in flight could commit out of order, letting an older text land after `done`. `update()` chains every `botUpdate` on one promise queue, and the final `done`/`failed` waits for the queue; `throttle.cancel()` drops a pending streaming update before the final write. The actor also refuses any update after `done`/`failed` (`conflict`, ignored by the page).
+- Abandoned replies: if the asker closes the tab mid-answer, nobody writes the reply again. `inFlight()` treats a reply not updated for 90 s as interrupted: the page shows ""No answer: interrupted (the asker left the page)"" and the actor no longer counts it against the one-in-flight rule.
+
+### What warrants a second pair of eyes
+- What a hostile participant can still do (all through the actor's actions, as themselves):
+  - Write any text into a bot reply **they** asked for (the page runs the agent, so the server cannot tell the model's words from the asker's). The UI always shows ""asked by <name>"" on bot replies.
+  - Create a pending reply and never fill it (shows ""thinking…"" for 90 s, then ""interrupted"").
+  - Post up to 30 messages a minute each up to 2000 characters, and change their name as often as they like (names are unique, so they cannot take someone else's current name, but they can take a name someone just gave up).
+  - Fill the store: no pruning; the store limit is 25,000 documents (`quota_exceeded`).
+  - Members (not guests) can call the actions from the CLI (`slop call`) — same rules apply.
+- The page reads `messages` with `orderBy('at','desc').limit(200)`: an unindexed scan per change; fine for thousands, not for the 25k ceiling.
+
+### What should be done in the future
+- Decide whether a used-up invite should still open for the people it already let in (registry `RedeemInvite`), or reword the shell message.
+- Optional: prune old messages in an alarm; presence via `room`.
+
+### Code review instructions
+- Start with `apps/chat/actor.js` (the security boundary), then `apps/chat/app.js` `ask()`/`update()`, then `chat.js`.
+- `node --test apps/chat/test/chat.test.js`; `GOWORK=off go test -tags sqlite_fts5 -count=1 -run TestChatApp ./pkg/host/`.
+
+### Technical details
+- Message: `messages/<9 base36 ms>-<6 random>` `{kind:'person', author, name, text, at}`; reply `{kind:'llm', author, askedBy, name, replyTo, text, status: pending|streaming|done|failed, error?, truncated?, at, updatedAt}`.
+- Person: `people/<vis_…|usr_…>` `{name, key, since, at}`.
+- Agent session key `chat:room:default` (sessions are per person per store already).
+
+## Friction log
+
+- **Can rules express ""own messages in a shared collection""?** Looked first: `slop help capability-db` (""Levels and rules""), `03-access-control.md`. Docs answered: **yes**, clearly — `{self}` only as the last segment, and capability-db says `write: ""self""` is ""the way to say 'only through an action'"". Guestbook's `sign` was the right template. Cost: ~3 tool calls. Would have saved a minute: a sentence in capability-db like ""a chat or comment list where people edit only their own entries needs an actor; see guestbook"".
+- **Is the actor `ctx.fail` code free-form?** Looked: `40-actors.md` lists five suggested codes. Docs: **partly** (no statement whether other codes pass). Read `pkg/actor/actor.go` (`fail`). Cost: 2 tool calls. Fix: say ""any code string reaches the caller as `e.code`"".
+- **How are app tests run?** Looked: Makefile, `apps/pinboard/test`, `pkg/host/examples_test.go`. Docs: **partly** — grove's README names `node --test …`; nothing says node app tests are not part of `go test ./...` and not in CI. Cost: ~5 tool calls. Fix: a ""Testing an app"" section in `building-apps` naming the two layers (node tests by hand, Go host tests via `appDir` + `rpc(... ""slop.call"" ...)` + `openView(..., invite)`) with a skeleton.
+- **`node --test <dir>`** failed with `Cannot find module …/apps/chat/test` (Node 24). Guessed the fix (pass the file). Cost: 1 call. Fix: grove's README already shows a file path; an app-testing doc should too.
+- **Host test helpers (`openView` with an invite, `rpc`, `appDir`, agent HTTP endpoints)**: copied from `access_test.go`, `examples_test.go`, `agent_test.go`. Worked first time. Cost: ~6 tool calls of reading. A short ""host test cookbook"" comment at the top of `harness_test.go` would make this one read.
+- **How a test learns a guest's visitor id**: no rpc for `user.me` used in tests and I didn't find the method name quickly (grep for `""user.me""` found nothing); worked around by reading `people` with `docs.ls` as admin. Cost: 3 calls.
+- **Re-opening a used-up invite** (`invite_invalid` for someone it already let in): docs (`access-control`, ""Invitations"") say ""Opening it again by someone it already let in uses nothing"" — true only while uses remain. Misleading by omission. Read `pkg/doors/pages/live.go`, `siteinvites.go`, `pkg/registry/invites.go`. Cost: ~5 calls. Fix: either the registry change or a doc sentence ""once used up, the link answers `invite_invalid` to everyone; people it let in open the page without it"".
+- **Worked well first try**: `require('./chat.js')` of a UMD file in the actor; `agent` granted to invited guests with `policy sample @guest` + `llm @guest`; `llm.Fake` answering a guest's session; the agent help page's API table and error table were enough to write `ask()` without reading source.
+'''
+open(p,'w').write(head+body)
+PYEOF",31,False,(Bash completed with no output)
+56,2026-12-01T01:20:34.722Z,500,8.9,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && GOWORK=off go build -tags sqlite_fts5 -o /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/slop ./cmd/slop && S=/tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad; $S/slop serve --help 2>&1 | grep -i -E ""llm|local|listen|host|data"" | head -20; grep -n -i ""local"" pkg/doc/topics/60-server-configuration.md | head -20",1793,False,"              --data    data directory (default ./data)                       
+            --listen    address to listen on (default 127.0.0.1:18300)        
+               --llm    model backend for sample: pi (Pi's models through     
+             --local    local sign-in form instead of OIDC (development)      
+              --test    test mode: the fake LLM unless --llm is given         
+  • s"
+57,2026-12-01T01:20:49.504Z,515,1.0,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && ls web/*/node_modules 2>/dev/null | grep -i playwright; ls /home/manuel/code/wesen/slop-computer/web/*/node_modules 2>/dev/null | grep -i playwright; npm ls -g 2>/dev/null | grep -i playwright; ls ~/.cache/ms-playwright 2>/dev/null; find /home/manuel/code/wesen/slop-computer/ttmp -name ""*.mjs"" -path ""*playwright*"" 2>/dev/null | head -3; grep -rl ""chromium.launch"" /home/manuel/code/wesen/slop-computer/ttmp 2>/dev/null | head -3",885,False,"(eval):1: no matches found: web/*/node_modules
+(eval):1: no matches found: /home/manuel/code/wesen/slop-computer/web/*/node_modules
+b
+chromium-1181
+chromium-1223
+chromium-1228
+chromium-1234
+chromium-1254
+chromium_headless_shell-1181
+chromium_headless_shell-1223
+chromium_headless_shell-1228
+chromium_headless_shell-1234
+chromium_headless_shell-1254
+ffmpeg-1011
+ffmpeg-1013
+mcp-chrome-profile
+/home/ma"
+58,2026-12-01T01:20:52.355Z,518,120.1,Bash,"head -15 /home/manuel/code/wesen/slop-computer/ttmp/2026/10/31/SLOP3-000*/sources/lab/test/ui.mjs; ls ~/.npm/_npx 2>/dev/null | head; find / -maxdepth 6 -type d -name ""playwright-core"" 2>/dev/null | head -5",1992,False,"import { chromium } from 'playwright';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+const root = process.argv[2] || 'dist', shots = process.argv[3] || 'test/shots';
+fs.mkdirSync(shots, { recursive: true });
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css' };
+const srv = http.createServer((q, r) "
+59,2026-12-01T01:22:53.485Z,639,0.0,ToolSearch,"{""query"": ""select:TaskStop""}",0,False,
+60,2026-12-01T01:22:54.574Z,640,0.0,TaskStop,"{""task_id"": ""bd238n8w1""}",529,False,"{""message"":""Successfully stopped task: bd238n8w1 (head -15 /home/manuel/code/wesen/slop-computer/ttmp/2026/10/31/SLOP3-000*/sources/lab/test/ui.mjs; ls ~/.npm/_npx 2>/dev/null | head; find / -maxdepth 6 -type d -name \""playwright-core\"" 2>/dev/null | head -5)"",""task_id"":""bd238n8w1"",""task_type"":""local_bash"",""command"":""head -15 /home/manuel/code/wesen/slop-computer/ttmp/2026/10/31/SLOP3-000*/sources"
+61,2026-12-01T01:22:56.410Z,642,0.4,Bash,"for d in ~/.npm/_npx/*/node_modules; do ls $d 2>/dev/null | grep -q ""^playwright$"" && echo $d && cat $d/playwright/package.json | grep '""version""'; done 2>/dev/null | head",436,False,"/home/manuel/.npm/_npx/420ff84f11983ee5/node_modules
+  ""version"": ""1.61.1"",
+/home/manuel/.npm/_npx/9833c18b2d85bc59/node_modules
+  ""version"": ""1.66.0-alpha-2026-11-18"",
+/home/manuel/.npm/_npx/86170c4cd1c5da32/node_modules
+  ""version"": ""1.61.0-alpha-1778188671000"",
+/home/manuel/.npm/_npx/aa1f6563a672b75d/node_modules
+  ""version"": ""1.60.0-alpha-1774999321000"",
+/home/manuel/.npm/_npx/bf080ee0960e194d"
+62,2026-12-01T01:23:06.085Z,651,1.2,Bash,"S=/tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad; for c in ""store new"" ""push"" ""mount set"" ""invite new"" ""policy set"" ""llm set""; do echo ""== $c""; $S/slop $c --help 2>&1 | sed -n '1,4p;/Flags/,/^$/p' | grep -v ""^\s*$"" | head -14; done",2243,False,"== store new
+error: unknown command ""store new"" for ""slop""
+If this is an app's alias, name a store after it (`slop pb <board> …`): the CLI asks
+the server which app that store runs. `slop on <store> …` works without an alias.
+== push
+  # push - Replace a store's tree with a folder and snapshot it onto a ref    
+  (only changed bytes are sent)                                               
+  ## Fla"
+63,2026-12-01T01:23:10.647Z,656,0.7,Bash,"S=/tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad; for c in ""store new"" ""mount set"" ""invite new"" ""policy set"" ""llm set""; do echo ""== $c""; bash -c ""$S/slop $c --help"" 2>&1 | sed -n '/^  # /p;/Arguments/,/Global/p' | grep -v ""^\s*$"" | head -22; done",460,False,"== store new
+  # new - Make a store; you become its owner.                                 
+== mount set
+  # set - Mount a store (or a :param naming stores) at host+path. A host is   
+== invite new
+  # new - Invite someone to a store: whoever opens the secret link gets view  
+== policy set
+  # set - Turn a policy cell on or off: app, capability (assets, sample,      
+== llm set
+  # set - Give a pe"
+64,2026-12-01T01:23:13.849Z,659,0.5,Bash,"S=/tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad; for c in ""store new"" ""mount set"" ""invite new""; do echo ""== $c""; bash -c ""$S/slop $c --help"" 2>&1 | grep -E ""^\s+(--|-[a-z],|slop )"" | head -14; done",2805,False,"== store new
+  slop store new [id] [flags]                                                 
+             --app    the app store it runs                                   
+        -h, --help    help for new                                            
+              --id    lowercase slug; empty makes s-xxxxxxxx                  
+            --json    all arguments as a JSON object                   "
+65,2026-12-01T01:23:29.792Z,675,0.3,Bash,"D=/home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-030--chat-room-app-multi-participant-chat-with-an-llm-agent-bot-names-invite-links/scripts/01-local-e2e; mkdir -p $D && cat > $D/run.sh <<'EOF'
+#!/usr/bin/env bash
+# SLOP3-030 local end-to-end check of apps/chat.
+# A built `slop serve --local --llm fake` on a free port with a throwaway data dir; the CLI logged in
+# as the admin through the device flow (approved over HTTP as in SLOP3-027's approve-device.sh);
+# then the four admin steps (push + store + mount, sample policy for @guest, LLM for @guest, an invite
+# with --uses 2) and e2e.mjs: two browser contexts join through the invite, set names, chat, ask
+# @llm, and a third context is refused. Prints a trace with secrets redacted; the invite URL is
+# passed to e2e.mjs through a file in the scratch dir and never printed.
+# usage: run.sh <slop binary> <apps/chat dir> <scratch dir> <port> <shots dir>
+set -uo pipefail
+bin=$1; app=$2; S=$3; port=$4; shots=$5
+here=$(cd ""$(dirname ""$0"")"" && pwd)
+url=http://slop.localhost:$port
+live=apps.localhost:$port
+rm -rf ""$S/data"" ""$S/creds.json"" ""$S/config"" ""$S/invite.url""; mkdir -p ""$S"" ""$shots""
+printf 'listen: 127.0.0.1:%s\n' ""$port"" > ""$S/slop.yaml""
+exec > >(sed -E 's/slp_[A-Za-z0-9_-]+/slp_REDACTED/g; s/k_[A-Za-z0-9_-]{8,}/k_REDACTED/g; s/(Bearer )[A-Za-z0-9._-]+/\1REDACTED/g; s/""secret"": *""[^""]*""/""secret"": ""REDACTED""/g') 2>&1
+""$bin"" serve --local --llm fake --config ""$S/slop.yaml"" --data ""$S/data"" --admin-email admin@example.com > ""$S/server.log"" 2>&1 &
+srv=$!
+cleanup() { kill $srv 2>/dev/null; wait $srv 2>/dev/null; rm -rf ""$S/data"" ""$S/creds.json"" ""$S/config"" ""$S/invite.url"" ""$S/jar""; }
+trap cleanup EXIT
+until curl -s -o /dev/null ""$url/healthz""; do sleep 0.2; done
+export SLOP_CREDENTIALS=$S/creds.json SLOP_SERVER=$url XDG_CONFIG_HOME=$S/config
+""$bin"" auth login --name chat-e2e --scopes read,write,admin > ""$S/login.log"" 2>&1 &
+login=$!
+for i in $(seq 50); do grep -q 'code=' ""$S/login.log"" && break; sleep 0.2; done
+grep -q 'code=' ""$S/login.log"" || { echo ""login failed:""; cat ""$S/login.log""; exit 1; }
+code=$(grep -o 'code=[A-Z0-9-]*' ""$S/login.log"" | head -1 | cut -d= -f2); jar=$S/jar
+curl -s -c ""$jar"" -b ""$jar"" -o /dev/null -X POST ""$url/auth/local"" --data-urlencode ""email=admin@example.com"" --data-urlencode ""name=admin"" --data-urlencode ""return=/""
+csrf=$(curl -s -c ""$jar"" -b ""$jar"" ""$url/auth/session"" | sed -n 's/.*""csrf"":""\([^""]*\)"".*/\1/p')
+curl -s -c ""$jar"" -b ""$jar"" -o /dev/null -X POST ""$url/device"" --data-urlencode ""code=$code"" --data-urlencode ""csrf=$csrf"" -d scope=read -d scope=write -d scope=admin -d days=1 -d decision=approve
+rm -f ""$jar""; wait $login
+run() { echo ""\$ slop $*""; ""$bin"" ""$@"" 2>&1 | sed 's/^/  /'; }
+echo ""server: slop serve --local --llm fake (listen 127.0.0.1:$port) (pid $srv)""
+run whoami -o json
+# the app, a room, its mount
+run store new chat
+run push ""$app"" --store chat -m ""chat app""
+run store new lobby --app chat --type chat
+run mount set ""$live"" /lobby lobby
+run app status lobby
+# the three access steps of the brief
+run policy set chat sample @guest on
+run llm set @guest on --budget 50000
+""$bin"" invite new lobby --level interact --uses 2 --hours 24 --url ""http://$live/lobby"" -o json > ""$S/invite.json""
+echo ""\$ slop invite new lobby --level interact --uses 2 --hours 24 --url http://$live/lobby -o json""
+sed 's/^/  /' ""$S/invite.json""
+sed -n 's/.*""url"": *""\([^""]*\)"".*/\1/p' ""$S/invite.json"" | tail -1 > ""$S/invite.url""; rm -f ""$S/invite.json""
+echo ""## browsers""
+NODE_PATH=${NODE_PATH:-} node ""$here/e2e.mjs"" ""$(cat ""$S/invite.url"")"" ""$shots""
+status=$?
+echo ""## after""
+run invite ls lobby -o table
+run docs ls lobby people -o table
+run docs ls lobby messages -o json
+run llm ls -o table
+echo ""## server log (warnings/errors)""
+grep -i -E ""error|warn|panic"" ""$S/server.log"" | sed 's/^/  /' | head -20 || true
+exit $status
+EOF
+chmod +x $D/run.sh",31,False,(Bash completed with no output)
+66,2026-12-01T01:23:52.626Z,698,0.4,Bash,"D=/home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-030--chat-room-app-multi-participant-chat-with-an-llm-agent-bot-names-invite-links/scripts/01-local-e2e; sed -i 's/e2e.mjs/e2e.cjs/g' $D/run.sh; cat > $D/e2e.cjs <<'EOF'
+// SLOP3-030: two people join the chat through one invite (--uses 2), set names, talk, one asks @llm
+// on the fake engine, both see the answer; a third browser is refused. Screenshots of both views.
+// usage: NODE_PATH=<dir with playwright> node e2e.cjs <invite url> <shots dir>
+'use strict';
+const { chromium } = require('playwright');
+const [invite, shots] = process.argv.slice(2);
+const log = (...a) => console.log(...a);
+const fail = (m) => { throw new Error(m); };
+
+(async () => {
+  const browser = await chromium.launch();
+  const contexts = [];
+  const errors = [];
+  try {
+    async function person(label, viewport) {
+      const ctx = await browser.newContext({ viewport });
+      contexts.push(ctx);
+      const page = await ctx.newPage();
+      page.on('console', (m) => { if (m.type() === 'error') errors.push(label + ' console: ' + m.text()); });
+      page.on('pageerror', (e) => errors.push(label + ' pageerror: ' + e.message));
+      await page.goto(invite);
+      const app = page.frameLocator('iframe').first();
+      return { label, ctx, page, app };
+    }
+    const texts = async (p) => (await p.app.locator('#list li').allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim());
+    const waitText = async (p, sel, re, ms = 15000) => {
+      const t0 = Date.now();
+      for (;;) {
+        const all = await p.app.locator(sel).allTextContents();
+        const hit = all.find((t) => re.test(t));
+        if (hit) return hit;
+        if (Date.now() - t0 > ms) fail(p.label + ': no ' + sel + ' matching ' + re + ' in ' + JSON.stringify(all));
+        await p.page.waitForTimeout(100);
+      }
+    };
+    async function join(p, name) {
+      await p.app.locator('#nameinput').waitFor({ state: 'visible', timeout: 30000 });
+      log(p.label + ': the name form is shown (' + (await p.app.locator('#nametitle').textContent()) + ')');
+      await p.app.locator('#nameinput').fill(name);
+      await p.app.locator('#nameform button.primary').click();
+      await p.app.locator('#namedlg').waitFor({ state: 'hidden' });
+      log(p.label + ': joined as ' + (await p.app.locator('#myname').textContent()));
+    }
+    async function say(p, text) {
+      await p.app.locator('#input').fill(text);
+      await p.app.locator('#input').press('Enter');
+    }
+
+    const bea = await person('bea', { width: 1100, height: 760 });
+    await join(bea, 'Bea');
+    const cy = await person('cy', { width: 390, height: 760 });   // a phone width
+    // Cy tries the name Bea first: it is taken.
+    await cy.app.locator('#nameinput').waitFor({ state: 'visible', timeout: 30000 });
+    await cy.app.locator('#nameinput').fill('bea');
+    await cy.app.locator('#nameform button.primary').click();
+    log('cy: tries ""bea"": ' + (await waitText(cy, '#nameerr', /taken/)));
+    await cy.app.locator('#nameinput').fill('Cy');
+    await cy.app.locator('#nameform button.primary').click();
+    await cy.app.locator('#namedlg').waitFor({ state: 'hidden' });
+    log('cy: joined as ' + (await cy.app.locator('#myname').textContent()));
+
+    await say(bea, 'Hi Cy, welcome!');
+    await waitText(cy, '#list li', /Bea.*Hi Cy, welcome!/);
+    log('cy sees bea\'s message live');
+    await say(cy, 'Thanks! Shall we ask the bot?');
+    await waitText(bea, '#list li', /Cy.*Thanks! Shall we ask the bot\?/);
+    log('bea sees cy\'s message live');
+
+    const t0 = Date.now();
+    await say(bea, '@llm hello');
+    const pending = await waitText(cy, '#list li.llm', /asked by Bea/);
+    log('cy sees the bot reply appear after ' + (Date.now() - t0) + ' ms: ' + pending.replace(/\s+/g, ' '));
+    const doneB = await waitText(bea, '#list li.llm.done', /echo: Bea: @llm hello/);
+    const doneC = await waitText(cy, '#list li.llm.done', /echo: Bea: @llm hello/);
+    log('bea sees the answer: ' + doneB.replace(/\s+/g, ' '));
+    log('cy sees the answer:  ' + doneC.replace(/\s+/g, ' '));
+    log('answered in both views after ' + (Date.now() - t0) + ' ms');
+
+    // Cy renames; her earlier message shows the new name.
+    await cy.app.locator('#namechip').click();
+    await cy.app.locator('#nameinput').fill('Cyrus');
+    await cy.app.locator('#nameform button.primary').click();
+    await cy.app.locator('#namedlg').waitFor({ state: 'hidden' });
+    await waitText(bea, '#list li', /Cyrus.*Thanks! Shall we ask the bot\?/);
+    log('bea sees cy\'s old message under her new name, Cyrus');
+
+    // A multi-line message with Shift+Enter
+    await cy.app.locator('#input').fill('line one');
+    await cy.app.locator('#input').press('Shift+Enter');
+    await cy.app.locator('#input').type('line two');
+    await cy.app.locator('#input').press('Enter');
+    await waitText(bea, '#list li .text', /line one\nline two/);
+    log('Shift+Enter keeps a newline');
+
+    await bea.page.waitForTimeout(300);
+    log('bea\'s list: ' + JSON.stringify(await texts(bea)));
+    log('cy\'s list:  ' + JSON.stringify(await texts(cy)));
+    await bea.page.screenshot({ path: shots + '/01-bea-desktop.png' });
+    await cy.page.screenshot({ path: shots + '/02-cy-phone.png' });
+    log('screenshots: ' + shots + '/01-bea-desktop.png, ' + shots + '/02-cy-phone.png');
+
+    // A third person: the invite is used up.
+    const dee = await browser.newContext({ viewport: { width: 800, height: 500 } });
+    contexts.push(dee);
+    const dp = await dee.newPage();
+    await dp.goto(invite);
+    await dp.getByText(/expired, was used up or was revoked/).waitFor({ timeout: 15000 });
+    log('a third browser: ""' + (await dp.getByText(/expired, was used up or was revoked/).textContent()).trim() + '""');
+    await dp.screenshot({ path: shots + '/03-third-person-refused.png' });
+
+    if (errors.length) log('page errors:\n  ' + errors.join('\n  '));
+    else log('no page errors');
+    log('E2E OK');
+  } catch (e) {
+    console.log('E2E FAILED: ' + (e && e.stack || e));
+    if (errors.length) console.log('page errors:\n  ' + errors.join('\n  '));
+    process.exitCode = 1;
+  } finally {
+    for (const c of contexts) await c.close().catch(() => {});
+    await browser.close();
+  }
+})();
+EOF
+echo ok",2,False,ok
+67,2026-12-01T01:23:56.797Z,702,5.9,Bash,"S=/tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad; D=/home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-030--chat-room-app-multi-participant-chat-with-an-llm-agent-bot-names-invite-links/scripts/01-local-e2e; port=$(python3 -c 'import socket;s=socket.socket();s.bind((""127.0.0.1"",0));print(s.getsockname()[1])'); echo port $port; NODE_PATH=/home/manuel/.npm/_npx/420ff84f11983ee5/node_modules timeout 300 $D/run.sh $S/slop /home/manuel/code/wesen/slop-worktrees/slop3-030/apps/chat $S/e2e $port $D/shots > $S/e2e-run1.txt 2>&1; echo exit $?; cat $S/e2e-run1.txt | cut -c1-400",6985,False,"port 53227
+exit 0
+server: slop serve --local --llm fake (listen 127.0.0.1:53227) (pid 3929411)
+$ slop whoami -o json
+  {
+    ""about"": ""you are chat-e2e, a delegate of admin: any store at most owner, effects govern, until 2026-12-02T01:23Z"",
+    ""chain"": [
+      ""dlg_81427dc26c50aea43d5ac44f""
+    ],
+    ""delegate"": ""dlg_81427dc26c50aea43d5ac44f"",
+    ""id"": ""usr_05b6f3a04d36d222ec1b7bb7"",
+    ""kind"""
+68,2026-12-01T01:24:05.132Z,710,0.0,Read,/home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-030--chat-room-app-multi-participant-chat-with-an-llm-agent-bot-names-invite-links/scripts/01-local-e2e/shots/01-bea-desktop.png,0,False,
+69,2026-12-01T01:24:05.983Z,711,0.0,Read,/home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-030--chat-room-app-multi-participant-chat-with-an-llm-agent-bot-names-invite-links/scripts/01-local-e2e/shots/02-cy-phone.png,0,False,
+70,2026-12-01T01:24:12.540Z,718,0.7,Bash,"S=/tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad; D=/home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-030--chat-room-app-multi-participant-chat-with-an-llm-agent-bot-names-invite-links/scripts/01-local-e2e; grep -E -c ""slp_[A-Za-z0-9]{6}|k_[A-Za-z0-9]{10}|Bearer [A-Za-z0-9]{6}"" $S/e2e-run1.txt; cp $S/e2e-run1.txt $D/output.txt; ls $S/e2e; pgrep -af ""slop serve"" | grep -v pgrep; pgrep -af chromium | head -2; ls $D $D/shots",1044,False,"0
+login.log
+server.log
+slop.yaml
+227895 /snap/chromium/3593/usr/lib/chromium-browser/chrome --password-store --gtk-version=3 --disable-features=TFLiteLanguageDetectionEnabled
+228188 /snap/chromium/3593/usr/lib/chromium-browser/chrome_crashpad_handler --monitor-self --monitor-self-annotation=ptype=crashpad-handler --user-stream-region=4,65568 --database=/home/manuel/snap/chromium/common/chromium/Cr"
+71,2026-12-01T01:24:17.285Z,722,0.5,Bash,"rm -rf /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/e2e; cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -rln 'Slug: ""pinboard""\|Slug: ""grove""\|Slug: pinboard' --include=*.md . | head; ls apps/pinboard apps/grove | grep -i readme",52,False,"(eval):1: no matches found: --include=*.md
+README.md"
+72,2026-12-01T01:24:20.119Z,725,0.3,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -rl -e 'Slug: ""pinboard""' -e 'Slug: ""grove""' -e 'Slug: pinboard' . 2>/dev/null | grep -v node_modules | head; head -30 apps/grove/README.md; grep -rn ""LoadSectionsFromFS\|go:embed"" pkg/doc/*.go | head",2941,False,"pkg/doc/applications/02-grove.md
+pkg/doc/applications/01-pinboard.md
+# Grove: research labs for agents
+
+A lab is a store that runs this app: a tree of questions, append-only records of the work on them (attempts, results, reviews, decisions), links with reasons, and the directions people gave. Agents file work from the CLI, MCP or code; a person decides what is settled. This is layer 1 (SLOP3-027 "
+73,2026-12-01T01:24:22.570Z,728,0.8,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && head -40 pkg/doc/applications/01-pinboard.md; ls pkg/doc/applications; grep -rn ""applications"" pkg/doc/*_test.go pkg/doc/*.go 2>/dev/null | head",1324,False,"---
+Title: ""Pinboard: shared boards with an agent""
+Slug: ""pinboard""
+Short: ""Deploy and use Pinboard: boards of clips, collections and small apps, its agent panel, its LLM setup, and every slop pb verb.""
+Topics:
+- pinboard
+- apps
+- app-verbs
+- agent
+- llm
+Commands:
+- ""on""
+- store
+- push
+- mount
+- grant
+- policy
+- llm
+- link
+- docs
+Flags:
+- storeParam
+- type
+- createApp
+- format
+IsTopLevel: false
+Is"
+74,2026-12-01T01:24:25.465Z,731,0.8,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && ls pkg/doc; grep -rln ""applications\|Slug"" --include='*_test.go' pkg cmd | head",77,False,"applications
+doc.go
+doc_test.go
+examples
+topics
+tutorials
+pkg/doc/doc_test.go"
+75,2026-12-01T01:24:28.222Z,733,0.4,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -n ""func Test\|Commands\|Flags\|See Also\|slop help"" pkg/doc/doc_test.go | head -30",42,False,13:func TestEveryPageLoads(t *testing.T) {
+76,2026-12-01T01:24:50.226Z,755,0.1,Write,/home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/doc/applications/03-chat.md,176,False,File created successfully at: /home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/doc/applications/03-chat.md (file state is current in your context — no need to Read it back)
+77,2026-12-01T01:24:53.041Z,758,4.3,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && sed -n 25,42p pkg/doors/pages/assets/shell.js; GOWORK=off go run -tags sqlite_fts5 ./cmd/slop help chat 2>&1 | head -8; GOWORK=off go test -tags sqlite_fts5 -count=1 ./pkg/doc/ 2>&1 | tail -2",1502,False,"    return { status: r.status, body: await r.json().catch(() => ({})) };
+  };
+  // An invitation's secret arrives as ?k=; it is sent once, then taken out
+  // of the address bar so it is not bookmarked, shared or sent as a Referer.
+  const params = new URLSearchParams(location.search);
+  let link = params.get(""k"") || """";
+  if (link) {
+    params.delete(""k"");
+    const q = params.toString();
+    hi"
+78,2026-12-01T01:25:04.269Z,769,64.6,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && cat > apps/chat/README.md <<'EOF'
+# Chat
+
+A chat room: people join through an invite link, pick a display name, and ask an `@llm` bot that answers in the room (the `agent` capability, paid by whoever asked). Setup, who pays, how invite use limits count, what participants can and cannot do: `slop help chat` (`pkg/doc/applications/03-chat.md`).
+
+| File | What |
+| --- | --- |
+| `chat.js` | the room's rules (names, messages, `@llm`, the bot's context), shared by the page, the actor and the tests |
+| `actor.js` | `setName`, `post`, `botUpdate`: every write, with the caller as author |
+| `app.js` | `createRoom` (state, subscriptions, the bot run; no DOM) and the DOM view |
+| `test/chat.test.js` | `node --test apps/chat/test/chat.test.js`; server side: `TestChatApp` in `pkg/host/chat_test.go` |
+EOF
+GOWORK=off go test -tags sqlite_fts5 -count=1 ./... > /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/fulltest.txt 2>&1; echo exit $?; grep -v ""^ok\|no test files"" /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/fulltest.txt | tail -30",6,False,exit 0
+79,2026-12-01T01:26:12.150Z,837,0.7,Bash,"cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && grep -c ""^ok"" /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/fulltest.txt; git add apps/chat/README.md pkg/doc/applications/03-chat.md && git commit -q -m ""doc: slop help chat, and a README for apps/chat
+
+Setup in four admin steps, who pays for the bot, how an invite's use
+limit counts (including the used-up link answering invite_invalid to
+people it already let in), what a participant can still do.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"" && git log --oneline -3",200,False,"32
+4e47048 doc: slop help chat, and a README for apps/chat
+4184da2 apps/chat: a chat room with an @llm bot on the agent capability
+9fc983d Merge pull request #62 from go-go-golems/task/eval-memory-256"
+80,2026-12-01T01:26:52.717Z,878,1.1,Bash,"cd /home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-030*/reference && python3 - <<'PYEOF'
+p='01-diary-building-the-chat-app.md'
+s=open(p).read()
+step2 = r'''## Step 2: Local end-to-end run with two browsers, and the help page
+
+With the app and its tests committed, I ran it for real: a built `slop serve --local --llm fake` on a free port with a throwaway data dir, the CLI logged in as the admin through the device flow, the admin steps from the brief, and a Playwright script in which two separate browser contexts join through one invite (`--uses 2`), chat, ask `@llm`, and a third context is refused. It passed on the first run, with no page errors. I then wrote `slop help chat` (`pkg/doc/applications/03-chat.md`, an `Application` section like pinboard's and grove's) and a short `apps/chat/README.md`, and ran the full suite.
+
+The run confirmed the design end to end: messages show live in the other view within the polling interval of the script (≤ 100 ms), the bot's placeholder appeared in the other person's view 21 ms after Bea pressed Enter, and the finished answer was in both views 137 ms after sending (fake engine). Every document in `messages` has `by` = the guest who acted, even though the actor wrote it.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1.
+**Assistant interpretation:** prove the app works through the real shell, invites and agent, save the scripts and redacted output in the ticket, write the docs.
+**Inferred user intent:** confidence that the invite + guest LLM path works as advertised before using it with real people.
+**Commit (code):** 4e47048 — ""doc: slop help chat, and a README for apps/chat""
+
+### What I did
+- Built `/tmp/…/scratchpad/slop` with `GOWORK=off go build -tags sqlite_fts5 ./cmd/slop`.
+- `scripts/01-local-e2e/run.sh <bin> <apps/chat> <scratch> <port> <shots>`: config with only `listen`, server with `--local --llm fake --admin-email admin@example.com`, device login approved over HTTP (from SLOP3-027/029), then `store new chat`, `push`, `store new lobby --app chat --type chat`, `mount set apps.localhost:<port> /lobby lobby`, `app status lobby`, `policy set chat sample @guest on`, `llm set @guest on --budget 50000`, `invite new lobby --level interact --uses 2 --hours 24 --url …` (URL handed to the browser script through a file, never printed), then `e2e.cjs`, then `invite ls`, `docs ls … people/messages`, `llm ls`. Output piped through a redacting `sed` (`slp_`, `k_…`, `Bearer`, `""secret""`). The trap stops the server and deletes the data dir, creds, config and the URL file.
+- `scripts/01-local-e2e/e2e.cjs` (CommonJS so `NODE_PATH` finds Playwright 1.61.1 in `~/.npm/_npx/420ff84f11983ee5/node_modules`): Bea (1100×760) joins; Cy (390×760, phone width) tries the name ""bea"" (refused: taken), then ""Cy""; they exchange messages; Bea sends `@llm hello`; both views wait for `li.llm.done` with `echo: Bea: @llm hello`; Cy renames to Cyrus and Bea's view shows Cy's earlier message under ""Cyrus""; Shift+Enter keeps a newline; screenshots; a third context opens the link and sees the used-up message. Every context and the browser are closed in `finally`.
+- `pkg/doc/applications/03-chat.md` (`slop help chat`), `apps/chat/README.md`.
+- Full suite: `GOWORK=off go test -tags sqlite_fts5 -count=1 ./...` → exit 0, 32 packages `ok`.
+
+### Why
+- A node Playwright script rather than the MCP browser: the test needs three isolated cookie jars (three guests); separate `browser.newContext()`s give that directly, and the script is re-runnable from the ticket.
+- The page runs inside the shell's iframe on a sandbox origin, so the script drives `page.frameLocator('iframe')`.
+
+### What worked
+- `run.sh` exit 0; the trace is `scripts/01-local-e2e/output.txt`. Key lines:
+  - `cy: tries ""bea"": ""bea"" is taken: pick another name`
+  - `cy sees the bot reply appear after 21 ms: llmbotasked by Bea08:24 PMthinking…`
+  - `bea sees the answer: llmbotasked by Bea (you)08:24 PMecho: Bea: @llm hello`
+  - `cy sees the answer:  llmbotasked by Bea08:24 PMecho: Bea: @llm hello`
+  - `a third browser: ""This link has expired, was used up or was revoked.""`
+  - `no page errors` / `E2E OK`
+  - `invite ls`: `MAXUSES 2  USED 2  USES 2`.
+- Screenshots: `scripts/01-local-e2e/shots/01-bea-desktop.png`, `02-cy-phone.png`, `03-third-person-refused.png`. Checked by eye: names coloured per person, ""(you)"" on one's own messages, the bot reply tinted with a BOT badge and ""asked by Bea"", the phone layout fits 390 px with no horizontal scroll.
+- `grep` for unredacted `slp_`/`k_`/`Bearer` values in the saved output: 0 hits. No server process left; data dir deleted.
+
+### What didn't work
+- My own shell slip while reading CLI help: `for c in ""store new"" …; do $S/slop $c --help; done` in zsh passes `""store new""` as one word, and slop answered `error: unknown command ""store new"" for ""slop""` followed by `If this is an app's alias, name a store after it (\`slop pb <board> …\`)…` — the alias hint sent me looking in the wrong direction for a moment; `bash -c ""$S/slop $c --help""` fixed it.
+- Looking for a Playwright install with `find / -maxdepth 6 -type d -name playwright-core` ran past the 2-minute tool timeout and was moved to the background; I stopped it (TaskStop) and found Playwright in `~/.npm/_npx/*/node_modules` instead.
+
+### What I learned
+- The fake engine answers in one piece, so the run shows pending → done but not intermediate streaming states; the throttled streaming path is covered by the node tests (`throttle`, `ask()` with two `onText` chunks), and needs a real model to see on screen.
+- `slop mount set` prints `note: 'guests cannot read lobby: signed-in visitors with a grant can; grant @guest view to make it public'` — correct, but for an invite-only room that is exactly what you want; the note reads like a warning to fix.
+
+### What was tricky to build
+- Nothing new in this step; the only care point was keeping the invite secret out of the trace: the URL goes from `invite new -o json` into a file read by `$(cat …)` as an argument to node, the JSON is printed through the redacting `sed`, and the file is deleted in the trap.
+
+### What warrants a second pair of eyes
+- The help page's statements about invites (used-up link refuses people it let in; `?k=` removed from the address bar) are from reading `pkg/registry/invites.go` and `pkg/doors/pages/assets/shell.js`, and the first is asserted in `TestChatApp`.
+
+### What should be done in the future
+- Run once against slop.yolo (staging) with a real model to see streaming and the system prompt's behaviour.
+
+### Code review instructions
+- `ttmp/…/scripts/01-local-e2e/run.sh` and `e2e.cjs`; re-run: `NODE_PATH=~/.npm/_npx/420ff84f11983ee5/node_modules ./run.sh <slop binary> <worktree>/apps/chat <scratch> <free port> ./shots`.
+
+### Technical details
+- Timings above are from the fake engine on a local server; they show the live path (actor commit → db subscription → other view), not model latency.
+
+'''
+s = s.replace('## Friction log', step2 + '## Friction log')
+s += r'''- **Finding Playwright for a node e2e script**: looked in the repo (`web/*/node_modules`: none), then old ticket scripts (`SLOP3-000 …/lab/test/ui.mjs` imports `playwright`), then `find /` (timed out after 120 s, stopped). Found it in `~/.npm/_npx/*/node_modules`. Docs: **no** (nothing in the repo says how app e2e tests are run in a browser). Cost: ~5 calls and ~2.5 minutes. Fix: a pinned Playwright dev dependency and a small ""drive an app through the shell"" helper (open a mount with an invite in N contexts, `frameLocator('iframe')`), named in `building-apps`.
+- **E2E server + CLI login**: copied `SLOP3-029/scripts/04-live/live.sh` and `SLOP3-027/scripts/12-g3a/approve-device.sh`. Worked first time. Cost: 1 read. Fix: promote that device-approval snippet into a repo script (`scripts/dev-login.sh`) — every ticket re-copies it.
+- **CLI help in a loop** (my zsh quoting slip) produced `error: unknown command ""store new"" for ""slop""` + `If this is an app's alias, name a store after it…`; the alias hint is noise when the real cause is an unknown command name. Cost: 1 call. Fix: show the alias hint only when the first word is not a known command group.
+- **`slop mount set` note** `guests cannot read lobby: … grant @guest view to make it public` during an invite-only setup: correct but reads like a to-do. Cost: none (I knew). Fix: add ""or send an invite (`slop invite new`)"".
+- **The app runs in an iframe** (shell + sandbox origin): page-runtime explains it; `frameLocator('iframe')` worked first time. Docs: **yes**.
+- **Two/three isolated guests**: separate Playwright browser contexts = separate guest cookies; worked first time. Docs (access-control) say a guest is ""the same guest again, by their cookie"" — enough to predict this. **Yes**.
+- **Help page placement**: found `pkg/doc/applications/01-pinboard.md` by grepping for `Slug: ""pinboard""`; `pkg/doc/doc.go` embeds `applications/`. `TestEveryPageLoads` checks it. Docs: **partly** (no doc says app guides go in `pkg/doc/applications/` with `SectionType: Application`). Cost: 3 calls.
+'''
+open(p,'w').write(s)
+PYEOF
+grep -c ""^## Step"" 01-diary-building-the-chat-app.md",1,False,2
+81,2026-12-01T01:27:01.361Z,887,15.0,Bash,"T=ttmp/2026/11/30/SLOP3-030--chat-room-app-multi-participant-chat-with-an-llm-agent-bot-names-invite-links; W=/home/manuel/code/wesen/slop-worktrees/slop3-030; docmgr doc relate --doc $T/reference/01-diary-building-the-chat-app.md \
+ --file-note ""$W/apps/chat/actor.js:the security boundary: setName, post, botUpdate stamp the caller as author"" \
+ --file-note ""$W/apps/chat/app.js:createRoom (subscriptions, ask() streaming into botUpdate) and the DOM view"" \
+ --file-note ""$W/apps/chat/chat.js:shared rules: names, @llm mention, context builder, throttle, system prompt"" \
+ --file-note ""$W/apps/chat/app.json:db rules (people/messages write self), user, agent"" \
+ --file-note ""$W/apps/chat/test/chat.test.js:node tests of the rules and the page controller"" \
+ --file-note ""$W/pkg/host/chat_test.go:TestChatApp: invite use limit, names, rules, bot reply ownership, guest agent session"" \
+ --file-note ""$W/pkg/doc/applications/03-chat.md:slop help chat: setup, who pays, invite semantics, hostile participant"" \
+ --file-note ""/home/manuel/code/wesen/slop-computer/$T/scripts/01-local-e2e/run.sh:local e2e driver (server, CLI login, admin steps)"" \
+ --file-note ""/home/manuel/code/wesen/slop-computer/$T/scripts/01-local-e2e/e2e.cjs:Playwright: two guests chat and ask @llm, a third is refused"" \
+ --file-note ""$W/pkg/registry/invites.go:RedeemInvite refuses a used-up invite before the already-let-in check"" 2>&1 | tail -2
+docmgr changelog update --ticket SLOP3-030 --entry ""apps/chat built (4184da2): actor-written messages and names, @llm via the asker's agent session streamed into a bot reply; node + host tests; local e2e with two browsers passed; slop help chat (4e47048)"" 2>&1 | tail -1; cat $T/tasks.md | head -20",395,False,"related 10 file(s) to ttmp/2026/11/30/SLOP3-030--chat-room-app-multi-participant-chat-with-an-llm-agent-bot-names-invite-links/reference/01-diary-building-the-chat-app.md (added 10, updated 0, removed 0)
+changelog updated: /home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-030--chat-room-app-multi-participant-chat-with-an-llm-agent-bot-names-invite-links/changelog.md
+# Tasks
+
+## TODO"
+82,2026-12-01T01:27:19.425Z,905,49.6,Bash,"for t in ""Build apps/chat (app.json, chat.js, actor.js, app.js, index.html, style.css)"" ""Node tests and TestChatApp host test"" ""Local e2e with two browsers through a --uses 2 invite"" ""slop help chat and apps/chat README"" ""Decide: should a used-up invite still open for people it already let in (registry RedeemInvite)"" ""Try the room on slop.yolo with a real model (streaming, system prompt)""; do docmgr task add --ticket SLOP3-030 --text ""$t"" >/dev/null 2>&1; done; docmgr task list --ticket SLOP3-030 2>&1 | head -12",436,False,"[1sxq] [ ] Build apps/chat (app.json, chat.js, actor.js, app.js, index.html, style.css)
+[txz6] [ ] Node tests and TestChatApp host test
+[jutk] [ ] Local e2e with two browsers through a --uses 2 invite
+[79gt] [ ] slop help chat and apps/chat README
+[m7po] [ ] Decide: should a used-up invite still open for people it already let in (registry RedeemInvite)
+[i2ij] [ ] Try the room on slop.yolo with a r"
+83,2026-12-01T01:28:13.400Z,959,9.9,Bash,"docmgr task check --ticket SLOP3-030 --id 1sxq,txz6,jutk,79gt 2>&1 | tail -1; T=ttmp/2026/11/30/SLOP3-030--chat-room-app-multi-participant-chat-with-an-llm-agent-bot-names-invite-links; python3 - <<EOF
+p='$T/index.md'
+s=open(p).read()
+s=s.replace('<!-- Provide a brief overview of the ticket, its goals, and current status -->','A chat room app (apps/chat in worktree slop3-030, branch task/slop3-030-chat-app): invite-link guests set names, chat live, and ask an @llm bot on the agent capability (paid by the asker). Built and tested (node, TestChatApp, local two-browser e2e in scripts/01-local-e2e). Diary: reference/01-diary-building-the-chat-app.md (with a friction log for SLOP3-031).')
+open(p,'w').write(s)
+EOF
+docmgr doctor --ticket SLOP3-030 2>&1 | tail -5; git -C /home/manuel/code/wesen/slop-computer status --short | head",351,False,"Tasks checked: 1sxq,txz6,jutk,79gt (file=/home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-030--chat-room-app-multi-participant-chat-with-an-llm-agent-bot-names-invite-links/tasks.md)
+
+### SLOP3-030
+
+- ✅ All checks passed
+
+?? .idea/
+?? ttmp/2026/11/30/SLOP3-030--chat-room-app-multi-participant-chat-with-an-llm-agent-bot-names-invite-links/"
+84,2026-12-01T01:28:25.781Z,971,0.4,Bash,cd /home/manuel/code/wesen/slop-worktrees/slop3-030 && git status --short; git log --oneline main..HEAD 2>/dev/null || git log --oneline -2,127,False,"4e47048 doc: slop help chat, and a README for apps/chat
+4184da2 apps/chat: a chat room with an @llm bot on the agent capability"
+85,2026-12-01T01:28:50.435Z,996,0.2,SubagentHandback,"{""message"": ""The chat app is built and committed in `/home/manuel/code/wesen/slop-worktrees/slop3-030` on branch `task/slop3-030-chat-app` (not pushed). Two invited guests set names, chatted live and got an `@llm` answer in both views; a third person was refused. The full suite passes (`GOWORK=off g",61,False,"{""success"":true,""message"":""Report delivered to your caller.""}"

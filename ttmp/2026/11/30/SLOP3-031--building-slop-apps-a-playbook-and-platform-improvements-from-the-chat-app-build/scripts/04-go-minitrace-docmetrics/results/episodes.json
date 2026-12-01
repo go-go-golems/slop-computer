@@ -1,0 +1,15 @@
+[
+{
+  "end_turn": null,
+  "episode": 1,
+  "failures": 0,
+  "idle_min": 0,
+  "instruction": "Build a slop app: a simple multi-participant chat room with an LLM bot people address with `@llm`, using slop's `agent` ",
+  "session_id": "a025e136a89057aa9",
+  "start_turn": 0,
+  "tool_calls": 85,
+  "top_tools": "Bash:70 Write:8 Read:2 Skill:1",
+  "unknown_outcomes": 0,
+  "wall_min": 17
+}
+]

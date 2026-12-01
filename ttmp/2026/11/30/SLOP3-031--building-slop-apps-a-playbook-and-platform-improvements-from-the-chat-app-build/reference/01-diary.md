@@ -10,7 +10,15 @@ Topics:
 DocType: reference
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://ttmp/2026/11/30/SLOP3-031--building-slop-apps-a-playbook-and-platform-improvements-from-the-chat-app-build/scripts/01-extract-tool-calls.py
+      Note: tool-call extraction from the subagent JSONL
+    - Path: repo://ttmp/2026/11/30/SLOP3-031--building-slop-apps-a-playbook-and-platform-improvements-from-the-chat-app-build/scripts/02-phases.py
+      Note: phase labels and time/token attribution
+    - Path: repo://ttmp/2026/11/30/SLOP3-031--building-slop-apps-a-playbook-and-platform-improvements-from-the-chat-app-build/scripts/03-masked-failures.md
+      Note: failures hidden by pipelines (failure-triage found 0)
+    - Path: repo://ttmp/2026/11/30/SLOP3-031--building-slop-apps-a-playbook-and-platform-improvements-from-the-chat-app-build/scripts/04-go-minitrace-docmetrics/run.sh
+      Note: go-minitrace conversion and docmetrics profile
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-11-30T20:14:54.500453828-05:00
@@ -132,3 +140,206 @@ The SLOP3-030 builder finished: commits `4184da2` (app, node tests, `TestChatApp
 
 ### Technical details
 - Builder transcript: the subagent JSONL for the SLOP3-030 build (path given to the analysis agent).
+
+## Step 2: Converting the builder's transcript and extracting every tool call
+
+The SLOP3-030 builder had finished (its `meta.json` says `"finished": true`; the last record is the `SubagentHandback` at 01:28:50Z). I converted its subagent transcript with go-minitrace, ran the five docmetrics verbs from the transcript-doc-friction-analysis skill, and then wrote my own extraction of all 85 tool calls into a CSV, because two of the verbs came back empty for reasons that are about this session's shape rather than about the builder's behaviour.
+
+go-minitrace ingested the subagent file without trouble (85 tool calls, 133 turns, quality A). The empty results were `source-probes` (0 probes: the verb looks for greps into dependency repositories, and the builder only read its own repository's source) and `failure-triage` (0 failures: every failing command was piped through `| tail` or `| head`, so the exit status was 0 and `is_error` was false). A text scan of the results found 17 masked failure signals.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1. The coordinator's brief for this analysis (summary): analyse how the SLOP3-030 agent built the chat app from slop's documentation; produce findings, a playbook and a ranked improvement list in this ticket; use go-minitrace and the docmetrics queries; keep this diary.
+**Assistant interpretation:** Get a trustworthy, complete record of what the builder read, ran and hit, independent of its own diary.
+**Inferred user intent:** Base the playbook and the improvement list on what actually happened.
+**Commit (code):** N/A (ticket docs only, not committed)
+
+### What I did
+- Loaded the skills transcript-doc-friction-analysis, then (later) textbook-authoring, glazed-help-page-authoring and diary.
+- Located the transcript: `tasks/a025e136a89057aa9.output` is a symlink to `~/.claude/projects/-home-manuel-code-wesen-slop-computer/9fc42770-…/subagents/agent-a025e136a89057aa9.jsonl` (338 lines, 2.1 MB; record types: 130 assistant, 88 user, 80 `api-request`, 13 `api-request-blob`, 2 `api-request-shape`, 24 attachment, 1 `data-flow-records`).
+- `go-minitrace convert claude-code --source-list sources.txt --output-dir ./archives` → `status created`, `session_kind subagent`, `turn_count 133`, `tool_call_count 85`, `quality A`.
+- `go-minitrace query commands --query-repository ~/.claude/skills/transcript-doc-friction-analysis/query-commands docmetrics <verb> --archive-glob … --output json` for `doc-consumption source-probes api-calls failure-triage episodes`. Reproducible as `scripts/04-go-minitrace-docmetrics/run.sh <workdir>`; outputs in `scripts/04-go-minitrace-docmetrics/results/`.
+- `scripts/01-extract-tool-calls.py` → `01-tool-calls.csv` (full command text, result size, first 400 bytes of each result, redacted) and `01-tool-calls.md` (one line per call).
+- `scripts/02-phases.py` → `02-phases.md`: each call hand-labelled with a category; wall time, output tokens and bytes read per category.
+- `scripts/03-masked-failures.py` → `03-masked-failures.md`: error signals found in result text.
+
+### Why
+- The skill's verbs are the tested first pass; my own extraction is the cross-check where they do not fit (a 17-minute subagent session in one repository, with pipelines that hide exit codes).
+
+### What worked
+- go-minitrace handles subagent transcripts directly (`jsonl-v2+subagent`, linked to parent `9fc42770-…`). No ingestion error to record.
+- `api-calls`: 80 API calls, deduplicated output 71,818 tokens, cache reads 10.2 M, cache creation 189 k, inflation factor 1.96; context grew from 53 k (turn 10) to 187 k (turn 128); no compaction.
+- `doc-consumption`: 21 embedded doc reads (all `cat`/`sed`/`grep` on `pkg/doc/topics/*.md` through Bash), 0 `slop help` invocations for reading, 1 Skill load (`diary`) and 1 skill sideload (`cat …/diary/references/investigation-entry.md`).
+- My extraction agrees with go-minitrace: 85 calls (Bash 70, Write 8, Read 2, Edit 1, Skill 1, ToolSearch 1, TaskStop 1, SubagentHandback 1).
+
+### What didn't work
+- The first version of `01-extract-tool-calls.py` counted 93 calls with 8 duplicates without timestamps. Cause: Claude Code subagent files contain `api-request` records that echo earlier `tool_use` blocks. Fix: read only `assistant`/`user` records and deduplicate by `tool_use` id.
+- `episodes` reports a single episode. The coordinator's mid-task message (the friction-log request) reached the builder at 01:14:51Z as an `attachment` of type `queued_command`, not as a user message, so go-minitrace does not see it as an instruction boundary. `01-tool-calls.md` lists it at the end.
+- `failure-triage` reports 0 failures; `03-masked-failures.md` finds 17 signals in 11 calls (6 zsh `no matches found` from unquoted `--include=*.go` and globs, 5 `unknown command "store new"` lines from one call, one `Cannot find module …/apps/chat/test`, one `--- FAIL: TestChatApp`, one 120 s command moved to the background, one 30.4 KB output persisted to a file).
+- The builder's thinking blocks are empty in the transcript (only `[thinking]` markers), so reasons have to come from the tool calls, its diary and the code.
+
+### What I learned
+- The builder's session was short: 16.6 minutes wall time, 85 tool calls. The brief it got named the help pages to read, the example apps, the earlier tickets' e2e scripts, the admin commands and the design; discovery was largely done for it.
+- `source-probes` = 0 does not mean "no source reading": the builder read Go source in its own repository (`pkg/actor/actor.go`, `pkg/registry/invites.go`, `pkg/doors/pages/live.go`, `siteinvites.go`, `shell.js`, and the host tests).
+
+### What was tricky to build
+- Attributing wall time: the first version charged the model's thinking to the call before it (bookkeeping got the 41 s spent planning `chat.js`). The final version measures from the previous call's result to this call's result, so thinking counts toward the call it produces.
+
+### What warrants a second pair of eyes
+- The category labels in `02-phases.py` are mine (listed in the script). Calls 40-45 ("how apps are tested") include the search for a guest's visitor id, which could also be counted as building.
+
+### What should be done in the future
+- go-minitrace: treat `queued_command` attachments as user instructions in `episodes`; flag `| tail`/`| head` pipelines whose result text contains `FAIL`, `Error:` or `no matches found` in `failure-triage`.
+
+### Code review instructions
+- `python3 -I scripts/01-extract-tool-calls.py <transcript> scripts/01-tool-calls`, then `python3 -I scripts/02-phases.py <transcript> scripts/01-tool-calls.csv`, `python3 -I scripts/03-masked-failures.py scripts/01-tool-calls.csv <transcript>`; `scripts/04-go-minitrace-docmetrics/run.sh <workdir>`.
+
+### Technical details
+- Session: 2026-12-01T01:12:17Z → 01:28:50Z, model claude-opus-5-5, agentType general-purpose, background, spawn depth 1.
+- Secrets check of the saved outputs: the only `slp_`/`k_` matches are the redaction regexes themselves and the builder's `sed` redaction command.
+
+## Step 3: Checking the builder's account against the transcript, the help pages and the code
+
+With the tool calls in a table, I compared three things: what the builder said it read and did (its diary and friction log), what the transcript shows it read and did, and what the help pages actually say. The builder's account is accurate about events and costs to within a call or two, but it is wrong about documentation in one consequential place: it reports that nothing documents app testing or browser tests and proposes adding a "Testing" section to `building-apps`. That section exists. The builder never opened `building-apps`, although its brief listed it first; it ran `wc -l` on it and nine other pages and then printed only `capability-agent`.
+
+I also verified each platform constraint against the code and docs (rule language, agent sessions, the actor's `use()` list, guest ceiling, cookies, `RedeemInvite`, the 25,000-document limit) and looked for slop's error "fix" convention, which turned out to exist for CLI verbs (`extra.fix`, printed by `client.Describe`) but not for the live host's page endpoints (`httpx.Fail` has no field for it).
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1.
+**Assistant interpretation:** Answer the design doc's six questions with evidence; where the friction log and the transcript disagree, trust the transcript.
+**Inferred user intent:** Improvements should target real gaps, not gaps that come from a page being skipped.
+**Commit (code):** N/A
+
+### What I did
+- `scripts/05-doc-reads.md`: every help page, example and source file read, in order, with lines seen (re-ran each builder `grep … | head -N` against the same files to count hits: access-control `invite` 10, `guest` 34; actors 73 + 5; llm-access 30; server-configuration 18).
+- `scripts/06-claims-check.md`: 14 claims, each agree / disagree / narrower, plus what the friction log omitted.
+- Read `pkg/doc/topics/10-building-apps.md` lines 99-314, `03-access-control.md` 370-385, `21-capability-db.md` rules and limits, `31-capability-agent.md` 40-75 and the fake-engine section, `40-actors.md` `ctx` table and "sample from an actor".
+- Read `pkg/registry/invites.go` `RedeemInvite` (lines 115-152), `pkg/doors/pages/live.go:301`, `cmd/slop/cmds/appverbs.go` `Explain`, `pkg/commands/mounts.go:80`, `pkg/client/client.go` `Describe`/`FixOf`, `pkg/httpx/httpx.go` `Fail`, `pkg/actor/actor.go` `fail`.
+- Counted the copied device-login snippet: `grep -rl 'decision=approve' ttmp | grep -v SLOP3-031 | wc -l` → 11 files (SLOP3-027: 5, -028: 3, -029: 1, -030: 1, SLOP-013 design doc: 1).
+- Checked CI and Makefile: `.github/workflows/publish-image.yaml` runs `make test-ci` = `go test ./...`; no node test target; `apps/grove/test`, `apps/pinboard/test`, and now `apps/chat/test` are never run automatically.
+- Built `slop` from main (`GOWORK=off go build -tags sqlite_fts5`, 8 s) to see `slop help` and `slop dev --help`.
+- Looked at the screenshot `01-bea-desktop.png` (bot reply tinted, "asked by Bea (you)", names coloured).
+
+### Why
+- The friction log was written by the builder about itself; claims about the docs had to be checked against the docs, not repeated.
+
+### What worked
+- `RedeemInvite` confirms the builder's reading: the SELECT has `AND (max_uses IS NULL OR used < max_uses)` before `if sysdb.LevelRank[have] >= sysdb.LevelRank[level] { return nil }`.
+- `access-control` lines 377-384 contain both sentences ("Opening it again by someone it already let in uses nothing"; "A revoked, expired or used-up one answers `invite_invalid`") without saying which wins.
+- `building-apps` "Testing" (lines 240-268) covers local server, device login, `slop dev`, `slop app status`, `slop call`, `slop explain can`, Playwright with frames, `--llm fake`.
+
+### What didn't work
+- `grep -rn … --include=*.go pkg` failed in my own shell once with `(eval):1: no matches found: --include=*.go` — the same zsh glob trap that cost the builder 7 calls. Re-ran with explicit paths.
+
+### What I learned
+- The builder's own diary is damaged: its `python3` step ran `s.replace('## Friction log', step2 + '## Friction log')`, which also matched the words inside Step 1's Prompt Context, so Step 2 appears twice and Step 1's Prompt Context is split. Its check `grep -c "^## Step"` printed 2 and did not catch it. (Reported, not fixed: SLOP3-030 is the builder's ticket.)
+- `user: {}` is not needed for `ctx.visitor.id` (the builder's diary says it is); `actors` says `ctx.visitor.name` is empty unless `user` with `profile` is declared, but the id is always there.
+- A server-side, unforgeable bot is already possible with `sample` from an actor action (paid by the caller), at the price of streaming and server-held history; the brief's "use agent" ruled it out.
+
+### What was tricky to build
+- Deciding what counts as "the docs answered it". I used: a help page states it (yes), a page states part and the rest needed source or guessing (partly), only source or tests show it (no), or a page states it ambiguously and source decides (misleading).
+
+### What warrants a second pair of eyes
+- Table 3 in the design doc ("decisions against the docs") is my judgement per row; the evidence column says where each came from.
+- Improvement 4 recommends option A (a used-up link still opens for people it let in). That is a product decision about what a "use" means.
+
+### What should be done in the future
+- Tell the SLOP3-030 owner about the duplicated Step 2 in its diary.
+
+### Code review instructions
+- Spot-check `scripts/06-claims-check.md` rows 1-3 against `scripts/01-tool-calls.md` calls 4-9 and `pkg/doc/topics/10-building-apps.md` lines 240-268.
+
+### Technical details
+- The builder's brief listed, under "Read first": 10-building-apps, 11-app-manifest, 20-page-runtime, 21-capability-db, 25-capability-user, 26-capability-room, 31-capability-agent, 30-capability-sample, 50-llm-access, 03-access-control; apps guestbook, pinboard, bench; AGENT.md.
+
+## Step 4: Writing the findings, the playbook and the ranked improvements
+
+I wrote sections 3-6 of the design doc and the playbook. The playbook exists twice on purpose: as a standalone Glazed help page draft (`playbooks/01-building-an-app-playbook.md`, slug `building-an-app-playbook`, `SectionType: GeneralTopic`) that can move into `pkg/doc/topics/` unchanged, and condensed inside section 4 of the design doc so the doc reads on its own; the note in section 4 says the playbook file is the copy to edit. Section 5 has 15 improvements in one table (kind, evidence, saving, cost, priority) and sketches for the top ones: the pointer text, a host-test skeleton, the invite decision (two options, with the error carrying `extra.fix`), a `--dev-credentials` local login, and a rule form for "documents I created".
+
+`docmgr doctor --ticket SLOP3-031 --stale-after 30` first failed with five `invalid_frontmatter` errors: docmgr treats every `.md` in the ticket, including `scripts/*.md`, as a document. I gave the script outputs docmgr frontmatter (DocType `reference`, Intent `short-term`), changed the three generators to emit it, regenerated, and the doctor passed.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1.
+**Assistant interpretation:** A playbook usable on its own by the next builder, and a ranked, costed list of changes, both traceable to the evidence.
+**Inferred user intent:** Decide what to fix first.
+**Commit (code):** N/A (not committed, per the brief)
+
+### What I did
+- Design doc: kept the frontmatter, the introduction, the summary callout (Status bullet updated) and sections 1-2; removed the empty docmgr template sections (Executive Summary … References) that sat above them; wrote 3 (3.1-3.8 with Tables 1-6), 4, 5 (Table 7, 5.1 sketches), 6.
+- Playbook: ten steps (data and who writes it, manifest, page code, live data, guest names, model calls, access, three test layers, help page, deployment), each with decision, check, answering slugs and pitfall; troubleshooting table; See Also. Verified: slug unique in `pkg/` (`grep -rl building-an-app-playbook pkg` → none), YAML frontmatter parses (`yaml.safe_load`), every slug named exists (`grep -h '^Slug' pkg/doc/*/*.md`), `sample` from a page streams (`capability-sample` line 130), actor `sample` has no streaming option (`actors` "sample from an actor").
+- `docmgr doc relate` (11 files on the design doc, 4 on this diary), `docmgr changelog update`, `docmgr task add/check`, index overview filled.
+
+### Why
+- The playbook follows the order in which decisions constrain each other: the data/writer decision first, because it decides whether an actor exists, which decides how the page writes and how it is tested.
+
+### What worked
+- `docmgr doctor --ticket SLOP3-031 --stale-after 30` → `✅ All checks passed` (after the frontmatter fix).
+
+### What didn't work
+- First doctor run: `[ERROR] invalid_frontmatter … scripts/01-tool-calls.md frontmatter delimiters '---' not found` (same for 02, 03, 05, 06). Fixed as above.
+
+### What I learned
+- The improvements that are cheap and backed by the clearest evidence are documentation pointers and packaging (playbook link, testing layers, node tests in CI, a shared login), not platform changes; the platform items (ownership rules, a store-side bot, guest names) each need a decision first.
+
+### What was tricky to build
+- Keeping the playbook general while every example comes from one app. I used the chat app's code only where it is the documented pattern (actor-written collections, the agent-in-the-asker's-page shape) and stated its limits (forgeable bot replies, fake engine not streaming).
+
+### What warrants a second pair of eyes
+- The "saving" column in Table 7 is an estimate from one session; open question 1 proposes measuring it with a second build from a one-line prompt.
+- The `--dev-credentials` sketch must stay limited to `--local`; it writes an admin credential.
+
+### What should be done in the future
+- Move the playbook into `pkg/doc/topics/` (it is a draft here, per the brief), link it from `building-apps`, `agent-quickstart` and `AGENT.md`, and run `TestEveryPageLoads`.
+
+### Code review instructions
+- Read design doc section 3.1 and 3.7 first (the main finding), then Table 7.
+- `docmgr doctor --ticket SLOP3-031 --stale-after 30`.
+
+### Technical details
+- Files: `design-doc/01-…md` (≈390 lines), `playbooks/01-building-an-app-playbook.md`, `scripts/01-06`, `scripts/04-go-minitrace-docmetrics/`.
+
+## Step 5 (coordinator): Review, the staging evidence, and two diary repairs
+
+I reviewed the analysis before committing it. The central claim, that the builder never read `building-apps`, holds: the doc-reads table shows only `wc -l` on it. I added the staging run (after the analysis brief was written) as evidence: the real model answered, and an administrator could not remove actor-only data, which becomes a finding, a playbook step and improvement 16. I also repaired the SLOP3-030 build diary, which two text insertions had scrambled; one of them was mine.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** Check the analysis and complete it with what happened after it was briefed.
+
+**Inferred user intent:** A study that reflects the whole build, deployment included.
+
+**Commit (code):** N/A (docs only)
+
+### What I did
+- Checked the claims in the analysis agent's report against `scripts/05-doc-reads.md` (building-apps: 0 lines read, only `wc -l`) and the SLOP3-030 diary layout.
+- Design doc: Table 5 row "`write: "self"` binds administrators too", section 3.9 (staging with a real model), improvement 16 (moderation for actor-only data; S for app and doc, M for a platform override; P1).
+- Playbook: a paragraph after the data-pattern table: actor-only data needs its own moderation actions.
+- SLOP3-030 diary repair, verified before writing: the builder's Step 1 Prompt Context mentions the heading text `"## Friction log"`; its own insertion of Step 2 matched there (inside a sentence) and again at the real heading, so Step 2 appeared twice; my Step 3 insertion matched the same wrapped line. Rebuilt as Step 1 (sentence rejoined), Step 2 once (the two copies were byte-identical, 6,783 characters), Step 3, Friction log. A backup of the damaged file is in my scratchpad.
+- `docmgr doctor --ticket SLOP3-031` and a secret scan of both tickets.
+
+### Why
+- Insertions keyed on heading text must match a whole line that is a heading, not a substring; the lesson applies to every tool that edits these diaries.
+
+### What worked
+- The duplicate check (compare the two Step 2 copies before deleting one) made the repair safe.
+
+### What didn't work
+- My first repair attempt used fixed line indices and failed with `ValueError: substring not found` before writing anything; the second located the boundaries by searching the text.
+
+### What I learned
+- The analysis agent's top recommendations are all S-cost doc and tooling items; the platform items (a rule form for created documents, a store-side bot, guest names, an admin override for `self`) need decisions.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- Improvement 16's platform half: whether an owner override for `write: "self"` weakens the guarantee apps rely on (the actor is the only writer).
+
+### What should be done in the future
+- Decide which improvements to make; publish the playbook into `pkg/doc`.
+
+### Code review instructions
+- Design doc sections 3.4 (Table 5), 3.9, 5 (row 16); playbook "data" section.
+
+### Technical details
+- SLOP3-030 diary headings after repair: Goal, Step 1, Step 2, Step 3 (coordinator), Friction log.
