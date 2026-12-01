@@ -596,3 +596,31 @@ Asked before acting, because both were the user's decisions: what `AGENTS.md` sh
 ### What should be done in the future
 
 - When the sessions end: fetch the clones as `eval/slop3-036-<L>`, run the hidden suite, compute the measures of design doc 03, decide on turn 4, delete `agentdir-036`.
+
+## Step 10 (coordinator): SLOP3-036 scored: the pointer and the `self` sentence worked, the pitfalls did not
+
+All twelve sessions ended on their own between 16:03 and 17:53 UTC. I fetched them as `eval/slop3-036-<L>`, ran the frozen hidden suite on fresh clones, and computed design doc 03's measures with `scripts/12-slop3-036/measures.py`. Results are in design doc 03, section 6.
+
+### What I did
+
+- `sha256sum -c FROZEN.md` (five files OK), then `run-hidden.sh -o results/slop3-036/hidden/<L> <fresh clone>`, four at a time.
+- `measures.py`: per session, the turn minutes and tool calls, the Pi usage totals, the first playbook read and the first app write (assistant-message index), harness reads, device-login calls and timeouts, exit-143 results, `429`s, `intercepts pointer events`, non-`self` write rules in the final `app.json`, `use('agent')` added to any `actor.js`, friction-log bullets, help slugs in first-read order.
+- Spot-checked by reading: every exit 143 (all `pkill -f` patterns found in the shell's own command line), J's three timeouts (Playwright waiting for an Approve button on a pending person's approval page), D's and G's rules (`write: "admin"` on the collections).
+
+### What didn't work
+
+- Two zsh modifiers again: `slop3-036-$L:refs/…` (`:r`) made every fetch fail with `couldn't find remote ref slop3-036-Aefs/heads/…`, and `eval/slop3-036-$L:apps/…` (`:a`) emptied a `git show`. Fixed with `${L}`. A safety check also refused `rm -rf $S/$L`; rewritten as `"${S:?}/${L:?}"`.
+- `measures.py` first read the rules at `app.json`'s top-level `db`; these manifests keep them under `capabilities.db`, so the first table showed no non-`self` rules for D and G although they failed the owner direct-write subtests. Fixed before any number was reported.
+- Two sentences of the first results draft were wrong (the after arm "built all three test layers"; J "read the second-person recipe"); corrected against the file counts and the transcript.
+
+### What I learned
+
+- The pointer works: 6 of 6 after-arm agents read the playbook at message 1 to 3, against 2 of 6 before.
+- Reading the playbook changes the scope (help pages, 5 of 6 against 2 of 6) and the cost (GLM: 3× cache reads, 2× minutes). The correctness gain is GLM's (242 → 248 of 249); DeepSeek was correct in both arms.
+- Pitfalls written in a page did not change habits: `pkill -f` self-kills went from 7 to 12, harness reads from 16 to 18, and an after-arm agent hit the second-person trap the page describes. Those need tools, not prose.
+
+### What should be done in the future
+
+- The tooling items of design doc 01 (5: a login command; 6: an e2e kit with a server lifecycle; 10: an exported test harness) are now the evidence-backed next step; more prose in the playbook is not.
+- Turn 4 was not run; the sessions are kept.
+- `agentdir-036` deleted at the end of this step.

@@ -24,3 +24,7 @@ Glazed help-system research and proposals filed as go-go-golems/glazed#647 (inte
 ## 2026-12-01
 
 SLOP3-036 launched: 12 Pi sessions, before vs. after the doc fixes and AGENTS.md, DeepSeek/GLM low × 3 orders; design and pre-registered measures in design doc 03
+
+## 2026-12-01
+
+SLOP3-036 scored: pointer 6/6 vs 2/6, GLM hidden 242→248 (owner direct writes fixed), cost up (GLM 3x cache reads), pitfall lines no effect; design doc 03 section 6, doc 01 section 5.3

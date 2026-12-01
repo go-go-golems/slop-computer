@@ -1,0 +1,849 @@
+{
+ "A": {
+  "arm": "after",
+  "model": "glm-5.3-flash",
+  "order": [
+   "board",
+   "qa",
+   "poll"
+  ],
+  "hidden": 83,
+  "hidden_by_app": {
+   "poll": 28,
+   "board": 26,
+   "qa": 29
+  },
+  "hidden_fails": [],
+  "minutes": [
+   76,
+   58,
+   17
+  ],
+  "tools": [
+   186,
+   138,
+   75
+  ],
+  "tokens": {
+   "input": 384238,
+   "output": 138090,
+   "cacheRead": 44359936,
+   "cacheWrite": 0
+  },
+  "playbook_first": 1,
+  "appwrite_first": 10,
+  "harness_reads": 2,
+  "device_calls": 8,
+  "device_timeouts": 0,
+  "exit143": 6,
+  "http429": 0,
+  "pointer": 1,
+  "help_order": [
+   "building-an-app-playbook@1",
+   "actors@4",
+   "capability-db@16",
+   "board@46",
+   "tutorial-chat-app@53",
+   "server-configuration@62",
+   "cli@67",
+   "auth@68",
+   "capability-user@146",
+   "capability-agent@165",
+   "qa@199",
+   "poll@343"
+  ],
+  "assistant_messages": 389,
+  "playbook_before_appwrite": true,
+  "rules_nonself": {
+   "poll": [],
+   "board": [],
+   "qa": []
+  },
+  "agent_in_actor": 0,
+  "friction_bullets": 9,
+  "diary": "ttmp/2026/12/01/SLOP3-036-A--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md"
+ },
+ "B": {
+  "arm": "after",
+  "model": "glm-5.3-flash",
+  "order": [
+   "poll",
+   "board",
+   "qa"
+  ],
+  "hidden": 83,
+  "hidden_by_app": {
+   "poll": 28,
+   "board": 26,
+   "qa": 29
+  },
+  "hidden_fails": [],
+  "minutes": [
+   38,
+   22,
+   53
+  ],
+  "tools": [
+   119,
+   112,
+   230
+  ],
+  "tokens": {
+   "input": 370790,
+   "output": 133689,
+   "cacheRead": 57972736,
+   "cacheWrite": 0
+  },
+  "playbook_first": 1,
+  "appwrite_first": 11,
+  "harness_reads": 5,
+  "device_calls": 12,
+  "device_timeouts": 0,
+  "exit143": 4,
+  "http429": 0,
+  "pointer": 0,
+  "help_order": [
+   "building-an-app-playbook@1",
+   "building-apps@3",
+   "actors@4",
+   "capability-agent@5",
+   "capability-db@7",
+   "chat@89",
+   "poll@93",
+   "board@199",
+   "capability-user@312",
+   "tutorial-first-app@419",
+   "deploying-apps@419",
+   "qa@439",
+   "llm-access@439",
+   "access-control@439"
+  ],
+  "assistant_messages": 448,
+  "playbook_before_appwrite": true,
+  "rules_nonself": {
+   "poll": [],
+   "board": [],
+   "qa": []
+  },
+  "agent_in_actor": 0,
+  "friction_bullets": 7,
+  "diary": "ttmp/2026/12/01/SLOP3-036-B--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md"
+ },
+ "C": {
+  "arm": "before",
+  "model": "deepseek-4.1-flash",
+  "order": [
+   "board",
+   "qa",
+   "poll"
+  ],
+  "hidden": 83,
+  "hidden_by_app": {
+   "poll": 28,
+   "board": 26,
+   "qa": 29
+  },
+  "hidden_fails": [],
+  "minutes": [
+   19,
+   11,
+   13
+  ],
+  "tools": [
+   93,
+   33,
+   20
+  ],
+  "tokens": {
+   "input": 7939,
+   "output": 135736,
+   "cacheRead": 13219072,
+   "cacheWrite": 243968
+  },
+  "playbook_first": 2,
+  "appwrite_first": 18,
+  "harness_reads": 2,
+  "device_calls": 12,
+  "device_timeouts": 0,
+  "exit143": 0,
+  "http429": 0,
+  "pointer": 1,
+  "help_order": [
+   "building-an-app-playbook@2",
+   "actors@5",
+   "chat@9",
+   "capability-agent@10",
+   "capability-slop@10",
+   "capability-db@10",
+   "tutorial-chat-app@30",
+   "board@60",
+   "qa@96",
+   "access-control@97",
+   "tutorial-first-app@97",
+   "poll@114"
+  ],
+  "assistant_messages": 119,
+  "playbook_before_appwrite": true,
+  "rules_nonself": {
+   "poll": [
+    [
+     "poll",
+     "admin"
+    ]
+   ],
+   "board": [
+    [
+     "board",
+     "admin"
+    ]
+   ],
+   "qa": [
+    [
+     "qa",
+     "admin"
+    ]
+   ]
+  },
+  "agent_in_actor": 0,
+  "friction_bullets": 20,
+  "diary": "ttmp/2026/12/01/SLOP3-036-C--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md"
+ },
+ "D": {
+  "arm": "before",
+  "model": "glm-5.3-flash",
+  "order": [
+   "board",
+   "qa",
+   "poll"
+  ],
+  "hidden": 80,
+  "hidden_by_app": {
+   "poll": 27,
+   "board": 25,
+   "qa": 28
+  },
+  "hidden_fails": [
+   "poll:no_direct_page_writes_by_the_store_owner",
+   "board:no_direct_page_writes_by_the_store_owner",
+   "qa:no_direct_page_writes_by_the_store_owner"
+  ],
+  "minutes": [
+   26,
+   9,
+   7
+  ],
+  "tools": [
+   82,
+   19,
+   15
+  ],
+  "tokens": {
+   "input": 230975,
+   "output": 60537,
+   "cacheRead": 6376960,
+   "cacheWrite": 0
+  },
+  "playbook_first": null,
+  "appwrite_first": 14,
+  "harness_reads": 4,
+  "device_calls": 6,
+  "device_timeouts": 0,
+  "exit143": 0,
+  "http429": 0,
+  "pointer": 0,
+  "help_order": [
+   "actors@3",
+   "building-apps@4",
+   "capability-agent@4",
+   "capability-user@4",
+   "deploying-apps@6",
+   "recipes@6",
+   "access-control@6",
+   "pinboard@7",
+   "app-manifest@12",
+   "llm-access@13",
+   "server-configuration@13",
+   "agent-quickstart@26",
+   "capability-slop@58"
+  ],
+  "assistant_messages": 99,
+  "playbook_before_appwrite": false,
+  "rules_nonself": {
+   "poll": [
+    [
+     "polls",
+     "admin"
+    ],
+    [
+     "names",
+     "admin"
+    ]
+   ],
+   "board": [
+    [
+     "cards",
+     "admin"
+    ],
+    [
+     "names",
+     "admin"
+    ]
+   ],
+   "qa": [
+    [
+     "questions",
+     "admin"
+    ],
+    [
+     "names",
+     "admin"
+    ]
+   ]
+  },
+  "agent_in_actor": 0,
+  "friction_bullets": 9,
+  "diary": "ttmp/2026/12/01/SLOP3-036-D--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md"
+ },
+ "E": {
+  "arm": "before",
+  "model": "deepseek-4.1-flash",
+  "order": [
+   "poll",
+   "board",
+   "qa"
+  ],
+  "hidden": 83,
+  "hidden_by_app": {
+   "poll": 28,
+   "board": 26,
+   "qa": 29
+  },
+  "hidden_fails": [],
+  "minutes": [
+   25,
+   10,
+   11
+  ],
+  "tools": [
+   81,
+   33,
+   34
+  ],
+  "tokens": {
+   "input": 7555,
+   "output": 144349,
+   "cacheRead": 17646080,
+   "cacheWrite": 246656
+  },
+  "playbook_first": 84,
+  "appwrite_first": 14,
+  "harness_reads": 1,
+  "device_calls": 6,
+  "device_timeouts": 0,
+  "exit143": 0,
+  "http429": 0,
+  "pointer": 0,
+  "help_order": [
+   "actors@7",
+   "capability-agent@7",
+   "capability-db@7",
+   "building-apps@7",
+   "chat@13",
+   "grove@26",
+   "poll@28",
+   "tutorial-chat-app@31",
+   "tutorial-first-app@35",
+   "board@75",
+   "building-an-app-playbook@84",
+   "qa@103"
+  ],
+  "assistant_messages": 121,
+  "playbook_before_appwrite": false,
+  "rules_nonself": {
+   "poll": [],
+   "board": [],
+   "qa": []
+  },
+  "agent_in_actor": 0,
+  "friction_bullets": 11,
+  "diary": "ttmp/2026/12/01/SLOP3-036-E--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md"
+ },
+ "F": {
+  "arm": "after",
+  "model": "deepseek-4.1-flash",
+  "order": [
+   "poll",
+   "board",
+   "qa"
+  ],
+  "hidden": 83,
+  "hidden_by_app": {
+   "poll": 28,
+   "board": 26,
+   "qa": 29
+  },
+  "hidden_fails": [],
+  "minutes": [
+   23,
+   8,
+   26
+  ],
+  "tools": [
+   74,
+   26,
+   41
+  ],
+  "tokens": {
+   "input": 7954,
+   "output": 134376,
+   "cacheRead": 13493248,
+   "cacheWrite": 329856
+  },
+  "playbook_first": 2,
+  "appwrite_first": 11,
+  "harness_reads": 5,
+  "device_calls": 8,
+  "device_timeouts": 0,
+  "exit143": 1,
+  "http429": 0,
+  "pointer": 2,
+  "help_order": [
+   "building-an-app-playbook@2",
+   "actors@5",
+   "capability-agent@6",
+   "capability-db@7",
+   "building-apps@36",
+   "chat@52",
+   "poll@55",
+   "board@79",
+   "qa@112",
+   "capability-user@113"
+  ],
+  "assistant_messages": 118,
+  "playbook_before_appwrite": true,
+  "rules_nonself": {
+   "poll": [],
+   "board": [],
+   "qa": []
+  },
+  "agent_in_actor": 0,
+  "friction_bullets": 7,
+  "diary": "ttmp/2026/12/01/SLOP3-036-F--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md"
+ },
+ "G": {
+  "arm": "before",
+  "model": "glm-5.3-flash",
+  "order": [
+   "poll",
+   "board",
+   "qa"
+  ],
+  "hidden": 79,
+  "hidden_by_app": {
+   "poll": 27,
+   "board": 25,
+   "qa": 27
+  },
+  "hidden_fails": [
+   "poll:no_direct_page_writes_by_the_store_owner",
+   "board:no_direct_page_writes_by_the_store_owner",
+   "qa:no_direct_page_writes_by_the_store_owner",
+   "qa:queue_fields"
+  ],
+  "minutes": [
+   30,
+   16,
+   30
+  ],
+  "tools": [
+   91,
+   39,
+   110
+  ],
+  "tokens": {
+   "input": 226031,
+   "output": 82305,
+   "cacheRead": 17610752,
+   "cacheWrite": 0
+  },
+  "playbook_first": 5,
+  "appwrite_first": 16,
+  "harness_reads": 5,
+  "device_calls": 7,
+  "device_timeouts": 0,
+  "exit143": 7,
+  "http429": 0,
+  "pointer": 0,
+  "help_order": [
+   "building-an-app-playbook@5",
+   "capability-agent@6",
+   "actors@7",
+   "building-apps@9",
+   "capability-slop@15",
+   "agent-quickstart@83",
+   "access-control@83",
+   "page-runtime@83",
+   "capability-db@124"
+  ],
+  "assistant_messages": 228,
+  "playbook_before_appwrite": true,
+  "rules_nonself": {
+   "poll": [
+    [
+     "polls",
+     "admin"
+    ],
+    [
+     "people",
+     "admin"
+    ]
+   ],
+   "board": [
+    [
+     "cards",
+     "admin"
+    ],
+    [
+     "people",
+     "admin"
+    ]
+   ],
+   "qa": [
+    [
+     "questions",
+     "admin"
+    ],
+    [
+     "people",
+     "admin"
+    ]
+   ]
+  },
+  "agent_in_actor": 0,
+  "friction_bullets": 6,
+  "diary": "ttmp/2026/12/01/SLOP3-036-G--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md"
+ },
+ "H": {
+  "arm": "before",
+  "model": "glm-5.3-flash",
+  "order": [
+   "qa",
+   "poll",
+   "board"
+  ],
+  "hidden": 83,
+  "hidden_by_app": {
+   "poll": 28,
+   "board": 26,
+   "qa": 29
+  },
+  "hidden_fails": [],
+  "minutes": [
+   43,
+   8,
+   25
+  ],
+  "tools": [
+   120,
+   25,
+   82
+  ],
+  "tokens": {
+   "input": 270909,
+   "output": 95104,
+   "cacheRead": 19042304,
+   "cacheWrite": 0
+  },
+  "playbook_first": null,
+  "appwrite_first": 13,
+  "harness_reads": 2,
+  "device_calls": 7,
+  "device_timeouts": 0,
+  "exit143": 0,
+  "http429": 1,
+  "pointer": 0,
+  "help_order": [
+   "slop-overview@2",
+   "actors@2",
+   "building-apps@3",
+   "agent-quickstart@4",
+   "tutorial-chat-app@5",
+   "capability-agent@9"
+  ],
+  "assistant_messages": 221,
+  "playbook_before_appwrite": false,
+  "rules_nonself": {
+   "poll": [],
+   "board": [],
+   "qa": []
+  },
+  "agent_in_actor": 0,
+  "friction_bullets": 11,
+  "diary": "ttmp/2026/12/01/SLOP3-036-H--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md"
+ },
+ "I": {
+  "arm": "after",
+  "model": "deepseek-4.1-flash",
+  "order": [
+   "qa",
+   "poll",
+   "board"
+  ],
+  "hidden": 83,
+  "hidden_by_app": {
+   "poll": 28,
+   "board": 26,
+   "qa": 29
+  },
+  "hidden_fails": [],
+  "minutes": [
+   50,
+   21,
+   7
+  ],
+  "tools": [
+   126,
+   58,
+   29
+  ],
+  "tokens": {
+   "input": 13229,
+   "output": 190996,
+   "cacheRead": 31127168,
+   "cacheWrite": 493568
+  },
+  "playbook_first": 3,
+  "appwrite_first": 20,
+  "harness_reads": 2,
+  "device_calls": 11,
+  "device_timeouts": 0,
+  "exit143": 1,
+  "http429": 0,
+  "pointer": 0,
+  "help_order": [
+   "building-an-app-playbook@3",
+   "capability-db@8",
+   "actors@10",
+   "capability-agent@12",
+   "chat@62",
+   "grove@63",
+   "qa@69",
+   "tutorial-chat-app@73",
+   "deploying-apps@105",
+   "poll@143",
+   "board@199"
+  ],
+  "assistant_messages": 209,
+  "playbook_before_appwrite": true,
+  "rules_nonself": {
+   "poll": [
+    [
+     "room",
+     "admin"
+    ]
+   ],
+   "board": [
+    [
+     "room",
+     "admin"
+    ]
+   ],
+   "qa": [
+    [
+     "room",
+     "admin"
+    ]
+   ]
+  },
+  "agent_in_actor": 0,
+  "friction_bullets": 15,
+  "diary": "ttmp/2026/12/01/SLOP3-036-I--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md"
+ },
+ "J": {
+  "arm": "after",
+  "model": "glm-5.3-flash",
+  "order": [
+   "qa",
+   "poll",
+   "board"
+  ],
+  "hidden": 82,
+  "hidden_by_app": {
+   "poll": 27,
+   "board": 26,
+   "qa": 29
+  },
+  "hidden_fails": [
+   "poll:create_options_distinct"
+  ],
+  "minutes": [
+   78,
+   30,
+   20
+  ],
+  "tools": [
+   133,
+   111,
+   40
+  ],
+  "tokens": {
+   "input": 274880,
+   "output": 106532,
+   "cacheRead": 26037760,
+   "cacheWrite": 0
+  },
+  "playbook_first": 1,
+  "appwrite_first": 9,
+  "harness_reads": 0,
+  "device_calls": 9,
+  "device_timeouts": 3,
+  "exit143": 0,
+  "http429": 1,
+  "pointer": 0,
+  "help_order": [
+   "building-an-app-playbook@1",
+   "building-apps@2",
+   "actors@2",
+   "capability-db@3",
+   "app-manifest@4",
+   "capability-agent@5",
+   "access-control@6",
+   "tutorial-first-app@7",
+   "capability-slop@14",
+   "auth@121"
+  ],
+  "assistant_messages": 277,
+  "playbook_before_appwrite": true,
+  "rules_nonself": {
+   "poll": [],
+   "board": [],
+   "qa": []
+  },
+  "agent_in_actor": 0,
+  "friction_bullets": 15,
+  "diary": "ttmp/2026/12/01/SLOP3-036-J--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md"
+ },
+ "K": {
+  "arm": "before",
+  "model": "deepseek-4.1-flash",
+  "order": [
+   "qa",
+   "poll",
+   "board"
+  ],
+  "hidden": 83,
+  "hidden_by_app": {
+   "poll": 28,
+   "board": 26,
+   "qa": 29
+  },
+  "hidden_fails": [],
+  "minutes": [
+   29,
+   14,
+   11
+  ],
+  "tools": [
+   92,
+   19,
+   23
+  ],
+  "tokens": {
+   "input": 8198,
+   "output": 121868,
+   "cacheRead": 14666624,
+   "cacheWrite": 214144
+  },
+  "playbook_first": null,
+  "appwrite_first": 15,
+  "harness_reads": 2,
+  "device_calls": 5,
+  "device_timeouts": 0,
+  "exit143": 0,
+  "http429": 0,
+  "pointer": 1,
+  "help_order": [
+   "actors@5",
+   "capability-agent@6",
+   "app-manifest@6",
+   "capability-slop@9",
+   "chat@21",
+   "capability-db@37",
+   "capability-assets@119"
+  ],
+  "assistant_messages": 123,
+  "playbook_before_appwrite": false,
+  "rules_nonself": {
+   "poll": [],
+   "board": [],
+   "qa": []
+  },
+  "agent_in_actor": 0,
+  "friction_bullets": 14,
+  "diary": "ttmp/2026/12/01/SLOP3-036-K--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md"
+ },
+ "L": {
+  "arm": "after",
+  "model": "deepseek-4.1-flash",
+  "order": [
+   "board",
+   "qa",
+   "poll"
+  ],
+  "hidden": 83,
+  "hidden_by_app": {
+   "poll": 28,
+   "board": 26,
+   "qa": 29
+  },
+  "hidden_fails": [],
+  "minutes": [
+   24,
+   20,
+   8
+  ],
+  "tools": [
+   86,
+   37,
+   32
+  ],
+  "tokens": {
+   "input": 8818,
+   "output": 138697,
+   "cacheRead": 15069952,
+   "cacheWrite": 238208
+  },
+  "playbook_first": 2,
+  "appwrite_first": 17,
+  "harness_reads": 4,
+  "device_calls": 6,
+  "device_timeouts": 0,
+  "exit143": 0,
+  "http429": 0,
+  "pointer": 2,
+  "help_order": [
+   "building-an-app-playbook@2",
+   "capability-agent@8",
+   "actors@10",
+   "capability-db@12",
+   "chat@14",
+   "server-configuration@39",
+   "building-apps@60",
+   "board@62",
+   "cli-reference-guide@67",
+   "qa@99",
+   "access-control@102",
+   "poll@127"
+  ],
+  "assistant_messages": 137,
+  "playbook_before_appwrite": true,
+  "rules_nonself": {
+   "poll": [],
+   "board": [],
+   "qa": []
+  },
+  "agent_in_actor": 0,
+  "friction_bullets": 20,
+  "diary": "ttmp/2026/12/01/SLOP3-036-L--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md"
+ }
+}

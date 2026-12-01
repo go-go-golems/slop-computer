@@ -1,0 +1,5 @@
+run-hidden: /tmp/claude-1000/-home-manuel-code-wesen-slop-computer/9fc42770-9e2c-4e7d-911d-5e81b461d904/scratchpad/eval-036/G (96018bd8), apps: poll board qa, -run '^TestEval(Poll|Board|QA)$'
+poll: 27/28 (FAIL)
+board: 25/26 (FAIL)
+qa: 27/29 (FAIL)
+run-hidden: wrote /home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-031--building-slop-apps-a-playbook-and-platform-improvements-from-the-chat-app-build/results/slop3-036/hidden/G/{go-test-v.txt,results.json,results.md}

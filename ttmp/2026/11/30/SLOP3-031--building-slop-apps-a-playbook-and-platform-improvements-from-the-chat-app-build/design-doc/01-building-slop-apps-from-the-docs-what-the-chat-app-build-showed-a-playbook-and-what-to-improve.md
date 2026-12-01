@@ -425,6 +425,10 @@ Four Pi agents built three apps each from these pages (design doc 02, section 13
 | 13 | Unchanged; SLOP3-033 designs `use('agent')` for actors. When it lands, the new sentence in `capability-agent` must change with it. | A's three apps run the model in the page because an actor could not. |
 | new | Done: playbook pitfalls for `pkill -f` matching its own shell, the `guests_per_hour` quota in browser runs, and `[hidden]` overridden by a class's `display`. | C and D (`pkill`), B (`429`), A and D (`hidden`). |
 
+### 5.3 What SLOP3-036 measured (2026-12-01)
+
+A before-and-after rerun of SLOP3-032 (design doc 03, section 6): twelve sessions, the old docs against the fixes plus `AGENTS.md`. The pointer worked (the playbook read first in 6 of 6 sessions against 2 of 6), and the `self`/`admin` contrast closed the owner direct-write hole that two of three before-arm GLM sessions left open (GLM 242 → 248 of 249 hidden subtests). Reading the playbook first also raised the cost (GLM: three times the cache-read tokens), because agents then did its later steps. The pitfall lines (`pkill -f`, the second-person sign-in, the helper table, `[hidden]`) did not change the behaviour they describe. Improvements 5, 6 and 10 (tools) are therefore the next step, ahead of more prose.
+
 ## 6. Open questions
 
 1. **Is a 17-minute build representative?** The brief did the discovery. A second build of a comparable app with a one-line prompt and the playbook as the only pointer would measure how much the playbook replaces; it is the natural test of section 4.
