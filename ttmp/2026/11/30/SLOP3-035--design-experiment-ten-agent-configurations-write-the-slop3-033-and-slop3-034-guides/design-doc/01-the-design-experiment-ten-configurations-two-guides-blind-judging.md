@@ -277,6 +277,36 @@ and their messages; help pages to change; tests.
    process observations from the diaries and transcripts) goes into this
    ticket's design doc 02. The two final guides go to reMarkable.
 
+## 6b. The policy round (added 2026-12-01, at the user's request)
+
+The first round gave the cells no rule about simplicity: it is the neutral
+baseline of the over-engineering playbook. Its Codex agent guides carried
+the playbook's families (diary step 2). The vault's briefing playbook
+("Briefing and Launching Coding Agents Without Over-Engineering", §1) has a
+policy that removed them in IRWB-018; its slop version is
+`scripts/02-briefs/policy-slop-design.md.tmpl`: the general rules kept,
+the compiler block replaced by rules for slop (existing mechanisms and
+error codes first, authority checked where slop checks it today, one path
+per job, one number per limit, the code's own names).
+
+The six Codex configurations run again with that policy:
+
+- same model, effort, task order, base (`4e65125`) and task briefs, byte
+  for byte;
+- `developer_instructions` = the policy, then the baseline's working
+  rules (`run-codex-policy.sh` writes the exact text to
+  `<runs>/<L>2/developer-instructions.md`);
+- fresh worktrees `slop3-035-p-<l>`, branches `design/slop3-035-p-<l>`,
+  tickets `SLOP3-033-<L>2` and `SLOP3-034-<L>2`;
+- `results/refs-before-policy-round.txt` lists every ref at launch, for
+  the contamination check (the baseline branches already hold designs for
+  the same tasks).
+
+The judges score the baseline and policy documents together in one blind
+pack (32 documents), so the policy's effect is measured with the same
+rubric and judges: over-engineering counts (R1–R7) should fall while K1,
+Q1–Q3 and `score` hold.
+
 ## 7. Files
 
 | Path | What |
@@ -285,6 +315,8 @@ and their messages; help pages to change; tests.
 | `scripts/01-harness/env.sh` | paths for the launchers (no secrets) |
 | `scripts/01-harness/launch-pi.mjs`, `box.sh`, `net.mjs`, `inbox.mjs`, `hosts` | Pi cells: keyless pi dir, the worktree box, the model socket |
 | `scripts/01-harness/run-codex.sh` | Codex cells: `codex exec`, then `codex exec resume` |
+| `scripts/01-harness/run-codex-policy.sh` | the policy round of the six Codex configurations |
+| `scripts/02-briefs/policy-slop-design.md.tmpl` | the slop design policy (vault briefing playbook §1, slop block) |
 | `scripts/02-briefs/` | the policy, the two tasks, the Claude harness line |
 | `results/codex-model-probe/` | the model probes behind the substitution |
 | `results/refs-before.txt` | every ref before the launch, for the isolation check |
@@ -296,3 +328,5 @@ and their messages; help pages to change; tests.
 - 2026-12-01 03:46 UTC: all ten cells launched (diary step 1).
 - 2026-12-01 04:10 UTC: over-engineering check of the first finished
   documents; rubric amended with the playbook's families (diary step 2).
+- 2026-12-01 04:07 UTC: policy round of the six Codex configurations
+  launched (diary step 3).

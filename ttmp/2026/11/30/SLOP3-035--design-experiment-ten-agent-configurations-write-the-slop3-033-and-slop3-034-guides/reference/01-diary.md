@@ -375,3 +375,101 @@ words; words per sentence):
 | vendor-F | 3,788 | 1.19 | 0 | 17.4 |
 | vendor-G | 3,707 | 4.94 | 0 | 17.4 |
 | vendor-J | 10,629 | 0.63 | 0.16 | 17.6 |
+
+## Step 3: The policy round for the six Codex configurations
+
+I answered the user's question about how to frame the task for the OpenAI
+models: the vault's briefing playbook already has a policy that removed
+these families in IRWB-018, and I had not used it, so the first round is
+the unpoliced baseline. I wrote its slop version and, on the user's go,
+ran the six Codex configurations again with it, changing nothing else.
+
+### Prompt Context
+
+**User prompt (verbatim):** "how would you frame the ask to openai models to
+help them avoid that complexity, and is there something in the playbook or
+project reports in the vault that could help already?"
+
+**User prompt (verbatim):** "ok, run the six codex  cells with the policy."
+
+**Assistant interpretation:** A second round of the over-engineering
+playbook: same configurations, same task briefs, the policy added; judge
+both rounds together.
+
+### What I did
+
+- Read `PLAYBOOK - Briefing and Launching Coding Agents Without
+  Over-Engineering` (§1 policy; agent table: Astra over-engineers least of
+  the OpenAI models with the policy, Sol needs it most, effort has no
+  consistent effect, judges favour their own family by 1.5–1.75 points,
+  DeepSeek documents run 2–5× longer with some fabricated references) and
+  the kit's `policy-brief-section.md` and `self-review-prompt.md`.
+- Wrote `scripts/02-briefs/policy-slop-design.md.tmpl`: the playbook's
+  general rules, with the compiler block replaced by slop rules (existing
+  mechanisms and error codes first; authority checked where slop checks it
+  for the nearest feature; one path per job; one number per limit; define
+  terms and use the code's names). Committed locally (`c3a4790a`).
+- Wrote `scripts/01-harness/run-codex-policy.sh`, a copy of
+  `run-codex.sh` (cell I's baseline was still running it, and bash reads a
+  running script from its file): fresh worktree `slop3-035-p-<l>`, tickets
+  `<L>2`, `developer_instructions` = policy + working rules, written to
+  `<runs>/<L>2/developer-instructions.md`.
+- Saved every ref (`results/refs-before-policy-round.txt`, 49 refs) and
+  launched C2, D2, E2, F2, G2, I2 at 04:06:52–04:07:03 UTC (background
+  task `bv2n489bg`); each has a Codex session id.
+- Added §6b (the policy round) to design doc 01.
+- Cell J finished its second guide (agent, 21 minutes); clean worktree,
+  5 commits, all inside its tickets.
+
+### Why
+
+- Only the instructions change between rounds, as the playbook requires,
+  so the judges can attribute a difference to the policy. The brief
+  changes I suggested to the user (one paragraph per failure case, a word
+  target) are left for a later round for the same reason.
+
+### What worked
+
+- Four of six worktrees and sessions were up within seconds; G2 and I2
+  took longer (worktree creation contends on the shared index lock) and
+  were running within a minute.
+
+### What didn't work
+
+- My first status check ran before G2's and I2's worktrees existed and
+  printed zsh `no matches found` for their logs; a recheck showed both
+  running.
+
+### What I learned
+
+- The two Pi cells are still on their first guide after about 25
+  minutes. B has written a 7,372-word guide and a 1,357-word diary with
+  no commit yet; H has made 17 commits, many of them "correct line
+  references" and "align §x with §y", and its guide is 16,025 words.
+
+### What was tricky to build
+
+- The policy goes first in `developer_instructions` and the baseline's
+  working rules follow unchanged, so the working rules (tickets, diary,
+  commits, the document's requirements) are identical across rounds.
+
+### What warrants a second pair of eyes
+
+- The contamination check matters more in this round: the baseline
+  branches now hold finished designs for the same tasks.
+
+### What should be done in the future
+
+- When the policy round and the baseline's I, B and H finish: the blind
+  pack of all documents, the two judges, error checks, synthesis.
+
+### Code review instructions
+
+- `scripts/02-briefs/policy-slop-design.md.tmpl`,
+  `scripts/01-harness/run-codex-policy.sh`, design doc 01 §6b.
+
+### Technical details
+
+Policy round sessions: C2 `01a22fc8-b6f1`, D2 `01a22fc8-bf36`, E2
+`01a22fc8-c739`, F2 `01a22fc8-cee0`, G2 `01a22fc8-d7b5`, I2
+`01a22fc8-dfb8` (prefixes).
