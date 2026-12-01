@@ -240,21 +240,55 @@ slop invite new lobby --level interact --uses 5 --hours 168 --url https://apps.e
 | Go host test | the manifest, rules, actions, invites and an agent session on a real server in-process | a `Test<App>` in `pkg/host` using `newHarness`, `appDir(t, "<app>")`, `h.push`, `openView(site, live, path, inviteSecret)`, `rpc(g, v, "slop.call", …)`, `h.a.SetLLM(&llm.Fake{})`; model `pkg/host/chat_test.go` | yes |
 | browser e2e | the page through the shell, live updates between people, the invite limit | a local `slop serve --local --llm fake`, the CLI logged in, the step 7 commands, then Playwright with one browser context per guest and `frameLocator('iframe')`; `slop help tutorial-chat-app` step 8 describes the run used for apps/chat | no |
 
+The Go host test's helpers are in `pkg/host/harness_test.go`. These are
+the ones an app's test needs; `pkg/host/chat_test.go` uses each of them.
+
+| Helper | What it does |
+| --- | --- |
+| `h := newHarness(t)` | a server in-process; `h.cfg.Hosts.Live[0]` is the live host, `h.a.SetLLM(&llm.Fake{})` installs the fake model |
+| `h.tokenFor(email, scopes...)` | signs the person in and returns a `slp_…` token (default scopes `read`, `write`); `admin@example.com` with `"admin"` added is the platform admin |
+| `h.call(tok, verb, args)` | runs a management verb (`store.new`, `mount.set`, `policy.set`, `invite.new`, …); the test fails unless it succeeds |
+| `h.fail(tok, verb, args, code)` | runs a verb that must fail with `code`: use it, not `h.call`, for an expected refusal |
+| `h.push(tok, map[string]any{"store": id, "files": appDir(t, "<app>")})` | `files.push` of `apps/<app>`, with `ifAt` filled in |
+| `g := h.site(live)` | one visitor with its own cookies; make one per guest |
+| `openView(g, live, "/path", secret)` | opens the store mounted at the path, with an invite secret or `""`; returns the status and the view (`level`, `caps`) |
+| `rpc(g, v, "slop.call", map[string]any{"action": a, "args": x})` | calls an action as that visitor; the reply has `result`, or `error` with its `code` |
+| `b := h.browser(); b.signIn(email); signInSite(t, h, g, b, live, "/path")` | makes `g` a signed-in person on the live host instead of a guest |
+| `docBody(h, tok, store, path)` | a document's body, `nil` when it is missing |
+| `waitFor(t, what, fn)` | polls `fn` for three seconds, then fails the test |
+
 - **Check:** all three pass; the e2e saves screenshots at desktop and phone
   width, and its saved output contains no `slp_…` tokens or `k_…` invite
   secrets.
 - **Answered by:** `building-apps` ("Testing": local server, `slop dev`,
   `slop call`, `slop explain can`, Playwright and frames, `--llm fake`),
-  `capability-agent` ("Testing with `--llm fake`"). The host-test helpers
-  and the node layer are documented only by the existing tests
-  (`pkg/host/examples_test.go`, `access_test.go`, `agent_test.go`,
+  `capability-agent` ("Testing with `--llm fake`"), the table above. The
+  node layer is documented only by the existing tests (`apps/chat/test`,
   `apps/pinboard/test`, `apps/grove/test`).
 - **Pitfalls:** Playwright is not a dependency of the repository; a script
   needs `NODE_PATH` pointing at an installed copy. Do not search for it with
   `find /` (the chat build lost two minutes to a timeout). Logging the CLI
   in to a local server needs the device approval scripted over HTTP
   (`/auth/local`, `/auth/session` for the CSRF value, `POST /device`), which
-  every ticket so far has copied from SLOP3-027's `approve-device.sh`.
+  every ticket so far has copied from
+  `ttmp/2026/11/28/SLOP3-027--grove-on-slop-research-labs-for-agents-porting-the-grove-workbench/scripts/16-g5-fixes/approve-device.sh`
+  (`approve-device.sh <main host URL> <user code> <email>`, approving
+  `read`, `write` and `admin`).
+- A second person's CLI login on a local server waits until it times out:
+  a new email signs up `pending`, and a pending person cannot approve a
+  device. Sign the person in once (`/auth/local`), run
+  `slop people role <usr_…> member` as the admin (`slop people ls` gives the
+  id), and approve with `read` and `write` only: a member may not approve
+  `admin`.
+- `pkill -f keep.sh` also matches the shell running the command, whose
+  command line contains `keep.sh`; the shell dies with exit 143 and the
+  rest of the command does not run. Start the server with
+  `slop serve … & echo $! > server.pid` and stop it with
+  `kill "$(cat server.pid)"`.
+- A browser run that opens many guests from one address meets the server's
+  `guests_per_hour` (30 new guests per address per hour, `slop help
+  server-configuration`): opening a view then answers `429`. Raise it in
+  the `--config` file of the test server.
 
 ## 9. Write the app's help page
 
@@ -295,6 +329,8 @@ real browsers. Then go through "Before calling it production" in
 | `node --test apps/x/test/` fails with `Cannot find module` | Node treats a directory argument as a module | pass the test file |
 | `error: unknown command "store new" for "slop"` | the shell passed `"store new"` as one word (a quoted loop variable) | `slop store new …`, or `bash -c "slop $c"` in a loop |
 | `slop docs set` fails `permission_denied: writing … needs self` | only the actor writes that path | `slop call <store> <action> '{…}'` |
+| The owner's or an admin's page can write a collection that should change only through actions | the rule is `write: "admin"`, which admins and the owner meet | `write: "self"`: nobody meets it, and the actor writes without rules |
+| An element with `hidden` stays visible, or Playwright reports `<div hidden="" …> intercepts pointer events` | a class rule that sets `display` (`.overlay { display: flex }`) overrides the `hidden` attribute | `[hidden] { display: none !important; }` in the page's CSS |
 
 ## See Also
 
