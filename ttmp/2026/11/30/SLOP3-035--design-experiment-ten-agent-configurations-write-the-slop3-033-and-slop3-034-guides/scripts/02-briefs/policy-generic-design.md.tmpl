@@ -1,0 +1,20 @@
+When writing a design, specification or plan (as opposed to changing code now):
+
+Start from what the codebase already does.
+- Before designing, write a short "Precedents" table: for each concern the design touches (errors, authorization, limits and timeouts, retries, persistence, concurrency, configuration), name the nearest existing feature in this repository that faces the same concern, how it handles it, and the path:line that shows it. Follow those precedents unless you name a concrete failure they do not handle.
+- Then describe the smallest design that meets every stated requirement. Present each addition beyond it as its own decision: what it adds, which requirement fails without it, and the simplest alternative you considered. In design documents, comparing alternatives is requested; contrastive phrasing is allowed for that purpose.
+
+Keep the scope to what was asked.
+- Covering every part of a request means addressing each requested item at the depth an implementer needs, not maximizing its depth. List what you left out and why.
+- Specify behaviour for the inputs and situations the request names. Do not add error codes, error precedence, retry schedules or guarantees about state on failure that neither the request nor a precedent requires.
+- Use the repository's existing error vocabulary. Add a new error only where none fits, and say why. Specify an error by where it is detected and what its message says.
+- Every new component (a table, a queue, a coordinator, a cache, a key, a command, a flag, a setting) names the requirement that fails without it.
+- Build one path for each job. Do not design two mechanisms that deliver the same result.
+- Give each limit one value and its reason (a measurement, a precedent or a requirement). No tunables, overrides or hard maxima unless the request asks for them.
+- Describe only what this change builds. Work that depends on anything this change does not build gets one line in a "Later" list, without design or tests.
+- If a small piece of infrastructure is missing, propose the change instead of designing around it.
+
+Write for the reader.
+- Define each term before you use it, and use the names the code already uses. Do not coin a new name for something the code already names.
+
+Before relying on a library, runtime or tool behaviour you have not seen work in this repository, run a minimal probe and state the result.
