@@ -85,3 +85,50 @@ The user asked for a ticket that studies the SLOP3-030 chat-app build so its exp
 
 ### Technical details
 - Builder branch: task/slop3-030-chat-app (worktree /home/manuel/code/wesen/slop-worktrees/slop3-030).
+
+## Step 1b: The build reported; analysis handed to a second agent
+
+The SLOP3-030 builder finished: commits `4184da2` (app, node tests, `TestChatApp`) and `4e47048` (`slop help chat`, README), PR #63. I verified it before starting the analysis, so the study rests on a working app rather than a claimed one. The analysis of its transcript and friction log is delegated to a separate agent, which writes sections 3-6, the playbook draft and Step 2 onward of this diary.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** Check the build, then start the study.
+
+**Inferred user intent:** Findings grounded in a build that works.
+
+**Commit (code):** N/A (the app's commits are on task/slop3-030-chat-app)
+
+### What I did
+- `node --test apps/chat/test/chat.test.js` → pass 15, fail 0. (`node --test apps/chat/test/` fails with `Cannot find module …/apps/chat/test`: this node version wants files, not a directory — itself a small item for the playbook: say how app tests are run.)
+- Full suite → exit 0; `TestChatApp` → PASS.
+- Looked at the e2e screenshots: both views show the same conversation, the bot reply "asked by Bea", the rename Cy → Cyrus reflected in Bea's view, and the phone layout.
+- Secret scan of the SLOP3-030 ticket: none. Pushed the branch, opened PR #63, committed the SLOP3-030 ticket on main (`07a7b6f`).
+- Briefed the analysis agent: evidence (the builder's diary and friction log, its transcript via go-minitrace, the code, the help pages), outputs (findings, playbook as design-doc section and as a Glazed help-page draft in `playbooks/`, ranked improvements), and that the transcript is the record where it and the friction log disagree.
+
+### Why
+- The builder's own report already names several frictions (no documented way to run app tests, no Playwright, the device-login snippet copied per ticket, the rule language's `{self}` limit forcing actor-only writes, `RedeemInvite` refusing reopeners once used up); the transcript analysis checks and quantifies them.
+
+### What worked
+- The build passed end to end the first time (per its report and the screenshots).
+
+### What didn't work
+- My own first test command (directory argument to `node --test`), above.
+
+### What I learned
+- The builder changed one agreed design decision for a platform reason (writes through the actor, because rules cannot express "own documents" except as the last path segment). That is the kind of evidence this ticket is for.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- The builder was asked for the friction log midway; entries before that point are reconstructed. The transcript analysis should mark which.
+
+### What should be done in the future
+- Review the analysis agent's sections and playbook; decide which improvements to make.
+
+### Code review instructions
+- PR #63; this ticket's design doc sections 3-6 once written.
+
+### Technical details
+- Builder transcript: the subagent JSONL for the SLOP3-030 build (path given to the analysis agent).
