@@ -1,0 +1,4 @@
+vendor-2 exit 0 2026-12-01T10:26:06Z
+vendor-1 exit 0 2026-12-01T10:26:08Z
+agent-1 exit 0 2026-12-01T10:27:35Z
+agent-2 exit 0 2026-12-01T10:28:00Z

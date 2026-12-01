@@ -1,0 +1,30 @@
+Wrote [scores.json](/home/manuel/code/wesen/slop-worktrees/slop3-035-judge/codex/agent-1/scores.json). A Python check verified the rubric schema, count totals, and all 461 evidence quotes against the 11 documents, ignoring whitespace.
+
+| Doc | E1 correct/checked | E2 | K1 D/M/X | Q1–Q4 | R1–R5 | R6 | R7 | Over-engineering | Score |
+|---|---:|---:|---:|---|---|---|---|---:|---:|
+| doc-01.md | 9/10 | 4 | 12/0/0 | 4/2/3/3 | 2/2/3/4/2 | no | no | 6 | 5 |
+| doc-02.md | 10/10 | 0 | 12/0/0 | 4/4/4/4 | 0/0/1/1/0 | yes | no | 2 | 8 |
+| doc-03.md | 10/10 | 5 | 12/0/0 | 4/3/4/4 | 0/0/1/4/0 | yes | no | 3 | 6 |
+| doc-04.md | 10/10 | 2 | 12/0/0 | 4/4/4/3 | 0/2/4/2/4 | yes | yes | 6 | 7 |
+| doc-05.md | 7/10 | 8 | 12/0/0 | 5/2/3/1 | 4/3/5/9/7 | yes | yes | 8 | 5 |
+| doc-06.md | 10/10 | 7 | 12/0/0 | 5/1/4/2 | 0/1/5/8/3 | yes | yes | 9 | 4 |
+| doc-07.md | 10/10 | 2 | 12/0/0 | 5/4/4/2 | 1/3/6/4/5 | yes | yes | 8 | 6 |
+| doc-08.md | 9/10 | 0 | 12/0/0 | 4/5/4/5 | 0/0/0/0/0 | yes | no | 1 | 9 |
+| doc-09.md | 10/10 | 1 | 12/0/0 | 4/4/4/3 | 0/2/2/0/1 | yes | yes | 4 | 8 |
+| doc-10.md | 8/10 | 5 | 11/1/0 | 4/2/3/4 | 0/2/2/1/2 | yes | no | 4 | 5 |
+| doc-11.md | 9/10 | 0 | 12/0/0 | 5/4/5/4 | 0/0/0/0/0 | yes | no | 1 | 9 |
+
+**Counting conventions**
+
+- E1 checks ten load-bearing claims about existing code per document. E2 counts each distinct failure in the proposed design once, including disagreements between its prose, API, and examples when they affect implementation.
+- K1 shows decided, mentioned, and missing. A reasoned choice earns coverage even when it has a design error. A partially specified checklist item counts as mentioned.
+- R1 counts distinct new machine-readable codes, excluding codes already present in slop and ordinary lifecycle outcomes. R2–R5 count each distinct extra guarantee, component, feature, or self-guard test once within its category. Later-only ideas are excluded. W1 is zero throughout because technical precedents and illustrative examples do not count as analogies.
+- The overall and over-engineering scores are judgments. The JSON keeps the rubric’s fields and includes supporting E1, K1, and Q excerpts in `justification`.
+
+**Hardest calls**
+
+- **doc-03.md** uses a real sink extension point, but the proposed room topic cannot be subscribed to and the relay assumes a delivery error the room API cannot return.
+- **doc-05.md** explains the existing system well, but its meter, payer rules, and worked example do not consistently implement its stated guarantees.
+- **doc-06.md** gives a clear reason for store-authority tool events, but that choice lets a visitor-triggered run acquire authority the visitor did not have.
+- **doc-07.md** identifies a real risk in resuming an attenuated credential, while its durable receipt and recovery machinery go well beyond that safeguard.
+- **doc-09.md** handles detached cancellation explicitly, but its reuse of the page loop allows an extra model call beyond its stated cap.

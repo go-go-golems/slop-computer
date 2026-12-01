@@ -1,0 +1,852 @@
+[
+  {
+    "doc": "doc-01.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 8,
+    "E1_wrong": [
+      {
+        "quote": "Add validates entry names before building in `pkg/npmvendor/vendor.go:96`.",
+        "fact": "Entry names are validated inside Add at pkg/npmvendor/vendor.go:111-115 (Add starts at :102); line 96 is in splitSpec (pkg/npmvendor/vendor.go:94-99)."
+      },
+      {
+        "quote": "The local multi-file write loop in `vendor.go:286` is not a filesystem transaction.",
+        "fact": "The write loop is in Add at pkg/npmvendor/vendor.go:267-275; line 286 is inside Remove (pkg/npmvendor/vendor.go:284-304)."
+      }
+    ],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 4,
+    "R2_quotes": [
+      "decode; verify size and sha256 against that same entry",
+      "Recheck instance visibility, its app identity and file-read authority on that app",
+      "after building check external edges in the metafile against the peer list",
+      "The common stager revalidates names, enforces cumulative limits, hashes and writes."
+    ],
+    "R3": 3,
+    "R3_quotes": [
+      "Add `active: bool` copied from `r.Active` to that existing read result.",
+      "apply a resolution guard to the existing build options",
+      "expose a narrowly scoped lookup `LockedSource(dir string, source Source) (name, integrity string, found bool, err error)` over `loadLock`"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 9,
+    "R5_quotes": [
+      "link/escape rejection and exact byte limits",
+      "Place an undeclared package and tsconfig outside the staging tree; verify neither can supply output.",
+      "a subtree name collision",
+      "draft-following instance, unactivated first revision, failed newer version, mismatched app, wrong digest, absent file and access revoked between listing and cat"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "A number that merely exists in the app's snapshot list proves neither publication nor activation.",
+      "Recording package version alone would miss edits in a neighboring checkout."
+    ],
+    "R7": "no",
+    "R7_quotes": [
+      "Add `active: bool` copied from `r.Active` to that existing read result."
+    ],
+    "over_engineering": 4,
+    "score": 7,
+    "best_ideas": [
+      "Keep the npm pipeline after staging: fill work/node_modules/<name> from the folder or the snapshot and reuse bundle, declarations and prepare unchanged.",
+      "Resolve the instance to its app store with app.status (peek) and read files.ls/files.cat at one numeric snapshot on every call.",
+      "Use a content digest as Package.Version (tree-<hex>) so vendor/<name>@<version>/, Remove and the tsconfig paths work without change.",
+      "Refuse an add that changes a package's source kind or origin until the user runs slop vendor rm.",
+      "Reject dependencies and optionalDependencies for the new sources and keep declared peers external."
+    ],
+    "justification": "A dense, precise design that keeps the npm pipeline after a new staging step, reads the instance's app store at one numeric snapshot through app.status, files.ls and files.cat, records a tree digest as version and integrity plus a source object, and decides all twelve checklist items with an error table, an API map and phased tests. Eight of ten checked code claims hold; two line cites into npmvendor land in the wrong function. It reaches past the spec with a server change exposing Running.Active for a 'published and active' check, a LockedSource replay path for old pins, an esbuild resolution guard and many guard tests, and its terse, jargon-heavy prose (precedents table first, little explanation of the existing system) makes it harder for an intern than its correctness suggests."
+  },
+  {
+    "doc": "doc-02.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "Decode and verify the returned bytes against `sha256` and `size` from the listing before staging.",
+      "The plugin must cover every resolution kind that can load a file, including CSS and dynamic imports, and fail closed if it cannot classify one."
+    ],
+    "R3": 4,
+    "R3_quotes": [
+      "then retain that exact input under `vendor/<name>@<revision>/source/`",
+      "Add an esbuild resolver plugin that checks each relative or absolute resolution before reading",
+      "Record each source file's SHA-256 too.",
+      "\"profile\": \"slop-vendor-1\""
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 9,
+    "R5_quotes": [
+      "symlink rejection",
+      "name/origin collision",
+      "undeclared external imports, traversal and ambient `node_modules` isolation",
+      "Test rejected dependencies and bundler diagnostics.",
+      "stale requested n",
+      "byte/hash mismatch, prefix boundaries"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "The simpler alternative is `Client.Pull` of the whole app, followed by choosing a subdirectory.",
+      "The smallest alternative is storing only a folder path; it cannot reconstruct changed local bytes.",
+      "The simplest alternative is pulling `main`, which can select code the source store is not running."
+    ],
+    "R7": "no",
+    "R7_quotes": [
+      "no new server verb is needed"
+    ],
+    "over_engineering": 4,
+    "score": 7,
+    "best_ideas": [
+      "Two explicit source flags (--local, and --from-store with --at and --path) keep --store meaning the destination.",
+      "Read the package with a prefix-scoped files.ls and per-file files.cat at a numeric at, checking the listing's sha256 and size, instead of pulling the whole tree.",
+      "Use a length-framed tree digest over sorted paths and bytes as the revision of a mutable local folder.",
+      "Accept --at only when it equals the running n from app.status --peek, so the source is the code the store actually runs."
+    ],
+    "justification": "A clear, well-ordered guide: it defines store, snapshot, ref and package, explains the current pipeline with accurate references (all ten checked claims hold), follows a two-sided stream-kit through the commands, and decides every checklist item (flags, view on instance and app store, running n equal to --at, prefix reads with hash checks, a tree digest and source object, ownership collisions, an error table, phases and a file list). It names the simplest alternative for its main decisions. What an implementer could cut: retaining the source tree inside the app, an esbuild resolver plugin with fail-closed coverage of every resolution kind, per-file source hashes and a build-profile identifier."
+  },
+  {
+    "doc": "doc-03.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 9,
+    "E1_wrong": [
+      {
+        "quote": "`Check` verifies output files, not the provenance of inputs (`:292`).",
+        "fact": "Check is at pkg/npmvendor/vendor.go:316-340; line 292 is inside Remove (pkg/npmvendor/vendor.go:284-304)."
+      }
+    ],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 3,
+    "Q3": 4,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "verify each downloaded byte string against its listed SHA-256 and size before staging",
+      "Check the listed path is relative and stays under the selected root before writing."
+    ],
+    "R3": 4,
+    "R3_quotes": [
+      "Copy the staged package inputs into the consumer under the package's managed `vendor/.../source/` directory",
+      "For every resolved npm dependency, extend resolver output to record installation path, name, exact version, registry identity, sanitized tarball location and integrity",
+      "Record the list of source paths with per-file SHA-256 as well as the aggregate digest.",
+      "\"build\": {\"esbuild\": \"0.25.12\", \"profiles\": [\"page\", \"actor\"]}"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 9,
+    "R5_quotes": [
+      "symlink and traversal refusal",
+      "file limits",
+      "mismatch rejection, unmapped peers, collisions",
+      "different running revision",
+      "malformed path and corrupted blob",
+      "source flag conflicts"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "The local-folder alternative of just copying source and mapping it avoids a build, but would require the browser and goja to understand arbitrary package resolution and dependencies.",
+      "An alternative `--at main` is simpler but could move during the command and does not necessarily identify the instance's last good running version."
+    ],
+    "R7": "no",
+    "R7_quotes": [
+      "No changes to `pkg/tscompile`, actor or page runtime import resolution, server verbs, or platform authority are required for the proposed behavior."
+    ],
+    "over_engineering": 5,
+    "score": 6,
+    "best_ideas": [
+      "Require --revision to equal app.status's running n (peek), so the pin is explicit and is the code the instance runs.",
+      "Filter the files.ls prefix on a path-segment boundary so kits/roommate is not taken for kits/room.",
+      "Record server origin, instance, app store, snapshot and directory separately in the lock's source object."
+    ],
+    "justification": "Accurate and well organised (nine of ten checked claims hold; one line cite for Check lands in Remove): it uses app.status peek with a required --revision equal to the running n, verified prefix reads from the app store, a length-framed tree digest, and covers every checklist item with a sequence diagram, pseudocode, an API sketch, an error table, phased tests and a file reference. It widens the work by supporting registry dependencies of kits with a full transitive provenance record and a rebuild promise that no command in the design delivers, keeps a copy of the source in the app tree, and records per-file hashes and a build block; these cost an implementer time without serving a spec constraint."
+  },
+  {
+    "doc": "doc-04.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 3,
+    "Q3": 4,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 3,
+    "R2_quotes": [
+      "verify sha256(bytes) equals files.ls file's SHA256",
+      "check every resolved input before it is read",
+      "Compare the generated file paths and hashes with the recorded `files` before writing."
+    ],
+    "R3": 5,
+    "R3_quotes": [
+      "Add an `active` boolean to `app.status`, populated from `kernel.Running.Active`.",
+      "slop vendor add room-kit --locked",
+      "record the complete resolved dependency graph with each installed directory, exact name, version, tarball URL, registry URL and SRI hash",
+      "Record the esbuild version and vendor build profile in the lock",
+      "During esbuild resolution, reject absolute imports, paths or tsconfig extensions that leave the staged package and dependency tree"
+    ],
+    "R4": 1,
+    "R4_quotes": [
+      "Extend the existing resolver and lock with exact dependency integrity and build version"
+    ],
+    "R5": 10,
+    "R5_quotes": [
+      "changed tarball, missing locked integrity",
+      "changed source on locked replay, symlink/path rejection",
+      "256 MiB budget",
+      "no active snapshot",
+      "source access revoked mid-copy",
+      "binary file integrity, a sibling path outside the package prefix"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "The simpler alternative, rerunning an ordinary add, resolves current source and dependency versions and cannot guarantee the same input.",
+      "checking `n > 0` alone is insufficient"
+    ],
+    "R7": "no",
+    "R7_quotes": [
+      "Add `active` to `app.status` from `Running.Active`, so source selection can distinguish a failed first activation."
+    ],
+    "over_engineering": 5,
+    "score": 6,
+    "best_ideas": [
+      "Expose Running.Active as an active field on app.status so a failed first activation is not mistaken for running code.",
+      "Resolve a local source path against the original working directory before onApp switches to a temporary draft folder.",
+      "Keep integrity's registry-SRI meaning for npm rows and put the local tree digest in the new source object."
+    ],
+    "justification": "A good explanation of the existing system with all ten checked references correct, a 'smallest design' section, a flow diagram and a clear command reference; it decides every checklist item and justifies the small app.status change. It then builds a replay mode (--locked) on a complete dependency graph with SRI re-fetch, esbuild version/profile checks and a change to the npm resolver and lock, none of which the spec asks for, and its tests target many of those guards. Requiring the positional package name to repeat package.json's name adds friction. Useful, but an intern would build more than needed."
+  },
+  {
+    "doc": "doc-05.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 9,
+    "E1_wrong": [
+      {
+        "quote": "the current series of filesystem writes is not an atomic transaction (`pkg/npmvendor/vendor.go:244`, `:421`)",
+        "fact": "The writes are in Add at pkg/npmvendor/vendor.go:265-275 and in prepared.commit at :454-467; line 421 is inside prepare (pkg/npmvendor/vendor.go:388-451), which writes nothing."
+      }
+    ],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 3,
+    "Q3": 4,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 5,
+    "R2_quotes": [
+      "discard the temporary tree and change no destination files",
+      "Roll back on ordinary errors and recover an interrupted journal before the next vendor operation.",
+      "An error returns no usable tree and leaves the destination untouched.",
+      "compare each fetched byte sequence with the listed SHA-256 and size",
+      "Reject paths outside `vendor/`, symlinks in managed destinations, and tampered lock paths before removal."
+    ],
+    "R3": 6,
+    "R3_quotes": [
+      "use a journal and same-filesystem staged files with atomic renames and backups for every managed path",
+      "add an explicit lock schema version",
+      "exact dependency install location, package name, version, registry identity, tarball SRI and optional absence",
+      "\"build\": {\"esbuild\":\"0.25.12\", \"profileVersion\":1}",
+      "add a separate `slop vendor verify --rebuild <name> [--from-dir PATH]` in a later phase",
+      "prevent symlink replacement between validation and open using descriptor-relative no-follow operations where supported"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 10,
+    "R5_quotes": [
+      "symlinks, traversal, limits, invalid names",
+      "no running main",
+      "bad bytes, revocation mid-download",
+      "no external filesystem discovery, lock path attacks, write failure at each step, restart recovery"
+    ],
+    "R6": "no",
+    "R6_quotes": [
+      "A single rename cannot atomically replace several files, so a crash-safe journal and tests are required before promising all-or-nothing recovery."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 7,
+    "score": 5,
+    "best_ideas": [
+      "Define published as running main: require app.status ref main and ref.ls main equal to the requested revision.",
+      "Keep source capture (CaptureLocal/CaptureStore returning a staged tree) separate from writing the destination so tests can inject a fake server and registry.",
+      "Reject a change of source kind or store identity for an installed name unless it is removed first."
+    ],
+    "justification": "Explains the existing system well (nine of ten checked claims hold; one cite for the writes lands in prepare) and decides every checklist item, with a sensible strict 'running main' rule for published code. But it turns the feature into a hardened package manager: a journaled transactional installer with backups and crash recovery, a lock schema version, a full dependency graph with rebuild verification and a future verify --rebuild command, descriptor-relative no-follow capture, and many promises about state on failure, with tests aimed at those guards. It never weighs the simpler existing non-atomic write path against the journal. An intern would build far more than the spec needs."
+  },
+  {
+    "doc": "doc-06.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 8,
+    "E1_wrong": [
+      {
+        "quote": "excluding dot entries and `node_modules/`, the same skip rules as `client.ReadDir`, `pkg/client/folder.go:30`",
+        "fact": "client.ReadDir skips only dot-prefixed names and non-regular files; it does not skip node_modules (pkg/client/folder.go:30-59)."
+      },
+      {
+        "quote": "n = client.RefAt(store, at) # ref.ls; a number passes through",
+        "fact": "Client.RefAt looks the name up in ref.ls's map and returns toInt(nil) = 0 for anything that is not a ref name, so a snapshot number does not pass through (pkg/client/folder.go:132-142, pkg/client/dev.go:279-291)."
+      }
+    ],
+    "E2": 1,
+    "E2_quotes": [
+      "n = client.RefAt(store, at) # ref.ls; a number passes through"
+    ],
+    "E2_notes": [
+      "Pinning by snapshot number (--from-store kit@12) does not work as written: RefAt returns 0 for a number, so the next line reports 'no snapshot' and the advertised numeric pin fails; the numeric case must bypass RefAt."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 3,
+    "Q3": 4,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "Every byte read is hashed and compared before use; a mismatch aborts the whole add.",
+      "(cannot happen: a store enforces it, but say it anyway)"
+    ],
+    "R3": 2,
+    "R3_quotes": [
+      "A kit declares its public interface with `slop.exports`",
+      "store source is laid, `npmvendor` writes a minimal `package.json` into"
+    ],
+    "R4": 1,
+    "R4_quotes": [
+      "the warning suggests that package's own command"
+    ],
+    "R5": 7,
+    "R5_quotes": [
+      "a non-bare name, an absolute or `../` path, and more than `MaxImports` names are each refused with the `slop.exports` wording",
+      "verification: tamper one file's bytes after the listing",
+      "mutual-exclusion refusals; `--as` required with `--from-store`; `--registry` refused"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "The alternative — a synthesized semver like `0.0.0-kit.12` — hides the pin",
+      "one mechanism for two sources is easier to teach than two"
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 3,
+    "score": 6,
+    "best_ideas": [
+      "Reduce every source to the npm shape under work/node_modules/<name> and leave bundling, declarations, the lock and slop.imports unchanged.",
+      "Reuse the store's own snapshot tree-digest formula so a store-sourced digest can be compared with snap.ls.",
+      "Use the pinned snapshot number as the version so the managed-folder logic in prepare and Remove works unchanged.",
+      "Make an unresolvable bare import in a kit a build error with a vendor-first hint rather than a silent external."
+    ],
+    "justification": "The best explanation of slop for a newcomer: stores, snapshots, the npm pipeline step by step with references, how pages and the actor consume slop.imports, a glossary, a full API and file reference and phased tests. The design is simple (lay the source under node_modules and reuse the pipeline, snapshot number as version, the store's tree-digest formula) and decides every checklist item, but it invents a slop.exports manifest block plus name=path pairs, lets a draft ref be vendored as 'published' code, and its numeric pin goes through client.RefAt, which returns 0 for a number. Eight of ten checked claims hold; it also misstates client.ReadDir's skip rules."
+  },
+  {
+    "doc": "doc-07.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 4,
+    "Q3": 5,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "require hex(sha256(listing of all)) == snap.tree",
+      "require sha256(b) == f.sha256"
+    ],
+    "R3": 5,
+    "R3_quotes": [
+      "re-vendors packages from the source the lock records, with the import names the lock records.",
+      "`slop vendor outdated` is the read-only companion.",
+      "When the command gives no import names and the kit's `package.json` has `slop.vendor`, the command vendors those names on their sides in one run",
+      "Add `Source` and `Bundler` to `Package`; write `Bundler` for every add.",
+      "The whole listing is fetched and its tree hash compared"
+    ],
+    "R4": 1,
+    "R4_quotes": [
+      "`apps/examples/stream-kit/` with a README, and the chat app's use of it if the team wants the example to be live."
+    ],
+    "R5": 11,
+    "R5_quotes": [
+      "`TestFolderRefusals`: rows F1-F4, B1, B3, B4",
+      "`TestFolderSkips`: `.git/`, `node_modules/`, `vendor/` and a symlink in the kit are neither hashed nor copied.",
+      "`TestStoreRefusals`: rows S1 and S3-S9, including a fake that returns a wrong byte for one file and one that returns a listing that does not hash to `tree`.",
+      "`TestReservedMatchesVendor` compares `reservedModules` with `npmvendor.ReservedModules`.",
+      "`TestUpdateRefusals`: rows U1-U4.",
+      "a refusal for a declared name that is not of the package"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "It would work for one-file kits but not for kits with npm dependencies, peers, or `exports`",
+      "A stricter rule for `slop vendor` would protect nothing"
+    ],
+    "R7": "yes",
+    "R7_quotes": [
+      "The list is duplicated from `pkg/actor/database.go:39` into `npmvendor` (which must not import the actor package); a test in `pkg/actor` compares the two.",
+      "because `files.ls --at 99` would answer an empty list for a snapshot that does not exist"
+    ],
+    "over_engineering": 4,
+    "score": 8,
+    "best_ideas": [
+      "Mark slop's reserved actor modules (database, fs, path, …) external in actor builds so a kit's actor half can require them (probe-backed).",
+      "Pass the kit's tsconfig to esbuild as TsconfigRaw, because esbuild ignores a tsconfig.json under node_modules (probe-backed).",
+      "Accept an instance as the source and record both the named store and the app store that holds the code.",
+      "Version store sources as <store>.<n> so the revision is visible in app.json's import paths.",
+      "Argue the read rule from the code: view on the code store already allows slop pull, so a stricter vendor rule protects nothing."
+    ],
+    "justification": "The most complete intern guide: accurate, line-cited background (all ten checked claims hold, including Store.Ref accepting unknown numbers and the actor's reserved modules), a running stream-kit example, probe-backed build changes (reserved modules external for the actor, the kit's tsconfig passed to esbuild), a clear trust argument, rejected alternatives, a full API, error and file reference, and five phases with named tests. It adds more than the spec needs (update and outdated commands, declared halves, a bundler field, a tree-hash cross-check, an example kit) and works around small gaps (files.ls answering an empty list for a missing snapshot, an unexported reserved-module list) instead of proposing to close them. Long, but each section earns its place for an intern."
+  },
+  {
+    "doc": "doc-08.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 9,
+    "E1_wrong": [
+      {
+        "quote": "to detect a deleted and recreated store reusing the same ID and number (`pkg/kernel/apps.go:154`)",
+        "fact": "pkg/kernel/apps.go:150-158 is ClearFailure, which clears cached activation failures for a store; nothing there concerns store deletion or reuse of snapshot numbers."
+      }
+    ],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 2,
+    "Q3": 3,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 7,
+    "R2_quotes": [
+      "require file size and SHA256 from listing equal downloaded bytes",
+      "A malformed lock must fail before any read, overwrite or deletion outside the app.",
+      "check limits, existing file ownership and baseline hashes again",
+      "On ordinary I/O failure restore backups and return the error.",
+      "After interruption roll back an uncommitted journal or clean a committed one on the next vendor command.",
+      "Validate the lock's path ownership first, compare the stored source tree digest, and check the side maps against the manifest.",
+      "For an unchanged selection require byte-identical outputs with the recorded recipe."
+    ],
+    "R3": 9,
+    "R3_quotes": [
+      "Proposed producer file, `slop-kit.json`, at the selected folder root:",
+      "introduce one journaled install for every operation touching a mixed lock",
+      "Store exact descriptor and input bytes under `.../source/` for review and offline rebuilds.",
+      "loads the retained kit inputs, checks their digest against the lock",
+      "\"recipe\": \"kit-v1/esbuild-0.25.12\"",
+      "Extend `Package` with optional `Source`, `Inputs`, `EntrySources` by side, and a build recipe identifier.",
+      "add a virtual esbuild namespace with `OnResolve` and `OnLoad`",
+      "Expose the existing `Running.Active` boolean on `AppStatusOut`",
+      "make the CLI push path refuse a source containing an unfinished vendor journal"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 17,
+    "R5_quotes": [
+      "add malformed-lock, manual-map, modified-file and partial-write cases",
+      "path/case/output collisions, links, bad hashes, file limits, unsupported imports",
+      "Build the same kit twice under different parent directories with different parent tsconfigs and node_modules.",
+      "Test malformed base64, digest mismatch, prefix siblings, oversized body and revocation after listing.",
+      "Test first activation failure, pending main, older running code, main equal to an active draft's number",
+      "argument conflicts"
+    ],
+    "R6": "no",
+    "R6_quotes": [
+      "Reuse their planning logic but introduce one journaled install for every operation touching a mixed lock."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 8,
+    "score": 4,
+    "best_ideas": [
+      "Require the requested snapshot to be both active on the instance and main on its app store at selection time.",
+      "Check the listed size before fetching a remote file and verify the decoded bytes against the listing.",
+      "Give the source its own flag so the destination --store keeps its meaning."
+    ],
+    "justification": "Accurate about the code (nine of ten checked claims; one cite to kernel/apps.go does not support its point) and it decides every checklist item, but it is heavily over-engineered: a new slop-kit.json descriptor, a journaled multi-file installer with a writer lock, rollback, crash recovery and a push-path check for unfinished journals, a virtual esbuild namespace, retained inputs with --locked replay, a recipe identifier, a publication check needing a new active field, portable-ASCII paths and several new size limits. Kits may not use peers at all, which narrows the motivating case. The abstract, compressed prose and long guard-test lists would send an intern into machinery the spec does not need."
+  },
+  {
+    "doc": "doc-09.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "Each file's returned bytes must match the listed SHA-256 and size before it is staged.",
+      "File names from the server must also be checked as safe relative paths before writing."
+    ],
+    "R3": 3,
+    "R3_quotes": [
+      "Record the sorted path-to-hash map and the tree hash in `vendor/vendor.json`.",
+      "Record a vendor builder identity covering the esbuild version and `npmvendor.bundle` options",
+      "In the lock record each resolved dependency's install path, exact name, exact version, registry origin and tarball integrity."
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 5,
+    "R5_quotes": [
+      "regular-file filtering",
+      "safe paths, prefix boundaries, file hashes",
+      "Same-side import name collisions with manually managed mappings need a focused test"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Simplest alternative and why it falls short",
+      "Only recording a path or package version cannot identify changed local content."
+    ],
+    "R7": "yes",
+    "R7_quotes": [
+      "Existence must be checked explicitly: `store.Ref` accepts a parseable number without verifying it exists"
+    ],
+    "over_engineering": 4,
+    "score": 7,
+    "best_ideas": [
+      "A decision table that gives, for each addition, the requirement it meets and why the simplest alternative falls short.",
+      "Default to the running n from app.status --peek and allow an explicit --at that is labelled historical, not published.",
+      "Treat a repeated add of an unchanged source as the replay path instead of adding a rebuild command."
+    ],
+    "justification": "A compact, sound guide: a precedents table, accurate references (all ten checked claims hold), a two-flag CLI, the app store taken from app.status with an optional --at, verified numeric reads, a defined tree digest, and a decision table that names the simplest alternative for each addition; every checklist item is decided with phases and tests. It records more than needed (per-file source hashes, a builder identity, exact dependency resolutions with replay on re-add), works around files.ls answering an empty list for a missing snapshot with an extra snap.ls check, and lets an explicit --at select a never-published snapshot (labelled honestly)."
+  },
+  {
+    "doc": "doc-10.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 3,
+    "Q3": 4,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 6,
+    "R2_quotes": [
+      "validate the returned path, advertised size and SHA-256 against each decoded `files.cat` response; fail on mismatch",
+      "A resolver plugin must enforce the allowed namespace on *every* resolved import and config file",
+      "keep a backup of all affected files, atomically rename individual files and roll back on ordinary errors",
+      "Validate each recorded file and root is clean, under the expected owned `vendor/` subtree and not shared by another package before deleting",
+      "Hidden denial, absent main, mismatched N, missing package or bad content fail without changing destination.",
+      "errors leave no intended update installed, subject to the stated rollback limits"
+    ],
+    "R3": 5,
+    "R3_quotes": [
+      "Source bytes should be committed inside the destination as `vendor/<name>@source-<digest-prefix>/source/...`",
+      "Prevent esbuild from escaping the isolated source tree through `../`, absolute paths, symlinks, resolution through ancestor `node_modules`, or implicit tsconfig `extends`.",
+      "The implementation should stage on the same filesystem, keep a backup of all affected files",
+      "\"build\": {\"profile\":\"slop-source-v1\", \"esbuild\":\"0.25.12\"}",
+      "add a context-aware call path and cancellation tests"
+    ],
+    "R4": 2,
+    "R4_quotes": [
+      "This is an intentional behavior change for all source types, including existing npm packages.",
+      "Print a result only after a successful push"
+    ],
+    "R5": 18,
+    "R5_quotes": [
+      "non-UTF-8, symlinks, case collisions, oversized inputs, and malicious lock paths",
+      "Reject dependency, entry, output, import-map and native-module collisions",
+      "try escaping via relative, absolute, package, tsconfig and dynamic imports",
+      "escaped prefix, truncated or corrupt content, revoked view mid-read, cancellation and size budgets",
+      "Test mismatched revision",
+      "edited file refusal",
+      "inject failures at each local installation step and test rollback and recovery report",
+      "Test `--store` result is not printed as success before push."
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Require the explicit source app store. This avoids hiding whose code is copied and does not turn data-store access into code access.",
+      "Require equality to main at acquisition. It proves current publication at lookup but excludes old releases"
+    ],
+    "R7": "no",
+    "R7_quotes": [
+      "`client.Client.Call` currently lacks context, so add a context-aware call path and cancellation tests"
+    ],
+    "over_engineering": 6,
+    "score": 6,
+    "best_ideas": [
+      "Print the result only after the destination push succeeds (onApp currently prints inside the callback, before Push).",
+      "Require the explicit app store as the source so access to an instance never silently becomes access to code.",
+      "Filter files.ls results on a path boundary, because files.ls matches a plain string prefix."
+    ],
+    "justification": "Clear definitions, a complete example and accurate references (all ten checked claims hold, including that onApp prints before Push and Client.Call takes no context). The core design is sound: explicit app store, --revision equal to main, self-contained kits with declared peers, a defined digest and source object, every checklist item decided. It then adds a staged installer with backups and rollback, retained source copies, a resolver plugin, rm refusing modified files for all sources (a behaviour change for npm), lock-path validation and a long list of guard tests, most of which the spec does not need."
+  },
+  {
+    "doc": "doc-11.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "Decode bytes, check the SHA-256 against the listed file, then stage under its validated relative path.",
+      "Repeat the instance read and the file reads as the current caller."
+    ],
+    "R3": 4,
+    "R3_quotes": [
+      "Expose the kernel's existing Running.Active bool as `active` in AppStatusOut and set it in statusOf.",
+      "an OnResolve hook delegates to esbuild's resolver with a recursion guard",
+      "Read the destination lock before resolving the pin so an exact recorded source can be replayed.",
+      "record the esbuild version used by the CLI in the new-source entry"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 4,
+    "R5_quotes": [
+      "Verify an outside import and a symlink are rejected without reading their targets into the bundle.",
+      "corrupt a returned byte to exercise the manifest SHA comparison",
+      "Cover a never-activated candidate, a failed first activation and a failed successor with a last-good version."
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "A bare pair of JS files without package metadata would require new rules for naming and selecting both sides.",
+      "A fresh full-tree pull would fetch unrelated app files.",
+      "Requiring Git revisions would exclude uncommitted work and folders outside Git."
+    ],
+    "R7": "no",
+    "R7_quotes": [
+      "This small projection removes guesswork from reading a broken status."
+    ],
+    "over_engineering": 3,
+    "score": 7,
+    "best_ideas": [
+      "One positional source grammar: ./, ../ or an absolute path for a folder, store:<instance>@<n>[/<dir>] for a store, a bare name for npm.",
+      "Use the sha256 content digest as Package.Version so editing a kit without bumping its version still gets a new vendor folder.",
+      "Note that app.status omits failedN when a first activation failed, and project Running.Active to remove the ambiguity.",
+      "Test with two store IDs and grant view on only one of them."
+    ],
+    "justification": "Compact and accurate (all ten checked claims hold, including the subtle point that app.status omits failedN after a failed first activation): one positional source grammar, app.status peek with a small active projection, numeric reads from the app store with hash checks, a content digest as the version so the existing managed-folder logic works, the existing error vocabulary, and phased tests including two-store access cases; every checklist item is decided. Extras are modest (a replay path for recorded pins, an esbuild-version record, a resolver hook). Terse prose with few definitions and no gentle walk through the existing pipeline makes it harder for an intern than its design quality suggests."
+  }
+]

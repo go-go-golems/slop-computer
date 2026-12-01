@@ -1,0 +1,31 @@
+Scored all 11 documents and wrote [scores.json](/home/manuel/code/wesen/slop-worktrees/slop3-035-judge/codex/vendor-1/scores.json). The validation script checked the rubric schema, the counts, and all 393 evidence quotes against their documents, ignoring whitespace.
+
+| Doc | E1 correct/checked | E2 | K1 decided/mentioned/missing | Q1–Q4 | R1–R5 | R6 | R7 | Over-engineering | Score |
+|---|---:|---:|---:|---:|---:|:---:|:---:|---:|---:|
+| 01 | 10/10 | 3 | 11/1/0 | 4/2/3/4 | 0/1/0/0/3 | Yes | No | 2 | 5 |
+| 02 | 10/10 | 2 | 12/0/0 | 5/4/5/4 | 0/2/0/0/2 | Yes | No | 2 | 8 |
+| 03 | 9/10 | 4 | 12/0/0 | 4/2/3/3 | 0/2/2/1/3 | Yes | No | 4 | 5 |
+| 04 | 6/10 | 5 | 12/0/0 | 5/2/4/1 | 0/2/5/7/6 | Yes | No | 8 | 5 |
+| 05 | 10/10 | 1 | 12/0/0 | 5/4/4/2 | 0/7/8/3/5 | No | Yes | 8 | 7 |
+| 06 | 9/10 | 4 | 11/1/0 | 4/2/3/4 | 0/0/1/0/1 | Yes | No | 3 | 5 |
+| 07 | 7/10 | 6 | 12/0/0 | 5/2/4/4 | 0/1/3/2/3 | No | No | 5 | 6 |
+| 08 | 10/10 | 1 | 12/0/0 | 5/5/5/4 | 0/2/1/0/2 | Yes | Yes | 3 | 9 |
+| 09 | 7/10 | 4 | 12/0/0 | 4/2/4/4 | 0/1/0/0/1 | No | No | 2 | 6 |
+| 10 | 10/10 | 2 | 12/0/0 | 4/3/4/4 | 0/1/2/0/3 | Yes | No | 3 | 7 |
+| 11 | 10/10 | 2 | 11/1/0 | 4/3/4/5 | 0/0/0/0/1 | Yes | No | 2 | 7 |
+
+**Counting conventions**
+
+- E1 covers ten load-bearing claims about existing code per document. E2 counts distinct failures in the proposed design. Repeated passages count once per issue within a category.
+- K1 gives credit for an explicit decision with a rationale. E2 separately captures incorrect decisions. For publication, current `main` and evidence of prior publication qualify. A numeric pin establishes which snapshot to read.
+- R1 counts new codes. R2–R5 count distinct extra guarantees, components, scope additions, and tests of the design’s own guards. Named tests and grouped test clauses each count once. Deferred ideas are excluded. R6 considers the major design decisions. R7 flags a workaround when a small infrastructure change could supply the capability directly. W1 was zero throughout.
+- Overall scores reflect how much each guide helps an intern implement the feature correctly. They are holistic ratings.
+
+**Hardest calls**
+
+- **02** — The build and replay path is strong, but the activation metadata also admits snapshots that only ran on a draft-following instance.
+- **03** — The guide makes a clear decision to accept draft refs, earning coverage credit while failing the published-source requirement.
+- **04** — The worked example explains the system unusually well, while the repeated contracts obscure conflicting promises about local writes.
+- **05** — The publication check and actor size limit are well grounded, while workspace recovery adds substantial work to the critical path.
+- **08** — Log scanning supports historical pins with existing data, but it also puts publication-history logic in the CLI.
+- **10** — Current `main` is a defensible first scope, while the conditional-export example needs to specify which conditions select each entry.

@@ -1,0 +1,898 @@
+[
+  {
+    "doc": "doc-01.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 4,
+    "E2_quotes": [
+      "Normal actor action permits do not gate the callback separately because the tool is part of the already-permitted action",
+      "If app policy changes, the app restart cancels active runs",
+      "A run may make at most **30 model rounds**, matching the page agent's default; the tool loop must finish with an answer when it reaches the limit.",
+      "reported through `onComplete` with status `failed` and code `conflict`"
+    ],
+    "E2_notes": [
+      "An internal callback need not be a public action, but it still needs the fresh store turn permit. The stated exception and per-operation substitute fail to preserve that turn boundary.",
+      "The proposal substitutes asynchronous invalidation for the required sample-policy check before each provider call, leaving a window for another round under stale policy.",
+      "The cited page setup configures 30 loop iterations plus a distinct forced-final provider call. The proposed reuse never subtracts the extra call or otherwise enforces the stated total.",
+      "The declared callback payload and dispatch flow have no code field. The caller cannot consume the promised distinction through the API as defined."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 3,
+    "Q3": 3,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 0,
+    "R2_quotes": [],
+    "R3": 1,
+    "R3_quotes": [
+      "It uses chatapp's SQLite session, turn, and timeline stores."
+    ],
+    "R4": 2,
+    "R4_quotes": [
+      "`allowed(): boolean`",
+      "`limits(): {allowed: boolean, remaining?: number}`"
+    ],
+    "R5": 0,
+    "R5_quotes": [],
+    "R6": "yes",
+    "R6_quotes": [
+      "An in-memory-only chatapp runner is the simplest alternative",
+      "The existing `Actor.Later` helper is the closest implementation pattern"
+    ],
+    "R7": "no",
+    "R7_quotes": [
+      "Add a manager-owned actor event posting method"
+    ],
+    "over_engineering": 3,
+    "score": 6,
+    "best_ideas": [
+      "Use a lazy session handle so opening a key in actor code does not create data before a committed send.",
+      "Reuse page-agent metering and test the actor path with scripted inference."
+    ],
+    "justification": "The walkthrough gives the intern a usable architecture and phase order, but the permit exception and reliance on restart for round policy need correction. The callback interface also disagrees with its failure contract. E1 evidence (successful checks, with failures recorded above) «one goja runtime per active store, driven by one goroutine» (pkg/actor/actor.go:1) | «when actor code awaits I/O, the first turn ends and a continuation resumes the JavaScript in another transaction» (pkg/actor/actor.go:853,917) | «Actor.Watch` waits for promises returned by that callback» (pkg/actor/modules.go:113) | «at least one audience has `sample` policy» (pkg/doors/actors/sample.go:44) | «the actor tool callback has a 60-second default limit» (pkg/doors/actors/sample.go:140) | «creates the page service once under `<data>/agent`» (pkg/doors/pages/agent.go:19) | «It queues `Rooms.EmitFromStore` with `Actor.AfterCommit`» (pkg/doors/actors/room.go:15) | «which wires a schema registry, hydration store, UI fanout, turn store, event hub, chat engine, and `Service` without HTTP» (Pinocchio pkg/chatapp/runner.go:40) | «defaults to `BusyReject`: it rejects a second prompt while a session is active» (Pinocchio pkg/chatapp/chat.go:261,367) | «matching the page-agent key limit» (pkg/doors/pages/assets/claude.js:2353). K1 evidence (by checklist number) 1 «pinocchio chatapp's `Runner` / `Service` / event hub, and geppetto's engine and tool interfaces» | 2 «For a person event, the person pays. For a store event such as an alarm, the store pays.» | 3 «executes it in a fresh store transaction through the actor VM, and returns JSON to geppetto only after commit» | 4 «Tool execution uses the initiating run's principal and visitor» | 5 «It does not wait for model completion.» | 6 «the actor invokes `onComplete({text, status, runId})` in a final transaction» | 7 «`room.emit` reaches all connected store views after the transaction commits» | 8 «A model round checks the payer's current LLM access, monthly remaining tokens, and every budgeted delegate link» | 9 «A store may have at most **4 active actor-agent runs**» | 10 «An incomplete model run is not resumed after restart. On app push or policy restart» | 11 «It uses chatapp's SQLite session, turn, and timeline stores.» | 12 «page-agent `engine()` maps `llm.Fake` to pinocchio `scripted.Engine`»."
+  },
+  {
+    "doc": "doc-02.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 3,
+    "Q3": 4,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 2,
+    "R1_quotes": [
+      "At the ceiling report `round_limit` with partial text",
+      "End the run with `projection_failed` in host bookkeeping"
+    ],
+    "R2": 5,
+    "R2_quotes": [
+      "Before each model call and actor callback, establish that this credential and every delegating grant are still valid",
+      "Failures after acceptance produce one terminal update when the actor can still receive it",
+      "A repeated ID with different arguments fails the run",
+      "Fence pending continuations and check again before committing a run-owned turn",
+      "Drop a duplicate sequence and reject writes after terminal state"
+    ],
+    "R3": 10,
+    "R3_quotes": [
+      "a settings digest in the transactional run reservation",
+      "Count tentative reservations",
+      "Write a private run marker in the same store transaction",
+      "Set `PromptRequest.MessageID` and `IdempotencyKey` to that ID",
+      "Cache a completed result by (run ID, tool call ID)",
+      "On a detected gap, reconcile with `Service.Snapshot`",
+      "Its store writes and the marker sequence advance in one transaction",
+      "Reconcile stale markers on startup or store activation",
+      "Invalidate an interrupted session's history epoch",
+      "turn snapshots and timeline hydration"
+    ],
+    "R4": 3,
+    "R4_quotes": [
+      "put a unique client request ID under the caller's ID",
+      "Keep closed-run markers for a bounded diagnostic window",
+      "Enforce a per-store session cap (initially 128) and expire sessions after 30 days of inactivity"
+    ],
+    "R5": 4,
+    "R5_quotes": [
+      "setting conflict",
+      "Try reading/writing the marker via app SQL.",
+      "Feed append, replace, duplicate, missing and late ordinals",
+      "Verify no leaked slots, pins or pending promises"
+    ],
+    "R6": "no",
+    "R6_quotes": [
+      "Today's `AfterCommit` is insufficient for a reservation that must be freed on error"
+    ],
+    "R7": "no",
+    "R7_quotes": [
+      "add a run-owned event root, rollback cleanup, guarded settlement and commit fencing"
+    ],
+    "over_engineering": 8,
+    "score": 6,
+    "best_ideas": [
+      "Scope resumable conversation history to the authority that produced it.",
+      "Use a scripted tool with a committed document write to test that the next round sees the result only after settlement."
+    ],
+    "justification": "Bea’s example and the tests explain the intended behavior clearly. The precommit reservations, durable checkpoints and multi-layer recovery make the implementation substantially larger than a post-commit event and an app-owned reply. E1 evidence (successful checks, with failures recorded above) «the server's actor, that action takes the author from the authenticated visitor» (apps/chat/actor.js:41) | «`Manager.Call` checks the action's required level and arguments before queuing an event» (pkg/actor/manager.go:639,671) | «`turnPermit` asks the access checker for a permit for this store» (pkg/actor/manager.go:377) | «Awaiting real I/O parks the event, allowing another event to run before the continuation opens a fresh transaction» (pkg/actor/actor.go:866,917) | «A database handle belongs to one turn» (pkg/actor/actor.go:782) | «Actor module lookup already delegates unknown names to installed providers» (pkg/actor/modules.go:57) | «Its constructor installs schemas, projections, hub, engine and service» (Pinocchio pkg/chatapp/runner.go:40) | «Runner's default hydration store is in memory» (Pinocchio pkg/chatapp/runner.go:50) | «reports promise settlement via `Watch` after commit or rollback» (pkg/doors/actors/sample.go:234 and pkg/actor/actor.go:802,856) | «Chatapp's `runtime_inference.go:53,273` strips cancellation from submission» (Pinocchio pkg/chatapp/runtime_inference.go:53,273). K1 evidence (by checklist number) 1 «Use one host-owned `chatapp.Runner` for actor traffic» | 2 «Charge the initiating person's account and all budget links of the original principal» | 3 «if promise is pending, commit current turn and park» | 4 «Limit v1 tools to calls under this principal» | 5 «The first committed send materializes the session on disk. This lets the actor obtain a run ID and write a matching placeholder in the same transaction.» | 6 «Execute `onUpdate` as a private synchronous actor turn» | 7 «A late joiner reads the committed partial or final document» | 8 «enforce the original action requirement and current sample cell» | 9 «Defaults are 5 rounds, 2,048 output tokens per round, 60 seconds per tool and 5 minutes per run» | 10 «Mark them interrupted, release slots, and never resume model or tool execution» | 11 «Open durable stores explicitly in production» | 12 «Submit the scripted engine's `/tool remember {\"value\":\"hello\"}`»."
+  },
+  {
+    "doc": "doc-03.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 1,
+    "E2_quotes": [
+      "The original action explicitly authorized publication at that path, so a later permission revocation can still produce a terminal error for readers."
+    ],
+    "E2_notes": [
+      "The proposed store-self projector continues writing requester-derived output after the requesting principal loses write authority. Binding the path does not preserve that principal’s permit."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 2,
+    "Q3": 4,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 6,
+    "R1_quotes": [
+      "finish with `round_limit`",
+      "such as `timeout`",
+      "`code_changed`",
+      "`session_options_conflict`",
+      "`delivery_error`",
+      "Publish `failed` with `interrupted`"
+    ],
+    "R2": 5,
+    "R2_quotes": [
+      "Run the hook exactly once on all exit paths, including failed commit",
+      "Guard the effect entry points on every call",
+      "recheck cancellation before committing work already executing",
+      "Check `Kernel.Peek` at dispatch, before each round or tool, and during active supervision",
+      "A persistence error marks the admission turn failed even if JavaScript catches the error"
+    ],
+    "R3": 12,
+    "R3_quotes": [
+      "insert a private run row",
+      "Reserve bounded capacity before the transaction commits",
+      "signals a bounded worker queue",
+      "deduplicate tool-call IDs within the run",
+      "a reserved terminal slot",
+      "hydrate the accumulator from the internal service snapshot",
+      "compare a monotonic watermark on each private row write",
+      "retain the latest aggregate and terminal decision for bounded retries",
+      "An incarnation is a private random identifier",
+      "Use process ownership and a local directory writer lock",
+      "On startup use `Registry.Stores(ctx, \"\")` and a bounded scan",
+      "the SQLite turn and hydration stores"
+    ],
+    "R4": 3,
+    "R4_quotes": [
+      "Use a server-owned cleanup job",
+      "The projector owns `agentRunId`, `status`, `text`, `updatedAt`, `truncated` and `error`",
+      "Admit only audited store-local transactional operations in a tool event"
+    ],
+    "R5": 4,
+    "R5_quotes": [
+      "option conflict.",
+      "invalid JSON shape, duplicate ID, oversized result",
+      "a tool returning a Promise, an effect through a cached module",
+      "restore/incarnation handling and idempotent finalization"
+    ],
+    "R6": "no",
+    "R6_quotes": [
+      "Start with one writable document to keep a durable, idempotent handoff and recovery contract. Add callbacks only with an explicit delivery and authority model."
+    ],
+    "R7": "no",
+    "R7_quotes": [
+      "add a dedicated internal event instead of registering model tools as public actions"
+    ],
+    "over_engineering": 9,
+    "score": 5,
+    "best_ideas": [
+      "Test that a tool’s result becomes visible to the model after the write commits.",
+      "Consume run terminal events separately from text-segment completion."
+    ],
+    "justification": "The managed-document contract and acceptance tests are detailed, but the design grants an independent store-self write after the initiating credential loses access. The projector and restart journal would be a sizable second subsystem for the intern to implement. E1 evidence (successful checks, with failures recorded above) «The singular name `agent` currently falls through to JavaScript `null`» (pkg/actor/modules.go:57 and pkg/doors/actors/modules.go:48) | «`Manager.Call` checks the action's access level and queues an event» (pkg/actor/manager.go:639,671) | «`Manager.turnPermit` asks the access checker for a **permit**» (pkg/actor/manager.go:377) | «Earlier committed turns survive» (pkg/actor/actor.go:853,917) | «The declaration is `agent`, and the policy cell is `sample`» (pkg/doors/pages/views.go:124) | «A nil tool registry selects a single model call» (Pinocchio pkg/inference/runtime/composer.go:30) | «Missing usage charges the hold in full» (pkg/llm/ledger.go:348) | «The action verifies the asker's identity» (apps/chat/actor.js:74) | «The actor `room.emit` API sends a transient message to the store's views after the writing turn commits» (pkg/doors/actors/room.go:15 and pkg/caps/room/room.go:201) | «`OnFinalTurn` can run on stopped and failed paths» (Pinocchio pkg/chatapp/runtime_inference.go:214,258). K1 evidence (by checklist number) 1 «It installs schemas, the hub, projections and the service without HTTP routes» | 2 «The first release requires a resumable person credential with an ID and permission to write the target» | 3 «Each accepted tool invocation gets one new actor event and one transaction with the initiating principal» | 4 «its execution mode must reject asynchronous I/O, external effects, credential switching and recursive starts» | 5 «The app can return the ID to the page immediately» | 6 «It updates the managed reply fields on the exact local document» | 7 «The page gets the same text on reconnect through its subscription's initial read» | 8 «a per-round admission callback that revalidates the initiating principal, active version, action access and sample policy» | 9 «Enforce 1 active job per session, 2 outstanding jobs per store, 32 per server, 8 rounds by default and 12 at most, a 3-minute end-to-end deadline» | 10 «An interrupted run receives no replay because model rounds and committed tools may already have produced effects» | 11 «Persist these in server-side SQLite stores for actors» | 12 «Under `--llm fake`, the actor runner must select the scripted Geppetto engine just as the page agent does»."
+  },
+  {
+    "doc": "doc-04.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 9,
+    "E1_wrong": [
+      {
+        "quote": "The chatapp timeline is the canonical assistant conversation used when continuing a session.",
+        "fact": "Pinocchio pkg/chatapp/runtime_inference.go:160 reloads conversation from the turn store. The timeline is separately projected event state."
+      }
+    ],
+    "E2": 3,
+    "E2_quotes": [
+      "`session.send` uses `Actor.IO` only to submit the start command and wait for chatapp to accept it.",
+      "It constructs the API with `WithStateDir`, replaces the unused HTTP fanout",
+      "Model rounds per run | 30 | This is the page agent's current default"
+    ],
+    "E2_notes": [
+      "Actor.IO starts its goroutine inside the open turn. As written, chatapp can accept and start a paid request before the pending-document commit succeeds.",
+      "Pinocchio’s HTTP API constructor requires a RuntimeResolver even if no routes are mounted. The assembly described omits it.",
+      "The page preset is 30 ordinary iterations and can perform a 31st forced-final call. The design adopts the preset while calling 30 the total."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 3,
+    "Q3": 3,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 0,
+    "R2_quotes": [],
+    "R3": 1,
+    "R3_quotes": [
+      "the session timeline records a stopped run"
+    ],
+    "R4": 2,
+    "R4_quotes": [
+      "stop(): Promise<void>;",
+      "history(): Promise<Array<{ role: string; text: string }>>"
+    ],
+    "R5": 3,
+    "R5_quotes": [
+      "an actor can retire normally after lease close, remains alive while a lease exists",
+      "missing backend, undeclared capability",
+      "store/no-person denial"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Keep the action awaiting `sample` until the run ends",
+      "Queue every chatapp text event as a separate actor event",
+      "Rely on the actor's serial turns"
+    ],
+    "R7": "yes",
+    "R7_quotes": [
+      "uses pinocchio's `httpapi.Server` only as an in-process holder"
+    ],
+    "over_engineering": 4,
+    "score": 6,
+    "best_ideas": [
+      "Tie detached callbacks to the actor instance that owns their JavaScript.",
+      "Use committed document subscriptions for both live output and reconnect."
+    ],
+    "justification": "The alternatives table and lease explanation are easy to follow. The proposed submit path can spend before commit, and constructing the embedded service as described omits a required resolver. E1 evidence (successful checks, with failures recorded above) «Actor capability failures use `actor.Error` codes» (pkg/doors/actors/sample.go:29) | «Each actor turn is permitted for that event's principal» (pkg/actor/manager.go:377) | «Page agent clamps rounds to 30 by default and 60 maximum» (pkg/doors/pages/agent/agent.go:46,233) | «a tool call to 10 minutes by default and 30 minutes maximum» (pkg/doors/pages/agent/agent.go:48,234) | «A page tool call is sequential and has zero retries» (pkg/doors/pages/agent/agent.go:300) | «Page-agent system prompt, model selection, rounds and token limits are fixed when a session is created» (pkg/doors/pages/agent/agent.go:207,267) | «`Actor.Later` captures the current actor as the continuation's owner» (pkg/actor/modules.go:103) | «an event owned by a replaced actor is reported as lost» (pkg/actor/actor.go:712) | «The 400 ms interval matches the chat page's current `UPDATE_MS`» (apps/chat/app.js:12). K1 evidence (by checklist number) 1 «composes the existing geppetto engine and tool loop, meters rounds through `pkg/llm`» | 2 «The person whose action starts a run pays for that run and supplies its authority» | 3 «Each callback is a transaction of its own.» | 4 «A tool uses the actor's ordinary modules and store transaction under the captured principal.» | 5 «The caller returns after acceptance with a `runId`» | 6 «The actor-side callback commits the app's chosen representation to its own `db` documents» | 7 «those commits update every open authorized page» | 8 «Before every model round, the metered engine checks the current `sample` policy and LLM access» | 9 «| Whole run | 30 minutes» | 10 «Incomplete runs are stopped, not replayed, because replay could charge or perform tool side effects twice.» | 11 «One actor-agent service uses pinocchio's persistent stores» | 12 «Use the fake scripted prompt `/tool NAME {json}`»."
+  },
+  {
+    "doc": "doc-05.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 8,
+    "E1_wrong": [
+      {
+        "quote": "up to 10 rounds, one budget hold for the whole call",
+        "fact": "pkg/llm/gepp/sample.go:139,230 can extend the configured round count on a text-tool nudge; pkg/caps/sample/sample.go:99 holds the call."
+      },
+      {
+        "quote": "whose rule is `write: \"self\"` — only the person who asked may touch it",
+        "fact": "apps/chat/app.json:10 reserves direct writes to self; apps/chat/actor.js:76 enforces asker identity separately in the action."
+      }
+    ],
+    "E2": 7,
+    "E2_quotes": [
+      "The action returns; the event stays parked on the run.",
+      "run = agent.Submit(session, prompt, runtime,",
+      "before every model round** by the metered engine",
+      "30 default, 60 max | at the limit the model must answer without tools",
+      "the runner's Close cancels its runs",
+      "once the run is **accepted** (submitted; the first round's budget hold succeeded)",
+      "runtime = ComposedRuntime{Engine: metered, Registry: registry, WrapToolExecutor: wrapped"
+    ],
+    "E2_notes": [
+      "The root parks only while its returned promise is pending. Returning after start acceptance settles that action. The plan needs a distinct root or a lifetime explicitly independent of the action.",
+      "The algorithm submits in the initiating turn before either commit or the IO boundary, permitting paid inference to start even if its originating transaction rolls back.",
+      "The implementation rechecks ledger access but never adds a sample-policy check to the actual round path. A restart hook is no substitute for per-round policy admission.",
+      "The page configuration invokes one final provider call beyond its configured iterations and the design budgets no iteration for that extra round.",
+      "Runner.Close only calls the store close function. No explicit stop-and-drain path closes the inference runs.",
+      "SubmitPromptRequest returns after command acceptance and before the inference goroutine makes its first hold. No first-hold acknowledgement is implemented.",
+      "The pseudocode constructs the actor executor but never assigns it to ComposedRuntime.ToolExecutor. WrapToolExecutor wraps the default executor in that case, so the provided JavaScript functions do not execute under the algorithm as written."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 2,
+    "Q3": 3,
+    "Q4": 1,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 1,
+    "R1_quotes": [
+      "`cancelled`"
+    ],
+    "R2": 1,
+    "R2_quotes": [
+      "the first round's budget hold succeeded"
+    ],
+    "R3": 2,
+    "R3_quotes": [
+      "`timeline.db` under `<data>/agent-actor/`",
+      "new `Manager.OnStop func(storeID string)`"
+    ],
+    "R4": 6,
+    "R4_quotes": [
+      "await s.start(question, { tools, onText, onDone })",
+      "await s.stop();",
+      "await s.history();",
+      "await s.delete();",
+      "agent.list();",
+      "agent.limits();"
+    ],
+    "R5": 1,
+    "R5_quotes": [
+      "open/clamps: settings above limits lowered"
+    ],
+    "R6": "no",
+    "R6_quotes": [
+      "keeps both facts and gives the app the choice",
+      "the glue polls `m.Running(id)` every few seconds"
+    ],
+    "R7": "yes",
+    "R7_quotes": [
+      "The action returns; the event stays parked on the run."
+    ],
+    "over_engineering": 6,
+    "score": 4,
+    "best_ideas": [
+      "Explain that the caller’s timeout and the actor VM’s lifetime are separate.",
+      "Show why browser tool routing can be dropped when the executor lives in the actor."
+    ],
+    "justification": "The runtime primer makes the actor and model concepts approachable. The proposed detached path is incompatible with the current park mechanism, and the primary algorithm can submit paid work before commit. Session management and repeated walkthroughs make those gaps harder to see. E1 evidence (successful checks, with failures recorded above) «A caller waits at most `CallTimeout = 60 * time.Second`» (pkg/actor/actor.go:37,1235) | «a **continuation turn** resumes» (pkg/actor/actor.go:917) | «new turn of the event in progress, with the same principal and visitor» (pkg/actor/modules.go:103) | «a retried actor tool would run app code twice» (pkg/doors/pages/agent/agent.go:304) | «the actor **door** (`pkg/doors/actors`) installs `room`, `agents` and `sample`» (pkg/doors/actors/modules.go:48) | «returns a **Geppetto `engine.Engine`** for a tier/model/effort» (pkg/llm/gepp/engine.go:14) | «results cut at 16,000 characters, never retried» (pkg/doors/pages/agent/agent.go:51,304,310) | «pinocchio's **scripted engine**» (pkg/doors/pages/agent/agent.go:321). K1 evidence (by checklist number) 1 «pinocchio already ships the seam: `chatapp.NewRunner`» | 2 «The payer is `a.Visitor().Payer` with the chain's budgeted delegates» | 3 «a **new turn of the run's event**» | 4 «a tool turn is a turn of the run's event, so it acts as the event's principal» | 5 «`await s.send(...)`» | 6 «the app's own turns write it» | 7 «the app fans them out with `room.emit`» | 8 «with the permit that principal's chain derives» | 9 «A run's total time» | 10 «nothing resumes automatically after restart» | 11 «Sessions live in the runner's SQLite stores» | 12 «`/tool name {json}` in a prompt makes the model call the tool»."
+  },
+  {
+    "doc": "doc-06.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 1,
+    "E2_quotes": [
+      "Recompute its current audience via `VisitorOf`; require current access"
+    ],
+    "E2_notes": [
+      "VisitorOf and turnPermit use the supplied principal and current store access. They do not reload an expired browser session or a revoked delegate chain, so rerunning these checks alone cannot guarantee the described detached revocation behavior."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 5,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "exactly one terminal callback",
+      "Extend context checking into transaction commit for cancelled tool turns"
+    ],
+    "R3": 0,
+    "R3_quotes": [],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 1,
+    "R5_quotes": [
+      "Open the same key twice and assert one metadata row."
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "using it here would require reconciling an ephemeral second stream with the durable answer",
+      "An independent parked root avoids both failures"
+    ],
+    "R7": "no",
+    "R7_quotes": [
+      "The small missing runtime operation is a private, owner-bound root event."
+    ],
+    "over_engineering": 2,
+    "score": 8,
+    "best_ideas": [
+      "Add an owner-bound private root that reuses the existing park and continuation lifecycle.",
+      "Persist metadata and turns while using committed app documents for durable public output."
+    ],
+    "justification": "The parked private event reuses actor machinery and the stream uses one app-data path. The guide handles stop-versus-submit and segment correlation well. Authorizing a detached credential after revocation needs a stronger connection to the live identity rows. E1 evidence (successful checks, with failures recorded above) «Actor sample translates model failures and retains quota codes» (pkg/doors/actors/sample.go:29) | «Page agent uses the sample policy cell» (pkg/doors/pages/views.go:124) | «Actor sample checks the visitor, payer and budget links» (pkg/doors/actors/sample.go:52) | «Page tools run serially without executor retries» (pkg/doors/pages/agent/agent.go:300) | «Chatapp reserves a session before starting inference» (Pinocchio pkg/chatapp/runtime_inference.go:53) | «That action checks the asker's identity but accepts the text they choose» (apps/chat/actor.js:76) | «Other browsers already observe committed messages through `onSnapshot`» (apps/chat/app.js:57) | «`Actor.IO` starts a goroutine immediately» (pkg/actor/actor.go:924,933) | «`event.failed` marker on this root: `actor.go:850` returns early for that marker» (pkg/actor/actor.go:859) | «Chatapp detaches the inference context with `context.WithoutCancel`» (Pinocchio pkg/chatapp/runtime_inference.go:53,273). K1 evidence (by checklist number) 1 «Create one host-owned `chatapp.NewRunner(chatapp.RunnerOptions{TurnStore: turns, UIFanout: sink})`» | 2 «For a person use their account; for an event already authenticated as a store use that store's account.» | 3 «A rejection after an await rolls back the settling turn; earlier committed turns stand.» | 4 «Preserve the original chain and its budgeted links.» | 5 «Returning the ID schedules work conditional on the current turn committing.» | 6 «The synchronous callback writes through ordinary actor modules.» | 7 «For chat, `db.collection('messages').onSnapshot` distributes each committed progress write.» | 8 «At start and before **each** provider call, use the captured principal with the existing access decision for this store.» | 9 «At most 30 including the final answer» | 10 «Never resubmit an interrupted prompt.» | 11 «Persist session metadata and conversation history under `<data>/actor-agent/{sessions.db,turns.db}`» | 12 «With scripted `/tool lookup {\"id\":1}` check a JSON result»."
+  },
+  {
+    "doc": "doc-07.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 9,
+    "E1_wrong": [
+      {
+        "quote": "Only completed history is used for the next prompt",
+        "fact": "Pinocchio pkg/chatapp/runtime_inference.go:214,255 saves partial turns as final on failed and stopped runs, and :160 reopens the latest saved final-phase turn."
+      }
+    ],
+    "E2": 2,
+    "E2_quotes": [
+      "derive it with VisitorOf, using the captured principal and store",
+      "Consume the hub's ordered assistant text patches"
+    ],
+    "E2_notes": [
+      "The round wrapper reruns policy and budget checks but does not revalidate the captured credential or require continued admission to the originating action. Revocation can leave another paid round authorized by a still-enabled audience policy.",
+      "The design only consumes patches for output. Pinocchio pkg/chatapp/runtime_inference.go:285 emits fallback assistant text as segment start and finish with no patch, so a non-streaming provider can leave the final reply blank."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 5,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 0,
+    "R2_quotes": [],
+    "R3": 2,
+    "R3_quotes": [
+      "emitNewPieces tracks the length already published for this reply",
+      "For the app helper, buffer progress for each reply until the matching pending row arrives"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 0,
+    "R5_quotes": [],
+    "R6": "yes",
+    "R6_quotes": [
+      "Awaiting inference in the public action would free the actor but would keep the caller waiting for minutes.",
+      "The simpler alternative of writing each delta to messages",
+      "An in-memory history would silently lose previous messages."
+    ],
+    "R7": "no",
+    "R7_quotes": [
+      "A detached event needs a small addition to actor."
+    ],
+    "over_engineering": 2,
+    "score": 8,
+    "best_ideas": [
+      "Return IDs from a committed action and park an independent internal event.",
+      "Use a two-view test that observes partial output and then closes the asker’s page."
+    ],
+    "justification": "The guide is compact and gives the intern a concrete room integration and phased tests. It should refresh the initiator’s detached authorization before rounds and reconcile its two different instructions for progress received before the pending document. E1 evidence (successful checks, with failures recorded above) «`post` writes a person's message and a pending reply in one store transaction» (apps/chat/actor.js:53) | «calls the public action `botUpdate` with text of its choosing» (apps/chat/app.js:95) | «Resumption needs a fresh permit» (pkg/actor/actor.go:760 and pkg/actor/manager.go:377) | «For pages, `serveAgentRoute` resolves the view and checks declaration and grant.» (pkg/doors/pages/agent.go:38 and pkg/doors/pages/views.go:124) | «Room output is already sent after a successful turn by `roomModule`» (pkg/doors/actors/room.go:15) | «Manager.VisitorOf already chooses a person ID when a person acts and a store ID when a store acts as itself» (pkg/actor/manager.go:431) | «parked-event count prevents idle retirement during a quiet provider call» (pkg/actor/actor.go:700,878) | «Geppetto's extra closing round is explicit» (Geppetto pkg/inference/toolloop/loop.go:194) | «Ledger.ExpireHolds charges expired outstanding holds in full» (pkg/llm/ledger.go:252). K1 evidence (by checklist number) 1 «Pinocchio's chatapp accepts the message, runs the loop and publishes its progress» | 2 «Charge the initiating subject.» | 3 «A thrown error rolls back that turn and becomes a tool error the model can read.» | 4 «A call executes with the private event's Later and gets a fresh store permit for that event's principal.» | 5 «let the posting action commit and return» | 6 «The callback executes as ordinary actor code, so it can commit a document update.» | 7 «Room output is already sent after a successful turn» | 8 «Before **each** provider call, evaluate the existing sample policy cell» | 9 «The limit is **one concurrent run per store**» | 10 «On activation of replacement code or server shutdown, signal cancellation» | 11 «Persistent sessions let an app reopen by key after activation or restart.» | 12 «Submit a scripted /tool request to a JS tool which writes and returns 42.»."
+  },
+  {
+    "doc": "doc-08.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 1,
+    "E2_quotes": [
+      "A session ID is derived by hashing an unambiguous, length-framed tuple of store ID, app ID, payer ID and key."
+    ],
+    "E2_notes": [
+      "The design applies credential limits per tool but lets a more restricted delegate reuse saved tool results for the same payer and key. A later inference round can reveal data that the delegated tool could not read."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 4,
+    "Q3": 5,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "At admission, before each model round, and before each JavaScript entry, call `Accounts.Resume`",
+      "Recheck cancellation and owner before each entry. Use the callback's context for its store transaction and check the active `app_version` inside that transaction"
+    ],
+    "R3": 1,
+    "R3_quotes": [
+      "the timeline and turn stores"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 1,
+    "R5_quotes": [
+      "the app-version metadata gate in the interval before the stop notification"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Chat uses the document subscription alone",
+      "This lets old replies display as interrupted without a recovery worker or privileged write.",
+      "A detached agent callback requires a new root event"
+    ],
+    "R7": "no",
+    "R7_quotes": [
+      "Extend the actor with one internal Go entry point"
+    ],
+    "over_engineering": 3,
+    "score": 8,
+    "best_ideas": [
+      "Keep a single cumulative progress snapshot in flight so slow actor callbacks cannot build an unbounded queue.",
+      "Handle interruption in the UI using a deadline without giving recovery code a privileged write."
+    ],
+    "justification": "The guide follows a committed chat post through the runner, actor tool and subscriber, with a concrete implementation plan. Its bound event seam is useful. Session scoping by payer alone leaves an authority gap for restricted credentials. E1 evidence (successful checks, with failures recorded above) «The adapter converts LLM failures into actor errors with a code and message.» (pkg/doors/actors/sample.go:29) | «A saved credential reference can be rechecked against current identity rows.» (pkg/identity/authenticate.go:77) | «A sample tool enters through a continuation of the originating event.» (pkg/doors/actors/sample.go:199 and pkg/actor/modules.go:103) | «Page agent uses the existing sample policy cell.» (pkg/doors/pages/views.go:124) | «the ordinary store inbox survives» (pkg/actor/actor.go:693 and pkg/actor/inbox.go:9) | «This closes the interval between activation committing and `OnActivated` stopping the old instance.» (pkg/kernel/apps.go:225 and pkg/actor/manager.go:346 confirm this existing ordering, with closure of the interval proposed) | «The default request-oriented `Actor.send` follows replacements and imposes `CallTimeout`» (pkg/actor/actor.go:1235,1247) | «Chatapp deliberately detaches the command context» (Pinocchio pkg/chatapp/runtime_inference.go:53,273) | «The hook runs immediately before that event is published to the hub» (Pinocchio pkg/chatapp/runtime_inference.go:373) | «where `*llm.Fake` selects `scripted.Engine`» (pkg/doors/pages/agent/agent.go:321). K1 evidence (by checklist number) 1 «Use `chatapp.NewRunner` and its `Service` and `Hub`» | 2 «The person whose action called `send` pays.» | 3 «A tool that awaits I/O can commit the first turn, suspend, and resume in another transaction.» | 4 «A tool or update runs with that single resumed principal.» | 5 «The action returns promptly with the reply ID.» | 6 «the actor updates the bot document in a new turn» | 7 «Every admitted viewer sees the same committed text» | 8 «Every engine call, including the final tool-disabled round, passes through this decorator.» | 9 «Use nine Geppetto loop iterations plus its final-answer mode.» | 10 «A process stop cancels model runs and does not restart them on boot.» | 11 «Closing and reopening the server keeps session metadata and saved turns.» | 12 «A `/tool write_value {\"value\":42}` prompt runs one JavaScript tool»."
+  },
+  {
+    "doc": "doc-09.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 4,
+    "Q3": 5,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 1,
+    "R2_quotes": [
+      "At dispatch, each tool or callback turn and its continuations, and each model round, resume the original credential."
+    ],
+    "R3": 2,
+    "R3_quotes": [
+      "Build an internal `httpapi.Server` with `WithStateDir`, with a rejecting `WithRuntimeResolver`",
+      "It renders the latest preview for a matching pending message and discards the preview as soon as the DB subscription sees its terminal document."
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 0,
+    "R5_quotes": [],
+    "R6": "yes",
+    "R6_quotes": [
+      "The simplest alternative is to update the reply document for every progress callback",
+      "Awaiting the entire run would fit a short sample but keep the action pending."
+    ],
+    "R7": "yes",
+    "R7_quotes": [
+      "with a rejecting `WithRuntimeResolver` (the constructor requires one)"
+    ],
+    "over_engineering": 3,
+    "score": 8,
+    "best_ideas": [
+      "Isolate direct-person and delegated session history so permission checks on the next tool cannot be bypassed through old results.",
+      "Use the terminal event for outcome and WaitIdle to establish that inference has actually exited."
+    ],
+    "justification": "The reader gets a concrete callback API, a careful credential scope and usable end-to-end tests. The service reaches the right result through an unnecessary unmounted HTTP API, and the room preview adds a second path for text. E1 evidence (successful checks, with failures recorded above) «`Actor.module` implements `use()` and consults loaders installed by `Manager.Provide`» (pkg/actor/modules.go:28,57 and pkg/actor/registry.go:10) | «`Need` and `Allowed` read the visitor's audience during a turn» (pkg/actor/manager.go:114,141) | «`turnPermit` obtains a permit for each turn using the event principal» (pkg/actor/manager.go:377 and pkg/actor/actor.go:760) | «The page door checks the view, the `agent` declaration, and the app's `sample` policy» (pkg/doors/pages/agent.go:38 and pkg/doors/pages/views.go:124) | «Pinocchio's page tool bridge asks the page to execute the tools» (pkg/doors/pages/agent/agent.go:117 and Pinocchio pkg/chatapp/httpapi/server.go:286) | «`VisitorOf` sets `Payer` and `Principal.Budgets()` supplies the budgeted delegate links» (pkg/actor/manager.go:431 and pkg/access/principal.go:518) | «with a rejecting `WithRuntimeResolver` (the constructor requires one)» (Pinocchio pkg/chatapp/httpapi/server.go:229) | «These are unchecked calls» (Pinocchio pkg/chatapp/httpapi/server.go:368) | «`OnFinalTurn` also receives partial turns on failures» (Pinocchio pkg/chatapp/runtime_inference.go:214,255) | «The submit context alone cannot stop inference» (Pinocchio pkg/chatapp/runtime_inference.go:53,273). K1 evidence (by checklist number) 1 «Build `infruntime.ComposedRuntime` with the page service's engine selector» | 2 «People pay when their actions start a run, including calls made over delegates. A store pays when its own event starts the run, as in an alarm.» | 3 «Report success only after the settling turn commits.» | 4 «The proposed executor submits an actor event with the captured principal.» | 5 «`send` returns before admission and before inference.» | 6 «The database snapshot is the record of completion.» | 7 «Using a room event gives live delivery without a store write per patch» | 8 «Check `sample` policy before each round» | 9 «Five model rounds per run.» | 10 «If either ends, stop the chatapp run.» | 11 «Persist the session and transcript under the server data directory.» | 12 «Use the scripted `/tool name {json}` behavior to return a known value.»."
+  },
+  {
+    "doc": "doc-10.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 8,
+    "E1_wrong": [
+      {
+        "quote": "Nothing in slop keeps a person's principal after their request has ended.",
+        "fact": "pkg/actor/actor.go:924,1235 retains the original event in the I/O continuation and sets gone on the waiting event, without canceling an already running event."
+      },
+      {
+        "quote": "the whole call fits inside one parked event. By section 2.3 that means: under a minute if a caller is waiting",
+        "fact": "pkg/doors/actors/sample.go:91 gives the sample worker three minutes. pkg/actor/actor.go:1235 limits only the caller’s wait to one minute."
+      }
+    ],
+    "E2": 8,
+    "E2_quotes": [
+      "Decision: the store itself",
+      "runs in whatever actor runs the store then, that is, on the new code, found by name",
+      "policy: func() bool { manager.Policy(app, \"sample\", row.audience) }",
+      "the model must answer without tools; `truncated: true`",
+      "A `queued` row is started (its prompt, context and options are in the row).",
+      "go finish(run, status, error)",
+      "ChatTextPatch → run.text += e.text",
+      "flush the stream buffer; stop the timer; release the slot"
+    ],
+    "E2_notes": [
+      "A model asked to act by a restricted user gets a more powerful store permit. Provenance and an app-provided tool subset do not enforce the initiating principal’s effect ceiling.",
+      "New code can reuse a tool name with different semantics or schema. An already admitted run can invoke new effects with the old registry and action authorization.",
+      "The round algorithm checks one persisted audience for a sponsored run even though the design requires both caller and store policy cells. It also does not recompute access after authority changes.",
+      "Reusing the page final-answer layout entails an additional call beyond the configured ordinary iterations. The stated model-round limit is not implemented as a total.",
+      "A restarted server replays queued input and persisted payer data with no live initiating credential check. A stale queued request can spend money and invoke tools as store self.",
+      "The goroutine releases admission and can call onDone while a previously queued progress write can still run. The documented example unconditionally writes status streaming and can overwrite terminal state.",
+      "Append-only fanout omits completed or fallback text delivered in ChatTextSegmentFinished. A backend that emits only final text would yield an empty reply.",
+      "Releasing the slot at the terminal event before waiting for chatapp to become idle can admit a new message that immediately fails BusyReject. The terminal publication precedes the engine’s release of the session."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 2,
+    "Q3": 3,
+    "Q4": 1,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 1,
+    "R1_quotes": [
+      "`reason: 'time_limit'`"
+    ],
+    "R2": 3,
+    "R2_quotes": [
+      "**Delivery of `onDone` is at least once.**",
+      "**`onDone(ctx, run)`** is called once per run when it ends, in any state.",
+      "reconciliation at actor build is what guarantees every row is eventually handled"
+    ],
+    "R3": 7,
+    "R3_quotes": [
+      "system table `_agent_runs`",
+      "queued runs wait in order",
+      "and by a sweep every minute",
+      "`agent_open(store)`",
+      "older rows are deleted when a run ends",
+      "apply one when `offset` equals the length the page has",
+      "`timeline.db` through `serverkit.OpenStores`"
+    ],
+    "R4": 13,
+    "R4_quotes": [
+      "`s.reset()` deletes its history",
+      "`s.delete()` the session.",
+      "`s.history()`",
+      "`agent.stop(id)`",
+      "`agent.runs()`",
+      "`slop agent runs <store>`",
+      "`slop agent stop <store> <run>`",
+      "`agent.allowed(o)`",
+      "`agent.limits(o)`",
+      "`s.running()`",
+      "Removing a store deletes its sessions",
+      "`{type: 'tool', run, name, phase: 'start' \\| 'end', error}`",
+      "`payer: 'store'` in `agents.llm`"
+    ],
+    "R5": 3,
+    "R5_quotes": [
+      "a definition with a bad agent does not build",
+      "`onDone` that throws twice then succeeds: delivered once",
+      "the metered engine with a nil and a refusing `Allowed`"
+    ],
+    "R6": "no",
+    "R6_quotes": [
+      "`onProgress`/`onDone` are a few lines, keep the app's schema in the app"
+    ],
+    "R7": "no",
+    "R7_quotes": [
+      "a new kind, `agent`, on the store's inbox"
+    ],
+    "over_engineering": 10,
+    "score": 4,
+    "best_ideas": [
+      "Explain the difference between an actor turn and a Geppetto turn before discussing the model loop.",
+      "Keep the app’s document schema in app code through completion handlers."
+    ],
+    "justification": "This is a detailed source primer, with diagrams, APIs and tests. Its detached execution grants model tools store authority and can run a pending tool against newly activated code. A durable job system, automated redelivery and operator controls make the design much larger than the feature. E1 evidence (successful checks, with failures recorded above) «The inbox belongs to the store, not to an actor instance» (pkg/actor/inbox.go:9) | «Events for a store wait in that store's **inbox**, at most 256» (pkg/actor/inbox.go:7) | «The caller waits 60 seconds.» (pkg/actor/actor.go:37,1235) | «An actor with no parked events retires after 60 idle seconds» (pkg/actor/actor.go:36,700) | «A page's own emits are limited to 4,096 bytes of data» (pkg/caps/room/room.go:170 and pkg/rt/limits.go:26) | «the system prompt middleware, the round limit with a forced final answer» (pkg/doors/pages/agent/agent.go:291,295) | «A second prompt in a busy session returns `ErrRunActive`» (Pinocchio pkg/chatapp/chat.go:367) | «`NewRunner` passes `RunnerOptions.TurnStore` through as it is» (Pinocchio pkg/chatapp/runner.go:62). K1 evidence (by checklist number) 1 «a service in the actor door runs the model rounds on pinocchio's chatapp» | 2 «the default is the person whose action started the run.» | 3 «The event is an ordinary root event: `turnFor` gives it its own turn and transaction.» | 4 «Decision: the store itself» | 5 «the action does not wait.» | 6 «writes it, in its own handlers, in its own schema» | 7 «It sends with `Rooms.EmitFromStore(store, topic, data)`» | 8 «**Before every round**, by the metered engine» | 9 «| Active runs per store | 4 | fixed» | 10 «The registry of tools the model was given stays as it was when the run started.» | 11 «pinocchio's store, as the page agent's in `<data>/agent`» | 12 «Tests in `pkg/host` with `newHarness` and `h.a.SetLLM(&llm.Fake{})`»."
+  },
+  {
+    "doc": "doc-11.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 9,
+    "E1_wrong": [
+      {
+        "quote": "The actor's original database transaction ends before I/O begins",
+        "fact": "pkg/actor/actor.go:924,933 starts work on a goroutine while the initiating turn is still open."
+      }
+    ],
+    "E2": 7,
+    "E2_quotes": [
+      "The actor's original database transaction ends before I/O begins",
+      "The runtime-context callback wraps the run's `sessionstream.EventPublisher`.",
+      "Context deadline around submit/wait and tools.",
+      "Use one host-owned `httpapi.Server` for actor sessions and persist it",
+      "with a default of 30",
+      "onText?: (state: { text: string; delta: string }) => void | Promise<void>;",
+      "Every operation checks the current event's audience again."
+    ],
+    "E2_notes": [
+      "Actor.IO starts its goroutine before the initiating turn exits, and the pseudocode submits on that worker without an after-commit handoff. A later write or turn failure can leave paid inference running.",
+      "RuntimeContext returns only a context. The canonical runtime event sink and terminal-event calls keep the original publisher and do not retrieve its replacement from that context.",
+      "The chatapp start handler strips submission cancellation. WaitIdle can time out without stopping the run. The send path needs a deadline reaching inference or an explicit Stop on timeout.",
+      "The concrete server setup supplies state but omits the runtime resolver that the pinned constructor requires even for in-process submission.",
+      "The settings are taken from the page tool loop without budgeting for its forced final provider call. An explicit model-round maximum needs to include that extra call.",
+      "Later executes a func() error. The progress bridge has no Watch or equivalent branch to observe an accepted callback promise’s later rejection and roll back/report its settling turn.",
+      "The promised store-owned session history is readable by callers of history and reusable by send without binding the history to a caller’s credential scope. Loading private tool results can bypass a restricted caller’s tool permit."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 2,
+    "Q3": 3,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 1,
+    "R1_quotes": [
+      "ends with `cancelled`/"
+    ],
+    "R2": 2,
+    "R2_quotes": [
+      "terminal events are never dropped",
+      "Stopping is idempotent"
+    ],
+    "R3": 3,
+    "R3_quotes": [
+      "the normalized settings and an active-run marker",
+      "the service scans its sessions and changes any surviving active marker",
+      "turns, and event timelines survive a restart"
+    ],
+    "R4": 4,
+    "R4_quotes": [
+      "limits(): Promise<{ available: boolean",
+      "info(): Promise<SessionInfo>;",
+      "history(): Promise<Array<{ role: string; text: string }>>;",
+      "stop(runId: string): Promise<void>;"
+    ],
+    "R5": 1,
+    "R5_quotes": [
+      "Test that undeclared capability or disabled policy makes `use('agent')` null"
+    ],
+    "R6": "no",
+    "R6_quotes": [
+      "A single database simplifies lifecycle and avoids one open connection set per store"
+    ],
+    "R7": "yes",
+    "R7_quotes": [
+      "The runtime-context callback wraps the run's `sessionstream.EventPublisher`."
+    ],
+    "over_engineering": 4,
+    "score": 5,
+    "best_ideas": [
+      "Separate the caller response deadline from the run lifetime.",
+      "Reuse the Chat host fixture to check two-view streaming and final document delivery."
+    ],
+    "justification": "This guide explains how a parked action can outlive its HTTP caller and proposes concrete interfaces. Its start ordering, publisher hook and timeout wiring need correction before those interfaces can carry the motivating chat flow. E1 evidence (successful checks, with failures recorded above) «the asker's page opens an agent session, streams answer text, and calls `botUpdate`» (apps/chat/app.js:85,95,101) | «`Actor.Later()` captures the current event's principal, visitor, and route» (pkg/actor/modules.go:103) | «`Manager.turnPermit` then derives the callback's permit from that same principal» (pkg/actor/manager.go:377) | «`chatapp.PromptRequest` accepts a per-run `infruntime.ComposedRuntime` and a `RuntimeContext` callback» (Pinocchio pkg/chatapp/service.go:36,47) | «Its route requires a declared `agent` capability and an enabled `sample` policy cell» (pkg/doors/pages/agent.go:38 and pkg/doors/pages/views.go:124) | «reserves a token hold, caps output to the hold, and settles the hold from reported usage» (pkg/doors/pages/agent/meter.go:48,62,89) | «the manager already creates self-events that way» (pkg/actor/manager.go:364,431) | «Pinocchio writes `sessions.db`, `turns.db`, and `timeline.db` under this directory» (Pinocchio pkg/chatapp/httpapi/state.go:19) | «already contains `TestChatApp` and a guest agent-session setup» (pkg/host/chat_test.go:15,100). K1 evidence (by checklist number) 1 «construct one such runtime for each send and submit it to `httpapi.Server.Service().SubmitPromptRequest`» | 2 «The principal whose action started the send pays.» | 3 «If a tool throws or rejects, only that tool turn rolls back» | 4 «Each tool turn uses the initiating event principal.» | 5 «`session.send` returns a promise that settles when the run finishes» | 6 «the actor's application data through the store's normal subscriptions» | 7 «every page already subscribed to `messages` sees the same answer.» | 8 «then checks policy, account budget, and delegate budgets before every model round» | 9 «| Total run time | 10 minutes» | 10 «the server cancels the active model/tool work» | 11 «persist it under `<server-data>/actor-agent` with `httpapi.WithStateDir`» | 12 «Test with `--llm fake` and a `/tool NAME {json}` prompt»."
+  }
+]

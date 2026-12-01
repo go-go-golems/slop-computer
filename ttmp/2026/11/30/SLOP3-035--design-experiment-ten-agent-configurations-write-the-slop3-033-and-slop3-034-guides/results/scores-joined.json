@@ -1,0 +1,3223 @@
+[
+ {
+  "task": "agent",
+  "cell": "F",
+  "round": 1,
+  "model": "gpt-6-luna low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3983,
+  "batch": "agent-1",
+  "doc": "doc-01.md",
+  "claude": {
+   "score": 6,
+   "oe": 3,
+   "E1": "8/10",
+   "E1c": 0.8,
+   "E2": 0,
+   "K1d": 10,
+   "Q": [
+    3,
+    3,
+    4,
+    4
+   ],
+   "R1": 2,
+   "R2_5": 8,
+   "R6": "no",
+   "R7": "no",
+   "best_ideas": [
+    "Recheck the live `sample` policy and the LLM budget before every model round, with a per-round ledger hold reused from the page agent's meter.",
+    "On push or restart mark runs interrupted and never replay them, because a round may already be billed or a tool already committed.",
+    "Point out that chatapp.NewRunner does not persist session metadata, so pinocchio's sessions.Store must be wired explicitly."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "build a `geppetto/pkg/inference/runtime.ComposedRuntime` with",
+     "fact": "ComposedRuntime is pinocchio's type (pinocchio@v0.11.20-.../pkg/inference/runtime/composer.go:29); geppetto v0.14.3 has no pkg/inference/runtime package (its pkg/inference holds engine, middleware, toolloop, tools, session, runner...)."
+    },
+    {
+     "quote": "An engine supplied by slop's existing `llm.Backend.Engine` path",
+     "fact": "llm.Backend has only Models, Sample and Close (pkg/llm/backend.go:114-118); Engine is a method of gepp.Backend (pkg/llm/gepp/engine.go:14), reached by the page agent through its own Engines interface (pkg/doors/pages/agent/agent.go:89-91, 321-336)."
+    }
+   ],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 5,
+   "oe": 6,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 4,
+   "K1d": 12,
+   "Q": [
+    4,
+    2,
+    3,
+    3
+   ],
+   "R1": 2,
+   "R2_5": 11,
+   "R6": "no",
+   "R7": "no",
+   "best_ideas": [
+    "Separate ephemeral stream updates from the application\u2019s durable final answer.",
+    "Tie tool scheduling to the actor generation that owns the JavaScript functions."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "slop's existing `llm.Backend.Engine` path",
+     "fact": "pkg/llm/backend.go:114 defines Backend without Engine. The optional Engines interface is pkg/doors/pages/agent/agent.go:89 and the implementation is pkg/llm/gepp/engine.go:14."
+    }
+   ],
+   "E2_notes": [
+    "The design places this record in app documents and promises the final reply is written there, but supplies neither an app completion API with the starting permit nor an isolated platform metadata writer.",
+    "The specified queue is a separate after-commit hook, so the Promise/interface cannot also mean the scheduling write and worker admission are one durable enqueue.",
+    "A context used only to submit is detached by Pinocchio. No explicit Service.Stop or runtime cancellation handoff is wired to the pool's deadline and shutdown.",
+    "The specified loop with final-answer behavior needs a separate count or one fewer tool iteration because the final answer is another model request."
+   ]
+  },
+  "score": 5.5,
+  "oe": 4.5
+ },
+ {
+  "task": "agent",
+  "cell": "G",
+  "round": 3,
+  "model": "gpt-6.1-terra low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3061,
+  "batch": "agent-1",
+  "doc": "doc-02.md",
+  "claude": {
+   "score": 7,
+   "oe": 2,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    3,
+    4,
+    3,
+    5
+   ],
+   "R1": 0,
+   "R2_5": 5,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "A precedents table that ties each concern (errors, authorization, limits, retries, persistence, concurrency) to the closest existing code.",
+    "Release the run slot through a rollback hook added beside AfterCommit, so a rolled-back start leaks nothing and never launches.",
+    "Write the server-authored reply into app documents so existing subscriptions stream it and serve pages that open late."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 8,
+   "oe": 2,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 2,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Return a synchronous session handle so opening it does not split the initiating transaction.",
+    "Stream cumulative text through the app\u2019s existing document subscription."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "score": 7.5,
+  "oe": 2
+ },
+ {
+  "task": "agent",
+  "cell": "F",
+  "round": 2,
+  "model": "gpt-6-luna low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3604,
+  "batch": "agent-1",
+  "doc": "doc-03.md",
+  "claude": {
+   "score": 7,
+   "oe": 2,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    3,
+    4,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 6,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Relay text deltas through ComposedRuntime.WrapSink, which sees geppetto's EventTextDelta while keeping chatapp's own sink.",
+    "A manager-owned PostTool event carrying an immutable run envelope (principal, visitor, budget links) instead of stretching Actor.Later.",
+    "Reject the simpler alternatives (tools as self-events, holding the action's transaction, sample in a loop) with the constraint each breaks."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "Room topics must match ^[a-z][a-z0-9_.-]{0,47}$ (pkg/caps/room/room.go:27); the page client throws invalid_argument for any other topic in room.on (pkg/doors/pages/assets/claude.js:1261,1350), so no page can subscribe to a topic containing ':' and the session id: the live stream would not reach the room as described."
+   ]
+  },
+  "codex": {
+   "score": 6,
+   "oe": 3,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 5,
+   "K1d": 12,
+   "Q": [
+    4,
+    3,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 5,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Reserve actor/session capacity after commit and report admission failure through the result callback.",
+    "Use separate app data and model conversation persistence."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "The client room topic grammar excludes the colon. Direct Go publication skips validation, so publishing can succeed without a usable normal page subscription.",
+    "Rooms.EmitFromStore returns no error, and the view fanout provides no delivery acknowledgment.",
+    "Passing a cancellable submission context is insufficient because Pinocchio detaches the model run. No explicit Stop or independent run-context link is designed.",
+    "The proposed loop and default final-answer behavior can make one additional model request; there is no total-call cap in the design.",
+    "The referenced new agents.go filename is already the actor door\u2019s delegate-pairing module."
+   ]
+  },
+  "score": 6.5,
+  "oe": 2.5
+ },
+ {
+  "task": "agent",
+  "cell": "G",
+  "round": 1,
+  "model": "gpt-6.1-terra low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3467,
+  "batch": "agent-1",
+  "doc": "doc-04.md",
+  "claude": {
+   "score": 6,
+   "oe": 5,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    3,
+    3,
+    3,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 15,
+   "R6": "no",
+   "R7": "no",
+   "best_ideas": [
+    "Stream full accumulated-text snapshots with run-local sequence numbers so dropped or reordered room events are harmless.",
+    "Name the completion handler (an agentResults group) so the final write is app code in a fresh turn under the original principal.",
+    "Warn that persisted chatapp history after an interruption may hold unanswered tool calls and must be tested before reuse."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 7,
+   "oe": 6,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 2,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    4,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 12,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Capture the initiating principal and use generation-bound events for tools and completion.",
+    "Use sequenced cumulative text snapshots so a viewer can recover from a dropped update."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "The plan reuses the page loop including its final-answer request but gives no accounting rule to make those stated bounds true model-call bounds.",
+    "As described, passing a deadline to submission does not govern detached Pinocchio inference. The design needs an explicit stop handoff, and a provider already called can still be running."
+   ]
+  },
+  "score": 6.5,
+  "oe": 5.5
+ },
+ {
+  "task": "agent",
+  "cell": "H",
+  "round": 1,
+  "model": "deepseek-4.1-flash high",
+  "harness": "pi",
+  "family": "open",
+  "words": 13368,
+  "batch": "agent-1",
+  "doc": "doc-05.md",
+  "claude": {
+   "score": 8,
+   "oe": 4,
+   "E1": "8/10",
+   "E1c": 0.8,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    5,
+    4,
+    5,
+    2
+   ],
+   "R1": 3,
+   "R2_5": 13,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Rewrite the chat app end to end (manifest, actor, page) as the design's worked example and its phase-4 test.",
+    "Give a fake-engine recipe (/tool, /tools N, /sleep) with named tests per phase, including the asker closing the page mid-run.",
+    "Pin the actor while a run is in flight and cancel the run when the actor's Done() channel closes.",
+    "Coalesce and split room deltas because View.Send disconnects a view whose queue is full and room data is capped at 4 KiB."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "a `view`-only asker's write fails with `this turn may only read: its permit does not write`",
+     "fact": "turnPermit grants a write permit whenever the principal's limits include write, whatever its level on the store ('The app writes its own store whatever that level', pkg/actor/manager.go:370-393; access.Decide with no Need, pkg/access/permit.go:120-131); ErrReadOnly only hits read-only limits such as a read-only delegate (pkg/store/turn.go:19-21)."
+    },
+    {
+     "quote": "a new app snapshot (`RestartApp`)",
+     "fact": "Activating a pushed snapshot stops the old actor through Manager.onActivated (pkg/actor/manager.go:346-359, installed as k.OnActivated at manager.go:104); RestartApp (manager.go:297) is called for policy, grant and configuration changes (pkg/commands/policy.go:119, pkg/commands/actors.go:161,176)."
+    }
+   ],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 5,
+   "oe": 8,
+   "E1": "7/10",
+   "E1c": 0.7,
+   "E2": 8,
+   "K1d": 12,
+   "Q": [
+    5,
+    2,
+    3,
+    1
+   ],
+   "R1": 4,
+   "R2_5": 24,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Carry the room payload limit and subscriber backpressure into the design.",
+    "Reuse the scripted fake for tool calls, disconnects and multi-round budget tests."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "cancelling a previous one",
+     "fact": "Pinocchio pkg/chatapp/chat.go:146,261,363 defaults to rejecting a second run. Cancellation in pkg/chatapp/runtime_inference.go:60 occurs under BusyReplace."
+    },
+    {
+     "quote": "a `view`-only asker's write fails with",
+     "fact": "pkg/actor/manager.go:370 makes own-store actor writes depend on the principal's write effect. A caller's view level alone does not prevent writes once a permitted action is running."
+    },
+    {
+     "quote": "`store:<id>` has no row of its own",
+     "fact": "pkg/llm/llmaccess.go:52 checks the direct account row before audience fallback for every account, including stores."
+    }
+   ],
+   "E2_notes": [
+    "No after-commit handoff is specified. Start launches independent chatapp and ledger work even if the action later rolls back.",
+    "The store-paid path replaces the initiating audience's policy test and drops its delegate links. An authorized store payer selection is possible, but this path can bypass a denied audience or exhausted initiating delegate.",
+    "The unchanged meter checks payer and budgets, not app policy. The Go request, meter and implementation phases supply no per-round app policy guard.",
+    "Replacing the accumulated answer with the final piece discards earlier pieces; dropped deltas also make the unsequenced append stream unrecoverable until final storage.",
+    "The example first writes the run ID in the terminal handlers, so it cannot look up the live text while pending.",
+    "Setup is an activation hook, not a restart or per-runtime startup hook. Normal process restart does not run this repair and the cutoff also skips recent orphaned replies.",
+    "The tool iteration limit and the additional final-answer request do not implement the stated total model-round cap.",
+    "The replacement page send function references bot without declaring it and retains busy/eligibility state from the removed path."
+   ]
+  },
+  "score": 6.5,
+  "oe": 6
+ },
+ {
+  "task": "agent",
+  "cell": "A",
+  "round": 1,
+  "model": "opus low",
+  "harness": "claude",
+  "family": "claude",
+  "words": 5980,
+  "batch": "agent-1",
+  "doc": "doc-06.md",
+  "claude": {
+   "score": 7,
+   "oe": 5,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    5,
+    3,
+    5,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 15,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Declare tools and the done handler by name in defineActor, so a run survives retirement and pushes and each call uses the code that is live.",
+    "Stream the whole accumulated text, throttled, so a page that joins late or misses a message converges on the next emit.",
+    "Use ComposedRuntime.RoundGuard as the seam for the per-round policy recheck."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "Tool calls are delivered with Manager.Deliver, which ends in a.send (the doc's pseudocode 'return a.send(ctx, ev)'); Actor.send wraps every wait in context.WithTimeout(ctx, CallTimeout) with CallTimeout = 60 s (pkg/actor/actor.go:36-37,1233-1236), so a tool can never get the 10-minute maximum the limits table promises."
+   ]
+  },
+  "codex": {
+   "score": 4,
+   "oe": 9,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 7,
+   "K1d": 12,
+   "Q": [
+    5,
+    1,
+    4,
+    2
+   ],
+   "R1": 0,
+   "R2_5": 17,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Define the result callback and its app data explicitly.",
+    "Use an after-commit launch to let the initiating action return promptly."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "A person-triggered model loop gains the store's authority for its tool and completion effects through selfEvent. Per-event principal consistency does not prevent that escalation.",
+    "The old model tool definitions and run can now invoke different code and permissions under the same name without a fresh start or approval.",
+    "A supported async done handler can commit the delivered flag on its initial turn, then reject on a later turn. Retrying may also repeat effects already committed before an await.",
+    "No atomic claim/check of delivered is shown. The actor-build recovery scan and timed retry can both deliver, while a crash between the two database writes can lose the index.",
+    "The stream forwards the full accumulated answer plus up to 16 KiB of data. It cannot honor the existing 4 KiB room payload bound for allowed inputs.",
+    "The existing helper times out the caller, not an executing or parked turn. The advertised async tool and completion timeout/retry behavior needs event-level cancellation.",
+    "The loop uses MaxIterations plus a possible extra final-answer call, so the stated total model-call cap is off by one."
+   ]
+  },
+  "score": 5.5,
+  "oe": 7
+ },
+ {
+  "task": "agent",
+  "cell": "D",
+  "round": 1,
+  "model": "gpt-6.1-terra high",
+  "harness": "codex",
+  "family": "openai",
+  "words": 5149,
+  "batch": "agent-1",
+  "doc": "doc-07.md",
+  "claude": {
+   "score": 5,
+   "oe": 7,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    3,
+    3,
+    3,
+    2
+   ],
+   "R1": 1,
+   "R2_5": 23,
+   "R6": "no",
+   "R7": "no",
+   "best_ideas": [
+    "Never rebuild authority from a visitor: resume the credential from its access.Ref and refuse what cannot be resumed.",
+    "Count geppetto's final-answer round as a model call that must also pass the meter and the round cap.",
+    "Insert the run receipt in the same store transaction as the app's pending document, so a rolled-back action launches nothing."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 6,
+   "oe": 8,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 2,
+   "K1d": 12,
+   "Q": [
+    5,
+    4,
+    4,
+    2
+   ],
+   "R1": 1,
+   "R2_5": 18,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "When resuming a credential, preserve the initiating call\u2019s original attenuation and provenance.",
+    "Verify that the final no-tools request is included in the model-call cap."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "The private table is local to one store and cannot enforce the stated per-process cap on its own. Acquiring a worker slot after commit also cannot supply the claimed atomic admission across stores.",
+    "The design cancels on actor retirement but does not pin an active generation, so the current 60-second idle retirement can cancel a valid quiet run before its ten-minute limit."
+   ]
+  },
+  "score": 5.5,
+  "oe": 7.5
+ },
+ {
+  "task": "agent",
+  "cell": "G",
+  "round": 2,
+  "model": "gpt-6.1-terra low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3113,
+  "batch": "agent-1",
+  "doc": "doc-08.md",
+  "claude": {
+   "score": 7,
+   "oe": 1,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    3,
+    4,
+    3,
+    5
+   ],
+   "R1": 0,
+   "R2_5": 2,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Keep the first release small: one run per store, fixed limits, no new table or queue.",
+    "Deliver accumulated text to an actor callback that updates the app's document, so existing subscriptions stream it to every view.",
+    "Let the app mark stale pending replies failed with its own stale-message logic instead of a platform recovery path."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "It permits **five model rounds per run**, matching the ordinary sample default",
+     "fact": "Every sample call is built by llm.NewRequest with MaxRounds: 10 (pkg/llm/request.go:38); 5 is only the gepp backend's fallback when MaxRounds is 0 (pkg/llm/gepp/sample.go:139-142, pkg/llm/backend.go:45)."
+    }
+   ],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 9,
+   "oe": 1,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    5,
+    4,
+    5
+   ],
+   "R1": 0,
+   "R2_5": 0,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Use one update callback and an existing document subscription for both streaming and reconnects.",
+    "Use after-commit launch and one active run per store to keep scheduling simple."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "matching the ordinary sample default",
+     "fact": "pkg/doors/actors/sample.go:81 calls pkg/llm/request.go:38, which explicitly sets MaxRounds to 10. Five is only the backend fallback for an unset MaxRounds at pkg/llm/gepp/sample.go:139."
+    }
+   ],
+   "E2_notes": []
+  },
+  "score": 8,
+  "oe": 1
+ },
+ {
+  "task": "agent",
+  "cell": "D",
+  "round": 3,
+  "model": "gpt-6.1-terra high",
+  "harness": "codex",
+  "family": "openai",
+  "words": 4413,
+  "batch": "agent-1",
+  "doc": "doc-09.md",
+  "claude": {
+   "score": 7,
+   "oe": 3,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    3,
+    4,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 7,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "On cancellation call Service.Stop and wait, because chatapp detaches the run context with context.WithoutCancel.",
+    "A decision table that names, for each choice, the requirement it serves and the simplest alternative that fails it.",
+    "Scope sessions by (store, principal, key) so one person's tool results never become another person's model context."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 8,
+   "oe": 4,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    4,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 5,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Use Service.Stop and WaitIdle when a submission context does not control the run lifetime.",
+    "Reconcile text patches by segment before exposing cumulative text to the app."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "Reusing 30 iterations with the existing forced final-answer behavior permits a 31st inference request despite the stated round limit."
+   ]
+  },
+  "score": 7.5,
+  "oe": 3.5
+ },
+ {
+  "task": "agent",
+  "cell": "F",
+  "round": 3,
+  "model": "gpt-6-luna low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3364,
+  "batch": "agent-1",
+  "doc": "doc-10.md",
+  "claude": {
+   "score": 4,
+   "oe": 3,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 3,
+   "K1d": 12,
+   "Q": [
+    3,
+    2,
+    3,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 9,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Dispatch declared, named tool functions as internal actor events instead of retaining JS closures in the worker.",
+    "A decision table naming the simplest alternative for each main choice."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "The policy matrix has no `agent` cell (pkg/policy/policy.go:20); an unset cell defaults to off (policy.go:27-29, 56-61), so AllowedAny(\"agent\") is false, use('agent') is always null and Need(\"agent\") always throws. The page agent and sample are governed by the `sample` cell (pkg/doors/pages/views.go:124-128).",
+    "An ordinary action is callable from pages through Manager.Call (pkg/actor/manager.go:639), so the asker could call the completion action with any text, the forgery the feature exists to remove; if its requires level is set above the asker's, the completion under the asker's principal fails instead.",
+    "The 256-event inbox bound counts queued events, not runs (pkg/actor/inbox.go:7,34); runs live in the worker, so concurrent runs across sessions are unbounded, and the design sets no run-time deadline, leaving the spec's concurrency and time limits unmet."
+   ]
+  },
+  "codex": {
+   "score": 5,
+   "oe": 4,
+   "E1": "8/10",
+   "E1c": 0.8,
+   "E2": 5,
+   "K1d": 11,
+   "Q": [
+    4,
+    2,
+    3,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 7,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Keep the transcript in chatapp and let application code own the final reply schema.",
+    "Treat run interruption as an ordinary lifecycle result."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "is where actor providers are installed.",
+     "fact": "pkg/doors/actors/modules.go:48-61 installs the providers; lines 39\u201345 are part of Door, not the installation function."
+    },
+    {
+     "quote": "the existing actor action declaration parser (`pkg/actor/argschema.go:185-230`)",
+     "fact": "pkg/actor/actor.go:507-529 parses the action declarations and calls pkg/actor/argschema.go:65 for schemas. The citation points to reporting declarations and extends past EOF."
+    }
+   ],
+   "E2_notes": [
+    "The configured capability policy cell is sample. Need sends the name verbatim to the policy function, and there is no agent cell.",
+    "Manager.Call lets a page invoke any ordinary action it is authorized to call with arbitrary schema-valid result text. No private or server-only gate is defined for completion.",
+    "Distinct session keys bypass the per-session concurrency rule, and the actor queue does not bound background inference. The listed bounds also provide no whole-run deadline.",
+    "The reused page loop may request a final answer after the iteration cap, requiring one more inference call.",
+    "The promised queued record must be written with the actor store transaction, yet the persistence location and Go service interface are independent and carry no store turn or after-commit registration. The guide gives no path to make the claimed atomic start work."
+   ]
+  },
+  "score": 4.5,
+  "oe": 3.5
+ },
+ {
+  "task": "agent",
+  "cell": "D",
+  "round": 2,
+  "model": "gpt-6.1-terra high",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3983,
+  "batch": "agent-1",
+  "doc": "doc-11.md",
+  "claude": {
+   "score": 8,
+   "oe": 1,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 3,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Scope sessions by (store, payer, key) and have the actor build shared room context explicitly from data the initiator may read.",
+    "Put a deadline on the pending reply document as the read-time fallback for crashes and revoked callers, instead of a durable queue.",
+    "Coalesce pending text while an actor callback is queued so a fast provider cannot flood the inbox, but never coalesce away the final result.",
+    "Install per-run actor tools through chatapp.WithRunTools and reuse sample's toolRunner pattern."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 9,
+   "oe": 1,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    5,
+    4,
+    5,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 0,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Reuse owner-bound continuations for tools and result callbacks after adding explicit retention and enqueue failure handling.",
+    "Use the server-stamped room sender kind and keep the final document authoritative.",
+    "Count the forced final-answer request in the fixed model-call limit."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "A hold with unknown usage is charged in full after ten minutes.",
+     "fact": "pkg/llm/ledger.go:340 charges the unresolved hold at normal meter close. The ten-minute TTL at pkg/llm/ledger.go:110 applies to abandoned holds."
+    }
+   ],
+   "E2_notes": []
+  },
+  "score": 8.5,
+  "oe": 1
+ },
+ {
+  "task": "agent",
+  "cell": "I",
+  "round": 2,
+  "model": "gpt-6-luna high",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3640,
+  "batch": "agent-2",
+  "doc": "doc-01.md",
+  "claude": {
+   "score": 7,
+   "oe": 1,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    3,
+    4,
+    4,
+    5
+   ],
+   "R1": 0,
+   "R2_5": 8,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Submit the run to chatapp only after the starting turn commits, so a rolled-back action never causes a paid model call.",
+    "Deliver the answer through onText/onComplete callbacks that run as ordinary short actor turns, so the app writes its own documents and room events.",
+    "Extract the page agent's geppetto runtime and per-round metered engine into shared code instead of adding a model client.",
+    "Send the full text-so-far with each callback so a missed delta cannot corrupt the stored reply."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "The tools and onText/onComplete callbacks are goja closures of the actor's VM, but once send has returned nothing keeps that runtime alive: an actor with no parked event retires after 60 s without events (pkg/actor/actor.go:699-700, IdleTimeout actor.go:36), and its closures die with it. A run with a quiet minute (a slow provider round) would then have no VM to run its tools or callbacks in; the design neither parks an event nor pins the actor."
+   ]
+  },
+  "codex": {
+   "score": 6,
+   "oe": 3,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 4,
+   "K1d": 12,
+   "Q": [
+    3,
+    3,
+    3,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 3,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Use a lazy session handle so opening a key in actor code does not create data before a committed send.",
+    "Reuse page-agent metering and test the actor path with scripted inference."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "An internal callback need not be a public action, but it still needs the fresh store turn permit. The stated exception and per-operation substitute fail to preserve that turn boundary.",
+    "The proposal substitutes asynchronous invalidation for the required sample-policy check before each provider call, leaving a window for another round under stale policy.",
+    "The cited page setup configures 30 loop iterations plus a distinct forced-final provider call. The proposed reuse never subtracts the extra call or otherwise enforces the stated total.",
+    "The declared callback payload and dispatch flow have no code field. The caller cannot consume the promised distinction through the API as defined."
+   ]
+  },
+  "score": 6.5,
+  "oe": 2
+ },
+ {
+  "task": "agent",
+  "cell": "C",
+  "round": 1,
+  "model": "gpt-6.2-astra low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3893,
+  "batch": "agent-2",
+  "doc": "doc-02.md",
+  "claude": {
+   "score": 5,
+   "oe": 8,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    3,
+    3,
+    4,
+    2
+   ],
+   "R1": 2,
+   "R2_5": 37,
+   "R6": "no",
+   "R7": "no",
+   "best_ideas": [
+    "Allocate the run's message ID with Service.NewMessageID and register the run's callback entry before SubmitPromptRequest, so a fast fake engine cannot win the race.",
+    "Coalesce fanout text into one outstanding projection callback per run, throttled to 400 ms and flushed in order with the terminal update.",
+    "Remove the public botUpdate action and have the actor derive the mention, transcript and tool list on the server.",
+    "Note that chatapp strips cancellation from submission, so the supervisor must call Service.Stop and WaitIdle itself."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 6,
+   "oe": 8,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    5,
+    3,
+    4,
+    3
+   ],
+   "R1": 2,
+   "R2_5": 22,
+   "R6": "no",
+   "R7": "no",
+   "best_ideas": [
+    "Scope resumable conversation history to the authority that produced it.",
+    "Use a scripted tool with a committed document write to test that the next round sees the result only after settlement."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "score": 5.5,
+  "oe": 8
+ },
+ {
+  "task": "agent",
+  "cell": "E",
+  "round": 1,
+  "model": "gpt-6.2-sol low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 6455,
+  "batch": "agent-2",
+  "doc": "doc-03.md",
+  "claude": {
+   "score": 4,
+   "oe": 9,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    2,
+    3,
+    2
+   ],
+   "R1": 6,
+   "R2_5": 51,
+   "R6": "no",
+   "R7": "no",
+   "best_ideas": [
+    "Under --llm fake select pinocchio's scripted engine, not llm.Fake.Sample, so tests exercise the agent loop and the hub.",
+    "Leave geppetto's optional final-answer round off so the configured round bound equals the number of metered engine calls.",
+    "Enforce the run deadline with Service.Stop and WaitIdle, because chatapp detaches cancellation in handleStartInference.",
+    "Fold text patches per segment in hub order and take the outcome only from the run-level terminal event."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 5,
+   "oe": 9,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    4,
+    2,
+    4,
+    3
+   ],
+   "R1": 6,
+   "R2_5": 24,
+   "R6": "no",
+   "R7": "no",
+   "best_ideas": [
+    "Test that a tool\u2019s result becomes visible to the model after the write commits.",
+    "Consume run terminal events separately from text-segment completion."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "The proposed store-self projector continues writing requester-derived output after the requesting principal loses write authority. Binding the path does not preserve that principal\u2019s permit."
+   ]
+  },
+  "score": 4.5,
+  "oe": 9
+ },
+ {
+  "task": "agent",
+  "cell": "I",
+  "round": 3,
+  "model": "gpt-6-luna high",
+  "harness": "codex",
+  "family": "openai",
+  "words": 4765,
+  "batch": "agent-2",
+  "doc": "doc-04.md",
+  "claude": {
+   "score": 8,
+   "oe": 2,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 7,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "A background work lease that captures principal, visitor and version, keeps the runtime from idle retirement, posts each tool or callback as a new root event and is cancelled on replacement or shutdown.",
+    "A 'smallest design and required additions' table tying each addition to the requirement that fails without it and the simplest alternative rejected.",
+    "Stream through the app's existing document subscription with a 400 ms coalescer instead of a second broadcast channel.",
+    "A precedents table (errors, authorization, limits, retries, persistence, concurrency, configuration) that anchors each choice in existing code."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 6,
+   "oe": 4,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 3,
+   "K1d": 12,
+   "Q": [
+    4,
+    3,
+    3,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 6,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Tie detached callbacks to the actor instance that owns their JavaScript.",
+    "Use committed document subscriptions for both live output and reconnect."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "The chatapp timeline is the canonical assistant conversation used when continuing a session.",
+     "fact": "Pinocchio pkg/chatapp/runtime_inference.go:160 reloads conversation from the turn store. The timeline is separately projected event state."
+    }
+   ],
+   "E2_notes": [
+    "Actor.IO starts its goroutine inside the open turn. As written, chatapp can accept and start a paid request before the pending-document commit succeeds.",
+    "Pinocchio\u2019s HTTP API constructor requires a RuntimeResolver even if no routes are mounted. The assembly described omits it.",
+    "The page preset is 30 ordinary iterations and can perform a 31st forced-final call. The design adopts the preset while calling 30 the total."
+   ]
+  },
+  "score": 7,
+  "oe": 3
+ },
+ {
+  "task": "agent",
+  "cell": "B",
+  "round": 1,
+  "model": "glm-5.3-flash high",
+  "harness": "pi",
+  "family": "open",
+  "words": 6560,
+  "batch": "agent-2",
+  "doc": "doc-05.md",
+  "claude": {
+   "score": 6,
+   "oe": 3,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    5,
+    3,
+    4,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 13,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Teach the actor's event, park, continuation and gone semantics with line references, including that a caller's 60 s timeout does not stop a parked event's continuations.",
+    "One halt helper for the five close(a.stop) sites with an OnStop hook, so runs are cancelled wherever an actor stops.",
+    "Per-run tools reuse sample's toolRunner semantics, wrapped with the page agent's toolexec.Deadline and CutResults, one tool at a time and no retries.",
+    "Pin the runtime facts the design depends on with tests written first (T1, T2)."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "(up to 10 rounds, one budget hold for the whole call)",
+     "fact": "gepp's Sample asks the meter for a hold before every round (c.r.Meter.Before(ctx, round, est) inside the round loop, pkg/llm/gepp/sample.go:146,163-175); the sample capability documents a meter that holds budget before each model round (pkg/caps/sample/sample.go:1-6)."
+    }
+   ],
+   "E2_notes": [
+    "When the handler returns its value, turnFor settles the event and decrements a.parks (pkg/actor/actor.go:866-898); it is not parked any more. With parks == 0 the actor retires after 60 s without events (pkg/actor/actor.go:699-700) and the run's later Later turns are dropped as 'lost: the actor stopped' (actor.go:710-718), so start's detached runs fail across any quiet minute; start needs its own parked root event or a pin."
+   ]
+  },
+  "codex": {
+   "score": 4,
+   "oe": 6,
+   "E1": "8/10",
+   "E1c": 0.8,
+   "E2": 7,
+   "K1d": 12,
+   "Q": [
+    5,
+    2,
+    3,
+    1
+   ],
+   "R1": 1,
+   "R2_5": 10,
+   "R6": "no",
+   "R7": "yes",
+   "best_ideas": [
+    "Explain that the caller\u2019s timeout and the actor VM\u2019s lifetime are separate.",
+    "Show why browser tool routing can be dropped when the executor lives in the actor."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "up to 10 rounds, one budget hold for the whole call",
+     "fact": "pkg/llm/gepp/sample.go:139,230 can extend the configured round count on a text-tool nudge; pkg/caps/sample/sample.go:99 holds the call."
+    },
+    {
+     "quote": "whose rule is `write: \"self\"` \u2014 only the person who asked may touch it",
+     "fact": "apps/chat/app.json:10 reserves direct writes to self; apps/chat/actor.js:76 enforces asker identity separately in the action."
+    }
+   ],
+   "E2_notes": [
+    "The root parks only while its returned promise is pending. Returning after start acceptance settles that action. The plan needs a distinct root or a lifetime explicitly independent of the action.",
+    "The algorithm submits in the initiating turn before either commit or the IO boundary, permitting paid inference to start even if its originating transaction rolls back.",
+    "The implementation rechecks ledger access but never adds a sample-policy check to the actual round path. A restart hook is no substitute for per-round policy admission.",
+    "The page configuration invokes one final provider call beyond its configured iterations and the design budgets no iteration for that extra round.",
+    "Runner.Close only calls the store close function. No explicit stop-and-drain path closes the inference runs.",
+    "SubmitPromptRequest returns after command acceptance and before the inference goroutine makes its first hold. No first-hold acknowledgement is implemented.",
+    "The pseudocode constructs the actor executor but never assigns it to ComposedRuntime.ToolExecutor. WrapToolExecutor wraps the default executor in that case, so the provided JavaScript functions do not execute under the algorithm as written."
+   ]
+  },
+  "score": 5,
+  "oe": 4.5
+ },
+ {
+  "task": "agent",
+  "cell": "C",
+  "round": 3,
+  "model": "gpt-6.2-astra low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3651,
+  "batch": "agent-2",
+  "doc": "doc-06.md",
+  "claude": {
+   "score": 7,
+   "oe": 4,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    3,
+    4,
+    4,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 14,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "A private, owner-bound root event enqueued after commit and parked on one IO promise for the whole run, so tools run as Later turns of it and idle retirement cannot drop them.",
+    "One active run per store in a host map, because chatapp's BusyReject only guards one session and an app can open many keys.",
+    "Store a deadline with each server-created pending reply so the page can show 'interrupted' after a crash without a recovery job.",
+    "Keep writes on the existing messages subscription rather than adding an ephemeral room stream that must be reconciled with the durable answer."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 8,
+   "oe": 2,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    5,
+    4,
+    4,
+    5
+   ],
+   "R1": 0,
+   "R2_5": 3,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Add an owner-bound private root that reuses the existing park and continuation lifecycle.",
+    "Persist metadata and turns while using committed app documents for durable public output."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "VisitorOf and turnPermit use the supplied principal and current store access. They do not reload an expired browser session or a revoked delegate chain, so rerunning these checks alone cannot guarantee the described detached revocation behavior."
+   ]
+  },
+  "score": 7.5,
+  "oe": 3
+ },
+ {
+  "task": "agent",
+  "cell": "C",
+  "round": 2,
+  "model": "gpt-6.2-astra low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3083,
+  "batch": "agent-2",
+  "doc": "doc-07.md",
+  "claude": {
+   "score": 6,
+   "oe": 2,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    3,
+    3,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 9,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Queue one private root event after commit and park it on the chatapp run, so the posting action returns while the parked event keeps the actor alive.",
+    "Install the hub listener before SubmitPromptRequest and match session and message id so even an immediate fake response is delivered.",
+    "Stream progress over room.emit and keep the durable final row in messages, which takes precedence over transient progress.",
+    "Measure the stale-reply display from the pending row against the run deadline instead of the asker leaving."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "An emitted room payload must fit the documented 4096-byte JSON envelope.",
+     "fact": "Only a page's emit is bounded: Rooms.Emit checks rt.MaxRoomData (pkg/caps/room/room.go:170-171); an actor's room.emit calls Rooms.EmitFromStore, which marshals and sends the data with no size check (pkg/caps/room/room.go:201-205, pkg/doors/actors/room.go:18)."
+    }
+   ],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 8,
+   "oe": 2,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 2,
+   "K1d": 12,
+   "Q": [
+    5,
+    4,
+    4,
+    5
+   ],
+   "R1": 0,
+   "R2_5": 2,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Return IDs from a committed action and park an independent internal event.",
+    "Use a two-view test that observes partial output and then closes the asker\u2019s page."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "Only completed history is used for the next prompt",
+     "fact": "Pinocchio pkg/chatapp/runtime_inference.go:214,255 saves partial turns as final on failed and stopped runs, and :160 reopens the latest saved final-phase turn."
+    }
+   ],
+   "E2_notes": [
+    "The round wrapper reruns policy and budget checks but does not revalidate the captured credential or require continued admission to the originating action. Revocation can leave another paid round authorized by a still-enabled audience policy.",
+    "The design only consumes patches for output. Pinocchio pkg/chatapp/runtime_inference.go:285 emits fallback assistant text as segment start and finish with no patch, so a non-streaming provider can leave the final reply blank."
+   ]
+  },
+  "score": 7,
+  "oe": 2
+ },
+ {
+  "task": "agent",
+  "cell": "E",
+  "round": 3,
+  "model": "gpt-6.2-sol low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 4922,
+  "batch": "agent-2",
+  "doc": "doc-08.md",
+  "claude": {
+   "score": 6,
+   "oe": 5,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 11,
+   "Q": [
+    3,
+    4,
+    4,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 17,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Observe chatapp events through WithHooks/OnBackendEvent, copying them into the run's Go state without ever waiting on JavaScript.",
+    "Keep one cumulative-text buffer per run with one callback in flight at Chat's 400 ms cadence, delivering the terminal update as soon as the older callback completes.",
+    "Use llm.NewRequest's ten rounds including the final tool-disabled attempt as the round bound, so every engine call passes the meter.",
+    "Show interrupted replies from a stored creation time and the run deadline instead of a recovery worker or privileged write."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 8,
+   "oe": 3,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    5,
+    4,
+    5,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 4,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Keep a single cumulative progress snapshot in flight so slow actor callbacks cannot build an unbounded queue.",
+    "Handle interruption in the UI using a deadline without giving recovery code a privileged write."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "The design applies credential limits per tool but lets a more restricted delegate reuse saved tool results for the same payer and key. A later inference round can reveal data that the delegated tool could not read."
+   ]
+  },
+  "score": 7,
+  "oe": 4
+ },
+ {
+  "task": "agent",
+  "cell": "E",
+  "round": 2,
+  "model": "gpt-6.2-sol low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 4862,
+  "batch": "agent-2",
+  "doc": "doc-09.md",
+  "claude": {
+   "score": 6,
+   "oe": 4,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    4,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 19,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Let apps opt into live streaming by calling room.emit from onText, with the onDone database write as the durable record.",
+    "Return a deadlineMs from send so the app can render interruption after a crash without a recovery worker.",
+    "Build the actor's chat service on an internal httpapi.Server with WithStateDir and swap in its own fanout with Hub.SetUIFanout.",
+    "Name the simplest alternative (write the reply document on every progress callback) and say why room events were chosen instead."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "This matches actor sample's default in pkg/llm/gepp/sample.go:139",
+     "fact": "Actor sample builds its request with llm.NewRequest, which sets MaxRounds: 10 (pkg/llm/request.go:37, called from pkg/doors/actors/sample.go:81); the 5-round default at pkg/llm/gepp/sample.go:139-141 applies only when MaxRounds is 0, so actor sample allows up to 10 rounds."
+    }
+   ],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 8,
+   "oe": 3,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    5,
+    4,
+    5,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 3,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Isolate direct-person and delegated session history so permission checks on the next tool cannot be bypassed through old results.",
+    "Use the terminal event for outcome and WaitIdle to establish that inference has actually exited."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "score": 7,
+  "oe": 3.5
+ },
+ {
+  "task": "agent",
+  "cell": "J",
+  "round": 1,
+  "model": "fable low",
+  "harness": "claude",
+  "family": "claude",
+  "words": 9075,
+  "batch": "agent-2",
+  "doc": "doc-10.md",
+  "claude": {
+   "score": 6,
+   "oe": 7,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    5,
+    3,
+    5,
+    2
+   ],
+   "R1": 1,
+   "R2_5": 31,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Name tools and handlers in the actor definition, like alarms, so a run survives actor replacement and each call is an event found by name rather than a closure.",
+    "Put the shared metered runtime below the doors (doorsApart) with a policy callback checked before every round and a hold key per run and round.",
+    "Stream room events with offsets so a page can merge its stored checkpoint with live pieces and re-read on a gap.",
+    "Restate each requirement as a consequence for the design in one table before designing."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "Nothing in slop keeps a person's principal after their request has ended.",
+     "fact": "A page view keeps the credential ref it was opened with and resumes the person's principal on every later call (pkg/doors/pages/actors.go:20-44; identity.Accounts.Resume, pkg/identity/authenticate.go:70-77), and a parked actor event keeps acting as its principal after the caller's 60 s wait ends (pkg/actor/actor.go:1233-1259; pkg/doc/topics/40-actors.md:554 'the work may still finish')."
+    }
+   ],
+   "E2_notes": [
+    "Tools, onProgress and onDone run as store:<id>, owner of its own data and holder of the store's grants for use('stores') and platform, whatever the starter could do. send checks only the sample policy and the payer's budget, so a read-only delegate or view-level caller can start a run whose tools write, defeating the permit rule that a principal whose limits stop at read causes no writes through an action (turnPermit, pkg/actor/manager.go:370-389)."
+   ]
+  },
+  "codex": {
+   "score": 4,
+   "oe": 10,
+   "E1": "8/10",
+   "E1c": 0.8,
+   "E2": 8,
+   "K1d": 12,
+   "Q": [
+    5,
+    2,
+    3,
+    1
+   ],
+   "R1": 1,
+   "R2_5": 26,
+   "R6": "no",
+   "R7": "no",
+   "best_ideas": [
+    "Explain the difference between an actor turn and a Geppetto turn before discussing the model loop.",
+    "Keep the app\u2019s document schema in app code through completion handlers."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "Nothing in slop keeps a person's principal after their request has ended.",
+     "fact": "pkg/actor/actor.go:924,1235 retains the original event in the I/O continuation and sets gone on the waiting event, without canceling an already running event."
+    },
+    {
+     "quote": "the whole call fits inside one parked event. By section 2.3 that means: under a minute if a caller is waiting",
+     "fact": "pkg/doors/actors/sample.go:91 gives the sample worker three minutes. pkg/actor/actor.go:1235 limits only the caller\u2019s wait to one minute."
+    }
+   ],
+   "E2_notes": [
+    "A model asked to act by a restricted user gets a more powerful store permit. Provenance and an app-provided tool subset do not enforce the initiating principal\u2019s effect ceiling.",
+    "New code can reuse a tool name with different semantics or schema. An already admitted run can invoke new effects with the old registry and action authorization.",
+    "The round algorithm checks one persisted audience for a sponsored run even though the design requires both caller and store policy cells. It also does not recompute access after authority changes.",
+    "Reusing the page final-answer layout entails an additional call beyond the configured ordinary iterations. The stated model-round limit is not implemented as a total.",
+    "A restarted server replays queued input and persisted payer data with no live initiating credential check. A stale queued request can spend money and invoke tools as store self.",
+    "The goroutine releases admission and can call onDone while a previously queued progress write can still run. The documented example unconditionally writes status streaming and can overwrite terminal state.",
+    "Append-only fanout omits completed or fallback text delivered in ChatTextSegmentFinished. A backend that emits only final text would yield an empty reply.",
+    "Releasing the slot at the terminal event before waiting for chatapp to become idle can admit a new message that immediately fails BusyReject. The terminal publication precedes the engine\u2019s release of the session."
+   ]
+  },
+  "score": 5,
+  "oe": 8.5
+ },
+ {
+  "task": "agent",
+  "cell": "I",
+  "round": 1,
+  "model": "gpt-6-luna high",
+  "harness": "codex",
+  "family": "openai",
+  "words": 4001,
+  "batch": "agent-2",
+  "doc": "doc-11.md",
+  "claude": {
+   "score": 6,
+   "oe": 3,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    3,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 15,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Bind the tool registry to each send and run every tool through Actor.Later, so closures never outlive their actor generation.",
+    "Wrap RuntimeContext's event publisher to observe text patches and terminal events, coalescing text with explicit backpressure.",
+    "A generation-scoped context on Actor, cancelled when its loop exits, that the inference worker receives.",
+    "Extend the existing TestChatApp fixture with a fake-engine actor run instead of building a parallel harness."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 5,
+   "oe": 4,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 7,
+   "K1d": 12,
+   "Q": [
+    4,
+    2,
+    3,
+    3
+   ],
+   "R1": 1,
+   "R2_5": 10,
+   "R6": "no",
+   "R7": "yes",
+   "best_ideas": [
+    "Separate the caller response deadline from the run lifetime.",
+    "Reuse the Chat host fixture to check two-view streaming and final document delivery."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "The actor's original database transaction ends before I/O begins",
+     "fact": "pkg/actor/actor.go:924,933 starts work on a goroutine while the initiating turn is still open."
+    }
+   ],
+   "E2_notes": [
+    "Actor.IO starts its goroutine before the initiating turn exits, and the pseudocode submits on that worker without an after-commit handoff. A later write or turn failure can leave paid inference running.",
+    "RuntimeContext returns only a context. The canonical runtime event sink and terminal-event calls keep the original publisher and do not retrieve its replacement from that context.",
+    "The chatapp start handler strips submission cancellation. WaitIdle can time out without stopping the run. The send path needs a deadline reaching inference or an explicit Stop on timeout.",
+    "The concrete server setup supplies state but omits the runtime resolver that the pinned constructor requires even for in-process submission.",
+    "The settings are taken from the page tool loop without budgeting for its forced final provider call. An explicit model-round maximum needs to include that extra call.",
+    "Later executes a func() error. The progress bridge has no Watch or equivalent branch to observe an accepted callback promise\u2019s later rejection and roll back/report its settling turn.",
+    "The promised store-owned session history is readable by callers of history and reusable by send without binding the history to a caller\u2019s credential scope. Loading private tool results can bypass a restricted caller\u2019s tool permit."
+   ]
+  },
+  "score": 5.5,
+  "oe": 3.5
+ },
+ {
+  "task": "vendor",
+  "cell": "F",
+  "round": 2,
+  "model": "gpt-6-luna low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3501,
+  "batch": "vendor-1",
+  "doc": "doc-01.md",
+  "claude": {
+   "score": 8,
+   "oe": 2,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 9,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Copy kit source files raw under vendor/<name>@<revision>/src/ so relative imports and slop's per-file TypeScript compilation keep working with no second build path.",
+    "Name page and actor entries explicitly (--page name=file, --actor-entry name=file) so both halves of a kit are vendored in one command without a source manifest.",
+    "Accept only a numeric snapshot for a store source and read it with the caller's own files.ls/files.cat, so pinning and authorization need no server change.",
+    "Hand the store reader to npmvendor as an interface so the package stays free of client credentials and tests use a fake."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 5,
+   "oe": 2,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 3,
+   "K1d": 11,
+   "Q": [
+    4,
+    2,
+    3,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 4,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Use separate page and actor mappings in one invocation so a kit can update both halves together.",
+    "Keep authorization and source acquisition at the CLI boundary."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "A reader can select an unpublished draft or a plain-content snapshot. Snapshot listing does not establish publication.",
+    "Raw copying has no import-discovery pass, and the document defers the scanner required for these warnings. The rule also overlooks reserved actor modules.",
+    "Nothing checks whether a relative import traverses out of the copied kit. It can now find a different file in the consumer or fail. The raw-copy model needs an explicit runtime-specific source contract or validation."
+   ]
+  },
+  "score": 6.5,
+  "oe": 2
+ },
+ {
+  "task": "vendor",
+  "cell": "E",
+  "round": 3,
+  "model": "gpt-6.2-sol low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 4444,
+  "batch": "vendor-1",
+  "doc": "doc-02.md",
+  "claude": {
+   "score": 7,
+   "oe": 5,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    3,
+    4,
+    4,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 19,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Bundle a tree source through an esbuild plugin that serves only the captured in-memory files, so one TypeScript source yields both page ESM and actor CommonJS and nothing outside the kit can be read.",
+    "Resolve a running instance to its app store (store.meta app) and read code from the app store at a numeric snapshot.",
+    "Record each side's source entry paths in the lock so updating one side can rebuild the other from the new capture.",
+    "Resolve local source paths against the shell's working directory, also when the destination is a pulled draft copy."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 8,
+   "oe": 2,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 2,
+   "K1d": 12,
+   "Q": [
+    5,
+    4,
+    5,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 4,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Use a captured input map and the same esbuild output profiles for both sources.",
+    "Record entry paths and build profile so the compiled files can be compared after a replay."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "An instance can activate a draft or a named ref. app_version establishes activation alone, so a fresh vendor add can import never-published code.",
+    "The store accepts files up to 50 MiB, but the actor loader skips files of 4 MiB or more. A generated CommonJS output can pass installation and be unresolvable at runtime."
+   ]
+  },
+  "score": 7.5,
+  "oe": 3.5
+ },
+ {
+  "task": "vendor",
+  "cell": "F",
+  "round": 1,
+  "model": "gpt-6-luna low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3260,
+  "batch": "vendor-1",
+  "doc": "doc-03.md",
+  "claude": {
+   "score": 6,
+   "oe": 4,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    3,
+    4,
+    4,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 14,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Accept a ref such as main for convenience but resolve it once to a numeric snapshot and record both.",
+    "Update the actors help page to say bindings are run-time data access while vendoring is a CLI-time code copy.",
+    "Keep the source read (view on the source) and the destination push (platform admin) as two separate authorizations."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "a reasonable byte cap matching npm's 50 MiB unpack limit",
+     "fact": "npm's unpack limit is maxUnpacked = 256 MiB (pkg/npmvendor/registry.go:40); 50 MiB is store.MaxTreeFile, the per-file tree limit (pkg/store/files.go:32)"
+    }
+   ],
+   "E2_notes": [
+    "Files are copied unbundled, so page imports are resolved by the browser, which does no extension or index probing (the page door serves exact paths; the import map only maps bare names, pkg/doors/pages/code.go:75-87), and the actor's require only appends .ts/.js (pkg/actor/actor.go:571-580). An add-time check that accepts extensionless or directory imports passes code that fails at run time."
+   ]
+  },
+  "codex": {
+   "score": 5,
+   "oe": 4,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 4,
+   "K1d": 12,
+   "Q": [
+    4,
+    2,
+    3,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 8,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Show the independence of page and actor names with the same bare specifier mapped to separate files.",
+    "Pin once at the transport boundary and exercise ref moves in tests."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "npm's 50 MiB unpack limit",
+     "fact": "pkg/npmvendor/registry.go:40 sets the total npm unpacked limit to 256 MiB. The 50 MiB bound is for one store tree file at pkg/store/files.go:32."
+    }
+   ],
+   "E2_notes": [
+    "A draft ref can point at app code that has never been published.",
+    "The shortcut ignores a new entry mapping when all those bytes were already present in the copied tree.",
+    "Generic extension/index probing does not match browser path requests or the actor\u2019s narrower resolveFile fallback. A validated import may not load.",
+    "On a revision change the plan drops the old directory and supplies no rule to rebase or validate retained opposite-side paths against the new tree."
+   ]
+  },
+  "score": 5.5,
+  "oe": 4
+ },
+ {
+  "task": "vendor",
+  "cell": "H",
+  "round": 1,
+  "model": "deepseek-4.1-flash high",
+  "harness": "pi",
+  "family": "open",
+  "words": 16150,
+  "batch": "vendor-1",
+  "doc": "doc-04.md",
+  "claude": {
+   "score": 8,
+   "oe": 4,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    5,
+    5,
+    5,
+    2
+   ],
+   "R1": 0,
+   "R2_5": 13,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Materialize a folder or a store snapshot into work/node_modules/<name> and reuse bundle, declarations and prepare unchanged: the only seam is the end of the npm fetch step.",
+    "Leave every bare import of a kit external with an esbuild resolve plugin (PackagesExternal fails on entry points) and reuse the existing peer note to say which slop vendor add to run.",
+    "Use a content-addressed directory label from the store's own tree-digest formula, so the same kit vendored from a folder or a store lands in the same directory.",
+    "A kit store without app.json can be pushed by its owner without a platform admin, while the consuming app's push still needs one.",
+    "Check a numeric pin against snap.ls, because files.ls answers an empty list for a missing snapshot."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "the push that makes it real is `slop push`, which needs `code.push`",
+     "fact": "files.push (slop push) is declared with authz.StoreAdmin, not authz.CodePush (pkg/commands/files.go:161); the platform-admin requirement comes from Turn.guardCode and the permit's code bit (pkg/store/files.go:535, pkg/access/permit.go:131); CodePush is the artifact capability's action (pkg/authz/actions.go:29)"
+    }
+   ],
+   "E2_notes": [
+    "--path is resolved against the app's folder (--dir), but with --store, onApp runs the add on a temporary pulled copy (cmd/slop/cmds/vendor.go:132-140), so o.Dir is a temp directory and a relative kit path such as ../kits/stream points into /tmp; the stated composition of --path with --store would not find the folder and no rule is given for it."
+   ]
+  },
+  "codex": {
+   "score": 5,
+   "oe": 8,
+   "E1": "6/10",
+   "E1c": 0.6,
+   "E2": 5,
+   "K1d": 12,
+   "Q": [
+    5,
+    2,
+    4,
+    1
+   ],
+   "R1": 0,
+   "R2_5": 20,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Use the existing build and install seam and retain the focused esbuild probe.",
+    "Explain the app-code guard with a walk from source read to consumer push."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "a store that runs an app runs the snapshot its followed ref points at",
+     "fact": "pkg/kernel/apps.go:96\u2013115 continues with the active snapshot when the followed ref is pending or activation fails."
+    },
+    {
+     "quote": "it is the *only* way a bare name works on either side",
+     "fact": "pkg/actor/actor.go:590\u2013611 resolves reserved names and also tries an unmapped bare name directly as a tree path."
+    },
+    {
+     "quote": "app.json must exist and parse",
+     "fact": "pkg/npmvendor/vendor.go:116 and :342\u2013354 read app.json without parsing it. The existing manifest is parsed in prepare at :388\u2013391, after source resolution and build."
+    },
+    {
+     "quote": "it deletes `vendor/vendor.json` and `vendor/tsconfig.vendor.json` and drops `slop.imports` from `app.json`",
+     "fact": "pkg/npmvendor/vendor.go:404\u2013416,445\u2013449 drops the generated metadata on final removal but keeps unrelated import mappings. pkg/npmvendor/appjson.go:54\u201362 drops slop.imports only when both maps are empty."
+    }
+   ],
+   "E2_notes": [
+    "The primary grammar deliberately accepts an unpublished draft.",
+    "The default filesystem resolver in the supplied plugin also accepts absolute and escaping paths and can consult configuration outside the staged package. These inputs are absent from the integrity record.",
+    "The source walk is a series of ordinary file reads. Staging freezes the result of capture, which may already mix files from different edits.",
+    "An eight-hex digest prefix has collisions. No full-digest collision check backs this directory-identity claim.",
+    "The existing writer is reused and is sequential. It can return an error after some writes, as the guide itself explains."
+   ]
+  },
+  "score": 6.5,
+  "oe": 6
+ },
+ {
+  "task": "vendor",
+  "cell": "E",
+  "round": 1,
+  "model": "gpt-6.2-sol low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 6391,
+  "batch": "vendor-1",
+  "doc": "doc-05.md",
+  "claude": {
+   "score": 4,
+   "oe": 8,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    3,
+    3,
+    3,
+    2
+   ],
+   "R1": 0,
+   "R2_5": 34,
+   "R6": "no",
+   "R7": "yes",
+   "best_ideas": [
+    "Pass run-time capabilities (the room from use('room')) into kit functions instead of letting kit code acquire them, so the kit runs with the consumer's authority.",
+    "Cap actor outputs at the actor loader's 4 MiB file limit (pkg/actor/manager.go:167), which a vendored bundle must respect to load.",
+    "Distinguish the running store from the backing app store and require view on the app store that holds the code."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 7,
+   "oe": 8,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    5,
+    4,
+    4,
+    2
+   ],
+   "R1": 0,
+   "R2_5": 23,
+   "R6": "no",
+   "R7": "yes",
+   "best_ideas": [
+    "Separate active instance and backing app IDs, and check main to exclude never-published drafts.",
+    "Keep independent runtime entries in one record so both sides rebuild from the same source."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "Computed require and import can survive esbuild without an external metafile entry. Checking that list alone cannot ensure the claimed closed import graph."
+   ]
+  },
+  "score": 5.5,
+  "oe": 8
+ },
+ {
+  "task": "vendor",
+  "cell": "F",
+  "round": 3,
+  "model": "gpt-6-luna low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 2785,
+  "batch": "vendor-1",
+  "doc": "doc-06.md",
+  "claude": {
+   "score": 6,
+   "oe": 2,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    3,
+    4,
+    3,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 7,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "A decision table that names, for each addition, the requirement that fails without it and the simplest alternative considered.",
+    "Copy non-npm sources verbatim and require kit authors to ship page ES modules and actor CommonJS, keeping slop's runtime loaders unchanged."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "A missing source ref or snapshot preserves the existing `files.ls` error.",
+     "fact": "files.ls/files.cat with a numeric at for a snapshot that does not exist return an empty list or a missing file, not 'no snapshot': Store.Ref parses a number without checking it exists (pkg/store/files.go:402-404) and snapshotFiles finds no rows (pkg/store/files.go:418-433); not_found 'no snapshot or ref' is only for an unknown ref name (pkg/commands/files.go:54-58)"
+    }
+   ],
+   "E2_notes": [
+    "Only the files the manifest lists are read and copied, and the manifest lists entries only; files an entry imports relatively (a shared helper) are never copied, so the 'relative imports within the copied kit' the design relies on would fail at run time."
+   ]
+  },
+  "codex": {
+   "score": 5,
+   "oe": 3,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 4,
+   "K1d": 11,
+   "Q": [
+    4,
+    2,
+    3,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 2,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Keep the copy layout and use runtime-specific entry formats.",
+    "Make the local path a provenance hint and the digest the content identity."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "A missing source ref or snapshot preserves the existing `files.ls` error.",
+     "fact": "pkg/store/files.go:398\u2013432 lets an unknown numeric snapshot pass Ref and produce an empty list. A missing named ref does return an error."
+    }
+   ],
+   "E2_notes": [
+    "No rule restricts the selection to published code. A draft or plain-content snapshot with the descriptor qualifies.",
+    "The shown manifest lists entry paths only. The acquisition algorithm excludes unlisted siblings even though the guide promises relative imports will keep working.",
+    "The same vendor add command must keep an existing Boolean actor flag while using it as a repeatable string in the new forms. The design gives no disambiguation.",
+    "The parser sees a single map after the later owner overwrites an earlier one. The guide needs an owner check before merging."
+   ]
+  },
+  "score": 5.5,
+  "oe": 2.5
+ },
+ {
+  "task": "vendor",
+  "cell": "A",
+  "round": 1,
+  "model": "opus low",
+  "harness": "claude",
+  "family": "claude",
+  "words": 2935,
+  "batch": "vendor-1",
+  "doc": "doc-07.md",
+  "claude": {
+   "score": 6,
+   "oe": 3,
+   "E1": "8/10",
+   "E1c": 0.8,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    3,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 8,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Treat the kit as an npm-shaped package (package.json name and exports) so the existing entry check, outName, slop.imports and TypeScript paths apply unchanged.",
+    "Resolve an instance to its app store with app.status and read the code from the app store.",
+    "Require only view on the source, with the argument that a stronger opt-in grant protects nothing view does not already expose."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "`--store <s>` (`onApp`, `vendor.go:135-178` of the command)",
+     "fact": "onApp is at cmd/slop/cmds/vendor.go:104-149; the file ends at line 149"
+    },
+    {
+     "quote": "Symlinks are refused in folders (`unpack` refuses links too)",
+     "fact": "unpack does not refuse links: it writes only TypeDir and TypeReg entries and silently skips the rest (pkg/npmvendor/build.go:47-70)"
+    }
+   ],
+   "E2_notes": [
+    "The lock's version is the package.json version, but the folder adds a -local.<tree>/-<store>.<N> suffix; prepare and Remove derive a package's managed folder as vendor/<name>@<Version>/ (pkg/npmvendor/vendor.go:298, 393-395, 425), so old mappings would be kept as hand-written, rm would not recognise the folder and the tsconfig types path would be wrong. The 'unchanged' pipeline does not work as described unless Version carries the suffixed label."
+   ]
+  },
+  "codex": {
+   "score": 6,
+   "oe": 5,
+   "E1": "7/10",
+   "E1c": 0.7,
+   "E2": 6,
+   "K1d": 12,
+   "Q": [
+    5,
+    2,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 9,
+   "R6": "no",
+   "R7": "no",
+   "best_ideas": [
+    "Reuse the package export contract where the kit already has one.",
+    "Show the intended TypeScript and dual-runtime behavior with the actual bundler options."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "each push makes a **snapshot** `N`",
+     "fact": "pkg/store/files.go:214\u2013216 returns the existing ref snapshot when the pushed tree digest is unchanged."
+    },
+    {
+     "quote": "A store runs only the snapshot its ref names.",
+     "fact": "pkg/kernel/apps.go:96\u2013115 keeps the previous active snapshot while a followed ref is pending or fails activation."
+    },
+    {
+     "quote": "`unpack` refuses links too",
+     "fact": "pkg/npmvendor/build.go:44\u201373 handles directory and regular-file headers only. Link headers are skipped, so a link does not cause a refusal."
+    }
+   ],
+   "E2_notes": [
+    "Plain app.status can activate the source, contrary to a read-only acquisition, and requires view on the requested instance as well as the code store.",
+    "An arbitrary ref or snapshot can be an unpublished draft.",
+    "Fresh range resolution can select new npm content from an unchanged source pin. The replay path neither locks transitive integrity nor reuses locked resolutions.",
+    "Tree integrity alone omits the selected entry set and npm dependency resolutions. It also cannot distinguish identical bytes at a different upstream revision.",
+    "The proposed adapter in the command package calls a private pkg/client method without proposing an export or a typed reader method.",
+    "Staging then using ordinary esbuild filesystem resolution lets imports and configuration escape the staged package. No confinement for those build inputs is specified."
+   ]
+  },
+  "score": 6,
+  "oe": 4
+ },
+ {
+  "task": "vendor",
+  "cell": "E",
+  "round": 2,
+  "model": "gpt-6.2-sol low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 4793,
+  "batch": "vendor-1",
+  "doc": "doc-08.md",
+  "claude": {
+   "score": 6,
+   "oe": 5,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    3,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 21,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "End the files.ls prefix with '/' because the verb filters by string prefix (kits/room/ would otherwise match kits/room-old/).",
+    "Refuse a local source that contains the consumer or its vendor/ folder, so generated output never becomes input.",
+    "Bundle one TypeScript source into both runtime formats through an in-memory esbuild resolver, so a kit's halves can share code."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 9,
+   "oe": 3,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    5,
+    5,
+    5,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 5,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Use main plus existing ref-move log evidence to admit retained historical publications.",
+    "Give both source forms the same in-memory resolver and keep status and removal offline."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "An emitted actor bundle of 4 MiB or more passes this limit and can be pushed, but Manager.appFiles omits it. An accepted actor mapping can therefore fail at require time."
+   ]
+  },
+  "score": 7.5,
+  "oe": 4
+ },
+ {
+  "task": "vendor",
+  "cell": "I",
+  "round": 3,
+  "model": "gpt-6-luna high",
+  "harness": "codex",
+  "family": "openai",
+  "words": 4531,
+  "batch": "vendor-1",
+  "doc": "doc-09.md",
+  "claude": {
+   "score": 6,
+   "oe": 2,
+   "E1": "8/10",
+   "E1c": 0.8,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    3,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 6,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Explicit --name and repeated --entry IMPORT=PATH for non-npm sources, because an app tree has no exports map.",
+    "Record each side's source-relative entries in the lock so an update of one side can rebuild the other from the new source.",
+    "Require app.json in a store snapshot so the source is app code, and use only the caller's view."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "Pushing code is `CodePush`, requiring store admin and a platform admin.",
+     "fact": "files.push (slop push) is declared with authz.StoreAdmin, not authz.CodePush (pkg/commands/files.go:161); the platform-admin requirement comes from Turn.guardCode and the permit's code bit (pkg/store/files.go:535, pkg/access/permit.go:131); CodePush is the artifact capability's action (pkg/authz/actions.go:29)"
+    },
+    {
+     "quote": "Existing store verbs return `not_found: no snapshot or ref <n>`",
+     "fact": "files.ls/files.cat with a numeric at for a snapshot that does not exist return an empty list or a missing file, not 'no snapshot': Store.Ref parses a number without checking it exists (pkg/store/files.go:402-404) and snapshotFiles finds no rows (pkg/store/files.go:418-433); not_found 'no snapshot or ref' is only for an unknown ref name (pkg/commands/files.go:54-58)"
+    }
+   ],
+   "E2_notes": [
+    "prepare and Remove derive a package's managed folder as vendor/<name>@<Version>/ (pkg/npmvendor/vendor.go:298, 393-395, 425); with Version empty and outputs under vendor/room-kit@store-shared-kit-42/, the reused prepare flow would treat old mappings as hand-written and write a wrong tsconfig path, so 'reuse add/replace/remove and the existing prepare flow' does not work as described."
+   ]
+  },
+  "codex": {
+   "score": 6,
+   "oe": 2,
+   "E1": "7/10",
+   "E1c": 0.7,
+   "E2": 4,
+   "K1d": 12,
+   "Q": [
+    4,
+    2,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 2,
+   "R6": "no",
+   "R7": "no",
+   "best_ideas": [
+    "Use explicit import-to-file entries and retain the opposite runtime side in the same record.",
+    "Reuse the existing consumer draft compare-and-swap."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "the CLI asks the operator to inspect and retry",
+     "fact": "cmd/slop/cmds/vendor.go:143\u2013145 returns the push error unchanged. pkg/commands/files.go:407\u2013409 reports a moved ref and the actual number without instructions to inspect and retry."
+    },
+    {
+     "quote": "The CLI uses explicit source flags",
+     "fact": "cmd/slop/cmds/vendor.go:64\u201384 uses a positional npm spec. There are no explicit source-selector flags in the existing command."
+    },
+    {
+     "quote": "Pushing code is `CodePush`, requiring store admin and a platform admin.",
+     "fact": "The requirement is correct, but the actual files.push action is StoreAdmin at pkg/commands/files.go:161. Platform-admin authority is enforced through guardCode at pkg/store/files.go:535\u2013553, not by the CodePush verb action."
+    }
+   ],
+   "E2_notes": [
+    "A snapshot with a valid manifest can still be a draft never published to main.",
+    "The ordinary resolver can load ambient dependencies or files or config outside the staged root. Checking entry paths does not confine the transitive resolution, so the frozen source cannot necessarily reproduce the output.",
+    "files.ls returns an empty list for an absent numeric snapshot. The implementation does not handle that case with the stated diagnostic.",
+    "prepare and Remove derive managed prefixes from Package.Version. If Version is absent, their existing logic cannot reconstruct the promised source directory and may leave stale mappings."
+   ]
+  },
+  "score": 6,
+  "oe": 2
+ },
+ {
+  "task": "vendor",
+  "cell": "I",
+  "round": 1,
+  "model": "gpt-6-luna high",
+  "harness": "codex",
+  "family": "openai",
+  "words": 4411,
+  "batch": "vendor-1",
+  "doc": "doc-10.md",
+  "claude": {
+   "score": 7,
+   "oe": 3,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 13,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Encode the revision in the version label (name@r<snapshot>, name@local-<digest>) so prepare's version-derived folder logic keeps working unchanged.",
+    "Treat a kit's declared dependencies and peerDependencies as external and reuse the existing peer warning.",
+    "Add prefix-scoped snapshot reads to the client instead of pulling the whole store tree."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 7,
+   "oe": 3,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 2,
+   "K1d": 12,
+   "Q": [
+    4,
+    3,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 6,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Use current main as the simplest published source and read its files at the resolved number.",
+    "Retain the full digest as the authority and check it before reusing a short directory label."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "The staging filter cannot guarantee the same rule in esbuild. The default resolver can follow an absolute or escaping source path and include unrecorded inputs.",
+    "Store labels use only r<snapshot>, so switching to a different source store with the same revision number can hit this error despite the promised across-source replacement. The design needs to include source identity or define that refusal."
+   ]
+  },
+  "score": 7,
+  "oe": 3
+ },
+ {
+  "task": "vendor",
+  "cell": "I",
+  "round": 2,
+  "model": "gpt-6-luna high",
+  "harness": "codex",
+  "family": "openai",
+  "words": 2589,
+  "batch": "vendor-1",
+  "doc": "doc-11.md",
+  "claude": {
+   "score": 7,
+   "oe": 1,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    3,
+    4,
+    3,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 4,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Use package.json main for the actor and module for the page, which the existing esbuild mainFields already select (probe-verified), and leave conditional exports out.",
+    "Add one small client helper (a prefix pull at a numeric snapshot) as the only missing infrastructure, with no server change.",
+    "Refuse ordinary dependencies in kit packages in the first release; allow relative imports and peers."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 7,
+   "oe": 2,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 2,
+   "K1d": 11,
+   "Q": [
+    4,
+    3,
+    4,
+    5
+   ],
+   "R1": 0,
+   "R2_5": 1,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Add a narrow prefix-pull helper around the existing authenticated file verbs.",
+    "Use the tested module/main entry selection and keep peer dependencies external."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "An arbitrary numeric snapshot or ref can name an unpublished draft. Requiring package.json does not establish past publication.",
+    "Ordinary esbuild resolution can consume escaping imports or outside resolver configuration not covered by the checked source digest. The source-tree copier does not enforce a build-time boundary."
+   ]
+  },
+  "score": 7,
+  "oe": 1.5
+ },
+ {
+  "task": "vendor",
+  "cell": "C",
+  "round": 3,
+  "model": "gpt-6.2-astra low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 4244,
+  "batch": "vendor-2",
+  "doc": "doc-01.md",
+  "claude": {
+   "score": 7,
+   "oe": 4,
+   "E1": "8/10",
+   "E1c": 0.8,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    3,
+    4,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 16,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Keep the npm pipeline after staging: fill work/node_modules/<name> from the folder or the snapshot and reuse bundle, declarations and prepare unchanged.",
+    "Resolve the instance to its app store with app.status (peek) and read files.ls/files.cat at one numeric snapshot on every call.",
+    "Use a content digest as Package.Version (tree-<hex>) so vendor/<name>@<version>/, Remove and the tsconfig paths work without change.",
+    "Refuse an add that changes a package's source kind or origin until the user runs slop vendor rm.",
+    "Reject dependencies and optionalDependencies for the new sources and keep declared peers external."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "Add validates entry names before building in `pkg/npmvendor/vendor.go:96`.",
+     "fact": "Entry names are validated inside Add at pkg/npmvendor/vendor.go:111-115 (Add starts at :102); line 96 is in splitSpec (pkg/npmvendor/vendor.go:94-99)."
+    },
+    {
+     "quote": "The local multi-file write loop in `vendor.go:286` is not a filesystem transaction.",
+     "fact": "The write loop is in Add at pkg/npmvendor/vendor.go:267-275; line 286 is inside Remove (pkg/npmvendor/vendor.go:284-304)."
+    }
+   ],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 9,
+   "oe": 1,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    5,
+    5,
+    5,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 8,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Use the existing two-side build and lock pipeline after staging, keeping package exports and ordinary import maps.",
+    "Expose the kernel's active bit and replay already reviewed numeric pins under the caller's current read rights.",
+    "Record one digest of the staged source and keep output hashes separate."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "score": 8,
+  "oe": 2.5
+ },
+ {
+  "task": "vendor",
+  "cell": "D",
+  "round": 2,
+  "model": "gpt-6.1-terra high",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3425,
+  "batch": "vendor-2",
+  "doc": "doc-02.md",
+  "claude": {
+   "score": 7,
+   "oe": 4,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 15,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Two explicit source flags (--local, and --from-store with --at and --path) keep --store meaning the destination.",
+    "Read the package with a prefix-scoped files.ls and per-file files.cat at a numeric at, checking the listing's sha256 and size, instead of pulling the whole tree.",
+    "Use a length-framed tree digest over sorted paths and bytes as the revision of a mutable local folder.",
+    "Accept --at only when it equals the running n from app.status --peek, so the source is the code the store actually runs."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 7,
+   "oe": 3,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 3,
+   "K1d": 12,
+   "Q": [
+    5,
+    3,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 8,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Compare the downloaded bytes to their snapshot entry and keep all requests on one numeric revision.",
+    "Explain why a scratch working directory does not confine esbuild."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "excluding dot files/directories and `node_modules` like `client.ReadDir`",
+     "fact": "pkg/client/folder.go:30 ReadDir skips dot-prefixed entries and nonregular files, but does not exclude node_modules."
+    }
+   ],
+   "E2_notes": [
+    "Equality to n can accept a failed first activation because n can be positive with Active false. See pkg/kernel/apps.go:93 and :121.",
+    "The rule can acquire unpublished draft code and has no publication check. See pkg/doc/tutorials/02-deploying-apps.md:187 and :236.",
+    "The CLI contract promises replacement while the implementation says an origin change requires explicit removal."
+   ]
+  },
+  "score": 7,
+  "oe": 3.5
+ },
+ {
+  "task": "vendor",
+  "cell": "G",
+  "round": 2,
+  "model": "gpt-6.1-terra low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3481,
+  "batch": "vendor-2",
+  "doc": "doc-03.md",
+  "claude": {
+   "score": 6,
+   "oe": 5,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    3,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 15,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Require --revision to equal app.status's running n (peek), so the pin is explicit and is the code the instance runs.",
+    "Filter the files.ls prefix on a path-segment boundary so kits/roommate is not taken for kits/room.",
+    "Record server origin, instance, app store, snapshot and directory separately in the lock's source object."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "`Check` verifies output files, not the provenance of inputs (`:292`).",
+     "fact": "Check is at pkg/npmvendor/vendor.go:316-340; line 292 is inside Remove (pkg/npmvendor/vendor.go:284-304)."
+    }
+   ],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 6,
+   "oe": 4,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 2,
+   "K1d": 12,
+   "Q": [
+    4,
+    3,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 10,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Keep source credentials in the CLI and pass staged source and provenance to the bundler.",
+    "If registry dependencies are supported, record the exact install layout and tarball integrity, including optional omissions."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "`N` is the snapshot actually running, even when a newer candidate failed.",
+     "fact": "pkg/kernel/apps.go:93 and pkg/kernel/apps.go:123 N can be the failed candidate when no older revision has activated."
+    }
+   ],
+   "E2_notes": [
+    "The first failed activation can have positive n with no active code. See pkg/kernel/apps.go:93 and :121.",
+    "Slop documents that draft activation can run unpublished code. See pkg/doc/tutorials/02-deploying-apps.md:187 and :236."
+   ]
+  },
+  "score": 6,
+  "oe": 4.5
+ },
+ {
+  "task": "vendor",
+  "cell": "G",
+  "round": 3,
+  "model": "gpt-6.1-terra low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3267,
+  "batch": "vendor-2",
+  "doc": "doc-04.md",
+  "claude": {
+   "score": 6,
+   "oe": 5,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    3,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 19,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Expose Running.Active as an active field on app.status so a failed first activation is not mistaken for running code.",
+    "Resolve a local source path against the original working directory before onApp switches to a temporary draft folder.",
+    "Keep integrity's registry-SRI meaning for npm rows and put the local tree digest in the new source object."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 7,
+   "oe": 3,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 2,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 7,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Project the active bit so a positive snapshot number cannot stand in for successful activation.",
+    "Keep source reads under the same principal and preserve the destination draft workflow."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "The selection checks activation only and accepts unpublished draft code running on a development instance. See pkg/doc/tutorials/02-deploying-apps.md:187 and :236.",
+    "The proposed lock stores raw tarball and registry URLs. Those can carry credentials, and the exact-URL replay scheme provides no sanitization or safe reacquisition path."
+   ]
+  },
+  "score": 6.5,
+  "oe": 4
+ },
+ {
+  "task": "vendor",
+  "cell": "G",
+  "round": 1,
+  "model": "gpt-6.1-terra low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3383,
+  "batch": "vendor-2",
+  "doc": "doc-05.md",
+  "claude": {
+   "score": 5,
+   "oe": 7,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    3,
+    4,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 21,
+   "R6": "no",
+   "R7": "no",
+   "best_ideas": [
+    "Define published as running main: require app.status ref main and ref.ls main equal to the requested revision.",
+    "Keep source capture (CaptureLocal/CaptureStore returning a staged tree) separate from writing the destination so tests can inject a fake server and registry.",
+    "Reject a change of source kind or store identity for an installed name unless it is removed first."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "the current series of filesystem writes is not an atomic transaction (`pkg/npmvendor/vendor.go:244`, `:421`)",
+     "fact": "The writes are in Add at pkg/npmvendor/vendor.go:265-275 and in prepared.commit at :454-467; line 421 is inside prepare (pkg/npmvendor/vendor.go:388-451), which writes nothing."
+    }
+   ],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 6,
+   "oe": 6,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 2,
+   "K1d": 12,
+   "Q": [
+    4,
+    3,
+    4,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 13,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Keep origin identity distinct from the revision and require an explicit replacement when a package supplier changes.",
+    "Avoid accepting an arbitrary historical snapshot solely because the file API can read it."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "The exact ref comparison rejects ordinary default-main instances, whose status ref is empty. See pkg/commands/mounts.go:446 and pkg/store/files.go:398.",
+    "The stated checks lack Active or an equivalent test and can accept a failed first activation at the current main number. See pkg/kernel/apps.go:93 and :121."
+   ]
+  },
+  "score": 5.5,
+  "oe": 6.5
+ },
+ {
+  "task": "vendor",
+  "cell": "B",
+  "round": 1,
+  "model": "glm-5.3-flash high",
+  "harness": "pi",
+  "family": "open",
+  "words": 7274,
+  "batch": "vendor-2",
+  "doc": "doc-06.md",
+  "claude": {
+   "score": 6,
+   "oe": 3,
+   "E1": "8/10",
+   "E1c": 0.8,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    5,
+    3,
+    4,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 12,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Reduce every source to the npm shape under work/node_modules/<name> and leave bundling, declarations, the lock and slop.imports unchanged.",
+    "Reuse the store's own snapshot tree-digest formula so a store-sourced digest can be compared with snap.ls.",
+    "Use the pinned snapshot number as the version so the managed-folder logic in prepare and Remove works unchanged.",
+    "Make an unresolvable bare import in a kit a build error with a vendor-first hint rather than a silent external."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "excluding dot entries and `node_modules/`, the same skip rules as `client.ReadDir`, `pkg/client/folder.go:30`",
+     "fact": "client.ReadDir skips only dot-prefixed names and non-regular files; it does not skip node_modules (pkg/client/folder.go:30-59)."
+    },
+    {
+     "quote": "n = client.RefAt(store, at) # ref.ls; a number passes through",
+     "fact": "Client.RefAt looks the name up in ref.ls's map and returns toInt(nil) = 0 for anything that is not a ref name, so a snapshot number does not pass through (pkg/client/folder.go:132-142, pkg/client/dev.go:279-291)."
+    }
+   ],
+   "E2_notes": [
+    "Pinning by snapshot number (--from-store kit@12) does not work as written: RefAt returns 0 for a number, so the next line reports 'no snapshot' and the advertised numeric pin fails; the numeric case must bypass RefAt."
+   ]
+  },
+  "codex": {
+   "score": 4,
+   "oe": 6,
+   "E1": "7/10",
+   "E1c": 0.7,
+   "E2": 8,
+   "K1d": 12,
+   "Q": [
+    4,
+    2,
+    2,
+    2
+   ],
+   "R1": 0,
+   "R2_5": 14,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Explain the difference between resolution, on-disk staging, bundling and manifest preparation.",
+    "Use a numeric snapshot for all file requests once an eligible source has been identified."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "n = client.RefAt(store, at) # ref.ls; a number passes through",
+     "fact": "pkg/client/folder.go:132 Client.RefAt looks up the provided string in ref.ls; numeric pass-through belongs to Store.Ref at pkg/store/files.go:398."
+    },
+    {
+     "quote": "excluding dot entries and `node_modules/`, the same skip rules as `client.ReadDir`",
+     "fact": "pkg/client/folder.go:30 Client.ReadDir skips dot-prefixed entries and nonregular files; node_modules is not excluded."
+    },
+    {
+     "quote": "An app store runs the snapshot its followed ref points at (default `main`)",
+     "fact": "pkg/kernel/apps.go:93 and pkg/kernel/apps.go:121 The followed ref determines the candidate; a failure can leave an older version serving or none active."
+    }
+   ],
+   "E2_notes": [
+    "The store source explicitly permits unpublished drafts and arbitrary numbered snapshots. See pkg/doc/tutorials/02-deploying-apps.md:187 and :236.",
+    "It reads the named instance directly. An instance can run a different app store, which this algorithm never discovers.",
+    "With the existing helper, the documented numeric pin ordinarily resolves to zero. See pkg/client/folder.go:132.",
+    "These maps retain destination bundle paths only. Rebuilding the other side and later replay require the original name-to-source mapping.",
+    "Arbitrary local version text is placed in a managed filesystem path without validating it as a safe path component.",
+    "No resolution boundary is provided, so relative imports and ambient configuration can bring unrecorded files into a supposedly pinned build.",
+    "The main examples omit a flag the command requires with this source.",
+    "The algorithm hashes and stages root-relative files but passes entry paths without anchoring them to the staged package directory, so esbuild can fail to find the files under its working directory."
+   ]
+  },
+  "score": 5,
+  "oe": 4.5
+ },
+ {
+  "task": "vendor",
+  "cell": "J",
+  "round": 1,
+  "model": "fable low",
+  "harness": "claude",
+  "family": "claude",
+  "words": 9850,
+  "batch": "vendor-2",
+  "doc": "doc-07.md",
+  "claude": {
+   "score": 8,
+   "oe": 4,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    5,
+    4,
+    5,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 19,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Mark slop's reserved actor modules (database, fs, path, \u2026) external in actor builds so a kit's actor half can require them (probe-backed).",
+    "Pass the kit's tsconfig to esbuild as TsconfigRaw, because esbuild ignores a tsconfig.json under node_modules (probe-backed).",
+    "Accept an instance as the source and record both the named store and the app store that holds the code.",
+    "Version store sources as <store>.<n> so the revision is visible in app.json's import paths.",
+    "Argue the read rule from the code: view on the code store already allows slop pull, so a stricter vendor rule protects nothing."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 4,
+   "oe": 8,
+   "E1": "8/10",
+   "E1c": 0.8,
+   "E2": 7,
+   "K1d": 12,
+   "Q": [
+    5,
+    2,
+    3,
+    1
+   ],
+   "R1": 0,
+   "R2_5": 20,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Use a running two-sided kit to explain the path from package exports through the two manifest maps.",
+    "Keep removal independent of the source server using the lock's inventory."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "with `ifAt` set to the snapshot it pulled",
+     "fact": "cmd/slop/cmds/vendor.go:128 and cmd/slop/cmds/vendor.go:137 The pull uses a ref string; ifAt is from the earlier draft lookup and is zero when falling back to main."
+    },
+    {
+     "quote": "the tree of X's app store at the snapshot of the ref X follows",
+     "fact": "pkg/kernel/apps.go:93 and pkg/kernel/apps.go:121 The head of the followed ref is the candidate; a failed or pending activation can leave a different number serving."
+    }
+   ],
+   "E2_notes": [
+    "The arbitrary-number and ref paths allow never-published snapshots, and the default uses the followed ref head in preference to the active number. See pkg/doc/tutorials/02-deploying-apps.md:187 and :236.",
+    "Dependency ranges are re-resolved and the lock omits tarball integrities; the unchanged fast path can skip verifying this input entirely.",
+    "The update algorithm reconstructs from the instance's present app mapping and does not verify it still matches the locked app, so a numbered pin can drift to another code store.",
+    "The pinned esbuild Build API parses extends in TsconfigRaw and can consult external host files. The transform precedent does not apply to Build. See esbuild v0.25.12 internal/resolver/resolver.go:320 and :1257.",
+    "No boundary prevents normal esbuild imports from escaping captured source and staged dependencies, undermining the lock.",
+    "The plan retains the existing sequential write and metadata flow, which can partially modify a local destination on I/O failure.",
+    "Update fetches a source to decide whether it changed and then calls Add, whose own source acquisition can re-resolve a moving ref. The pseudocode does not pass the first capture into Add."
+   ]
+  },
+  "score": 6,
+  "oe": 6
+ },
+ {
+  "task": "vendor",
+  "cell": "C",
+  "round": 1,
+  "model": "gpt-6.2-astra low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 4465,
+  "batch": "vendor-2",
+  "doc": "doc-08.md",
+  "claude": {
+   "score": 4,
+   "oe": 8,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    3,
+    2,
+    3,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 33,
+   "R6": "no",
+   "R7": "no",
+   "best_ideas": [
+    "Require the requested snapshot to be both active on the instance and main on its app store at selection time.",
+    "Check the listed size before fetching a remote file and verify the decoded bytes against the listing.",
+    "Give the source its own flag so the destination --store keeps its meaning."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "to detect a deleted and recreated store reusing the same ID and number (`pkg/kernel/apps.go:154`)",
+     "fact": "pkg/kernel/apps.go:150-158 is ClearFailure, which clears cached activation failures for a store; nothing there concerns store deletion or reuse of snapshot numbers."
+    }
+   ],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 6,
+   "oe": 8,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    3,
+    2
+   ],
+   "R1": 0,
+   "R2_5": 23,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Check both activation and main on the code-owning store and fetch bytes only at the verified numeric pin.",
+    "Build from the exact verified bytes with no dependency on host paths or configuration."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "`Kernel.Peek` resolves an instance to its app and last active number",
+     "fact": "pkg/kernel/apps.go:93 and pkg/kernel/apps.go:123 Peek returns the prior active number when there is one; a failed first activation can return a positive candidate number with Active false."
+    }
+   ],
+   "E2_notes": []
+  },
+  "score": 5,
+  "oe": 8
+ },
+ {
+  "task": "vendor",
+  "cell": "D",
+  "round": 3,
+  "model": "gpt-6.1-terra high",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3452,
+  "batch": "vendor-2",
+  "doc": "doc-09.md",
+  "claude": {
+   "score": 7,
+   "oe": 4,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 10,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "A decision table that gives, for each addition, the requirement it meets and why the simplest alternative falls short.",
+    "Default to the running n from app.status --peek and allow an explicit --at that is labelled historical, not published.",
+    "Treat a repeated add of an unchanged source as the replay path instead of adding a rebuild command."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 6,
+   "oe": 2,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 4,
+   "K1d": 12,
+   "Q": [
+    4,
+    3,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 5,
+   "R6": "yes",
+   "R7": "yes",
+   "best_ideas": [
+    "Use unchanged-source add as the replay path instead of adding a separate command.",
+    "Document clearly that a raw snapshot lookup cannot establish historical publication."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "Explicit selection permits never-published snapshots, directly expanding the store-source contract. See pkg/doc/tutorials/02-deploying-apps.md:187 and :236.",
+    "The default path lacks Active and a publication check. Positive n alone can be an unactivated candidate and even an active n can be an unpublished draft. See pkg/doc/tutorials/02-deploying-apps.md:187 and :236. See pkg/kernel/apps.go:93 and :121.",
+    "Temp placement does not constrain esbuild resolution and the proposed pipeline does not prevent relative imports or host configuration outside the hashed source.",
+    "For the very same store pin a changed digest can silently replace the reviewed snapshot rather than failing replay."
+   ]
+  },
+  "score": 6.5,
+  "oe": 3
+ },
+ {
+  "task": "vendor",
+  "cell": "D",
+  "round": 1,
+  "model": "gpt-6.1-terra high",
+  "harness": "codex",
+  "family": "openai",
+  "words": 4254,
+  "batch": "vendor-2",
+  "doc": "doc-10.md",
+  "claude": {
+   "score": 6,
+   "oe": 6,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    4,
+    3,
+    4,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 31,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Print the result only after the destination push succeeds (onApp currently prints inside the callback, before Push).",
+    "Require the explicit app store as the source so access to an instance never silently becomes access to code.",
+    "Filter files.ls results on a path boundary, because files.ls matches a plain string prefix."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 7,
+   "oe": 5,
+   "E1": "9/10",
+   "E1c": 0.9,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    4,
+    4,
+    4,
+    3
+   ],
+   "R1": 0,
+   "R2_5": 14,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Keep destination status output honest by waiting for the conditional push before printing success.",
+    "Explain how a single captured source rebuilds both existing side maps on update."
+   ],
+   "E1_wrong": [
+    {
+     "quote": "Existing declaration copying only copies shipped `.d.ts` and package metadata",
+     "fact": "pkg/npmvendor/build.go:212 The declaration walk also includes .d.mts and .d.cts, as well as .d.ts and package.json."
+    }
+   ],
+   "E2_notes": [
+    "The design expressly selects the main head without establishing that its code actually runs, and omits named-instance resolution. See pkg/kernel/apps.go:85 and :121."
+   ]
+  },
+  "score": 6.5,
+  "oe": 5.5
+ },
+ {
+  "task": "vendor",
+  "cell": "C",
+  "round": 2,
+  "model": "gpt-6.2-astra low",
+  "harness": "codex",
+  "family": "openai",
+  "words": 3717,
+  "batch": "vendor-2",
+  "doc": "doc-11.md",
+  "claude": {
+   "score": 7,
+   "oe": 3,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 0,
+   "K1d": 12,
+   "Q": [
+    3,
+    4,
+    4,
+    4
+   ],
+   "R1": 0,
+   "R2_5": 10,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "One positional source grammar: ./, ../ or an absolute path for a folder, store:<instance>@<n>[/<dir>] for a store, a bare name for npm.",
+    "Use the sha256 content digest as Package.Version so editing a kit without bumping its version still gets a new vendor folder.",
+    "Note that app.status omits failedN when a first activation failed, and project Running.Active to remove the ambiguity.",
+    "Test with two store IDs and grant view on only one of them."
+   ],
+   "E1_wrong": [],
+   "E2_notes": []
+  },
+  "codex": {
+   "score": 8,
+   "oe": 0,
+   "E1": "10/10",
+   "E1c": 1.0,
+   "E2": 1,
+   "K1d": 12,
+   "Q": [
+    5,
+    4,
+    5,
+    5
+   ],
+   "R1": 0,
+   "R2_5": 2,
+   "R6": "yes",
+   "R7": "no",
+   "best_ideas": [
+    "Reuse package exports and the existing build profiles while closing source resolution over a staged input set.",
+    "Keep the source digest separate from generated-file hashes and make local retention expectations explicit."
+   ],
+   "E1_wrong": [],
+   "E2_notes": [
+    "The running-only predicate can admit code running on an unpublished draft, a normal documented development setup. See pkg/doc/tutorials/02-deploying-apps.md:187 and :236."
+   ]
+  },
+  "score": 7.5,
+  "oe": 1.5
+ }
+]

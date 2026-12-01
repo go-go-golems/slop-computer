@@ -1,0 +1,853 @@
+[
+  {
+    "doc": "doc-01.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 1,
+    "R2_quotes": [
+      "a later update fails while reading the source and leaves the destination unchanged"
+    ],
+    "R3": 0,
+    "R3_quotes": [],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 8,
+    "R5_quotes": [
+      "forbidden paths",
+      "missing entries",
+      "ignored directories, and limits",
+      "duplicate import rejection",
+      "Confirm errors occur before destination changes for invalid sources",
+      "Test incompatible flags",
+      "missing flags",
+      "invalid snapshot values"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "The simpler alternative is to shell out to `slop pull`",
+      "should source entries be copied raw or bundled? Recommendation: copy raw files."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 2,
+    "score": 8,
+    "best_ideas": [
+      "Copy kit source files raw under vendor/<name>@<revision>/src/ so relative imports and slop's per-file TypeScript compilation keep working with no second build path.",
+      "Name page and actor entries explicitly (--page name=file, --actor-entry name=file) so both halves of a kit are vendored in one command without a source manifest.",
+      "Accept only a numeric snapshot for a store source and read it with the caller's own files.ls/files.cat, so pinning and authorization need no server change.",
+      "Hand the store reader to npmvendor as an interface so the package stays free of client credentials and tests use a fake."
+    ],
+    "justification": "A compact, accurate guide: every code reference checked out, the existing pipeline is explained before the change, and the design (raw copy, explicit entry maps, numeric snapshot, caller's view authority, no server change) meets every checklist item with reasons and named alternatives (shell out to pull, bundle vs copy, source manifest). Its weaknesses are a thin running example, a test plan that leans on validation guards, and leaving the 'actor code must already be CommonJS' consequence of raw copying only implicit; otherwise an intern could build it directly."
+  },
+  {
+    "doc": "doc-02.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 5,
+    "R2_quotes": [
+      "Validate returned metadata (unique paths, valid digests, nonnegative sizes).",
+      "then verify byte count and SHA-256 against the list before passing bytes to esbuild",
+      "Fail if the same remote source and revision yield a different tree digest.",
+      "Once a bundle, manifest or integrity check fails, no destination write has started.",
+      "AddTree validates the supplied paths, bytes and metadata again as needed before building or writing."
+    ],
+    "R3": 3,
+    "R3_quotes": [
+      "Record a compiler version such as `esbuild-0.25.12.tree-1`",
+      "Require a positive version equal to the requested pin.",
+      "resolve the draft or initial main to its numeric snapshot before pulling"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 11,
+    "R5_quotes": [
+      "output collisions",
+      "source and generated size limits",
+      "folder/destination overlap",
+      "no fallback on a missing sibling",
+      "refusal of bare and URL imports",
+      "a newer unactivated snapshot",
+      "no activated revision",
+      "mismatched pin",
+      "absent subtree",
+      "tampered bytes",
+      "Cover input validation"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Should esbuild read a staged directory directly?",
+      "Should folder input use package exports?"
+    ],
+    "R7": "yes",
+    "R7_quotes": [
+      "A positive numeric snapshot passed to `files.ls` alone does not prove it exists or was ever activated.",
+      "Check the list for `app.json` to distinguish an app snapshot from missing or plain-content snapshot data."
+    ],
+    "over_engineering": 5,
+    "score": 7,
+    "best_ideas": [
+      "Bundle a tree source through an esbuild plugin that serves only the captured in-memory files, so one TypeScript source yields both page ESM and actor CommonJS and nothing outside the kit can be read.",
+      "Resolve a running instance to its app store (store.meta app) and read code from the app store at a numeric snapshot.",
+      "Record each side's source entry paths in the lock so updating one side can rebuild the other from the new capture.",
+      "Resolve local source paths against the shell's working directory, also when the destination is a pulled draft copy."
+    ],
+    "justification": "Every code fact checked is right, including subtle ones (files.ls returns an empty list for an unknown snapshot, activation records app_version), and all twelve checklist items are decided with reasons. The design is sound but heavier than needed: it ties a pin to the instance's activated app_version, re-validates server listings and bytes at several boundaries, records a compiler profile, and plans many guard tests; it also works around the empty-listing behaviour instead of proposing a fix. The precedents table and dense prose make it harder for an intern than its content deserves."
+  },
+  {
+    "doc": "doc-03.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 9,
+    "E1_wrong": [
+      {
+        "quote": "a reasonable byte cap matching npm's 50 MiB unpack limit",
+        "fact": "npm's unpack limit is maxUnpacked = 256 MiB (pkg/npmvendor/registry.go:40); 50 MiB is store.MaxTreeFile, the per-file tree limit (pkg/store/files.go:32)"
+      }
+    ],
+    "E2": 1,
+    "E2_quotes": [
+      "Relative imports must resolve to a copied file under the source root after extension/index probing."
+    ],
+    "E2_notes": [
+      "Files are copied unbundled, so page imports are resolved by the browser, which does no extension or index probing (the page door serves exact paths; the import map only maps bare names, pkg/doors/pages/code.go:75-87), and the actor's require only appends .ts/.js (pkg/actor/actor.go:571-580). An add-time check that accepts extensionless or directory imports passes code that fails at run time."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "A failed source read, validation, hash, or preparation must leave consumer files untouched and must not push.",
+      "compares every returned file digest with the file listing"
+    ],
+    "R3": 3,
+    "R3_quotes": [
+      "The lock's schema/version must be explicit before changing its shape.",
+      "the upstream listed file hashes",
+      "Reject unresolved bare imports at add time unless the same side already has a mapping in the consumer or a separately vendored dependency."
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 9,
+    "R5_quotes": [
+      "Test safe paths",
+      "symlinks, traversal",
+      "extension rules",
+      "relative imports, same-name collisions",
+      "same-name collisions",
+      "unchanged directory after every refused operation",
+      "Test missing ref/snapshot, insufficient view, and tampered/mismatched bytes",
+      "Test parsing rejects multiple source selectors",
+      "requires source mappings"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Can arbitrary local/store source code be automatically bundled?",
+      "Recommendation: flags avoid ambiguity with current npm package grammar and shell paths."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 4,
+    "score": 6,
+    "best_ideas": [
+      "Accept a ref such as main for convenience but resolve it once to a numeric snapshot and record both.",
+      "Update the actors help page to say bindings are run-time data access while vendoring is a CLI-time code copy.",
+      "Keep the source read (view on the source) and the destination push (platform admin) as two separate authorizations."
+    ],
+    "justification": "A clear raw-copy design with numeric pinning, caller view authority and a good separation of source and destination, covering every checklist item. It has one wrong code fact (npm's unpack cap is 256 MiB, not 50 MiB) and one design error: its add-time import check allows extension/index probing that neither the browser nor the actor loader performs. It adds a lock schema version, redundant upstream hashes and an import scanner the spec does not need, and the reference sections repeat the background; the Options type (one side per command) and the default-to-main rule are slightly inconsistent with other passages."
+  },
+  {
+    "doc": "doc-04.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 9,
+    "E1_wrong": [
+      {
+        "quote": "the push that makes it real is `slop push`, which needs `code.push`",
+        "fact": "files.push (slop push) is declared with authz.StoreAdmin, not authz.CodePush (pkg/commands/files.go:161); the platform-admin requirement comes from Turn.guardCode and the permit's code bit (pkg/store/files.go:535, pkg/access/permit.go:131); CodePush is the artifact capability's action (pkg/authz/actions.go:29)"
+      }
+    ],
+    "E2": 1,
+    "E2_quotes": [
+      "`--store` composes with all three: the source is read from wherever"
+    ],
+    "E2_notes": [
+      "--path is resolved against the app's folder (--dir), but with --store, onApp runs the add on a temporary pulled copy (cmd/slop/cmds/vendor.go:132-140), so o.Dir is a temp directory and a relative kit path such as ../kits/stream points into /tmp; the stated composition of --path with --store would not find the folder and no rule is given for it."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 5,
+    "Q3": 5,
+    "Q4": 2,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "**Every file is verified**",
+      "Nothing is written unless the whole add succeeds."
+    ],
+    "R3": 5,
+    "R3_quotes": [
+      "`git mv pkg/npmvendor pkg/appvendor`",
+      "`pkg/client` gains one thing, `CallContext`",
+      "Extract `store.TreeDigest` (§6.3) and make `Turn.Snapshot` use it.",
+      "the note filter for slop modules and Node builtins (§7.4)",
+      "A worked kit under `apps/examples/stream-kit/`"
+    ],
+    "R4": 1,
+    "R4_quotes": [
+      "`name@version` is allowed and means an **assertion**"
+    ],
+    "R5": 5,
+    "R5_quotes": [
+      "`TestFolderNameAndVersionChecks`",
+      "`TestFolderRefusals`",
+      "`TestStoreBytesAreChecked`",
+      "`TestStoreRefusals`",
+      "`TestVendorAddRefusedWritesNothing`"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Why not the obvious alternatives",
+      "Why a content address and not a stable name like `@local`"
+    ],
+    "R7": "yes",
+    "R7_quotes": [
+      "Two behaviours of these verbs that the design has to work around",
+      "The reader must check a numeric pin against `snap.ls`."
+    ],
+    "over_engineering": 4,
+    "score": 8,
+    "best_ideas": [
+      "Materialize a folder or a store snapshot into work/node_modules/<name> and reuse bundle, declarations and prepare unchanged: the only seam is the end of the npm fetch step.",
+      "Leave every bare import of a kit external with an esbuild resolve plugin (PackagesExternal fails on entry points) and reuse the existing peer note to say which slop vendor add to run.",
+      "Use a content-addressed directory label from the store's own tree-digest formula, so the same kit vendored from a folder or a store lands in the same directory.",
+      "A kit store without app.json can be pushed by its owner without a platform admin, while the consuming app's push still needs one.",
+      "Check a numeric pin against snap.ls, because files.ls answers an empty list for a missing snapshot."
+    ],
+    "justification": "The most complete and best-grounded guide: background before change, a glossary, a running kit example end to end, probe evidence for the esbuild choices, alternatives weighed, named tests per phase, and a full API and file reference; nine of ten code facts are right (it attributes slop push to code.push). It has one composition bug (--path resolved against --dir while --store uses a temp copy), adds a package rename, a context-aware client, a TreeDigest extraction, a note filter, a version assertion and an example app beyond the spec, and at about 2,250 lines it repeats tables and errors in several places, which costs an intern time."
+  },
+  {
+    "doc": "doc-05.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 3,
+    "Q3": 3,
+    "Q4": 2,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 7,
+    "R2_quotes": [
+      "Check path, size and hash against the list, and hash the decoded bytes independently.",
+      "Recheck the descriptor and file identities around acquisition",
+      "Exact rebuild compares the rebuilt output map and hashes against the lock, before installing.",
+      "Recheck the original manifest, lock and expected file ownership before applying.",
+      "On a reported write failure, roll back using the backups.",
+      "If a selected alias vanished from the descriptor on either side, report it and leave the installed package as it was.",
+      "Use the build metafile to assert every input belongs to the captured virtual namespace."
+    ],
+    "R3": 7,
+    "R3_quotes": [
+      "It includes a `slop-vendor.json` descriptor.",
+      "Use a small staging journal holding backups of replaced files",
+      "Use one workspace writer lock shared by `add`, `rm` and `rebuild`.",
+      "Call `app.status` with `peek:true` to get the running store's current version without activating it.",
+      "Provide a private context-aware, bounded POST helper",
+      "The lock also records the source hash of every file, the exact selected entries and their sides, the esbuild version and slop's build-profile revision",
+      "Add pinned, verified workspace download for the destination editing flow"
+    ],
+    "R4": 2,
+    "R4_quotes": [
+      "`vendor rebuild <name>` reads and verifies the lock record",
+      "For kit records it also reports missing or drifted managed `app.json` entries."
+    ],
+    "R5": 18,
+    "R5_quotes": [
+      "cross-package and hand-mapped collisions",
+      "malformed lock paths",
+      "linked destinations",
+      "Inject a write failure and process interruption between each apply stage.",
+      "refuse a concurrent push until recovery is complete",
+      "Reject traversal",
+      "links, unexpected files",
+      "unexpected files",
+      "size/count excess",
+      "ambient dependencies",
+      "tsconfig overrides",
+      "duplicate output names",
+      "unresolved imports",
+      "wrong path/size/hash",
+      "corrupt base64",
+      "oversized responses",
+      "pending/broken main",
+      "missing descriptor"
+    ],
+    "R6": "no",
+    "R6_quotes": [
+      "Require the descriptor in the first release.",
+      "Local files and `app.json` are separate filesystem objects, so a series of renames is not one atomic transaction."
+    ],
+    "R7": "yes",
+    "R7_quotes": [
+      "A missing snapshot can therefore yield an empty listing. Report a missing descriptor with the source and revision.",
+      "Snapshot existence alone cannot establish publication because drafts are also snapshots."
+    ],
+    "over_engineering": 8,
+    "score": 4,
+    "best_ideas": [
+      "Pass run-time capabilities (the room from use('room')) into kit functions instead of letting kit code acquire them, so the kit runs with the consumer's authority.",
+      "Cap actor outputs at the actor loader's 4 MiB file limit (pkg/actor/manager.go:167), which a vendored bundle must respect to load.",
+      "Distinguish the running store from the backing app store and require view on the app store that holds the code."
+    ],
+    "justification": "Its code facts are all correct and its checklist coverage is complete, but the design buries the feature under machinery the spec does not ask for: a kit descriptor file, a staging journal with rollback and crash recovery, a workspace writer lock that also gates slop push, a rebuild command, health admission through app.status, a bounded context-aware POST helper, and many re-verification steps, with eighteen planned guard tests. The simplest design (copy or bundle, record the pin, rely on Add's prepare-before-write) is never named, and the dense prose leaves an intern unsure what is essential."
+  },
+  {
+    "doc": "doc-06.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 9,
+    "E1_wrong": [
+      {
+        "quote": "A missing source ref or snapshot preserves the existing `files.ls` error.",
+        "fact": "files.ls/files.cat with a numeric at for a snapshot that does not exist return an empty list or a missing file, not 'no snapshot': Store.Ref parses a number without checking it exists (pkg/store/files.go:402-404) and snapshotFiles finds no rows (pkg/store/files.go:418-433); not_found 'no snapshot or ref' is only for an unknown ref name (pkg/commands/files.go:54-58)"
+      }
+    ],
+    "E2": 1,
+    "E2_quotes": [
+      "read slop-vendor.json and listed regular files beneath folder"
+    ],
+    "E2_notes": [
+      "Only the files the manifest lists are read and copied, and the manifest lists entries only; files an entry imports relatively (a shared helper) are never copied, so the 'relative imports within the copied kit' the design relies on would fail at run time."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 4,
+    "Q3": 3,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "fail before writing",
+      "verify downloaded hashes against the file listing"
+    ],
+    "R3": 1,
+    "R3_quotes": [
+      "Use one `slop-vendor.json` for local and store sources."
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 4,
+    "R5_quotes": [
+      "Test malformed JSON",
+      "missing manifests and entries",
+      "path traversal",
+      "mismatch against listed store SHA-256"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Simplest alternative considered",
+      "Require every consumer to repeat all source paths and import names on the command line; that duplicates the kit interface."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 2,
+    "score": 6,
+    "best_ideas": [
+      "A decision table that names, for each addition, the requirement that fails without it and the simplest alternative considered.",
+      "Copy non-npm sources verbatim and require kit authors to ship page ES modules and actor CommonJS, keeping slop's runtime loaders unchanged."
+    ],
+    "justification": "Short, economical and mostly accurate, with a decision table that states requirements and simplest alternatives and a running relay/room-view example; all checklist items are decided. Two problems weaken it: it says a missing numeric snapshot surfaces as a files.ls error when the verb returns an empty list, and its copy step reads only the manifest-listed entry files, so a kit's relatively imported helpers are not copied. The test plan and API are thin for an intern (which files are copied, how the digest feeds the folder name)."
+  },
+  {
+    "doc": "doc-07.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 8,
+    "E1_wrong": [
+      {
+        "quote": "`--store <s>` (`onApp`, `vendor.go:135-178` of the command)",
+        "fact": "onApp is at cmd/slop/cmds/vendor.go:104-149; the file ends at line 149"
+      },
+      {
+        "quote": "Symlinks are refused in folders (`unpack` refuses links too)",
+        "fact": "unpack does not refuse links: it writes only TypeDir and TypeReg entries and silently skips the rest (pkg/npmvendor/build.go:47-70)"
+      }
+    ],
+    "E2": 1,
+    "E2_quotes": [
+      "`<name>@<version>-local.<tree12>`"
+    ],
+    "E2_notes": [
+      "The lock's version is the package.json version, but the folder adds a -local.<tree>/-<store>.<N> suffix; prepare and Remove derive a package's managed folder as vendor/<name>@<Version>/ (pkg/npmvendor/vendor.go:298, 393-395, 425), so old mappings would be kept as hand-written, rm would not recognise the folder and the tsconfig types path would be wrong. The 'unchanged' pipeline does not work as described unless Version carries the suffixed label."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 4,
+    "Q3": 3,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 1,
+    "R2_quotes": [
+      "the command checks every `files.cat` body against it"
+    ],
+    "R3": 2,
+    "R3_quotes": [
+      "`slop vendor update <name>` re-runs the recorded source",
+      "with `--outdated` it asks each store source's ref"
+    ],
+    "R4": 1,
+    "R4_quotes": [
+      "A kit's `dependencies` are resolved from the npm registry by the existing `resolveAll`"
+    ],
+    "R5": 4,
+    "R5_quotes": [
+      "a symlink is refused",
+      "a `folder:` dependency is refused",
+      "same name from npm then folder is refused",
+      "mismatching body fails"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "naming the package on the command line (`--as`)",
+      "Requiring the source store to opt in (for example an `exports` grant) would protect nothing"
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 3,
+    "score": 6,
+    "best_ideas": [
+      "Treat the kit as an npm-shaped package (package.json name and exports) so the existing entry check, outName, slop.imports and TypeScript paths apply unchanged.",
+      "Resolve an instance to its app store with app.status and read the code from the app store.",
+      "Require only view on the source, with the argument that a stronger opt-in grant protects nothing view does not already expose."
+    ],
+    "justification": "A readable, well-structured guide whose 'materialize into work/node_modules and reuse the pipeline' seam is right and whose decisions carry reasons and alternatives. Two cited facts are wrong (onApp's lines; unpack skips rather than refuses links), and the folder naming scheme conflicts with how prepare and Remove derive a package's folder from its version. It widens scope with npm dependency resolution for kits, a vendor update command and --outdated, and its test plan and API reference are brief."
+  },
+  {
+    "doc": "doc-08.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 4,
+    "Q3": 3,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 5,
+    "R2_quotes": [
+      "verify path, size and SHA-256 against list",
+      "When re-adding the installed store pin, reject a changed tree or input digest.",
+      "reject external dependencies appearing in the emitted metafile",
+      "An app with a malformed or edited lock should never cause a write or deletion outside the destination's managed files.",
+      "validate new entries' locked paths against it on add, check and remove"
+    ],
+    "R3": 5,
+    "R3_quotes": [
+      "A snapshot counts as published if `main` currently points to it or the store log records that `main` previously moved to it.",
+      "The tree digest distinguishes a numbered snapshot whose store was restored or replaced.",
+      "Record the bundling recipe version",
+      "Thread a context through the existing authenticated request path",
+      "The implementation should pass numeric destination revisions to its pull as well"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 11,
+    "R5_quotes": [
+      "outside-root",
+      "symlink paths",
+      "unsupported imports",
+      "size and file limits",
+      "output name collisions",
+      "hand-written and other package name conflicts",
+      "reserved actor names",
+      "invalid manifest and lock inputs",
+      "digest mismatch",
+      "a never-published draft",
+      "unpublished content without an app manifest"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Copying source files directly would work for a kit written exclusively for one runtime.",
+      "Using only current main would make a prior published pin unavailable after main advances."
+    ],
+    "R7": "yes",
+    "R7_quotes": [
+      "Using the existing log avoids a new publication table or new server command."
+    ],
+    "over_engineering": 5,
+    "score": 6,
+    "best_ideas": [
+      "End the files.ls prefix with '/' because the verb filters by string prefix (kits/room/ would otherwise match kits/room-old/).",
+      "Refuse a local source that contains the consumer or its vendor/ folder, so generated output never becomes input.",
+      "Bundle one TypeScript source into both runtime formats through an in-memory esbuild resolver, so a kit's halves can share code."
+    ],
+    "justification": "Accurate throughout (all ten code facts check out, including the log's ref-move records and Snapshot.Rev) and complete on the checklist, with a clear vocabulary section and a sound bundling design. It then adds proof-of-publication by paging through the store log, a snapshot tree digest, a builder version, context threading and numeric destination pulls, plus many re-validation guarantees and guard tests; the log scan designs around a missing publication record rather than proposing it. Dense prose and a sketchy Go API leave more guessing than its length suggests."
+  },
+  {
+    "doc": "doc-09.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 8,
+    "E1_wrong": [
+      {
+        "quote": "Pushing code is `CodePush`, requiring store admin and a platform admin.",
+        "fact": "files.push (slop push) is declared with authz.StoreAdmin, not authz.CodePush (pkg/commands/files.go:161); the platform-admin requirement comes from Turn.guardCode and the permit's code bit (pkg/store/files.go:535, pkg/access/permit.go:131); CodePush is the artifact capability's action (pkg/authz/actions.go:29)"
+      },
+      {
+        "quote": "Existing store verbs return `not_found: no snapshot or ref <n>`",
+        "fact": "files.ls/files.cat with a numeric at for a snapshot that does not exist return an empty list or a missing file, not 'no snapshot': Store.Ref parses a number without checking it exists (pkg/store/files.go:402-404) and snapshotFiles finds no rows (pkg/store/files.go:418-433); not_found 'no snapshot or ref' is only for an unknown ref name (pkg/commands/files.go:54-58)"
+      }
+    ],
+    "E2": 1,
+    "E2_quotes": [
+      "It makes npm-only fields such as `Version` and `Integrity` optional for non-npm records."
+    ],
+    "E2_notes": [
+      "prepare and Remove derive a package's managed folder as vendor/<name>@<Version>/ (pkg/npmvendor/vendor.go:298, 393-395, 425); with Version empty and outputs under vendor/room-kit@store-shared-kit-42/, the reused prepare flow would treat old mappings as hand-written and write a wrong tsconfig path, so 'reuse add/replace/remove and the existing prepare flow' does not work as described."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 4,
+    "Q3": 3,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 1,
+    "R2_quotes": [
+      "unsupported/missing paths fail before changing the installed package"
+    ],
+    "R3": 0,
+    "R3_quotes": [],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 5,
+    "R5_quotes": [
+      "unsupported/missing paths fail before changing the installed package",
+      "reject a symbolic ref",
+      "Test mutual exclusion",
+      "invalid entries",
+      "and existing limits"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Simplest alternative considered",
+      "Infer import names from file paths; this can expose accidental files and does not let a kit choose stable public names."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 2,
+    "score": 6,
+    "best_ideas": [
+      "Explicit --name and repeated --entry IMPORT=PATH for non-npm sources, because an app tree has no exports map.",
+      "Record each side's source-relative entries in the lock so an update of one side can rebuild the other from the new source.",
+      "Require app.json in a store snapshot so the source is app code, and use only the caller's view."
+    ],
+    "justification": "A lean, well-motivated design (explicit name and entries, numeric snapshot only, existing bundler, input and output hashes) with a decision table naming simplest alternatives and full checklist coverage. Two code facts are wrong (push is gated by StoreAdmin plus guardCode, not CodePush; a missing numeric snapshot gives an empty listing, not not_found), and making Version optional breaks the reused prepare/Remove folder logic. Its precedents table and some repetition cost economy, and the Go API leaves the staging and directory naming to the implementer."
+  },
+  {
+    "doc": "doc-10.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 4,
+    "R2_quotes": [
+      "verify each returned file's bytes against the SHA-256 from `files.ls` before accepting it",
+      "The resolver must leave app files, manifest, and lock unchanged on every source validation, permission, integrity, bundle, or limit error.",
+      "on collision, compare the full digest and fail rather than overwrite",
+      "Optionally compare file metadata before and after each read"
+    ],
+    "R3": 0,
+    "R3_quotes": [],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 9,
+    "R5_quotes": [
+      "traversal, symlinks",
+      "symlinks, duplicate normalized paths",
+      "duplicate normalized paths",
+      "size/count limits",
+      "Add unit tests for regular files, names",
+      "tree limits",
+      "unchanged destination state after each refusal",
+      "SHA mismatch",
+      "Test flag exclusivity"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Alternatives Considered",
+      "Copy the entire source store."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 3,
+    "score": 7,
+    "best_ideas": [
+      "Encode the revision in the version label (name@r<snapshot>, name@local-<digest>) so prepare's version-derived folder logic keeps working unchanged.",
+      "Treat a kit's declared dependencies and peerDependencies as external and reuse the existing peer warning.",
+      "Add prefix-scoped snapshot reads to the client instead of pulling the whole store tree."
+    ],
+    "justification": "Accurate (ten of ten code facts) and well organised: existing system, goals, interface with examples, trust, normalization, lock and API, algorithm, errors, files and five tested phases, with an explicit alternatives section. Pinning only to the current main is a defensible narrowing of 'pinned to a revision', and the version label is chosen so the existing pipeline works. It adds several re-check guarantees and guard tests, and its conditional-exports remark for the actor side is unverified, but an intern could implement it with little guessing."
+  },
+  {
+    "doc": "doc-11.md",
+    "feature": "vendor",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 4,
+    "Q3": 3,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 0,
+    "R2_quotes": [],
+    "R3": 0,
+    "R3_quotes": [],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 4,
+    "R5_quotes": [
+      "missing/invalid package metadata",
+      "traversal and symlink rejection",
+      "symlink rejection",
+      "dependency rejection"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Should a source be a package subdirectory or a whole app root?",
+      "Should source packages resolve `dependencies` from npm?"
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 1,
+    "score": 7,
+    "best_ideas": [
+      "Use package.json main for the actor and module for the page, which the existing esbuild mainFields already select (probe-verified), and leave conditional exports out.",
+      "Add one small client helper (a prefix pull at a numeric snapshot) as the only missing infrastructure, with no server change.",
+      "Refuse ordinary dependencies in kit packages in the first release; allow relative imports and peers."
+    ],
+    "justification": "The smallest correct design of the set: package.json identity, one staging path into the existing bundler, numeric snapshot (refs resolved once), caller's view authority, existing error codes, and a single proposed helper, with every code fact correct and every checklist item decided. It is light as an intern guide: little explanation of the existing system beyond references, no worked kit example, a minimal API reference, and an irrelevant 'Left out' paragraph about the agent feature; reusing one output folder when the version is unchanged makes the directory name say less than the lock."
+  }
+]

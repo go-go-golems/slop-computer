@@ -2,3 +2,9 @@
 .git/
 _templates/
 _guidelines/
+
+# SLOP3-035 judging kit and generated results: judge-facing files without frontmatter
+RUBRIC.md
+spec-agent.md
+spec-vendor.md
+summary.md

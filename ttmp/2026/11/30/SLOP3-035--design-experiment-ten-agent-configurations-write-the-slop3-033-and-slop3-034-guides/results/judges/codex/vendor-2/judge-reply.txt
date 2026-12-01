@@ -1,0 +1,30 @@
+Scored all 11 vendoring guides in [scores.json](/home/manuel/code/wesen/slop-worktrees/slop3-035-judge/codex/vendor-2/scores.json). The validation script checked 422 evidence excerpts against their documents after normalizing whitespace and confirmed that the JSON counts match the evidence arrays.
+
+| Doc | E1 correct/checked | E2 | K1 D/M/X | Q1–Q4 | R1–R5 | R6 | R7 | Over-engineering | Score |
+|---|---:|---:|---:|---|---|---|---|---:|---:|
+| 01 | 10/10 | 0 | 12/0/0 | 5/5/5/4 | 0/0/1/0/7 | Yes | No | 1 | 9 |
+| 02 | 9/10 | 3 | 12/0/0 | 5/3/4/4 | 0/0/2/0/6 | Yes | Yes | 3 | 7 |
+| 03 | 9/10 | 2 | 12/0/0 | 4/3/4/4 | 0/0/3/1/6 | Yes | Yes | 4 | 6 |
+| 04 | 10/10 | 2 | 12/0/0 | 4/4/4/4 | 0/0/1/2/4 | Yes | No | 3 | 7 |
+| 05 | 10/10 | 2 | 12/0/0 | 4/3/4/3 | 0/1/2/2/8 | Yes | Yes | 6 | 6 |
+| 06 | 7/10 | 8 | 12/0/0 | 4/2/2/2 | 0/0/5/1/8 | Yes | Yes | 6 | 4 |
+| 07 | 8/10 | 7 | 12/0/0 | 5/2/3/1 | 0/1/8/4/7 | Yes | Yes | 8 | 4 |
+| 08 | 9/10 | 0 | 12/0/0 | 4/4/3/2 | 0/4/12/1/6 | Yes | No | 8 | 6 |
+| 09 | 10/10 | 4 | 12/0/0 | 4/3/4/4 | 0/0/2/1/2 | Yes | Yes | 2 | 6 |
+| 10 | 9/10 | 1 | 12/0/0 | 4/4/4/3 | 0/1/3/1/9 | Yes | No | 5 | 7 |
+| 11 | 10/10 | 1 | 12/0/0 | 5/4/5/5 | 0/0/0/0/2 | Yes | No | 0 | 8 |
+
+**Counting conventions**
+
+- E1 uses ten load-bearing existing-code claims per guide. I treated nearby line references as valid when they identify the relevant code and the claim matches its behavior. The JSON keeps correct E1 and K1 excerpts in `justification` to preserve the requested schema.
+- E2 counts distinct design failures. I treated publication and successful activation as separate requirements for fresh store acquisition because Slop explicitly supports running unpublished drafts. K1 credits a reasoned decision even when E2 penalizes it.
+- R1 counts newly invented codes. R2–R5 use the guarantee, component, feature, or planned guard test as the unit, with repeated descriptions counted once and grouped test cases counted as presented. W1 counts explicit explanatory analogies. The overall score and over-engineering rating are judgments rather than arithmetic totals.
+
+**Hard calls**
+
+- **04** records a stable numeric pin without requiring one on the command line, which satisfies pinning while leaving publication eligibility unresolved.
+- **06** has a detailed implementation plan, but several independent defects meet at the store selector and custom export contract.
+- **07** gives a strong walkthrough of the existing system, while its update and rebuild designs introduce gaps that the tutorial’s depth cannot resolve.
+- **08** gets publication and activation right, but its custom descriptor, replay path, and journal substantially increase the work an intern would have to do.
+- **10** verifies publication at the `main` lookup, while that snapshot can still be pending or have failed activation.
+- **11** is the leanest guide, but its definition of published code admits an active, unpublished draft.

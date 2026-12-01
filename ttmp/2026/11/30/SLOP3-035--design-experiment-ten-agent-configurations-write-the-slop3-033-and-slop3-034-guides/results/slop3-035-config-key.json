@@ -1,0 +1,96 @@
+{
+  "seed": 35035,
+  "base": "4e65125",
+  "key": {
+    "A": {
+      "harness": "claude",
+      "model": "opus",
+      "effort": "low",
+      "order": [
+        "agent",
+        "vendor"
+      ]
+    },
+    "B": {
+      "harness": "pi",
+      "model": "lunaroute/glm-5.3-flash",
+      "effort": "high",
+      "order": [
+        "vendor",
+        "agent"
+      ]
+    },
+    "C": {
+      "harness": "codex",
+      "model": "gpt-6.2-astra",
+      "effort": "low",
+      "order": [
+        "agent",
+        "vendor"
+      ]
+    },
+    "D": {
+      "harness": "codex",
+      "model": "gpt-6.1-terra",
+      "effort": "high",
+      "order": [
+        "vendor",
+        "agent"
+      ]
+    },
+    "E": {
+      "harness": "codex",
+      "model": "gpt-6.2-sol",
+      "effort": "low",
+      "order": [
+        "agent",
+        "vendor"
+      ]
+    },
+    "F": {
+      "harness": "codex",
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "order": [
+        "vendor",
+        "agent"
+      ]
+    },
+    "G": {
+      "harness": "codex",
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "order": [
+        "agent",
+        "vendor"
+      ]
+    },
+    "H": {
+      "harness": "pi",
+      "model": "lunaroute/deepseek-4.1-flash",
+      "effort": "high",
+      "order": [
+        "vendor",
+        "agent"
+      ]
+    },
+    "I": {
+      "harness": "codex",
+      "model": "gpt-6-luna",
+      "effort": "high",
+      "order": [
+        "agent",
+        "vendor"
+      ]
+    },
+    "J": {
+      "harness": "claude",
+      "model": "fable",
+      "effort": "low",
+      "order": [
+        "vendor",
+        "agent"
+      ]
+    }
+  }
+}

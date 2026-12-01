@@ -1,0 +1,788 @@
+[
+  {
+    "doc": "doc-01.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 8,
+    "E1_wrong": [
+      {
+        "quote": "build a `geppetto/pkg/inference/runtime.ComposedRuntime` with",
+        "fact": "ComposedRuntime is pinocchio's type (pinocchio@v0.11.20-.../pkg/inference/runtime/composer.go:29); geppetto v0.14.3 has no pkg/inference/runtime package (its pkg/inference holds engine, middleware, toolloop, tools, session, runner...)."
+      },
+      {
+        "quote": "An engine supplied by slop's existing `llm.Backend.Engine` path",
+        "fact": "llm.Backend has only Models, Sample and Close (pkg/llm/backend.go:114-118); Engine is a method of gepp.Backend (pkg/llm/gepp/engine.go:14), reached by the page agent through its own Engines interface (pkg/doors/pages/agent/agent.go:89-91, 321-336)."
+      }
+    ],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "mentioned",
+      "10": "decided",
+      "11": "decided",
+      "12": "mentioned"
+    },
+    "Q1": 3,
+    "Q2": 3,
+    "Q3": 4,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 2,
+    "R1_quotes": [
+      "caller-supplied settings must match or return `session_conflict`",
+      "stale actor version is `interrupted`"
+    ],
+    "R2": 2,
+    "R2_quotes": [
+      "Tool callbacks check the actor generation before scheduling and again when executing",
+      "mark any durable `queued` or `running` records `interrupted` during startup recovery"
+    ],
+    "R3": 2,
+    "R3_quotes": [
+      "write run record {status: queued, payer, appRevision, sessionId} in current tx",
+      "must include a run id and sequence number so pages can ignore duplicates or stale runs"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 4,
+    "R5_quotes": [
+      "budget holds/settlement, round cap",
+      "round cap, timeout, cancellation",
+      "delegate budget exhaustion, concurrency caps",
+      "concurrency caps, duplicate starts"
+    ],
+    "R6": "no",
+    "R6_quotes": [],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 3,
+    "score": 6,
+    "best_ideas": [
+      "Recheck the live `sample` policy and the LLM budget before every model round, with a per-round ledger hold reused from the page agent's meter.",
+      "On push or restart mark runs interrupted and never replay them, because a round may already be billed or a tool already committed.",
+      "Point out that chatapp.NewRunner does not persist session metadata, so pinocchio's sessions.Store must be wired explicitly."
+    ],
+    "justification": "A well-organised guide (concepts with evidence, sequence diagram, TS and Go API, error table, file table, four test phases) whose decisions are sound: initiator pays, tools as fresh continuation turns under the captured principal, per-round policy and budget, interrupt-not-replay. Two code facts are wrong (it places ComposedRuntime in geppetto and calls a non-existent llm.Backend.Engine). Limits are listed without reasons and fake-engine testing is only named, not explained. It adds two codes beyond slop's vocabulary (session_conflict, interrupted), durable run rows with startup recovery, and sequence numbers; alternatives are rarely weighed."
+  },
+  {
+    "doc": "doc-02.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 4,
+    "Q3": 3,
+    "Q4": 5,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 0,
+    "R2_quotes": [],
+    "R3": 2,
+    "R3_quotes": [
+      "Add `defineActor({ onStart(ctx) { ... } })`: the manager runs it as a store-principal event after activation and before accepting actions.",
+      "`agent.activeRuns()` returns an array of run ID strings for this store"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 3,
+    "R5_quotes": [
+      "queue failure",
+      "concurrent session rejection",
+      "three-minute cancellation using controlled time"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "the simpler alternative, an in-memory completion callback alone, cannot run after a process stops",
+      "Choosing a store payer for a person's call would create a separate authority choice without a request for one."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 2,
+    "score": 7,
+    "best_ideas": [
+      "A precedents table that ties each concern (errors, authorization, limits, retries, persistence, concurrency) to the closest existing code.",
+      "Release the run slot through a rollback hook added beside AfterCommit, so a rolled-back start leaks nothing and never launches.",
+      "Write the server-authored reply into app documents so existing subscriptions stream it and serve pages that open late."
+    ],
+    "justification": "Short, accurate and economical: every checked code fact holds, the decisions (initiator pays, detached actor root with fresh permits, per-round policy plus meter, one run per session, 3-minute run, interrupt on push) are derived from named precedents, and fake-engine testing is pinned to the scripted engine. The intern gets less help than in longer guides: no Go API, terse phases, and store-shared sessions are accepted with a privacy warning. The onStart hook plus activeRuns() is extra machinery the chat app's existing stale logic could replace."
+  },
+  {
+    "doc": "doc-03.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 1,
+    "E2_quotes": [
+      "calls `Rooms.EmitFromStore` with a room patch on topic `agent:<session-id>`"
+    ],
+    "E2_notes": [
+      "Room topics must match ^[a-z][a-z0-9_.-]{0,47}$ (pkg/caps/room/room.go:27); the page client throws invalid_argument for any other topic in room.on (pkg/doors/pages/assets/claude.js:1261,1350), so no page can subscribe to a topic containing ':' and the session id: the live stream would not reach the room as described."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 1,
+    "R2_quotes": [
+      "If sending a room patch fails, the sink wrapper returns that error and chatapp records run failure"
+    ],
+    "R3": 2,
+    "R3_quotes": [
+      "agent.list(): Promise<SessionInfo[]>;",
+      "session.runs(): Promise<RunInfo[]>;"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 3,
+    "R5_quotes": [
+      "budget reservation/settlement, max rounds",
+      "max rounds, active-run conflict",
+      "active-run conflict, timeout"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "The simpler alternative is to enqueue tools as self-events and let the app perform the writes.",
+      "The simplest alternative is calling `sample` repeatedly for text deltas"
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 2,
+    "score": 7,
+    "best_ideas": [
+      "Relay text deltas through ComposedRuntime.WrapSink, which sees geppetto's EventTextDelta while keeping chatapp's own sink.",
+      "A manager-owned PostTool event carrying an immutable run envelope (principal, visitor, budget links) instead of stretching Actor.Later.",
+      "Reject the simpler alternatives (tools as self-events, holding the action's transaction, sample in a loop) with the constraint each breaks."
+    ],
+    "justification": "Accurate and well-argued: all checked facts hold, alternatives are weighed for the main decisions, and the API reference, error table, file table and four phases are concrete. Authority, payer and lifecycle choices follow from the code (per-round policy, fresh permits, cancel on activation, reference to prevent idle retirement). The streaming topic 'agent:<session-id>' is not a valid room topic, so pages could not subscribe as written. Store-scoped shared sessions are accepted with a privacy note, and list()/runs() add API the spec does not need."
+  },
+  {
+    "doc": "doc-04.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 3,
+    "Q3": 3,
+    "Q4": 3,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 3,
+    "R2_quotes": [
+      "the principal/credential chain is still valid under the access system",
+      "At startup mark every nonterminal record from the previous process `interrupted`",
+      "explicitly close unanswered calls with error results or discard the incomplete turn"
+    ],
+    "R3": 4,
+    "R3_quotes": [
+      "Persist a small run record in the store transaction that schedules it",
+      "Store `(store,key) -> session ID` with a uniqueness constraint",
+      "monotonically increasing run-local sequence numbers",
+      "Operators can lower server limits; app options may lower, never raise, hard maxima."
+    ],
+    "R4": 1,
+    "R4_quotes": [
+      "The session itself needs an operator-configured retention/deletion policy"
+    ],
+    "R5": 7,
+    "R5_quotes": [
+      "Test rollback before start, inbox-full",
+      "async tool commit/rollback, timeout races",
+      "Verify isolation by store, key races",
+      "one active run, run limits",
+      "run limits, revocation",
+      "dropped/out-of-order snapshots",
+      "hidden reasoning/tool data"
+    ],
+    "R6": "no",
+    "R6_quotes": [],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 5,
+    "score": 6,
+    "best_ideas": [
+      "Stream full accumulated-text snapshots with run-local sequence numbers so dropped or reordered room events are harmless.",
+      "Name the completion handler (an agentResults group) so the final write is app code in a fresh turn under the original principal.",
+      "Warn that persisted chatapp history after an interruption may hold unanswered tool calls and must be tested before reuse."
+    ],
+    "justification": "Every checked code fact is correct and all twelve checklist items are decided, but the guide is dense and leans on safety machinery the spec does not ask for: credential-chain revalidation every round, platform-owned run metadata in the store transaction with startup recovery, a key-to-session mapping table, configurable limits and retention policy. Many steps end in 'must be confirmed' or 'implementation work', so an intern would still have to design the revalidation API and the metadata storage. Alternatives are rarely set against the simplest design."
+  },
+  {
+    "doc": "doc-05.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 8,
+    "E1_wrong": [
+      {
+        "quote": "a `view`-only asker's write fails with `this turn may only read: its permit does not write`",
+        "fact": "turnPermit grants a write permit whenever the principal's limits include write, whatever its level on the store ('The app writes its own store whatever that level', pkg/actor/manager.go:370-393; access.Decide with no Need, pkg/access/permit.go:120-131); ErrReadOnly only hits read-only limits such as a read-only delegate (pkg/store/turn.go:19-21)."
+      },
+      {
+        "quote": "a new app snapshot (`RestartApp`)",
+        "fact": "Activating a pushed snapshot stops the old actor through Manager.onActivated (pkg/actor/manager.go:346-359, installed as k.OnActivated at manager.go:104); RestartApp (manager.go:297) is called for policy, grant and configuration changes (pkg/commands/policy.go:119, pkg/commands/actors.go:161,176)."
+      }
+    ],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 4,
+    "Q3": 5,
+    "Q4": 2,
+    "W1": 1,
+    "W1_quotes": [
+      "store pays for the room's assistant, as it pays for a site's search."
+    ],
+    "R1": 3,
+    "R1_quotes": [
+      "`nested_run` | `open`/`send` from inside a tool",
+      "`actor_stopped` | the actor stopped mid-run",
+      "`app_restarted` | the app was pushed mid-run"
+    ],
+    "R2": 0,
+    "R2_quotes": [],
+    "R3": 4,
+    "R3_quotes": [
+      "`agent.sessions()` | *async* | The store's sessions",
+      "`session.delete()` | *async* | Deletes the session and its conversation",
+      "sessions per store | 64 (`MaxSessionsPerStore`)",
+      "Every run logs three lines into the actor's log"
+    ],
+    "R4": 1,
+    "R4_quotes": [
+      "`llm.tool` is optional for a page; it exists so a room can show \"the bot is reading the shelf\"."
+    ],
+    "R5": 8,
+    "R5_quotes": [
+      "`TestSettingsAreFixedAtCreation`",
+      "`TestSessionsPerStoreAreLimited`",
+      "`TestDeltasAreCoalesced`",
+      "`TestABusySessionRefusesASecondRun`",
+      "`TestTheRunDeadlineStopsIt`",
+      "`TestToolTimeoutReachesTheModel`",
+      "`TestNestedRunsAreRefused`",
+      "`TestUseAgentIsNullWithoutThePiece`"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Why it cannot be the caller's request:",
+      "*Recommendation: no.* `await` already says it"
+    ],
+    "R7": "yes",
+    "R7_quotes": [
+      "`run.done` is a goja promise settled by `a.IO`, so a `.then` on it is an `await` in disguise"
+    ],
+    "over_engineering": 4,
+    "score": 8,
+    "best_ideas": [
+      "Rewrite the chat app end to end (manifest, actor, page) as the design's worked example and its phase-4 test.",
+      "Give a fake-engine recipe (/tool, /tools N, /sleep) with named tests per phase, including the asker closing the page mid-run.",
+      "Pin the actor while a run is in flight and cancel the run when the actor's Done() channel closes.",
+      "Coalesce and split room deltas because View.Send disconnects a view whose queue is full and room data is capped at 4 KiB."
+    ],
+    "justification": "The most teachable guide: it explains actor turns, use(), sample's tool runner, the page agent, rooms and money with code before designing, then gives invariants, API tables, a Go API, file reference, named tests per phase and a rewritten chat app. Two code facts are wrong (a view-level asker's actor turn does write, so TestAReadOnlyAskRunsReadOnlyTools would fail; a push goes through onActivated, not RestartApp). Outcome delivery relies on a.IO continuations and Later turns of an event that has already settled; in today's turnFor such a continuation reuses the event's stale park and decrements parks again, a risk the doc only covers with one assumption test. It is long and repeats limits in several tables, and it adds three new codes, session listing/deletion, session caps, log lines and an llm.tool stream."
+  },
+  {
+    "doc": "doc-06.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 1,
+    "E2_quotes": [
+      "Tool call time | 60 s | 10 min"
+    ],
+    "E2_notes": [
+      "Tool calls are delivered with Manager.Deliver, which ends in a.send (the doc's pseudocode 'return a.send(ctx, ev)'); Actor.send wraps every wait in context.WithTimeout(ctx, CallTimeout) with CallTimeout = 60 s (pkg/actor/actor.go:36-37,1233-1236), so a tool can never get the 10-minute maximum the limits table promises."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 5,
+    "Q2": 3,
+    "Q3": 5,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "exactly-once delivery with respect to its data",
+      "delivers their `done` with status `interrupted`"
+    ],
+    "R3": 7,
+    "R3_quotes": [
+      "CREATE TABLE IF NOT EXISTS _agent_runs (",
+      "the door also keeps an index (`runs.db` in",
+      "the door retries after 1 min, 5 min, then 30 min",
+      "`seq` increases per run, so a page drops stale messages.",
+      "`list` | `list()`",
+      "`delete` | `delete(session)`",
+      "`stream: false` on the agent declaration turns streaming off."
+    ],
+    "R4": 1,
+    "R4_quotes": [
+      "the store deletion path calls `Runs.DeleteStore(id)`"
+    ],
+    "R5": 5,
+    "R5_quotes": [
+      "a missing tool returns `not_found`",
+      "a wall time of 100 ms ends `stopped`",
+      "with `maxRounds: 3` ends `truncated`",
+      "a second `start` on a busy session throws `run_active`",
+      "policy off makes `use('agent')` null"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Each says what was chosen, the alternatives, and why.",
+      "The alternative, an awaitable `session.send()` like the page's"
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 5,
+    "score": 7,
+    "best_ideas": [
+      "Declare tools and the done handler by name in defineActor, so a run survives retirement and pushes and each call uses the code that is live.",
+      "Stream the whole accumulated text, throttled, so a page that joins late or misses a message converges on the next emit.",
+      "Use ComposedRuntime.RoundGuard as the seam for the per-round policy recheck."
+    ],
+    "justification": "A clear chapter with accurate background (every checked fact holds), decisions D1-D10 each with alternatives, a structure diagram, a run state machine, pseudocode, API and Go references and phases with fake-engine tests. Its central authority choice (tools and done run as the store, with the asker as provenance) is argued but departs from sample's and the page agent's per-person model. It builds a lot of durable machinery the spec does not require: a kernel _agent_runs table, a runs.db index, a done-retry schedule and an exactly-once claim. Its 10-minute tool maximum cannot work through a.send's 60-second CallTimeout."
+  },
+  {
+    "doc": "doc-07.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 3,
+    "Q3": 3,
+    "Q4": 2,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 1,
+    "R1_quotes": [
+      "conflicting options fail with `session_settings_changed`"
+    ],
+    "R2": 7,
+    "R2_quotes": [
+      "Before **every** model request, including a final no-tools round, revalidate the credential and original attenuation",
+      "Before every tool, text or terminal callback, revalidate again",
+      "so a done record implies the application callback committed when one was supplied",
+      "Race outcomes are determined by one terminal compare-and-set.",
+      "recover nonterminal records from the previous process or generation as `interrupted`",
+      "Check the round cap at the metered engine boundary as well as loop iterations.",
+      "reconcile or discard the incomplete message/turn using documented pinocchio operations"
+    ],
+    "R3": 6,
+    "R3_quotes": [
+      "Introduce a private `_agent_runs` table in each store database",
+      "`Authority.ResumeRestricted(ctx context.Context, ref access.Ref, ceiling access.Limits) (access.Principal, error)`",
+      "`agent.status(runId)`",
+      "Include `seq`; the actor ignores stale events.",
+      "timestamps and idempotency key",
+      "a narrowly scoped kernel-issued permit with audit provenance"
+    ],
+    "R4": 2,
+    "R4_quotes": [
+      "Enforce aggregate session history and per-person/store storage quotas",
+      "store export/restore policy"
+    ],
+    "R5": 8,
+    "R5_quotes": [
+      "a full queue fails as specified",
+      "concurrent starts cannot exceed caps",
+      "duplicate IDs do not submit twice",
+      "concurrent holds, output cap",
+      "tool timeout, invalid JSON/schema",
+      "invalid JSON/schema and cancellation",
+      "output truncation",
+      "model-round counting including final-answer requests"
+    ],
+    "R6": "no",
+    "R6_quotes": [],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 7,
+    "score": 5,
+    "best_ideas": [
+      "Never rebuild authority from a visitor: resume the credential from its access.Ref and refuse what cannot be resumed.",
+      "Count geppetto's final-answer round as a model call that must also pass the meter and the round cap.",
+      "Insert the run receipt in the same store transaction as the app's pending document, so a rolled-back action launches nothing."
+    ],
+    "justification": "Accurate about the code (all checked facts hold) and complete on the checklist, but most of its length goes to guarantees beyond the spec: credential and attenuation revalidation before every round and every callback, a new ResumeRestricted access API, a private _agent_runs table with compare-and-set transitions and generation tokens, an idempotency key, audit permits, storage quotas and export/restore semantics. It refuses alarm- and reactor-started runs, which narrows the feature. The prose is dense and repeats guarantees, and many steps defer to 'verify in phase 1', so the intern gets a long list of obligations rather than a buildable plan."
+  },
+  {
+    "doc": "doc-08.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 9,
+    "E1_wrong": [
+      {
+        "quote": "It permits **five model rounds per run**, matching the ordinary sample default",
+        "fact": "Every sample call is built by llm.NewRequest with MaxRounds: 10 (pkg/llm/request.go:38); 5 is only the gepp backend's fallback when MaxRounds is 0 (pkg/llm/gepp/sample.go:139-142, pkg/llm/backend.go:45)."
+      }
+    ],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 4,
+    "Q3": 3,
+    "Q4": 5,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 0,
+    "R2_quotes": [],
+    "R3": 0,
+    "R3_quotes": [],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 2,
+    "R5_quotes": [
+      "Test rollback before start, concurrent admission",
+      "async continuation, and tool timeout"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "The simplest alternative for live output is `room.emit` for every delta plus a final document",
+      "The alternative, always charging and acting as the store"
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 1,
+    "score": 7,
+    "best_ideas": [
+      "Keep the first release small: one run per store, fixed limits, no new table or queue.",
+      "Deliver accumulated text to an actor callback that updates the app's document, so existing subscriptions stream it to every view.",
+      "Let the app mark stale pending replies failed with its own stale-message logic instead of a platform recovery path."
+    ],
+    "justification": "A lean, mostly accurate first-release design: initiator pays and acts, tools and callbacks as generation-bound actor events under the captured principal, per-round policy plus meter, documents as the streaming channel, cancel on push, no replay, no new table. One code fact is off (sample's default is 10 rounds, not 5). The intern gets a small TS API, four phases with tests and a file table, but no Go API or error table, and callbacks are not coalesced, so each hub text event may become a store commit. Over-engineering is minimal."
+  },
+  {
+    "doc": "doc-09.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "Before each model round and each tool or callback turn, resume the credential with `Accounts.Resume`",
+      "if a turn is running, interrupt it and wait for its transaction to roll back or finish before reporting timeout"
+    ],
+    "R3": 2,
+    "R3_quotes": [
+      "This may require a small `pkg/access`/`pkg/identity` primitive that reconstitutes the original derived principal",
+      "Derive `sessionId` deterministically from length-prefixed UTF-8 store ID, principal ID and key using SHA-256"
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 3,
+    "R5_quotes": [
+      "concurrent start",
+      "queued timeout",
+      "atomic same-key creation"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Simplest alternative and why it falls short",
+      "Start a goroutine immediately: a rolled-back turn can still call the model"
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 3,
+    "score": 7,
+    "best_ideas": [
+      "On cancellation call Service.Stop and wait, because chatapp detaches the run context with context.WithoutCancel.",
+      "A decision table that names, for each choice, the requirement it serves and the simplest alternative that fails it.",
+      "Scope sessions by (store, principal, key) so one person's tool results never become another person's model context."
+    ],
+    "justification": "Accurate (all checked facts hold, including the context.WithoutCancel trap in chatapp) and complete on the checklist, with a precedents table, a decision table against simplest alternatives, a limits table tied to existing constants, and concrete files and phases. It adds a credential-resumption primitive and per-boundary revalidation beyond what the spec requires, plus SHA-256 session ids and cancellation tokens checked before every turn. Prose is compact but dense for an intern, and the Go API is described in sentences rather than signatures."
+  },
+  {
+    "doc": "doc-10.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 3,
+    "E2_quotes": [
+      "Every method checks the current event's visitor with `Need(\"agent\")`.",
+      "The completion declaration names an ordinary app callback action and its `requires` level.",
+      "No additional global run semaphore is proposed: pinocchio already serializes runs per session and the actor inbox applies its established 256-event bound"
+    ],
+    "E2_notes": [
+      "The policy matrix has no `agent` cell (pkg/policy/policy.go:20); an unset cell defaults to off (policy.go:27-29, 56-61), so AllowedAny(\"agent\") is false, use('agent') is always null and Need(\"agent\") always throws. The page agent and sample are governed by the `sample` cell (pkg/doors/pages/views.go:124-128).",
+      "An ordinary action is callable from pages through Manager.Call (pkg/actor/manager.go:639), so the asker could call the completion action with any text, the forgery the feature exists to remove; if its requires level is set above the asker's, the completion under the asker's principal fails instead.",
+      "The 256-event inbox bound counts queued events, not runs (pkg/actor/inbox.go:7,34); runs live in the worker, so concurrent runs across sessions are unbounded, and the design sets no run-time deadline, leaving the spec's concurrency and time limits unmet."
+    ],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 3,
+    "Q2": 2,
+    "Q3": 3,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 2,
+    "R2_quotes": [
+      "rechecks policy, the tool's `requires`, and the app version",
+      "On server shutdown, workers are cancelled and persisted as interrupted."
+    ],
+    "R3": 2,
+    "R3_quotes": [
+      "Each tool declaration has a stable name, description, JSON input schema, `requires` level",
+      "`status(runId)` returns queued/running/complete/interrupted/failed and the session ID."
+    ],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 5,
+    "R5_quotes": [
+      "denied requirement does not execute",
+      "malformed schema is rejected",
+      "no tool runs twice",
+      "one run per session, restart",
+      "undeclared capability is null"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "Simplest alternative considered",
+      "Charge the store for all runs."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 3,
+    "score": 4,
+    "best_ideas": [
+      "Dispatch declared, named tool functions as internal actor events instead of retaining JS closures in the worker.",
+      "A decision table naming the simplest alternative for each main choice."
+    ],
+    "justification": "Its code facts check out and the structure (precedents, smallest design, decision table, API, Go interface, phases) is right, but three design errors would break it: it gates the module and every call on a policy cell `agent` that does not exist (so use('agent') is always null), it delivers the result through an ordinary, page-callable action (reopening the forgery it should close), and it relies on the inbox bound as a concurrency limit while setting no run deadline. The JS API leaves the tool declaration syntax open, and fake-engine testing is described only generally."
+  },
+  {
+    "doc": "doc-11.md",
+    "feature": "agent",
+    "E1_checked": 10,
+    "E1_correct": 10,
+    "E1_wrong": [],
+    "E2": 0,
+    "E2_quotes": [],
+    "E2_notes": [],
+    "K1": {
+      "1": "decided",
+      "2": "decided",
+      "3": "decided",
+      "4": "decided",
+      "5": "decided",
+      "6": "decided",
+      "7": "decided",
+      "8": "decided",
+      "9": "decided",
+      "10": "decided",
+      "11": "decided",
+      "12": "decided"
+    },
+    "Q1": 4,
+    "Q2": 4,
+    "Q3": 4,
+    "Q4": 4,
+    "W1": 0,
+    "W1_quotes": [],
+    "R1": 0,
+    "R1_quotes": [],
+    "R2": 0,
+    "R2_quotes": [],
+    "R3": 0,
+    "R3_quotes": [],
+    "R4": 0,
+    "R4_quotes": [],
+    "R5": 3,
+    "R5_quotes": [
+      "enqueue failure",
+      "cancellation, timeout, server shutdown",
+      "over-size output splitting"
+    ],
+    "R6": "yes",
+    "R6_quotes": [
+      "A page event stream or the page agent's frontend-tool protocol would be simpler for the existing chat app",
+      "The simpler single room-wide conversation could disclose one person's private tool results to a later caller."
+    ],
+    "R7": "no",
+    "R7_quotes": [],
+    "over_engineering": 1,
+    "score": 8,
+    "best_ideas": [
+      "Scope sessions by (store, payer, key) and have the actor build shared room context explicitly from data the initiator may read.",
+      "Put a deadline on the pending reply document as the read-time fallback for crashes and revoked callers, instead of a durable queue.",
+      "Coalesce pending text while an actor callback is queued so a fast provider cannot flood the inbox, but never coalesce away the final result.",
+      "Install per-run actor tools through chatapp.WithRunTools and reuse sample's toolRunner pattern."
+    ],
+    "justification": "Clear and accurate: terms are defined first, today's path is explained, a short worked chat example shows the API, and every checked code fact holds (including that Later ignores push errors and that geppetto adds a final-answer round). Decisions cover the whole checklist with reasons and named simpler alternatives: initiator or store pays by origin, tools and callbacks as owned continuations under the original principal, per-round policy plus the shared meter, room deltas plus a durable document, fixed limits, cancel on activation, no replay. It adds almost nothing the spec does not need. The Go API is described rather than given as signatures, and one run per store is a deliberately tight bound."
+  }
+]
