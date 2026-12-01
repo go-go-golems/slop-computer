@@ -343,3 +343,63 @@ I reviewed the analysis before committing it. The central claim, that the builde
 
 ### Technical details
 - SLOP3-030 diary headings after repair: Goal, Step 1, Step 2, Step 3 (coordinator), Friction log.
+
+## Step 6 (coordinator): Designing and launching SLOP3-032, four Pi agents building three apps
+
+The user asked for three apps (a poll, a shared board, a Q&A queue) to be built by Pi agents on lunaroute's `deepseek-4.1-flash` and `glm-5.3-flash` at low and high thinking, with a new design doc in this ticket, detailed diaries kept by the agents, and commits at appropriate intervals, so that the docs (the playbook and others) can be improved and the agents' problems pinpointed. I applied the vault playbook for comparing agent configurations: short briefs with a small fixed interface, a hidden acceptance suite written in parallel by a separate agent from the briefs alone, a blind letter per cell, and isolation by construction. The four agents were launched at about 02:20 UTC on 2026-12-01.
+
+### Prompt Context
+**User prompt (verbatim):** "ok, odo th poll, shared board, q&a queue apps, using lunaroute/deepseek-4.1-flash and glm-5.3-flash low and high thinking. Create a new design doc in the ticket, and then launch your 4 pi coding a gent subagents so that we can improve not just the playbook, but other docs or pinpoint what the issues the coding agent encounters.
+
+Keep a detailed diary as you go, and tell the subagents they must also keep a detailed diary as they go and commit at approopriate intervals."
+
+**Assistant interpretation:** Four Pi cells (2 models × 2 thinking levels), each building all three apps in one session, one turn per app; a design doc (02) for the experiment; diaries and commits required of every agent.
+
+**Inferred user intent:** Measured, repeatable evidence of where slop's docs and tools fail coding agents, to drive doc and platform fixes.
+
+**Commit (code):** `4e65125` on `eval/slop3-032-base` (playbook published and linked); this commit (design doc 02, harness, briefs)
+
+### What I did
+- Read the vault playbook and SLOP3-027's persona harness (`box.sh`, `net.mjs`, `inbox.mjs`, `run.mjs`), and Pi's flags. Checked lunaroute's thinking-level map: both models map `low`→`low` and `high`→`high`.
+- Base revision `eval/slop3-032-base` (`4e65125`): the chat branch plus the SLOP3-031 playbook published as `slop help building-an-app-playbook` (one line changed: it pointed at the SLOP3-030 ticket, which is not in the base) and linked, with `tutorial-chat-app`, from the top of `building-apps`. `go test ./pkg/doc` ok.
+- Briefs (`scripts/08-briefs/`): poll, board, qa, each a user's request plus `common-interface.md` and an action table; `system.md.tmpl` (ticket, investigation-format diary, friction log, scripts, commits, the machine, stop after the same failure twice, report) and `turn.md.tmpl`.
+- Launched a Claude subagent to write the hidden suite (`scripts/10-hidden/`, uncommitted until the evaluation): one Go host test per app with a subtest per rule, reference implementations, wrong variants that must fail, `run-hidden.sh`.
+- Harness (`scripts/07-eval-harness/`): `box.sh` (coding box), `inbox.mjs` (model and proxy sockets only), `net.mjs` and `hosts` (from SLOP3-027), `assign.mjs` (seed 32032 → letters and orders; key in `results/`, uncommitted), `launch.mjs` (keyless Pi dir, skills copied, `.gitconfig`, forwarder, three turns in one session, 150-minute limit, status, credential scan), `env.sh` (paths only).
+- Four clones: `git clone --no-local --single-branch --no-tags --branch eval/slop3-032-base`, remote removed, tag `eval-base`, branch `slop3-032-<L>`. `go mod download` on the base first.
+- Sanity box on clone A: Go, docmgr (`tickets=42`), Pi 1.5.1, Playwright (Chromium rendered a page), `slop` builds, every test package compiles (which warmed the shared build cache), `curl https://github.com` fails.
+- Dry run of Pi in box A: the model answered through the forwarder (`POST /gw/v1/responses 200`) and listed exactly `diary, docmgr`. Moved the dry run's session out of A's home so the real turns do not resume it.
+- Design doc 02 written; launched A–D in the background.
+
+### Why
+- A standalone single-branch clone has no other branches in its object store, so the box cannot reach main's commits, the hidden suite or the key even through git.
+- The rotating app order gives a cold start for each app while keeping one session per agent.
+
+### What worked
+- The SLOP3-027 forwarder needed no change: the key never enters a box.
+
+### What didn't work
+- First sanity run: `go: go.mod requires go >= 1.26.11 (running go 1.25.5; GOTOOLCHAIN=local)`. The host's `/usr/local/go` is 1.25.5 and switches itself to the 1.26.11 toolchain in the module cache, which `GOTOOLCHAIN=local` forbids. Fix: bind that toolchain at `/opt/go` and put it first on PATH.
+- Building `slop` in the box printed `go: writing stat cache: open /opt/gomod/cache/download/…/v0.0.0-…info…tmp: read-only file system` (VCS stamping writes to the module cache). Harmless but misleading for an agent; fixed with `GOFLAGS=-buildvcs=false`.
+- `docmgr --version` prints nothing (no such command); `docmgr status` is the check.
+- `docmgr doctor` failed on the briefs (`frontmatter delimiters '---' not found`): docmgr treats `.md` under `scripts/` as docs. The briefs now have frontmatter and `launch.mjs` strips it before sending, so the agents get the brief text only.
+- My check command used `F=$T/design-doc/02-*.md`; zsh does not expand a glob in an assignment (the playbook's pitfall), so `sed` got the literal pattern. The doc itself had been written by its full name.
+
+### What I learned
+- The playbook's pitfalls recur exactly (zsh globs in assignments); its harness advice (key outside the box, rotate orders, hidden suite first) carried over directly.
+
+### What was tricky to build
+- Making the box complete enough for real development (Go toolchain, module and build caches, Playwright, docmgr, skills) while still holding nothing the agent should not see.
+
+### What warrants a second pair of eyes
+- Whether the fixed interface in the briefs gives away too much design (it fixes action names and a few fields; it says nothing about rules, actors, live data, guests or `agent`).
+- The shared build cache is written by four boxes at once (Go's cache is safe for that).
+
+### What should be done in the future
+- When the agents finish: fetch each clone's branch as `eval/slop3-032-<L>`, run the hidden suite, run turn 4 (self-diagnosis), extract the transcripts, analyse, and fill the results into design doc 02 and design doc 01's improvements.
+
+### Code review instructions
+- `design-doc/02-…`; `scripts/07-eval-harness/{box.sh,launch.mjs}`; `scripts/08-briefs/`.
+
+### Technical details
+- Runs: `/home/manuel/code/wesen/slop-worktrees/slop3-032-runs/<L>/` (`status.json`, `turn-N-<app>.jsonl`, `net/`, `home/`); clones: `/home/manuel/code/wesen/slop-worktrees/slop3-032-<L>/`.
+- The lunaroute-only agent dir is in the session scratchpad (`agentdir-032`, mode 700); delete it when the experiment ends.
