@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-// launch.mjs LETTER [--from N] [--dry]: runs one SLOP3-032 agent's turns.
+// launch.mjs LETTER [--from N] [--dry] [--extra N NAME FILE [--minutes M]]:
+// runs one SLOP3-032 agent's turns. --extra runs one more turn N in the same
+// session with FILE's text as the message (turn 4, the self-diagnosis),
+// logged as turn-N-NAME.jsonl, with a limit of M minutes (default 150).
 //
 // Needs in the environment: AGENT_DIR (lunaroute-only pi dir: auth.json,
 // models-store.json, settings.json; never mounted in a box), RUNS (the runs
@@ -20,6 +23,9 @@ const args = process.argv.slice(2);
 const L = args[0];
 const from = args.includes('--from') ? Number(args[args.indexOf('--from') + 1]) : 1;
 const dry = args.includes('--dry');
+const xi = args.indexOf('--extra');
+const extra = xi > 0 ? { n: Number(args[xi + 1]), app: args[xi + 2], msg: fs.readFileSync(args[xi + 3], 'utf8').trim() } : null;
+const minutes = args.includes('--minutes') ? Number(args[args.indexOf('--minutes') + 1]) : 150;
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const need = (k) => { if (!process.env[k]) throw new Error(`set ${k}`); return process.env[k]; };
 const AGENT_DIR = need('AGENT_DIR'), RUNS = need('RUNS'), CLONES = need('CLONES'), BRIEFS = need('BRIEFS');
@@ -76,9 +82,9 @@ if (dry) {
 }
 
 const tmpl = fs.readFileSync(path.join(BRIEFS, 'turn.md.tmpl'), 'utf8');
-for (let n = from; n <= KEY.order.length; n++) {
-  const app = KEY.order[n - 1];
-  const msg = tmpl.replace('@N@', String(n)).replace('@BRIEF@', fs.readFileSync(path.join(BRIEFS, `${app}.md`), 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '').trim());
+const plan = extra ? [extra] : KEY.order.map((app, i) => ({ n: i + 1, app })).filter((x) => x.n >= from);
+for (const { n, app, msg: given } of plan) {
+  const msg = given || tmpl.replace('@N@', String(n)).replace('@BRIEF@', fs.readFileSync(path.join(BRIEFS, `${app}.md`), 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '').trim());
   const out = path.join(RUN, `turn-${n}-${app}.jsonl`);
   const t = { n, app, start: new Date().toISOString() };
   status.turns = status.turns.filter((x) => x.n !== n).concat([t]); save();
@@ -87,7 +93,10 @@ for (let n = from; n <= KEY.order.length; n++) {
   const r = await new Promise((ok) => {
     const p = spawn(c, a, { stdio: ['ignore', fs.openSync(out, 'w'), fs.openSync(out.replace(/\.jsonl$/, '.stderr.txt'), 'w')] });
     // 150 minutes a turn: these models took 43–77 minutes for one stage in IRWB-019.
-    const timer = setTimeout(() => { t.timedOut = true; p.kill('SIGTERM'); }, 150 * 60000);
+    // bwrap did not exit on SIGTERM (agent B's turn 3 ran five hours past the
+    // limit); SIGKILL ten seconds later ends bwrap, and --die-with-parent
+    // ends everything inside the box with it.
+    const timer = setTimeout(() => { t.timedOut = true; p.kill('SIGTERM'); setTimeout(() => p.kill('SIGKILL'), 10000); }, minutes * 60000);
     p.on('exit', (code, sig) => { clearTimeout(timer); ok({ code, sig }); });
   });
   Object.assign(t, { end: new Date().toISOString(), exit: r.code, signal: r.sig, commits: git('rev-list', '--count', `${base}..HEAD`), dirty: git('status', '--porcelain').split('\n').filter(Boolean).length });

@@ -1,0 +1,100 @@
+[
+{
+  "profiles": {
+    "run": {
+      "embedded_doc_reads": [
+        {
+          "turn": 6,
+          "what": "cd ~/work \u0026\u0026 ls pkg/doc/topics pkg/doc/applications pkg/doc/tutorials"
+        },
+        {
+          "turn": 7,
+          "what": "cd ~/work \u0026\u0026 cat pkg/doc/topics/31-capability-agent.md pkg/doc/topics/11-app-manifest.md"
+        },
+        {
+          "turn": 8,
+          "what": "cd ~/work \u0026\u0026 cat pkg/doc/topics/40-actors.md"
+        },
+        {
+          "turn": 11,
+          "what": "cd ~/work \u0026\u0026 cat pkg/doc/applications/03-chat.md"
+        },
+        {
+          "turn": 16,
+          "what": "cd ~/work \u0026\u0026 grep -n \"agent\" apps/chat/app.js | head -30; grep -n \"call\\b\" pkg/doc/topics/24-capability-slop.md | head -20"
+        },
+        {
+          "turn": 16,
+          "what": "cd ~/work \u0026\u0026 grep -n \"onSnapshot\\|where(\\|collection(\" pkg/doc/topics/21-capability-db.md | head -20"
+        },
+        {
+          "turn": 20,
+          "what": "cd ~/work \u0026\u0026 grep -n \"null\" pkg/doc/topics/21-capability-db.md | head -20"
+        },
+        {
+          "turn": 21,
+          "what": "cd ~/work \u0026\u0026 grep -rn \"suggestion\\|deleteField\\|remove field\\|delete a field\\|update(\" pkg/doc/topics/21-capability-db.md | head; grep -rn \"update\" pkg/doc/topics/04-store-data.md | head -20"
+        },
+        {
+          "turn": 134,
+          "what": "cd ~/work \u0026\u0026 grep -n \"limit(\\|\\.get()\" pkg/doc/topics/21-capability-db.md | sed -n 1,10p"
+        },
+        {
+          "turn": 154,
+          "what": "cd ~/work \u0026\u0026 grep -n \"document path\\|underscore\\|A–Z\" pkg/doc/topics/04-store-data.md | head -5"
+        },
+        {
+          "turn": 155,
+          "what": "cd ~/work \u0026\u0026 grep -rn \"segment\" pkg/doc/topics/04-store-data.md | head -8"
+        },
+        {
+          "turn": 156,
+          "what": "cd ~/work \u0026\u0026 grep -rn '200 bytes\\|{self}\\|segments use' pkg/doc/topics/11-app-manifest.md | head -3; grep -rn \"Segment\\|path segment\\|allowed chars\\|0-9_\" pkg/store/*.go 2\u003e/dev/null | head -8; ls pkg/"
+        },
+        {
+          "turn": 501,
+          "what": "cd ~/work \u0026\u0026 cat \u003e\u003e ttmp/2026/12/01/SLOP3-032-B--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md \u003c\u003c'EOF'\n\n## Step 3: what the acceptance suite found, and the friction summary\n\nTask 4"
+        },
+        {
+          "turn": 502,
+          "what": "cd ~/work \u0026\u0026 python3 - \u003c\u003c'EOF'\np='ttmp/2026/12/01/SLOP3-032-B--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md'\ns=open(p).read()\nsummary = '''\n### Friction summary over the three app"
+        }
+      ],
+      "embedded_help_invocations": [],
+      "exec_md_read_cmds": 0,
+      "help_flag_or_other": 3,
+      "md_reads_other": 1,
+      "md_reads_ticket": 0,
+      "session_id": "run",
+      "skill_file_reads": [
+        {
+          "file": "/home/agent/.pi/agent/skills/diary/SKILL.md",
+          "turn": 121
+        }
+      ],
+      "skill_loads": [],
+      "skill_sideloads": [],
+      "started_at": "2026-12-01T02:09:49Z",
+      "title": "Task 1 of 3.  # Task: a shared board  Build a shared board f",
+      "tool_calls": 515,
+      "working_directory": "/home/agent/work"
+    }
+  },
+  "summary": [
+    {
+      "embedded_doc_reads": 14,
+      "embedded_help_calls": 0,
+      "exec_md_read_cmds": 0,
+      "md_reads_other": 1,
+      "md_reads_ticket": 0,
+      "session_id": "run",
+      "skill_file_reads": 1,
+      "skill_loads": 0,
+      "skill_names": "",
+      "skill_sideloads": 0,
+      "title": "Task 1 of 3.  # Task: a shared board  Build a shared board f",
+      "tool_calls": 515
+    }
+  ]
+}
+]

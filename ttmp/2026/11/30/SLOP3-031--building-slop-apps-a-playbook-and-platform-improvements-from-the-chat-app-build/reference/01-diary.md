@@ -496,3 +496,72 @@ poll 7 h 28 min until the turn timed out).
 ### Technical details
 
 - B's evaluated head: `25d55ff6`.
+
+## Step 8 (coordinator): Turn 4, the transcript analysis, and the doc fixes
+
+This step finishes SLOP3-032. Each agent got a fourth turn in its own session: its hidden-suite result, every failing subtest with the test's output, a request for a `file:line` diagnosis without code changes, and a closing friction summary. Then the four Pi sessions went through the docmetrics profile, the agents' friction claims were checked against the code, and the claims that held became doc changes on PR #63. Design doc 02 has the results (section 13); design doc 01 has what changed in its improvements table (section 5.2).
+
+### Prompt Context
+
+**User prompt (verbatim):** "k, push, finish SLOP3-032"
+
+(Before this, the user asked for a vault report "first"; it is committed and pushed in the go-go-parc vault as `2fc0164`.)
+
+### What I did
+
+- `launch.mjs` gained `--extra N NAME FILE [--minutes M]`: one more turn in the same Pi session (`--session-id run`) with a given message, logged as `turn-N-NAME.jsonl`. The turn timer now sends `SIGKILL` ten seconds after `SIGTERM`.
+- `scripts/09-turn4/make-turn4.py results/hidden scripts/09-turn4` wrote `turn4-{A,B,C,D}.txt` from `results.json` and `results.md`. B's lists four failures; A, C and D say that every subtest passed.
+- Ran all four in parallel with a 45-minute limit: A 1 min, B 6, C 3, D 2; one diary commit each; credential scans clean. Fetched the four clones again into `eval/slop3-032-{A,B,C,D}`; saved the final reports in `results/turn4/`.
+- `scripts/11-friction/run.sh <scratch dir>`: `go-minitrace convert pi`, then `doc-consumption`, `source-probes`, `api-calls`, `failure-triage` and `episodes` per agent, into `scripts/11-friction/results/`.
+- Three scripts in `scripts/11-friction/` read the Pi sessions directly: `lastmsg.py` (the final report of a turn), `pi-helptopics.py` (help pages and `pkg/doc` files in first-read order) and `pi-toolgrep.py` (tool calls whose arguments match a pattern).
+- Checked each recurring friction claim in the code (design doc 02, Table 13.4) and B's `file:line` claims in commit `25d55ff6`.
+- In the `slop3-030` worktree: cherry-picked the playbook's publication commit (`78a354ef`, from `eval/slop3-032-base`), then committed the doc fixes as `165e0da5` and pushed `task/slop3-030-chat-app` (PR #63). `GOWORK=off go test -tags sqlite_fts5 ./pkg/doc/` passes.
+
+### Why
+
+- One session per agent for turn 4, so the agent diagnoses with the context it built in; a fresh session would measure something else.
+- The fixes go on PR #63 because the playbook they extend was not on `main`: it existed only on the evaluation base.
+
+### What worked
+
+- B's diagnosis was accurate on all four failures: `apps/board/app.json:8-10`, `apps/qa/app.json:8-11`, `apps/qa/actor.js:83` are the lines, and it corrected its own false "working tree is clean" from turn 3.
+- The docmetrics profile ran on the Pi sessions unchanged (6 s for all four).
+
+### What didn't work
+
+- `docmetrics doc-consumption` reported `embedded_help_calls` 0, 0, 0 and 1, but 20, 4, 36 and 25 tool calls (A to D) mention `slop help`, most of them running it as `go run -tags sqlite_fts5 ./cmd/slop help …`, which the verb does not recognize. Counted with `pi-toolgrep.py` instead.
+- `failure-triage` did not mark D's `pkill -f keep.sh` (exit 143) as a self-kill. Not investigated.
+- A first grep for `429` in D's diary counted seven hits, all inside commit hashes.
+
+### What I learned
+
+- Entry points differed: A started from `building-apps`, B from `capability-agent` (the brief's word "agent"), C from `slop help --all`, D from a file listing. The two who read the playbook first (C, D) and A, who read `building-apps`, passed everything; B, who read neither, failed. With four runs that is an indication, not a result.
+- Transfer within a session is large: the third app cost a quarter to a third of the first's tool calls for A, C and D.
+
+### What was tricky to build
+
+- Agents' friction claims need the same verification as anything else. C's "the `sample` cell must be on for `@admin`" is contradicted by `Governance.Policy` (`pkg/policy/policy.go:43`) and `GroupsOf` (`pkg/sysdb/records.go:115`); B's "documented nowhere" claims were partly wrong. Section 13.5 of design doc 02 lists them.
+
+### What warrants a second pair of eyes
+
+- The playbook now gives a `ttmp/` path for `approve-device.sh`; improvement 5 (a login command in the repository) would replace it.
+- The new sentence in `capability-agent` ("`agent` is a page capability") becomes false when SLOP3-033 lands.
+
+### What should be done in the future
+
+- Improvement 6 (an e2e kit) is now the largest measured cost.
+- go-minitrace `doc-consumption`: recognize `go run … ./cmd/<app> help <topic>`.
+- Delete `agentdir-032` from the scratchpad (done at the end of this step).
+
+### Code review instructions
+
+- `scripts/07-eval-harness/launch.mjs` (the `--extra` path and the `SIGKILL`), `scripts/09-turn4/make-turn4.py`, `scripts/11-friction/run.sh`.
+- `git show 165e0da5` in the `slop3-030` worktree for the doc changes.
+
+### Technical details
+
+```bash
+source scripts/07-eval-harness/env.sh
+node scripts/07-eval-harness/launch.mjs B --extra 4 diagnose scripts/09-turn4/turn4-B.txt --minutes 45
+scripts/11-friction/run.sh <scratch dir>
+```

@@ -1,0 +1,118 @@
+[
+{
+  "api_calls": 200,
+  "compaction_events": [
+    {
+      "after": 896,
+      "before": 149632,
+      "turn": 107
+    },
+    {
+      "after": 896,
+      "before": 230912,
+      "turn": 166
+    },
+    {
+      "after": 896,
+      "before": 287360,
+      "turn": 201
+    }
+  ],
+  "context_trajectory": [
+    {
+      "context": 896,
+      "turn": 2
+    },
+    {
+      "context": 35840,
+      "turn": 12
+    },
+    {
+      "context": 65792,
+      "turn": 22
+    },
+    {
+      "context": 87680,
+      "turn": 32
+    },
+    {
+      "context": 99328,
+      "turn": 42
+    },
+    {
+      "context": 107008,
+      "turn": 52
+    },
+    {
+      "context": 111616,
+      "turn": 62
+    },
+    {
+      "context": 117504,
+      "turn": 72
+    },
+    {
+      "context": 123520,
+      "turn": 82
+    },
+    {
+      "context": 136704,
+      "turn": 92
+    },
+    {
+      "context": 145920,
+      "turn": 102
+    },
+    {
+      "context": 164992,
+      "turn": 113
+    },
+    {
+      "context": 185344,
+      "turn": 123
+    },
+    {
+      "context": 195584,
+      "turn": 133
+    },
+    {
+      "context": 208896,
+      "turn": 143
+    },
+    {
+      "context": 217728,
+      "turn": 153
+    },
+    {
+      "context": 230400,
+      "turn": 163
+    },
+    {
+      "context": 251008,
+      "turn": 174
+    },
+    {
+      "context": 271488,
+      "turn": 184
+    },
+    {
+      "context": 285184,
+      "turn": 194
+    }
+  ],
+  "deduped": {
+    "cc": 771072,
+    "cr": 31124992,
+    "out": 206772
+  },
+  "inflation_factor": 1,
+  "naive": {
+    "cc": 771072,
+    "cr": 31124992,
+    "out": 206772,
+    "rows": 200
+  },
+  "session_id": "run",
+  "turn_rows": 200
+}
+]

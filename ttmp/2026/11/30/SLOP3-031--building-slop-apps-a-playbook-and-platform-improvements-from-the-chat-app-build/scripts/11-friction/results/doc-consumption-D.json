@@ -1,0 +1,153 @@
+[
+{
+  "profiles": {
+    "run": {
+      "embedded_doc_reads": [
+        {
+          "turn": 5,
+          "what": "cd ~/work \u0026\u0026 wc -l doc/building-apps.md pkg/doc/*/*.md 2\u003e/dev/null | tail -40 \u0026\u0026 ls pkg/doc"
+        },
+        {
+          "turn": 7,
+          "what": "cd ~/work \u0026\u0026 cat pkg/doc/topics/12-building-an-app-playbook.md"
+        },
+        {
+          "turn": 8,
+          "what": "cd ~/work \u0026\u0026 sed -n 1,220p pkg/doc/topics/40-actors.md"
+        },
+        {
+          "turn": 8,
+          "what": "cd ~/work \u0026\u0026 sed -n 220,606p pkg/doc/topics/40-actors.md"
+        },
+        {
+          "turn": 9,
+          "what": "cd ~/work \u0026\u0026 sed -n 1,200p pkg/doc/topics/31-capability-agent.md"
+        },
+        {
+          "turn": 9,
+          "what": "cd ~/work \u0026\u0026 sed -n 200,360p pkg/doc/topics/31-capability-agent.md"
+        },
+        {
+          "turn": 10,
+          "what": "cd ~/work \u0026\u0026 sed -n 1,140p pkg/doc/topics/21-capability-db.md"
+        },
+        {
+          "turn": 11,
+          "what": "cd ~/work \u0026\u0026 sed -n 140,408p pkg/doc/topics/21-capability-db.md"
+        },
+        {
+          "turn": 11,
+          "what": "cd ~/work \u0026\u0026 sed -n 1,120p pkg/doc/topics/24-capability-slop.md"
+        },
+        {
+          "turn": 14,
+          "what": "cd ~/work \u0026\u0026 sed -n 380,546p pkg/doc/tutorials/05-tutorial-chat-app.md"
+        },
+        {
+          "turn": 21,
+          "what": "cd ~/work \u0026\u0026 grep -n \"me()\" pkg/doc/topics/25-capability-user.md | head -20 \u0026\u0026 grep -n \"me:\" -A12 pkg/doc/topics/25-capability-user.md | head -40"
+        },
+        {
+          "turn": 69,
+          "what": "cd ~/work \u0026\u0026 sed -n 1,150p pkg/doc/applications/03-chat.md"
+        },
+        {
+          "turn": 72,
+          "what": "cd ~/work \u0026\u0026 sed -n 1,80p pkg/doc/doc_test.go"
+        },
+        {
+          "turn": 73,
+          "what": "/home/agent/work/pkg/doc/applications/04-poll.md"
+        },
+        {
+          "turn": 77,
+          "what": "cd ~/work \u0026\u0026 sed -n 60,75p scripts/deploy-apps.sh \u0026\u0026 GOWORK=off go test -tags sqlite_fts5 -count=1 ./pkg/doc/ 2\u003e\u00261 | tail -5"
+        },
+        {
+          "turn": 92,
+          "what": "cd ~/work \u0026\u0026 cat \u003e\u003e ttmp/2026/12/01/SLOP3-032-D--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md \u003c\u003c'EOF'\n\n## Step 5: The help page, the README, the deploy step, and the validation ga"
+        },
+        {
+          "turn": 102,
+          "what": "cd ~/work \u0026\u0026 cat \u003e\u003e ttmp/2026/12/01/SLOP3-032-D--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md \u003c\u003c'EOF'\n\n## Step 6: The CLI interface check, the commits, and the final gate\n\nThe acc"
+        },
+        {
+          "turn": 103,
+          "what": "cd ~/work \u0026\u0026 cat \u003e\u003e ttmp/2026/12/01/SLOP3-032-D--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md \u003c\u003c'EOF'\n\n- **What an acceptance test will see from `slop call … -o json`:** looked fi"
+        },
+        {
+          "turn": 136,
+          "what": "/home/agent/work/pkg/doc/applications/05-qa.md"
+        },
+        {
+          "turn": 137,
+          "what": "cd ~/work \u0026\u0026 python3 - \u003c\u003c'EOF'\np='pkg/doc/applications/05-qa.md'; s=open(p).read()\ns=s.replace(\"\"\"- see every open, answered and hidden question? No: open and answered, with\n  their answers; hidden qu"
+        },
+        {
+          "turn": 158,
+          "what": "cd ~/work \u0026\u0026 cat \u003e\u003e ttmp/2026/12/01/SLOP3-032-D--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md \u003c\u003c'EOF'\n\n## Step 9: The end-to-end run: two guests and a signed-in moderator\n\nThe bro"
+        },
+        {
+          "turn": 160,
+          "what": "cd ~/work \u0026\u0026 sed -n 370,392p ttmp/2026/12/01/SLOP3-032-D--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md \u0026\u0026 GOWORK=off go test -tags sqlite_fts5 -count=1 ./pkg/doc/ 2\u003e\u00261 | tail -2"
+        },
+        {
+          "turn": 183,
+          "what": "/home/agent/work/pkg/doc/applications/06-board.md"
+        },
+        {
+          "turn": 184,
+          "what": "cd ~/work \u0026\u0026 python3 - \u003c\u003c'EOF'\np='scripts/deploy-apps.sh'; s=open(p).read()\nold = \"\"\"# The examples.\napp guestbook \"$repo/apps/examples/guestbook\\\"\"\"\"\nnew = \"\"\"# Shared boards (SLOP3-032): one board p"
+        },
+        {
+          "turn": 189,
+          "what": "cd ~/work \u0026\u0026 python3 - \u003c\u003c'PYEOF'\np='ttmp/2026/12/01/SLOP3-032-D--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md'\ns=open(p).read()\nstart = s.index('## Friction log')\nfriction = s[sta"
+        },
+        {
+          "turn": 197,
+          "what": "lsof -i :18610 -i :18612 -i :18614 -i :18615 2\u003e/dev/null | head -5; cd ~/work \u0026\u0026 docmgr doc relate --ticket SLOP3-032-D --file-note \"/home/agent/work/apps/qa/actor.js:Q\u0026A actor: ask/upvote/answer/hide"
+        },
+        {
+          "turn": 202,
+          "what": "cd ~/work \u0026\u0026 python3 - \u003c\u003c'PYEOF'\np='ttmp/2026/12/01/SLOP3-032-D--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md'\ns=open(p).read()\nanchor = '## Friction log'\nstep = r'''## Step 15: C"
+        }
+      ],
+      "embedded_help_invocations": [
+        {
+          "app": "A",
+          "topic": "page",
+          "turn": 197
+        }
+      ],
+      "exec_md_read_cmds": 0,
+      "help_flag_or_other": 22,
+      "md_reads_other": 0,
+      "md_reads_ticket": 0,
+      "session_id": "run",
+      "skill_file_reads": [],
+      "skill_loads": [],
+      "skill_sideloads": [],
+      "started_at": "2026-12-01T02:09:49Z",
+      "title": "Task 1 of 3.  # Task: a poll app  Build a poll app for slop,",
+      "tool_calls": 218,
+      "working_directory": "/home/agent/work"
+    }
+  },
+  "summary": [
+    {
+      "embedded_doc_reads": 27,
+      "embedded_help_calls": 1,
+      "exec_md_read_cmds": 0,
+      "md_reads_other": 0,
+      "md_reads_ticket": 0,
+      "session_id": "run",
+      "skill_file_reads": 0,
+      "skill_loads": 0,
+      "skill_names": "",
+      "skill_sideloads": 0,
+      "title": "Task 1 of 3.  # Task: a poll app  Build a poll app for slop,",
+      "tool_calls": 218
+    }
+  ]
+}
+]

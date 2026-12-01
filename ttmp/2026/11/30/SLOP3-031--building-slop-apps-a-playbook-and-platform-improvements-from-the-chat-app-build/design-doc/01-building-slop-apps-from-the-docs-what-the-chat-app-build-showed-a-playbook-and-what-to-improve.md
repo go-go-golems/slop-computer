@@ -411,6 +411,20 @@ The cheaper interim step is the same snippet as `scripts/dev-login.sh <server-ur
 
 With `own: true`, a page may create a document under `messages/` if it has `write` level, and may update or delete it only if the document's creator (the commit's `by`, which slop already records) is the viewer. The owner and the actor are unaffected. Open points: whether "creator" is the first writer or a stored field, what a delete-and-recreate by another person means, and how `slop explain can` reports it.
 
+### 5.2 What the SLOP3-032 agents added (2026-12-01)
+
+Four Pi agents built three apps each from these pages (design doc 02, section 13). Their transcripts and friction logs bear on Table 7 as follows; "done" means commit `165e0da5` on PR #63.
+
+| # | Status after SLOP3-032 | Evidence |
+| --- | --- | --- |
+| 1 | Done: the playbook is published and `building-apps` links it (`78a354ef`); `AGENT.md` now points at `slop help` and the playbook (`165e0da5`). | Two of four agents never opened the playbook; one read the `building-apps` paragraph that links it and did not follow it. Nothing in `AGENT.md` mentioned `slop help`. |
+| 2 | Partly done: a table of the host-test helpers in the playbook's step 8. The 30-line skeleton and the agent HTTP endpoints are not written. | Three of four agents looked the helpers up in `pkg/host/harness_test.go`; one used `h.call` where `h.fail` was needed. |
+| 5 | Still open, and confirmed: all four agents scripted or worked around the local CLI login. A second person cannot log in without `slop people role … member` first, because a pending person cannot approve a device; the playbook now says so. | D lost about 25 minutes to a second login that waited until a 420 s timeout. |
+| 6 | Still open, and the largest remaining cost: each agent wrote its own browser driver. | A about 40 minutes over three apps; C about half its e2e time. |
+| 8 | Extended: `capability-db` now says that `write: "admin"` lets admins' and the owner's pages write; `capability-agent` says that `agent` is a page capability. | B's `write: "admin"` rules failed "no direct writes" in two apps; A spent about 15 minutes before finding that `agent` is page-only. |
+| 13 | Unchanged; SLOP3-033 designs `use('agent')` for actors. When it lands, the new sentence in `capability-agent` must change with it. | A's three apps run the model in the page because an actor could not. |
+| new | Done: playbook pitfalls for `pkill -f` matching its own shell, the `guests_per_hour` quota in browser runs, and `[hidden]` overridden by a class's `display`. | C and D (`pkill`), B (`429`), A and D (`hidden`). |
+
 ## 6. Open questions
 
 1. **Is a 17-minute build representative?** The brief did the discovery. A second build of a comparable app with a one-line prompt and the playbook as the only pointer would measure how much the playbook replaces; it is the natural test of section 4.

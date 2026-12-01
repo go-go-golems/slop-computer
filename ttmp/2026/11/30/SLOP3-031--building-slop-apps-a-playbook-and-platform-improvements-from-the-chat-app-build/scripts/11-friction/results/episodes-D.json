@@ -1,0 +1,54 @@
+[
+{
+  "end_turn": 105,
+  "episode": 1,
+  "failures": 6,
+  "idle_min": 0,
+  "instruction": "Task 1 of 3.\n\n# Task: a poll app\n\nBuild a poll app for slop, in `apps/poll`. An admin makes an invite link to\na poll roo",
+  "session_id": "run",
+  "start_turn": 1,
+  "tool_calls": 121,
+  "top_tools": "bash:102 write:12 edit:4 read:3",
+  "unknown_outcomes": 0,
+  "wall_min": 24
+}
+, {
+  "end_turn": 164,
+  "episode": 2,
+  "failures": 2,
+  "idle_min": 0,
+  "instruction": "Task 2 of 3.\n\n# Task: a Q\u0026A queue\n\nBuild a Q\u0026A queue for slop, in `apps/qa`, for a talk or a meeting. An admin\nmakes an ",
+  "session_id": "run",
+  "start_turn": 106,
+  "tool_calls": 59,
+  "top_tools": "bash:43 write:11 read:5",
+  "unknown_outcomes": 0,
+  "wall_min": 24
+}
+, {
+  "end_turn": 199,
+  "episode": 3,
+  "failures": 1,
+  "idle_min": 0,
+  "instruction": "Task 3 of 3.\n\n# Task: a shared board\n\nBuild a shared board for slop, in `apps/board`. An admin makes an invite\nlink to a",
+  "session_id": "run",
+  "start_turn": 165,
+  "tool_calls": 35,
+  "top_tools": "bash:22 write:11 read:2",
+  "unknown_outcomes": 0,
+  "wall_min": 10
+}
+, {
+  "end_turn": null,
+  "episode": 4,
+  "failures": 0,
+  "idle_min": 0,
+  "instruction": "Task 4 of 4: what an acceptance suite found, and your friction summary. Do not change or commit any app code in this tas",
+  "session_id": "run",
+  "start_turn": 200,
+  "tool_calls": 3,
+  "top_tools": "bash:3",
+  "unknown_outcomes": 0,
+  "wall_min": 1
+}
+]

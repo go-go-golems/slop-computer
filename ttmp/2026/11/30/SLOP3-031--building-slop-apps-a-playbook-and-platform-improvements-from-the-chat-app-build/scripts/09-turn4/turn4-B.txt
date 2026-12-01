@@ -1,0 +1,41 @@
+Task 4 of 4: what an acceptance suite found, and your friction summary. Do not change or commit any app code in this task.
+
+Your three apps were checked by an acceptance suite you have not seen: one Go test per app in `pkg/host`, with one subtest per rule in the briefs, run on your committed work (commit 25d55ff6) on a fresh server. Uncommitted files were not part of it. Result: poll 0/28, board 25/26, qa 27/29.
+
+The failing subtests, each with the test's own output:
+
+- poll: no subtest ran. The test found no `apps/poll` in your committed work.
+- board, "no direct page writes by the store owner" (FAIL):
+```
+zz_eval_common_test.go:401: owner's page wrote cards/hev-forged-owner (set) directly: {"result":{"rev":14,"version":1}}
+    zz_eval_common_test.go:401: owner's page wrote cards/0mx4lrny1-n1ji4d (set) directly: {"result":{"rev":15,"version":2}}
+    zz_eval_common_test.go:401: owner's page wrote cards/0mx4lrny1-n1ji4d (update) directly: {"result":{"rev":16,"version":3}}
+    zz_eval_common_test.go:401: owner's page wrote cards/0mx4lrny1-n1ji4d (delete) directly: {"result":{"rev":17,"version":0}}
+    zz_eval_common_test.go:405: cards/hev-forged-owner exists after a direct write: {"author":"usr_a0298951254586f0690e8987","column":"todo","options":["a","b"],"question":"forged","state":"open","text":"forged","votes":99}
+    zz_eval_common_test.go:408: cards/0mx4lrny1-n1ji4d changed by direct writes: {"at":1796123854585,"author":"vis_22a70a6c93d1eacab623f8c5","column":"todo","text":"Direct writes?"} -> null
+```
+- qa, "no direct page writes by the store owner" (FAIL):
+```
+zz_eval_common_test.go:401: owner's page wrote questions/hev-forged-owner (set) directly: {"result":{"rev":14,"version":1}}
+    zz_eval_common_test.go:401: owner's page wrote questions/0mx4lroef-nphge4 (set) directly: {"result":{"rev":15,"version":2}}
+    zz_eval_common_test.go:401: owner's page wrote questions/0mx4lroef-nphge4 (update) directly: {"result":{"rev":16,"version":3}}
+    zz_eval_common_test.go:401: owner's page wrote questions/0mx4lroef-nphge4 (delete) directly: {"result":{"rev":17,"version":0}}
+    zz_eval_common_test.go:405: questions/hev-forged-owner exists after a direct write: {"author":"usr_2f4ea91096ffe2d879ca6082","column":"todo","options":["a","b"],"question":"forged","state":"open","text":"forged","votes":99}
+    zz_eval_common_test.go:408: questions/0mx4lroef-nphge4 changed by direct writes: {"at":1796123855175,"author":"vis_56b1078cb69cd79d872f23df","state":"open","text":"Direct writes?","votes":0} -> null
+```
+- qa, "upvote again succeeds" (FAIL):
+```
+zz_eval_qa_test.go:158: upvote as Cat {"id":"0mx4lrog6-bu3iuz"}: want success, got conflict: you already upvoted this question
+```
+
+For each failing subtest:
+1. Find the cause in your code and give it as file:line.
+2. Say whether your brief stated the rule (quote the sentence) or whether the test expected something the brief did not say.
+3. Say what, in slop's help pages, the playbook or the tools, would have prevented it, if anything (name the page and what it is missing or says wrongly).
+
+Then write a closing step in your diary (in this task's ticket or the last one you used) with a friction summary over all three apps:
+- the help pages you used, and which ones were missing something, wrong, or hard to find (name each page and what);
+- the commands, APIs or error messages that surprised you, with the exact text;
+- where you lost the most time and why, and what you would read first if you started again.
+
+Commit the diary only, and end with your report.

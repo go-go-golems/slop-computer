@@ -1,0 +1,157 @@
+[
+{
+  "byCategory": {
+    "missing-file": 1,
+    "nonzero-exit": 13,
+    "partial-success": 3,
+    "timeout": 1
+  },
+  "failures": [
+    {
+      "category": "partial-success",
+      "command": "",
+      "detail": "payload delivered despite non-zero exit",
+      "session_id": "run",
+      "tool": "edit",
+      "turn": 26
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "~/work/pkg/host/qa_test.go",
+      "detail": "",
+      "session_id": "run",
+      "tool": "edit",
+      "turn": 50
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "which devctl \u0026\u0026 devctl --help 2\u003e\u00261 | head -30",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 59
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "ls /opt/bin 2\u003e/dev/null; compgen -c | grep -i devctl; ls ~/bin 2\u003e/dev/null",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 60
+    },
+    {
+      "category": "timeout",
+      "command": "cd ~/work \u0026\u0026 LINK=$(grep '^url:' /tmp/invite2.out | awk '{print $2}') \u0026\u0026 NODE_PATH=/opt/pw/node_modules node ttmp/2026/1",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 90
+    },
+    {
+      "category": "partial-success",
+      "command": "~/work/ttmp/2026/12/01/SLOP3-032-C--three-slop-apps-poll-shared-board-q-a-queue/scripts/01-qa-e2e/e2e.js",
+      "detail": "payload delivered despite non-zero exit",
+      "session_id": "run",
+      "tool": "edit",
+      "turn": 94
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "pkill -f \"slop serve\" || true; sleep 1; cd ~/work \u0026\u0026 bash ttmp/2026/12/01/SLOP3-032-C--three-slop-apps-poll-shared-board",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 99
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "pkill -f \"slop serve\" || true; sleep 1; cd ~/work \u0026\u0026 nohup bash ttmp/2026/12/01/SLOP3-032-C--three-slop-apps-poll-shared",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 102
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "pkill -f \"slop-e2e-bin\" 2\u003e/dev/null; pkill -f \"qa-e2e-data\" 2\u003e/dev/null; sleep 1; cd ~/work \u0026\u0026 nohup bash ttmp/2026/12/0",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 105
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "cat /tmp/run-qa-e2e.log 2\u003e/dev/null; ls ~/work/slop-e2e-bin 2\u003e/dev/null",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 106
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "~/work/apps/qa/test/render.test.js",
+      "detail": "",
+      "session_id": "run",
+      "tool": "edit",
+      "turn": 156
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "~/work/apps/qa/test/render.test.js",
+      "detail": "",
+      "session_id": "run",
+      "tool": "edit",
+      "turn": 158
+    },
+    {
+      "category": "partial-success",
+      "command": "~/work/ttmp/2026/12/01/SLOP3-032-C--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md",
+      "detail": "payload delivered despite non-zero exit",
+      "session_id": "run",
+      "tool": "edit",
+      "turn": 171
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "cd ~/work \u0026\u0026 export SLOP_SERVER=http://slop.localhost:18300 \u0026\u0026 /tmp/slop call hall queue '{}' | head -20 \u0026\u0026 /tmp/slop ca",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 182
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "pkill -f 'slop-e2e-b[i]n' 2\u003e/dev/null; sleep 1; rm -rf /tmp/qa-e2e-data /tmp/slop-e2e-bin; cd ~/work \u0026\u0026 git log --onelin",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 194
+    },
+    {
+      "category": "missing-file",
+      "command": "sleep 110; cat /tmp/run-poll-e2e.log",
+      "detail": "/tmp/run-poll-e2e.log",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 255
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "~/work/apps/board/test/board.test.js",
+      "detail": "",
+      "session_id": "run",
+      "tool": "edit",
+      "turn": 292
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "sleep 115; cat /tmp/run-board-e2e.log 2\u003e/dev/null",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 306
+    }
+  ],
+  "total": 18
+}
+]

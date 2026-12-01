@@ -1,0 +1,84 @@
+[
+{
+  "byCategory": {
+    "nonzero-exit": 5,
+    "partial-success": 3,
+    "timeout": 1
+  },
+  "failures": [
+    {
+      "category": "partial-success",
+      "command": "cd ~/work \u0026\u0026 grep -n \"namedlg\" -A6 apps/chat/index.html | head -20; grep -n \"namedlg\" apps/chat/style.css",
+      "detail": "payload delivered despite non-zero exit",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 41
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "pkill -f \"keep.sh\" ; pkill -f \"poll-e2e/slop serve\" ; sleep 1; (nohup bash /home/agent/keep.sh /home/agent/work /home/ag",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 54
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "pkill -f \"poll-e2e/slop serve\"; sleep 1; pkill -f \"keep.sh\"; sleep 1; cd ~/work \u0026\u0026 bash ttmp/2026/12/01/SLOP3-032-D--thr",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 64
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "cd ~/work \u0026\u0026 cat \u003e\u003e ttmp/2026/12/01/SLOP3-032-D--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diery.md \u003c\u003c'EO",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 83
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "cd ~/work \u0026\u0026 cat \u003e\u003e ttmp/2026/12/01/SLOP3-032-D--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md \u003c\u003c'EO",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 84
+    },
+    {
+      "category": "partial-success",
+      "command": "tail -20 /home/agent/gotest.log; grep -c \"^FAIL\" /home/agent/gotest.log",
+      "detail": "payload delivered despite non-zero exit",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 86
+    },
+    {
+      "category": "timeout",
+      "command": "cd ~/work \u0026\u0026 python3 - \u003c\u003c'EOF'\np='ttmp/2026/12/01/SLOP3-032-D--three-slop-apps-poll-shared-board-q-a-queue/scripts/05-qa",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 141
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "cd ~/work \u0026\u0026 cat \u003e\u003e ttmp/2026/12/01/SLOP3-032-D--three-slop-apps-poll-shared-board-q-a-queue/reference/01-diary.md \u003c\u003c'EO",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 154
+    },
+    {
+      "category": "partial-success",
+      "command": "grep -c \"exit=\" /home/agent/gotest3.log; tail -3 /home/agent/gotest3.log; grep -c \"^FAIL\" /home/agent/gotest3.log",
+      "detail": "payload delivered despite non-zero exit",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 191
+    }
+  ],
+  "total": 9
+}
+]

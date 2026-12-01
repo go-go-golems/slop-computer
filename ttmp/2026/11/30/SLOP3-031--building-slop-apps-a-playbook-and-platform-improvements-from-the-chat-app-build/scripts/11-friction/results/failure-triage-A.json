@@ -1,0 +1,50 @@
+[
+{
+  "byCategory": {
+    "nonzero-exit": 5
+  },
+  "failures": [
+    {
+      "category": "nonzero-exit",
+      "command": "cd ~/work \u0026\u0026 pkill -f \"slop serve --local\" ; pkill -f \"go run -tags sqlite_fts5 ./cmd/slop\" ; sleep 1; curl -s -o /dev/n",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 86
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "cd ~/work \u0026\u0026 pkill -f \"slop serve --local\" ; pkill -f \"go run -tags sqlite_fts5 ./cmd/slop\" ; sleep 1; rm -rf /tmp/poll-",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 92
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "/home/agent/work/apps/board/index.html",
+      "detail": "",
+      "session_id": "run",
+      "tool": "edit",
+      "turn": 106
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "cd ~/work \u0026\u0026 pkill -f \"slop serve --local\"; pkill -f \"go run -tags sqlite_fts5 ./cmd/slop\"; sleep 1; rm -rf /tmp/board-d",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 136
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "cd ~/work \u0026\u0026 pkill -f \"slop serve --local\"; pkill -f \"go run -tags sqlite_fts5 ./cmd/slop\"; sleep 1; rm -rf /tmp/qa-data",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 168
+    }
+  ],
+  "total": 5
+}
+]

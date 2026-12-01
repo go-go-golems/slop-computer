@@ -1,0 +1,139 @@
+[
+{
+  "byCategory": {
+    "nonzero-exit": 12,
+    "partial-success": 4
+  },
+  "failures": [
+    {
+      "category": "partial-success",
+      "command": "cd ~/work \u0026\u0026 sed -n 1,60p scripts/deploy-apps.sh; grep -n \"chat\\|pinboard\" scripts/deploy-apps.sh",
+      "detail": "payload delivered despite non-zero exit",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 15
+    },
+    {
+      "category": "partial-success",
+      "command": "cd ~/work \u0026\u0026 grep -n \"run-local\" -A5 Makefile | head -20; ls slop 2\u003e/dev/null; ls bin 2\u003e/dev/null",
+      "detail": "payload delivered despite non-zero exit",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 51
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "pkill -f \"slop serve\" ; sleep 1; cd ~/work \u0026\u0026 rm -rf data \u0026\u0026 (GOWORK=off ./slop serve --local --admin-email admin@exampl",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 58
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "sleep 3; tail -5 /tmp/slop.log; curl -s http://slop.localhost:18300/ -o /dev/null -w '%{http_code}\\n'",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 59
+    },
+    {
+      "category": "partial-success",
+      "command": "grep localhost /etc/hosts; curl -s -H 'Host: slop.localhost' http://127.0.0.1:18300/ -o /dev/null -w '%{http_code}\\n'",
+      "detail": "payload delivered despite non-zero exit",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 60
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "cd ~/work \u0026\u0026 sed -i \"s/('Bea ' + Math.floor(Math.random()\\*1e6))/('Bea ' + Math.floor(Math.random()*1e6))/; s/('Cy ' + M",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 106
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "cd ~/work \u0026\u0026 export SLOP_SERVER=http://slop.localhost:18300 \u0026\u0026 ./slop call wall add '{\"text\":\"from the cli\",\"column\":\"do",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 119
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "pkill -f \"slop serve\" ; true",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 120
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "apps/qa/qa.js",
+      "detail": "",
+      "session_id": "run",
+      "tool": "edit",
+      "turn": 135
+    },
+    {
+      "category": "partial-success",
+      "command": "cd ~/work \u0026\u0026 python3 - \u003c\u003c'EOF'\np='pkg/host/qa_test.go'\ns=open(p).read()\ns=s.replace('''\t// The moderator's agent session",
+      "detail": "payload delivered despite non-zero exit",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 150
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "pkg/host/qa_test.go",
+      "detail": "",
+      "session_id": "run",
+      "tool": "edit",
+      "turn": 174
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "cd ~/work \u0026\u0026 node --test apps/qa/test/qa.test.js apps/board/test/board.test.js 2\u003e\u00261 | grep -E \"^ℹ (tests|pass|fail)\" \u0026\u0026 ",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 319
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "cd ~/work \u0026\u0026 git status --short | head -3; ls apps/poll 2\u003e/dev/null",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 331
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "cd ~/work \u0026\u0026 node -e \"\nconst {createPolls} = require('./apps/poll/app.js');\nconst subs={}, data={};\nconst db={collection",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 351
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "cd ~/work \u0026\u0026 node ttmp/2026/12/01/SLOP3-032-B--three-slop-apps-poll-shared-board-q-a-queue/scripts/20-snap-live.js 'http",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 422
+    },
+    {
+      "category": "nonzero-exit",
+      "command": "sleep 1800; cd ~/work \u0026\u0026 export SLOP_SERVER=http://slop.localhost:18300 \u0026\u0026 ./slop docs ls votes votes -o json | python3 ",
+      "detail": "",
+      "session_id": "run",
+      "tool": "bash",
+      "turn": 495
+    }
+  ],
+  "total": 16
+}
+]

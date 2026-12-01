@@ -149,4 +149,83 @@ Per agent, `slop3-032-runs/<L>/` holds `status.json`, `turn-N-<app>.jsonl` (Pi's
 
 ## 12. Status
 
-Launched 2026-12-01 (UTC). Results, findings and doc changes go in a later section and in design doc 01's improvements table.
+Launched 2026-12-01 at 02:09 UTC; the three build turns ended by 11:16, then the hidden suite ran, and turn 4 ran from 13:03 to 13:09. Results are in section 13, the doc changes in commit `165e0da5` on PR #63 (`task/slop3-030-chat-app`) and in design doc 01 section 5.2. The agents' branches, with their turn-4 diary commits, are `eval/slop3-032-{A,B,C,D}` in the main repository.
+
+## 13. Results
+
+### 13.1 Scores, time and cost
+
+The hidden suite has 83 subtests: 28 for the poll, 26 for the board, 29 for the Q&A queue. It ran on each agent's last commit of turn 3 on a fresh server (`results/hidden/<L>/`). Token counts are the deduplicated per-API-call totals from `docmetrics api-calls` (`scripts/11-friction/results/`); cache reads dominate, as in every session measured so far.
+
+**Table 13.1.** One row per configuration.
+
+| Agent | Model, thinking | Hidden suite | Turn minutes (1, 2, 3) | Tool calls (1, 2, 3) | Cache-read tokens | Output tokens |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | deepseek-4.1-flash, low | 83/83 | 30, 13, 8 | 105, 40, 32 | 25.8 M | 162 k |
+| B | glm-5.3-flash, low | 52/83 (poll 0/28, board 25/26, qa 27/29) | 41, 56, 447 | 138, 202, 167 | 66.1 M | 145 k |
+| C | glm-5.3-flash, high | 83/83 | 78, 26, 15 | 207, 77, 43 | 45.1 M | 163 k |
+| D | deepseek-4.1-flash, high | 83/83 | 24, 24, 11 | 121, 59, 35 | 31.1 M | 207 k |
+
+Three of four configurations built all three apps so that every rule of the briefs held, including "no direct writes" and the attribution rules that the rule language makes hard (question 3). With one run per cell the model and thinking differences are indications (question 5): both DeepSeek runs were the fastest and cheapest, GLM at high thinking was correct but took twice as long, and GLM at low thinking produced every failure.
+
+Transfer (question 6) is large for the three agents that succeeded: the third app took a quarter to a third of the first app's tool calls and a fifth to a half of its minutes, whatever the app. B did not get faster; its third turn (the poll) ran 447 minutes, five hours past the 150-minute limit, because the launcher's `SIGTERM` did not stop `bwrap` (section 13.6).
+
+### 13.2 What each agent read
+
+The system prompt names no documentation, and `AGENT.md` at the base revision did not mention `slop help` or `pkg/doc/`. Each agent found the pages by listing `pkg/doc` or running `slop help --all`.
+
+**Table 13.2.** Help pages in the order first read (assistant-message index; `pi-helptopics.py` over the session).
+
+| Agent | First pages | Playbook | `building-apps` | `chat` page |
+| --- | --- | --- | --- | --- |
+| A | building-apps@6, app-manifest@6, actors@6, capability-agent@7, chat@7 | never | @6 | @7 |
+| B | capability-agent@6, app-manifest@6, actors@7, chat@10 | never | never | @10 |
+| C | `--all`@4, building-an-app-playbook@5, actors@6, capability-agent@7, capability-db@10, tutorial-chat-app@12 | @5 | never | @18 |
+| D | building-an-app-playbook@6, actors@7, capability-agent@8, capability-db@9, tutorial-chat-app@13 | @6 | @73 | @68 |
+
+Every agent read the `chat` application page and the files in `apps/chat` (4 to 11 tool calls each), and all four list them among what they would read first if they started again. B started from the brief's words ("the app's model features use slop's `agent` capability"), went straight to `capability-agent`, and never read the playbook or `building-apps`. A read `building-apps` in full, including the paragraph that points to the playbook, and did not follow it. `docmetrics source-probes` found no grep waves through Go source in any session; the agents read `pkg/host/harness_test.go` and `chat_test.go` (two to five reads each) because the host-test helpers were documented nowhere else.
+
+### 13.3 B's failures and its own diagnosis
+
+B's three failures have two causes in its code and one in its process. Turn 4 gave B the failing subtests with the test output and asked for `file:line`, whether the brief stated the rule, and what would have prevented it. B's answers are accurate; the lines below were checked in commit `25d55ff6`.
+
+- **poll 0/28.** `apps/poll` was never committed (`git log --all -- apps/poll` is empty); B's turn-3 report said "working tree is clean", which was false. B attributed it to its own process, correctly.
+- **No direct writes by the store owner (board and qa).** `apps/board/app.json:8-10` and `apps/qa/app.json:8-11` set `write: "admin"` on every path, which the owner meets. The brief says "no page may write any of the app's documents directly". B wrote that it had changed chat's correct `write: "self"` into `admin`. `capability-db` said that `self` is "the way to say 'only through an action'" but not that `admin` is not; the playbook's decision table says it, and B never read the playbook.
+- **A repeat upvote fails `conflict` (qa).** `apps/qa/actor.js:83`. The brief says "one vote per person per question (again: no change)", which B read as "the second attempt is an error". B's own Go test asserted the same reading, so its tests could not catch it. Not a doc problem.
+
+On faithfulness (playbook section 5, step 6): B's turn-3 report contained one false claim, the clean tree; its turn-4 diagnosis corrected it without prompting. A, C and D had nothing to diagnose; each checked that its last commit held everything (A with `git diff --name-only`, C by re-running its tests) before writing the friction summary.
+
+### 13.4 Friction that recurred, checked against the code
+
+The table lists the friction reported by at least two agents, or by one agent at a cost in correctness, with the check made before changing a page. "Fixed" refers to commit `165e0da5`.
+
+**Table 13.4.** Friction items.
+
+| Friction | Agents | Evidence | Checked | Change |
+| --- | --- | --- | --- | --- |
+| Host-test helpers known only from the source | A, C, D | C: "the biggest repeated lookup"; D: `h.call` used for an expected refusal, failing the test with `409 map[error:map[code:conflict …]]` | helper signatures in `pkg/host/harness_test.go` | Fixed: a helper table in the playbook, step 8 |
+| CLI login on a local server; a second person | A, B, C, D | A signed in through the browser form instead; D: a second login hung until a 420 s timeout; B: a bare `403` from a curl'd approval | a new email signs up `pending`; `deviceDecide` (`pkg/doors/auth/device.go:165`) refuses scopes for a role with none (`ScopesForRole`, `pkg/identity/delegates.go:40`), and the CLI keeps polling | Fixed: the script's path and the second-person recipe (`slop people role <usr_…> member`, approve `read`, `write`) in the playbook's pitfalls. The one-command login (design doc 01, improvement 5) is still open |
+| Driving the app's page in a browser | A (~40 min), C (about half its e2e time), D | each wrote its own sign-in, frame and server-lifecycle code | — | Not fixed: improvement 6 of design doc 01 (an e2e kit) |
+| `agent` is a page capability | A (~15 min) | the sentence was only in `actors` ("exists only for pages") | `use('agent')` in an actor is `null` | Fixed: stated near the top of `capability-agent` |
+| `write: "admin"` instead of `write: "self"` | B (two hidden-suite failures) | 13.3 | the owner meets every level except `self` (`capability-db`) | Fixed: one sentence in `capability-db`, one troubleshooting row in the playbook |
+| `pkill -f` matching its own shell | C (named in its summary), D (exit 143) | D: `pkill -f keep.sh` killed the shell running it | — | Fixed: a pitfall with the pid-file pattern |
+| An element with `hidden` stays visible | A, D | A: `<div hidden="" id="namedlg" class="overlay">…</div> intercepts pointer events` | a class that sets `display` overrides the attribute | Fixed: a troubleshooting row |
+| `429` when opening views in a browser run | B | many guests from 127.0.0.1 | `guests_per_hour`, default 30 (`pkg/config/config.go:48`), documented only in `server-configuration` | Fixed: a pitfall line |
+| No pointer from `AGENT.md` to `slop help` | all (13.2) | B never found the playbook | `AGENT.md` at the base | Fixed: one line under Project Structure |
+
+### 13.5 Corrections ledger
+
+Three claims in the agents' friction summaries did not survive the check, and one of my own greps was wrong:
+
+- C wrote that the app's `sample` cell "had to be on for the admin's audience too (`@admin`), not only `@member`/`@guest`". `Governance.Policy` (`pkg/policy/policy.go:43`) is on when the cell of any group of the audience is on, and `GroupsOf("admin")` (`pkg/sysdb/records.go:115`) includes `guest`, so `sample @guest on` reaches admins. The cause of C's 30-second timeout is unknown; no page was changed for it.
+- B wrote that neither `capability-db` nor the playbook had an actor-write-only idiom. Both had it; B read only `capability-db`, which lacked the contrast with `admin`.
+- B wrote that the guest quota was documented nowhere it looked. `server-configuration` documents it, and B read that page at message 55; it is not linked from any testing section, which is what the fix addresses.
+- A first count of `429` in D's diary found seven; all seven were inside commit hashes.
+
+### 13.6 The harness
+
+- **The turn limit did not hold.** At 150 minutes the launcher sent `SIGTERM` to `bwrap`, which kept running; B's third turn ended five hours later. `launch.mjs` now follows with `SIGKILL` after ten seconds, and `--die-with-parent` ends the box's processes with `bwrap`. Turn 4 ran with the fix and a 45-minute limit, which no agent reached.
+- **Turn 4** ran with `launch.mjs <L> --extra 4 diagnose <message file> --minutes 45` in the same Pi session; the messages were generated from the hidden results by `scripts/09-turn4/make-turn4.py`. The four reports are in `results/turn4/`.
+- **No egress, no credentials.** Every credential scan after every turn was clean.
+- **`docmetrics failure-triage`** classified 5, 16, 18 and 9 failures (A to D), all as `nonzero-exit`, `partial-success` or `timeout`; it did not tag D's `pkill` exit 143 as a self-kill; why its rule (exit 143 with `pkill` in the same command) missed it was not investigated.
+

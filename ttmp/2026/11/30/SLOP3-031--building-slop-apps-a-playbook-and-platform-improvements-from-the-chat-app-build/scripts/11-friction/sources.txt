@@ -1,0 +1,4 @@
+/home/manuel/code/wesen/slop-worktrees/slop3-032-runs/A/home/.pi/sessions/2026-12-01T02-09-48-970Z_run.jsonl
+/home/manuel/code/wesen/slop-worktrees/slop3-032-runs/B/home/.pi/sessions/2026-12-01T02-09-49-066Z_run.jsonl
+/home/manuel/code/wesen/slop-worktrees/slop3-032-runs/C/home/.pi/sessions/2026-12-01T02-09-49-205Z_run.jsonl
+/home/manuel/code/wesen/slop-worktrees/slop3-032-runs/D/home/.pi/sessions/2026-12-01T02-09-49-492Z_run.jsonl

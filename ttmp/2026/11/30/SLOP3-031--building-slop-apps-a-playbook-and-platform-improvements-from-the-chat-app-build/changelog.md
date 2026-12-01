@@ -7,3 +7,12 @@
 ## 2026-11-30
 
 Analysed the SLOP3-030 chat-app build (go-minitrace + tool-call extraction, scripts/01-06); design doc sections 3-6 written (findings, playbook, 15 ranked improvements, open questions); playbook drafted as Glazed help page playbooks/01-building-an-app-playbook.md (slug building-an-app-playbook).
+
+## 2026-12-01
+
+SLOP3-032 finished: turn 4 (self-diagnosis, friction summaries), docmetrics over the four Pi sessions, friction claims checked against the code; results in design doc 02 section 13, doc 01 section 5.2; doc fixes 165e0da5 on PR #63; launcher SIGKILL fix
+
+### Related Files
+
+- /home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-031--building-slop-apps-a-playbook-and-platform-improvements-from-the-chat-app-build/design-doc/02-four-pi-agents-build-three-apps-from-the-docs-the-slop3-032-experiment.md — Section 13, the results
+- /home/manuel/code/wesen/slop-computer/ttmp/2026/11/30/SLOP3-031--building-slop-apps-a-playbook-and-platform-improvements-from-the-chat-app-build/scripts/07-eval-harness/launch.mjs — --extra turn and the SIGKILL after SIGTERM

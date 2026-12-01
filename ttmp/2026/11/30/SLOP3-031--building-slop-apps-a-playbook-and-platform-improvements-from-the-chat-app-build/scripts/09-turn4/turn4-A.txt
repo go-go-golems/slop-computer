@@ -1,0 +1,12 @@
+Task 4 of 4: what an acceptance suite found, and your friction summary. Do not change or commit any app code in this task.
+
+Your three apps were checked by an acceptance suite you have not seen: one Go test per app in `pkg/host`, with one subtest per rule in the briefs, run on your committed work (commit 5922534a) on a fresh server. Uncommitted files were not part of it. Result: poll 28/28, board 26/26, qa 29/29.
+
+Every subtest passed: there is nothing to diagnose.
+
+Then write a closing step in your diary (in this task's ticket or the last one you used) with a friction summary over all three apps:
+- the help pages you used, and which ones were missing something, wrong, or hard to find (name each page and what);
+- the commands, APIs or error messages that surprised you, with the exact text;
+- where you lost the most time and why, and what you would read first if you started again.
+
+Commit the diary only, and end with your report.
