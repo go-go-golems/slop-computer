@@ -168,7 +168,7 @@ The hidden suite has 83 subtests: 28 for the poll, 26 for the board, 29 for the 
 
 Three of four configurations built all three apps so that every rule of the briefs held, including "no direct writes" and the attribution rules that the rule language makes hard (question 3). With one run per cell the model and thinking differences are indications (question 5): both DeepSeek runs were the fastest and cheapest, GLM at high thinking was correct but took twice as long, and GLM at low thinking produced every failure.
 
-Transfer (question 6) is large for the three agents that succeeded: the third app took a quarter to a third of the first app's tool calls and a fifth to a half of its minutes, whatever the app. B did not get faster; its third turn (the poll) ran 447 minutes, five hours past the 150-minute limit, because the launcher's `SIGTERM` did not stop `bwrap` (section 13.6).
+Transfer (question 6) is large for the three agents that succeeded: the third app took a fifth to a third of the first app's tool calls (32/105, 43/207, 35/121) and a fifth to a half of its minutes, whatever the app. B did not get faster; its third turn (the poll) ran 447 minutes, five hours past the 150-minute limit, because the launcher's `SIGTERM` did not stop `bwrap` (section 13.6).
 
 ### 13.2 What each agent read
 
