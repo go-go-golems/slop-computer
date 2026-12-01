@@ -1,0 +1,26 @@
+Score @N@ documents against a rubric. Work only from the files in @DIR@ and
+the source tree at @CODE@ (read-only: the code the documents' authors read).
+The dependencies' source is in the Go module cache, read-only:
+/home/manuel/go/pkg/mod/github.com/go-go-golems/pinocchio@v0.11.20-0.20261123025511-c76512406646,
+/home/manuel/go/pkg/mod/github.com/go-go-golems/geppetto@v0.14.3,
+/home/manuel/go/pkg/mod/github.com/go-go-golems/sessionstream@v0.1.2,
+/home/manuel/go/pkg/mod/github.com/go-go-golems/go-go-goja@v0.10.8-0.20261108231830-9d7ede7027c7 and
+/home/manuel/go/pkg/mod/github.com/evanw/esbuild@v0.25.12.
+Do not open any other files or repositories, do not use git, and do not
+search for where the documents came from.
+
+@DIR@ contains:
+- `RUBRIC.md`: the scoring rubric and output format. Read it first and follow it exactly.
+- `specs/`: the purpose of the feature the documents design, with its coverage checklist.
+- `docs/doc-01.md` …: the documents. Several describe the same feature.
+
+Read every document in full. Check the E1 claims in the source tree (grep,
+sed, reading the files). For every count, quote the passages you counted.
+Before you finish, check by script that every quote occurs verbatim in its
+document (ignoring whitespace) and fix any that do not. Apply the same
+conventions to all documents and state them.
+
+Write the JSON array to @DIR@/scores.json. Reply with a compact table (doc,
+E1_correct/E1_checked, E2, K1 decided/mentioned/missing, Q1–Q4, R1–R5, R6,
+R7, over_engineering, score), your counting conventions, and one sentence on
+each document you found hard to score.
