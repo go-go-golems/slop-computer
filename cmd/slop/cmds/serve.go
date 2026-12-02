@@ -3,9 +3,11 @@ package cmds
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 
 	"github.com/spf13/cobra"
@@ -16,7 +18,7 @@ import (
 )
 
 func serveCmd() *cobra.Command {
-	var cfgPath, listen, data, llmBackend string
+	var cfgPath, listen, data, llmBackend, pidfile string
 	var local, test bool
 	var admins []string
 	cmd := &cobra.Command{
@@ -48,7 +50,7 @@ func serveCmd() *cobra.Command {
 				cfg.LLM = "fake"
 			}
 			cfg.Defaults()
-			return runServer(cmd.Context(), cfg)
+			return runServer(cmd.Context(), cfg, pidfile)
 		},
 	}
 	cmd.Flags().StringVar(&cfgPath, "config", "", "slop.yaml")
@@ -57,11 +59,17 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&local, "local", false, "local sign-in form instead of OIDC (development)")
 	cmd.Flags().BoolVar(&test, "test", false, "test mode: the fake LLM unless --llm is given")
 	cmd.Flags().StringArrayVar(&admins, "admin-email", nil, "an email that becomes admin when it signs in (repeatable)")
+	cmd.Flags().StringVar(&pidfile, "pidfile", "", "write the server's PID to this file once the port is bound; removed when the server exits")
 	cmd.Flags().StringVar(&llmBackend, "llm", "", "model backend for sample: pi (Pi's models through Geppetto, from ~/.pi/agent) or fake (default: off)")
 	return cmd
 }
 
-func runServer(parent context.Context, cfg *config.Config) error {
+// runServer runs the server until SIGINT or SIGTERM. With pidfile set, it
+// writes the server's own PID there once the port is bound (the PID a shell
+// gets from $! is go run's or a wrapper's, and killing it leaves the server
+// running) and removes the file on exit. A second server that cannot bind
+// never touches the first one's file (SLOP3-037).
+func runServer(parent context.Context, cfg *config.Config, pidfile string) error {
 	if parent == nil {
 		parent = context.Background()
 	}
@@ -85,7 +93,18 @@ func runServer(parent context.Context, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
+	ln, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		return err
+	}
+	if pidfile != "" {
+		if err := os.WriteFile(pidfile, []byte(strconv.Itoa(os.Getpid())+"\n"), 0o644); err != nil {
+			_ = ln.Close()
+			return err
+		}
+		defer func() { _ = os.Remove(pidfile) }()
+	}
 	fmt.Fprintf(os.Stderr, "slop serving on %s\n  main    %s\n  live    %v\n  static  %v\n  sandbox *.%s\n",
 		cfg.Listen, cfg.MainURL(), cfg.Hosts.Live, cfg.Hosts.Static, cfg.Hosts.Sandbox)
-	return srv.ListenAndServe(ctx)
+	return srv.Serve(ctx, ln)
 }
