@@ -96,7 +96,7 @@ The twelve sessions ran from 15:21 to 17:53 UTC; every turn ended on its own (no
 | page-only `agent` | `use('agent')` in an `actor.js` at any commit | 0 | 0 | none measurable |
 | host-test helper table | reads of `pkg/host/harness_test.go` | 16 | 18 | 2 of 6 |
 | `pkill` pitfall | tool results with exit 143 | 7 (all G) | 12 (A 6, B 4, F 1, I 1) | 1 of 6 |
-| second-person sign-in | `auth login` runs that ended in a timeout | 0 | 3 (all J: an approval page with no Approve button, the pending-person case) | 0 of 6 |
+| second-person sign-in | `auth login` runs that ended in a timeout | 0 | 3 (all J: an approval page with no Approve button; **corrected (SLOP3-037):** J's script cut the user code at its first digit, `grep -o 'code=[A-Z-]*'`, so the page had no code to approve, not a pending person) | 0 of 6 |
 | `[hidden]` row | `intercepts pointer events` | 2 | 5 | 1 of 6 |
 | `guests_per_hour` | `429` in a tool result | 1 | 1 | none measurable |
 
@@ -108,7 +108,7 @@ By the criterion fixed in section 4 (the expected direction in at least five of 
 
 **The correctness gain is where the before arm failed.** DeepSeek was correct in both arms (249 of 249). GLM rose from 242 to 248: D (80) and G (79) protected their collections with `write: "admin"`, exactly SLOP3-032's agent B's error, and no after-arm agent did. One after-arm session lost a subtest that the docs do not touch: J's poll answers `conflict` for duplicate options where the brief says `invalid_argument`. Outside the suite, C (before) left a document at `poll`/`board`/`qa` and I (after) one at `room` admin-writable from a page; the suite checks only the named collections.
 
-**Warnings in a page do not change habits.** A read the playbook at its first message, wrote a `server.pid` as the pitfall recommends, and still ran `pkill -f "exe/slop"` six times, each killing its own shell (exit 143). J read the playbook, which has the second-person recipe, at its first message and still drove a pending person's approval page with Playwright until three 15–30 s timeouts. The host-test helper table did not reduce reads of the harness. These are the costs a tool removes and a page does not: a login command (design doc 01, improvement 5), a server lifecycle the agent does not script (`slop serve --pidfile`, or the e2e kit of improvement 6), and an exported test harness (improvement 10).
+**Warnings in a page do not change habits.** A read the playbook at its first message, wrote a `server.pid` as the pitfall recommends, and still ran `pkill -f "exe/slop"` six times, each killing its own shell (exit 143). J read the playbook, which has the second-person recipe, at its first message and still scripted the approval itself, scraping the user code with a pattern that drops digits, until three 15–30 s Playwright timeouts (first recorded here as the pending case; corrected in SLOP3-037's diary, step 3). The host-test helper table did not reduce reads of the harness. These are the costs a tool removes and a page does not: a login command (design doc 01, improvement 5), a server lifecycle the agent does not script (`slop serve --pidfile`, or the e2e kit of improvement 6), and an exported test harness (improvement 10).
 
 ### 6.4 Caveats
 

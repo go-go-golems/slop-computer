@@ -148,3 +148,74 @@ slop serve --local --test --data "$D" --pidfile "$D/server.pid" > "$D/serve.log"
 until [ -s "$D/server.pid" ]; do sleep 0.2; done
 kill "$(cat "$D/server.pid")"
 ```
+
+## Step 3: `slop auth login --local` (phase 2), and a correction to the "pending second person"
+
+The login command now approves its own device code when given `--local <email>`: it signs in through the server's local sign-in, reads the CSRF value and the role from `/auth/session`, posts the approval, and lets the existing polling loop collect the token. Every refusal becomes an immediate error. A test runs three real servers (open sign-up, sign-up by approval, no local sign-in), and a manual run with the built binary logged an admin and a second person in to one server in about two seconds each.
+
+Writing the test exposed an error in the record. I had accepted SLOP3-032 agent D's account that a second person "signs up `pending`" and repeated it in SLOP3-031 design doc 02, the playbook's pitfall, the vault report and this ticket's design. The code says otherwise: with the default `signup: open`, a new email becomes a member (`pkg/identity/people.go:85`). D's script had asked for `admin`, which a member may not approve. SLOP3-036's agent J, which I had filed as the same case, had cut the user code at its first digit. All of those records now carry the correction; the playbook's pitfall is rewritten in phase 3.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1.
+**Assistant interpretation:** Phase 2 of design doc 01.
+**Inferred user intent:** One command that logs any person in to a local server, failing loudly when it cannot.
+**Commit (code):** `32fa8e9a` — "slop auth login --local <email>: approve the device login through a local server's sign-in (SLOP3-037)" (on `task/slop3-030-chat-app`)
+
+### What I did
+
+- `cmd/slop/cmds/auth.go`: the `--local` flag; `approveLocally(server, code, email, scopes, days)` with a cookie-jar `http.Client` that does not follow redirects (`POST /auth/local`, `GET /auth/session`, `POST /device`); `redirectProblem(resp)` reads `problem=` from a redirect's `Location`; default scopes `identity.ScopesForRole(role)`; the success line names `client.CredentialsPath()`.
+- `cmd/slop/cmds/auth_test.go`: `TestAuthLoginLocal` with helpers `startServer` (runs `runServer` with `--pidfile` as the readiness signal), `loginLocal` (runs `authLoginCmd()` with `SLOP_CREDENTIALS` and `flagServer` set) and `savedScopes`.
+- Validation: `gofmt -l` empty; `go vet ./cmd/slop/cmds/` clean; `go test ./cmd/slop/cmds/` `ok … 12.943s`.
+- Manual run with the built binary: `slop serve --local --admin-email admin@example.com --pidfile …`, `slop auth login --local admin@example.com`, `slop auth status`, `SLOP_CREDENTIALS=…/bob.json slop auth login --local bob@example.com`, `kill "$(cat server.pid)"`.
+- Checked the second-person record: `git grep -i signup` in D's ticket (no setting, so `open`); D's `approve-device.sh` posts `scope=admin`; `pkg/config/config.go:169` defaults `Signup` to `open`; J's transcript: `CODE=$(grep -o 'code=[A-Z-]*' …)` and a logged `CODE=L`; `ids.UserCode` uses `BCDFGHJKLMNPQRSTVWXZ23456789`.
+- Corrected: this ticket's design doc (sections 1 and 3.1), SLOP3-031 design doc 02 (Table 13.4) and design doc 03 (Table 6.2 and 6.3), and the vault report (a correction callout in 9.2; vault commit `b3f8d60`).
+
+### Why
+
+- No server change: every endpoint the browser uses already exists, and `/auth/local` already lets anyone sign in as any email on a local server, so the CLI gains no capability.
+- The default scopes come from `identity.ScopesForRole`, the function the approval page uses for its pre-checked boxes, so the two cannot drift apart; `cmd/` may import `pkg/identity` (`internal/archtest/deps_test.go` restricts only `pkg/` packages).
+
+### What worked
+
+- The test: admin → `[read write admin]`; a new email on an open server → `[read write]` in its own file, the admin's file unchanged; a member with `--scopes read,write,admin` → `scopes must be chosen from: read, write` in under 15 s; on a `signup: approval` server a new email → the pending error with its `usr_…` id, then `people.role … member` with the admin's login, then `[read write]`; a server without `--local` → `has no local sign-in`.
+- The manual run: `Logged in to http://slop.localhost:18478 as admin with scopes [read write admin] (delegate dlg_b6ac…), saved in …/admin.json.` in 2.12 s; bob `[read write]` in `bob.json`; after `kill "$(cat server.pid)"`: `listening=0 pidfile=no`.
+
+### What didn't work
+
+- The first manual-run command was refused by a Claude Code safety check (`This command passes a shell -c script that runs rm …`), as an earlier `rm -rf $S/$L` had been (`Dangerous rm operation detected`). Rewritten without removal: a fresh `mktemp -d` directory under the scratchpad.
+- My design doc's description of the second-person failure was wrong (above). Found while choosing the test's expectations: the test for "a new email is pending" would have failed against an open-sign-up server.
+
+### What I learned
+
+- `signup: open` is the default, so on a test server a second person is a member. The hang came from the approval scripts, not from the role model.
+- An agent's diagnosis of a platform behaviour needs the same check as any other claim. I verified `ScopesForRole` in SLOP3-031 but not the premise that the person was pending.
+
+### What was tricky to build
+
+- Not following redirects. The sign-in answers 303 on success and on refusal (the refusal is `?problem=` in `Location`), and the approval answers 200 on success and 303 with `problem=` on refusal; following redirects would have hidden both refusals behind a 200 HTML page. The client returns the redirect itself (`CheckRedirect: http.ErrUseLastResponse`), and `redirectProblem` reads the query.
+- The cookie for `slop.localhost` is `slop_session` without `Secure` (`SecureCookies()` is true only for `https`), so a plain `cookiejar` keeps it; on an `https` server it would be `__Host-slop_session`, which a jar also keeps for `https` requests.
+
+### What warrants a second pair of eyes
+
+- `--local` signs in with the email's local part as the display name for a new person, as SLOP3-027's script did; an existing person keeps their name.
+- The login still sleeps 2 s before its first poll; a `--local` login could poll at once. Left as is: 2 s per login is small next to a test, and the loop is shared.
+
+### What should be done in the future
+
+- Phase 3: rewrite the playbook's pitfalls around the two commands.
+
+### Code review instructions
+
+- `cmd/slop/cmds/auth.go`: `approveLocally`, `redirectProblem`, the `--local` branch in `authLoginCmd`.
+- `GOWORK=off go test -tags sqlite_fts5 -count=1 -run TestAuthLoginLocal ./cmd/slop/cmds/`
+
+### Technical details
+
+```bash
+slop serve --local --admin-email admin@example.com --data "$D" --pidfile "$D/server.pid" &
+until [ -s "$D/server.pid" ]; do sleep 0.2; done
+SLOP_CREDENTIALS="$D/admin.json" slop auth login --local admin@example.com --server http://slop.localhost:18300
+SLOP_CREDENTIALS="$D/bob.json"   slop auth login --local bob@example.com   --server http://slop.localhost:18300
+kill "$(cat "$D/server.pid")"
+```
