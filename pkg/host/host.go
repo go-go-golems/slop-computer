@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -283,8 +284,11 @@ func (s *Server) mainRoutes(m *http.ServeMux) {
 }
 
 // ListenAndServe runs the server until ctx ends.
-func (s *Server) ListenAndServe(ctx context.Context) error {
-	srv := &http.Server{Addr: s.Cfg.Listen, Handler: s, ReadHeaderTimeout: 10 * time.Second}
+// Serve serves on ln, a listener the caller bound, until ctx ends.
+// slop serve binds first so that it can write --pidfile once the port is
+// bound (SLOP3-037).
+func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
+	srv := &http.Server{Handler: s, ReadHeaderTimeout: 10 * time.Second}
 	if s.Env.Eval != nil {
 		c := s.Env.Eval.Config()
 		for _, w := range jseval.Warnings(c.Workers, c.MemoryMB) {
@@ -338,7 +342,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 			s.Env.Eval.Close() // after the requests: their programs ended with them
 		}
 	}()
-	err := srv.ListenAndServe()
+	err := srv.Serve(ln)
 	if err == http.ErrServerClosed {
 		return nil
 	}

@@ -1,0 +1,15 @@
+{
+  "title": "Chat",
+  "type": "chat",
+  "page": "index.html",
+  "actor": "actor.js",
+  "capabilities": {
+    "db": { "rules": [
+      { "path": "room", "read": "view", "write": "admin" },
+      { "path": "people", "read": "view", "write": "self" },
+      { "path": "messages", "read": "view", "write": "self" }
+    ] },
+    "user": {},
+    "agent": {}
+  }
+}
