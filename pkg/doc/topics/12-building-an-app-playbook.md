@@ -238,7 +238,7 @@ slop invite new lobby --level interact --uses 5 --hours 168 --url https://apps.e
 | --- | --- | --- | --- |
 | node tests | the shared rules and the page controller, with fakes | `node --test apps/<app>/test/<file>.test.js` (a file: a directory argument fails with `Cannot find module`) | **no** |
 | Go host test | the manifest, rules, actions, invites and an agent session on a real server in-process | a `Test<App>` in `pkg/host` using `newHarness`, `appDir(t, "<app>")`, `h.push`, `openView(site, live, path, inviteSecret)`, `rpc(g, v, "slop.call", …)`, `h.a.SetLLM(&llm.Fake{})`; model `pkg/host/chat_test.go` | yes |
-| browser e2e | the page through the shell, live updates between people, the invite limit | a local `slop serve --local --llm fake`, the CLI logged in, the step 7 commands, then Playwright with one browser context per guest and `frameLocator('iframe')`; `slop help tutorial-chat-app` step 8 describes the run used for apps/chat | no |
+| browser e2e | the page through the shell, live updates between people, the invite limit | a local `slop serve --local --llm fake --pidfile …`, the CLI logged in with `slop auth login --local admin@example.com`, the step 7 commands, then Playwright with one browser context per guest and `frameLocator('iframe')`; `slop help tutorial-chat-app` step 8 describes the run used for apps/chat | no |
 
 The Go host test's helpers are in `pkg/host/harness_test.go`. These are
 the ones an app's test needs; `pkg/host/chat_test.go` uses each of them.
@@ -267,24 +267,32 @@ the ones an app's test needs; `pkg/host/chat_test.go` uses each of them.
   `apps/pinboard/test`, `apps/grove/test`).
 - **Pitfalls:** Playwright is not a dependency of the repository; a script
   needs `NODE_PATH` pointing at an installed copy. Do not search for it with
-  `find /` (the chat build lost two minutes to a timeout). Logging the CLI
-  in to a local server needs the device approval scripted over HTTP
-  (`/auth/local`, `/auth/session` for the CSRF value, `POST /device`), which
-  every ticket so far has copied from
-  `ttmp/2026/11/28/SLOP3-027--grove-on-slop-research-labs-for-agents-porting-the-grove-workbench/scripts/16-g5-fixes/approve-device.sh`
-  (`approve-device.sh <main host URL> <user code> <email>`, approving
-  `read`, `write` and `admin`).
-- A second person's CLI login on a local server waits until it times out:
-  a new email signs up `pending`, and a pending person cannot approve a
-  device. Sign the person in once (`/auth/local`), run
-  `slop people role <usr_…> member` as the admin (`slop people ls` gives the
-  id), and approve with `read` and `write` only: a member may not approve
-  `admin`.
-- `pkill -f keep.sh` also matches the shell running the command, whose
-  command line contains `keep.sh`; the shell dies with exit 143 and the
-  rest of the command does not run. Start the server with
-  `slop serve … & echo $! > server.pid` and stop it with
-  `kill "$(cat server.pid)"`.
+  `find /` (the chat build lost two minutes to a timeout).
+- Start and stop a test server by the PID it writes itself, and log people
+  in with `--local` (no browser, no approval script):
+
+  ```bash
+  D=$(mktemp -d)
+  slop serve --local --llm fake --data "$D/data" --admin-email admin@example.com \
+    --pidfile "$D/server.pid" > "$D/serve.log" 2>&1 &
+  until [ -s "$D/server.pid" ]; do sleep 0.2; done   # the port is bound
+  export SLOP_CREDENTIALS="$D/admin.json"             # keep your own login untouched
+  slop auth login --local admin@example.com --server http://slop.localhost:18300
+  SLOP_CREDENTIALS="$D/bea.json" slop auth login --local bea@example.com \
+    --server http://slop.localhost:18300              # a second person: their own file
+  # … the step 7 commands, the tests …
+  kill "$(cat "$D/server.pid")"                       # the server removes the file as it exits
+  ```
+
+  Each person needs their own `SLOP_CREDENTIALS` file: a login replaces the
+  file's login for that server. A new email becomes a member (`read`,
+  `write`) unless the server has `signup: approval`; then the login fails
+  with the `slop people role <usr_…> member` command an admin must run.
+- Do not stop a server with `kill $!` or `pkill -f`. After `go run` or a
+  wrapper script, `$!` is not the server, and killing it leaves the server
+  running; `pkill -f <pattern>` also matches the shell whose command line
+  holds the pattern, which dies with exit 143. `--pidfile` holds the
+  server's own PID.
 - A browser run that opens many guests from one address meets the server's
   `guests_per_hour` (30 new guests per address per hour, `slop help
   server-configuration`): opening a view then answers `429`. Raise it in
@@ -324,6 +332,7 @@ real browsers. Then go through "Before calling it production" in
 | --- | --- | --- |
 | `claude.use('agent')` is `null` | not declared, or the `sample` policy cell is off for the viewer's audience | declare it; `slop policy set <app> sample @guest on` |
 | `invalid_argument: this viewer cannot write "messages/…"` | the path's rule is above the viewer's level, or `write: "self"` | write through an actor action |
+| `slop auth login` prints a code and waits; an approval script times out | a device login waits for an approval in a browser; a scripted approval that fails (a member asking for `admin`, a mangled code) is invisible to the CLI | `slop auth login --local <email>` on a local server: it approves itself and fails at once with the reason |
 | `invite_invalid: this invitation has expired, was used up or was revoked` for someone already let in | the link is used up; it refuses everyone | open the page without `?k=`; `slop invite ls` shows `used` |
 | A bot answer never finishes ("thinking…") | the asker closed the page; nobody else can fill the reply | treat a reply without updates for a while as interrupted |
 | `node --test apps/x/test/` fails with `Cannot find module` | Node treats a directory argument as a module | pass the test file |
