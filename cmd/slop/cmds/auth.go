@@ -4,6 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -14,6 +18,8 @@ import (
 
 	"github.com/go-go-golems/slop-computer/pkg/client"
 	"github.com/go-go-golems/slop-computer/pkg/commands"
+	"github.com/go-go-golems/slop-computer/pkg/identity"
+	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
 
 func authCmd() *cobra.Command {
@@ -23,7 +29,7 @@ func authCmd() *cobra.Command {
 }
 
 func authLoginCmd() *cobra.Command {
-	var name, scopes string
+	var name, scopes, local string
 	var days int
 	cmd := &cobra.Command{
 		Use:   "login",
@@ -46,8 +52,10 @@ func authLoginCmd() *cobra.Command {
 			}
 			c.Token = "" // the device flow needs no credential
 			req := map[string]any{"name": name, "days": days}
+			var asked []string
 			if scopes != "" {
-				req["scopes"] = strings.Split(scopes, ",")
+				asked = strings.Split(scopes, ",")
+				req["scopes"] = asked
 			}
 			var start struct {
 				DeviceCode, UserCode, VerificationURLComplete string
@@ -60,7 +68,14 @@ func authLoginCmd() *cobra.Command {
 			start.DeviceCode, _ = raw["deviceCode"].(string)
 			start.UserCode, _ = raw["userCode"].(string)
 			start.VerificationURLComplete, _ = raw["verificationUrlComplete"].(string)
-			fmt.Fprintf(os.Stderr, "Open %s\nand approve the code %s.\nWaiting…\n", start.VerificationURLComplete, start.UserCode)
+			if local != "" {
+				fmt.Fprintf(os.Stderr, "Approving the code %s as %s through the local sign-in…\n", start.UserCode, local)
+				if err := approveLocally(server, start.UserCode, local, asked, days); err != nil {
+					return err
+				}
+			} else {
+				fmt.Fprintf(os.Stderr, "Open %s\nand approve the code %s.\nWaiting…\n", start.VerificationURLComplete, start.UserCode)
+			}
 			deadline := time.Now().Add(11 * time.Minute)
 			for time.Now().Before(deadline) {
 				time.Sleep(2 * time.Second)
@@ -77,7 +92,7 @@ func authLoginCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				fmt.Fprintf(os.Stderr, "Logged in to %s as %v with scopes %v (delegate %s).\n", server, l.User["name"], l.Scopes, l.TokenID)
+				fmt.Fprintf(os.Stderr, "Logged in to %s as %v with scopes %v (delegate %s), saved in %s.\n", server, l.User["name"], l.Scopes, l.TokenID, client.CredentialsPath())
 				return nil
 			}
 			return errors.New("the login expired; run it again")
@@ -86,7 +101,86 @@ func authLoginCmd() *cobra.Command {
 	cmd.Flags().StringVar(&name, "name", "", "a name for this login's delegate (default: slop CLI on <host>)")
 	cmd.Flags().StringVar(&scopes, "scopes", "", "comma-separated scopes to ask for (default: all your role allows)")
 	cmd.Flags().IntVar(&days, "days", 30, "lifetime in days (0 = no expiry; with the admin scope 1–90)")
+	cmd.Flags().StringVar(&local, "local", "", "approve the login yourself as this email, through the local sign-in of a server run with slop serve --local (scripts and tests; a second person needs their own SLOP_CREDENTIALS file)")
 	return cmd
+}
+
+// approveLocally approves a device login's code as email through a local
+// server's sign-in, the steps a person takes in the browser (SLOP3-037):
+// POST /auth/local, GET /auth/session for the CSRF value and the role,
+// POST /device. The scopes are the ones asked for, or all the role allows
+// (what the approval page checks by default). A refusal, which the browser
+// shows as ?problem= after a redirect, becomes the error, so the login fails
+// at once instead of polling until it expires.
+func approveLocally(server, code, email string, scopes []string, days int) error {
+	jar, _ := cookiejar.New(nil)
+	hc := &http.Client{Jar: jar, Timeout: time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	name := email
+	if i := strings.Index(email, "@"); i > 0 {
+		name = email[:i]
+	}
+	resp, err := hc.PostForm(server+"/auth/local", url.Values{"email": {email}, "name": {name}, "return": {"/"}})
+	if err != nil {
+		return err
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("%s has no local sign-in: --local needs a server run with slop serve --local", server)
+	}
+	if p := redirectProblem(resp); p != "" {
+		return fmt.Errorf("signing in as %s: %s", email, p)
+	}
+	if resp.StatusCode != http.StatusSeeOther {
+		return fmt.Errorf("signing in as %s: unexpected %s", email, resp.Status)
+	}
+	resp, err = hc.Get(server + "/auth/session")
+	if err != nil {
+		return err
+	}
+	var sess struct {
+		SignedIn bool         `json:"signedIn"`
+		Person   sysdb.Person `json:"person"`
+		CSRF     string       `json:"csrf"`
+	}
+	err = json.NewDecoder(resp.Body).Decode(&sess)
+	_ = resp.Body.Close()
+	if err != nil || !sess.SignedIn {
+		return fmt.Errorf("signing in as %s did not start a session (%s)", email, resp.Status)
+	}
+	allowed := identity.ScopesForRole(sess.Person.Role)
+	if sess.Person.Role == sysdb.RolePending {
+		return fmt.Errorf("%s is pending and cannot approve a login: an admin runs `slop people role %s member` first, then log in again", email, sess.Person.ID)
+	}
+	if len(allowed) == 0 {
+		return fmt.Errorf("%s has the role %s, which cannot approve a login", email, sess.Person.Role)
+	}
+	if len(scopes) == 0 {
+		scopes = allowed
+	}
+	resp, err = hc.PostForm(server+"/device", url.Values{"code": {code}, "csrf": {sess.CSRF}, "scope": scopes,
+		"days": {strconv.Itoa(days)}, "decision": {"approve"}})
+	if err != nil {
+		return err
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+	_ = resp.Body.Close()
+	if p := redirectProblem(resp); p != "" {
+		return fmt.Errorf("approving the login as %s: %s", email, p)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("approving the login as %s: unexpected %s: %s", email, resp.Status, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+// redirectProblem is the problem= of a redirect: how the sign-in and the
+// approval pages report a refusal.
+func redirectProblem(resp *http.Response) string {
+	loc, err := url.Parse(resp.Header.Get("Location"))
+	if err != nil {
+		return ""
+	}
+	return loc.Query().Get("problem")
 }
 
 // saveLogin stores the login a device login or a pairing handed out (the
