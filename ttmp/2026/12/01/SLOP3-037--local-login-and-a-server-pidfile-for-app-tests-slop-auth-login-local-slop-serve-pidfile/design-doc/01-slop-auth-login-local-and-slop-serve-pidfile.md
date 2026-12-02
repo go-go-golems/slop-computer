@@ -9,12 +9,24 @@ Topics:
 DocType: design-doc
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-030/cmd/slop/cmds/auth.go
+      Note: approveLocally, the --local login
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-030/cmd/slop/cmds/auth_test.go
+      Note: TestAuthLoginLocal
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-030/cmd/slop/cmds/serve.go
+      Note: runServer binds, writes --pidfile, serves
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-030/cmd/slop/cmds/serve_test.go
+      Note: TestServePidfile
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/doc/topics/12-building-an-app-playbook.md
+      Note: step 8 recipe
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/host/host.go
+      Note: Server.Serve on a caller-bound listener
 ExternalSources: []
-Summary: "Two tools for testing apps on a local server: slop auth login --local <email> approves its own device login through the local sign-in, and slop serve --pidfile writes the server's own PID once it listens."
+Summary: 'Two tools for testing apps on a local server: slop auth login --local <email> approves its own device login through the local sign-in, and slop serve --pidfile writes the server''s own PID once it listens.'
 LastUpdated: 2026-12-01T21:03:49.788959906-05:00
-WhatFor: "Deciding how the CLI logs in to a --local server without a browser, and how a test stops the server it started."
-WhenToUse: "Before changing slop auth login, slop serve, or the testing sections of the playbook and building-apps."
+WhatFor: Deciding how the CLI logs in to a --local server without a browser, and how a test stops the server it started.
+WhenToUse: Before changing slop auth login, slop serve, or the testing sections of the playbook and building-apps.
 ---
 
 # `slop auth login --local` and `slop serve --pidfile`

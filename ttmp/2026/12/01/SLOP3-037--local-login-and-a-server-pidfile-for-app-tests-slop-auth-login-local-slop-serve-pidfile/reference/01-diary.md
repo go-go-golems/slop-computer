@@ -219,3 +219,61 @@ SLOP_CREDENTIALS="$D/admin.json" slop auth login --local admin@example.com --ser
 SLOP_CREDENTIALS="$D/bob.json"   slop auth login --local bob@example.com   --server http://slop.localhost:18300
 kill "$(cat "$D/server.pid")"
 ```
+
+## Step 4: The documentation (phase 3), the full suite, and the push
+
+The help pages now teach the two commands instead of the workarounds. The playbook's step 8 row names them, and the three script-based pitfalls became one recipe: start with `--pidfile`, log each person in with `--local` into their own `SLOP_CREDENTIALS` file, and stop with `kill "$(cat …)"`. One sentence says why `kill $!` and `pkill -f` fail. `building-apps` (Testing), the first-app tutorial and the CLI reference say the same, and the wrong "pending" text is gone. I ran the playbook's snippet verbatim against the built binary, and the repository's full test suite passes.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1.
+**Assistant interpretation:** Phase 3 of design doc 01, then validation and the push.
+**Inferred user intent:** The next agent finds the commands where the SLOP3-036 agents looked.
+**Commit (code):** `e67950e5` — "doc: test servers with --pidfile and logins with auth login --local (SLOP3-037)" (on `task/slop3-030-chat-app`, pushed with `676f7b27` and `32fa8e9a`)
+
+### What I did
+
+- `pkg/doc/topics/12-building-an-app-playbook.md`: the browser-e2e row; the pitfalls (script path, second person, `pkill`) replaced by a runnable block and one sentence on `$!` and `pkill -f`; a troubleshooting row for a login that waits.
+- `pkg/doc/topics/10-building-apps.md` (Testing, item 1), `pkg/doc/tutorials/03-tutorial-first-app.md` ("What you need"), `pkg/doc/topics/02-cli-reference-guide.md` (the `serve` and `auth` rows).
+- `GOWORK=off go test -tags sqlite_fts5 ./pkg/doc/`: `ok`.
+- Ran the playbook's block verbatim: extracted it from the page with a regular expression, replaced only the "step 7" comment with two `slop auth status` checks, and ran it with the built binary first on `PATH`.
+- `GOWORK=off go test -tags sqlite_fts5 -count=1 ./...`: no failing package (1 min 2 s).
+- `git push origin task/slop3-030-chat-app` (PR #63).
+
+### Why
+
+- One recipe instead of three pitfalls: the SLOP3-036 agents read the warnings and did not follow them; a block they can copy is the form they used (every agent copied `approve-device.sh`).
+
+### What worked
+
+- The verbatim run: admin `[read write admin]` in `admin.json`, bea `[read write]` in `bea.json`, one delegate in each file, and after the `kill`: `pidfile=no listening=0`.
+
+### What didn't work
+
+- No failures. The block's own `mktemp -d` put a directory in `/tmp` (`/tmp/tmp.Ue70uNKTDI`, with the two credentials files of the stopped server); removed by its literal path.
+
+### What I learned
+
+- Running a doc's code block as written is a cheap check worth keeping: it is the block an agent will paste.
+
+### What was tricky to build
+
+- Extracting the block from the page: it sits inside a list item, indented two spaces, so the extraction strips the indent before running it.
+
+### What warrants a second pair of eyes
+
+- The playbook still says "Do not stop a server with `kill $!`"; with `--pidfile` the rule is unnecessary for anyone using the recipe, but it explains the exit-143 failures agents will otherwise keep meeting in older scripts.
+
+### What should be done in the future
+
+- Measure it: rerun the SLOP3-036 after arm on this branch (exit-143 results, login timeouts, first-turn tool calls), as SLOP3-031 design doc 03 did for the doc fixes.
+- The next tools from SLOP3-031 design doc 01: the e2e kit (improvement 6) and the exported test harness (improvement 10).
+
+### Code review instructions
+
+- `git show e67950e5`; `go run -tags sqlite_fts5 ./cmd/slop help building-an-app-playbook` (step 8).
+- `GOWORK=off go test -tags sqlite_fts5 -count=1 ./cmd/slop/cmds/ ./pkg/doc/`
+
+### Technical details
+
+- Commits on PR #63: `676f7b27` (pidfile), `32fa8e9a` (login), `e67950e5` (docs).
