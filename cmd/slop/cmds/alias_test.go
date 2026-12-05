@@ -3,6 +3,7 @@ package cmds
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,6 +14,13 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/client"
 	"github.com/go-go-golems/slop-computer/pkg/config"
 )
+
+// repoRoot is the repository's root, found before any test changes the
+// working directory.
+var repoRoot = func() string {
+	wd, _ := os.Getwd()
+	return filepath.Join(wd, "..", "..", "..")
+}()
 
 // pinboardServer starts a local server, logs the admin in (into creds),
 // pushes apps/pinboard and makes one store that runs it.
@@ -29,7 +37,7 @@ func pinboardServer(t *testing.T, creds, store string) string {
 	if _, err := c.Call("store.new", map[string]any{"id": "pinboard"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Push("pinboard", filepath.Join("..", "..", "..", "apps", "pinboard"), nil); err != nil {
+	if _, err := c.Push("pinboard", filepath.Join(repoRoot, "apps", "pinboard"), nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.Call("store.new", map[string]any{"id": store, "app": "pinboard", "type": "pinboard"}); err != nil {
@@ -155,5 +163,125 @@ func TestMigrateAliases(t *testing.T) {
 		if _, err := os.Stat(p + ".migrated"); err != nil {
 			t.Fatalf("%s not renamed: %v", p, err)
 		}
+	}
+}
+
+// copyTree copies a folder (an app) to dst.
+func copyTree(t *testing.T, src, dst string) {
+	t.Helper()
+	err := filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		if d.IsDir() {
+			return os.MkdirAll(filepath.Join(dst, rel), 0o755)
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(dst, rel), b, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func replaceIn(t *testing.T, path, old, new string) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(b), old) {
+		t.Fatalf("%s: %q not found (%v)", path, old, err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(string(b), old, new, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// SLOP3-038: a pinned alias runs its installed copy (checked by digest),
+// warns when the store runs another snapshot, and is refreshed by slop alias
+// update; a folder alias reads its folder on every run.
+func TestPinnedAndFolderAliases(t *testing.T) {
+	dir := t.TempDir()
+	if repoRoot == "" {
+		t.Fatal("repoRoot not set")
+	}
+	creds := filepath.Join(dir, "creds.json")
+	one := pinboardServer(t, creds, "kitchen")
+	t.Setenv("SLOP_CREDENTIALS", creds)
+	cfgPath := filepath.Join(dir, "config.yaml")
+	t.Setenv("SLOP_CONFIG", cfgPath)
+	if err := os.WriteFile(cfgPath, []byte("default: one\nremotes:\n  one: "+one+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	app := filepath.Join(repoRoot, "apps", "pinboard")
+
+	if _, _, err := slop("alias", "add", "pbx", "store:kitchen"); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	f, _ := cliconfig.ReadFile(cfgPath)
+	pinned := f.Aliases["pbx"]
+	if pinned.Kind() != cliconfig.KindPinned || pinned.App != "pinboard" || pinned.Snapshot == 0 || !strings.HasPrefix(pinned.Digest, "tree-") {
+		t.Fatalf("pinned entry: %+v", pinned)
+	}
+	if out, _, err := slop("pbx", "kitchen", "board", "describe"); err != nil || !strings.Contains(out, "Untitled board  (kitchen)") {
+		t.Fatalf("pinned run: %q, %v", out, err)
+	}
+
+	// A new app snapshot: kitchen moves to it on its next use; the pinned
+	// alias still runs its copy and says so.
+	next := filepath.Join(dir, "pinboard-next")
+	copyTree(t, app, next)
+	replaceIn(t, filepath.Join(next, "verbs", "board.js"), `"Untitled board"`, `"Renamed board"`)
+	c, err := client.Resolve(one)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Push("pinboard", next, nil); err != nil {
+		t.Fatal(err)
+	}
+	out, errOut, err := slop("pbx", "kitchen", "board", "describe")
+	if err != nil || !strings.Contains(out, "Untitled board") || !strings.Contains(errOut, fmt.Sprintf("pbx is pinned at @%d", pinned.Snapshot)) {
+		t.Fatalf("after a new snapshot: %q, %q, %v", out, errOut, err)
+	}
+
+	// A copy changed on disk is refused.
+	copyPath := installedPath(one, "pbx")
+	replaceIn(t, copyPath, "Untitled board", "Tampered board")
+	if _, _, err := slop("pbx", "kitchen", "board", "describe"); err == nil || !strings.Contains(err.Error(), "changed on disk") {
+		t.Fatalf("a tampered copy: %v", err)
+	}
+
+	if _, _, err := slop("alias", "update", "pbx"); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if f, _ := cliconfig.ReadFile(cfgPath); f.Aliases["pbx"].Snapshot <= pinned.Snapshot || f.Aliases["pbx"].Digest == pinned.Digest {
+		t.Fatalf("after update: %+v (was %+v)", f.Aliases["pbx"], pinned)
+	}
+	out, errOut, err = slop("pbx", "kitchen", "board", "describe")
+	if err != nil || !strings.Contains(out, "Renamed board") || strings.Contains(errOut, "pinned at") {
+		t.Fatalf("after update: %q, %q, %v", out, errOut, err)
+	}
+	if _, _, err := slop("alias", "rm", "pbx"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(copyPath); !os.IsNotExist(err) {
+		t.Fatalf("the installed copy after rm: %v", err)
+	}
+
+	// A folder alias: the verbs on disk, read on every run.
+	folder := filepath.Join(dir, "pinboard-dev")
+	copyTree(t, app, folder)
+	if _, _, err := slop("alias", "add", "pbf", filepath.Join(folder, "verbs"), "--app", "pinboard"); err != nil {
+		t.Fatalf("folder alias: %v", err)
+	}
+	if out, _, err := slop("pbf", "kitchen", "board", "describe"); err != nil || !strings.Contains(out, "Untitled board") {
+		t.Fatalf("folder run: %q, %v", out, err)
+	}
+	replaceIn(t, filepath.Join(folder, "verbs", "board.js"), `"Untitled board"`, `"Folder board"`)
+	if out, _, err := slop("pbf", "kitchen", "board", "describe"); err != nil || !strings.Contains(out, "Folder board") {
+		t.Fatalf("folder run after an edit: %q, %v", out, err)
 	}
 }

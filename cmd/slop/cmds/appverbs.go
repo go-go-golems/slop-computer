@@ -215,7 +215,7 @@ func runAlias(cmd *cobra.Command, name string, a cliconfig.Alias, args []string)
 				name, a.Remote, c.Server, o, o, name, aliasSuffix(o), o, orApp(a))
 		}
 	}
-	board, src, err := aliasSource(c, name, a, rest[0])
+	board, src, err := aliasSource(c, name, a, rest[0], cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
@@ -226,10 +226,12 @@ func runAlias(cmd *cobra.Command, name string, a cliconfig.Alias, args []string)
 }
 
 // aliasSource resolves an alias's target (a store id, or a title through the
-// app's title document) and the verb files to run on it.
-func aliasSource(c *client.Client, name string, a cliconfig.Alias, target string) (appverbs.Board, *appverbs.Source, error) {
+// app's title document) and the verb files to run on it: what the target
+// runs (follow), the installed copy (pinned, with a warning when the target
+// runs another snapshot), or the folder (read now).
+func aliasSource(c *client.Client, name string, a cliconfig.Alias, target string, stderr io.Writer) (appverbs.Board, *appverbs.Source, error) {
 	switch a.Kind() {
-	case cliconfig.KindFollow:
+	case cliconfig.KindFollow, cliconfig.KindPinned:
 		board, src, err := resolveTarget(c, a, target)
 		if err != nil {
 			return board, nil, err
@@ -237,9 +239,38 @@ func aliasSource(c *client.Client, name string, a cliconfig.Alias, target string
 		if src.App != a.App {
 			return board, nil, wrongApp(name, board.ID, src.App, a.App)
 		}
-		return board, src, nil
+		if a.Kind() == cliconfig.KindFollow {
+			return board, src, nil
+		}
+		if a.Dir != "" && a.Dir != filepath.Dir(cliconfig.UserPath()) {
+			return board, nil, fmt.Errorf("%s is a pinned alias in %s: pinned aliases live in your own configuration file (slop alias add %s %s)", name, a.Dir, name, a.Source)
+		}
+		pinned, err := readInstalled(c.Server, name, a)
+		if err != nil {
+			return board, nil, err
+		}
+		if src.Snapshot != a.Snapshot {
+			fmt.Fprintf(stderr, "%s runs %s@%d; %s is pinned at @%d (slop alias update %s)\n", board.ID, src.App, src.Snapshot, name, a.Snapshot, name)
+		}
+		pinned.Store = board.ID
+		return board, pinned, nil
 	}
-	return appverbs.Board{}, nil, fmt.Errorf("%s is a %s alias, which this CLI cannot run yet", name, a.Kind())
+	src, err := appverbs.FolderSource(a.Folder())
+	if err != nil {
+		return appverbs.Board{}, nil, err
+	}
+	if a.App == "" {
+		return appverbs.Board{ID: target, Type: src.Type, App: src.App, Via: "cli"}, src, nil
+	}
+	board, now, err := resolveTarget(c, a, target)
+	if err != nil {
+		return board, nil, err
+	}
+	if now.App != a.App {
+		return board, nil, wrongApp(name, board.ID, now.App, a.App)
+	}
+	src.Store = board.ID
+	return board, src, nil
 }
 
 func wrongApp(name, store, runs, want string) error {
