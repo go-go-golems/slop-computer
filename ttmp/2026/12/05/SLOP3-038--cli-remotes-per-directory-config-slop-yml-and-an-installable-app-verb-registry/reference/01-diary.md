@@ -254,3 +254,70 @@ and, while I was editing: "2. add slop on --add-aliases"
 ### Technical details
 
 - reMarkable: v2 of the guide, next to v1.
+
+## Step 5: Phase 1: `pkg/cliconfig`, `slop config show` and `slop config paths`
+
+Implementation starts on a new branch, `task/slop3-038-cli-remotes`, in the worktree `slop-worktrees/slop3-038`, branched from `origin/main` after PR #63's merge. Phase 1 is the configuration package the other phases read from, and two commands that show what it found. Its tests passed on the first run, and the architecture rules now cover the new package.
+
+### Prompt Context
+
+**User prompt (verbatim):** "ok, implement, commit at appropriate intervals and keep a detailed diary as you work (using the diary format from the skill)"
+**Assistant interpretation:** Implement the guide's five phases on a branch, a commit per phase or smaller, with this diary in investigation format.
+**Inferred user intent:** The design working, reviewable step by step.
+**Commit (code):** `2690786a` — "pkg/cliconfig: the CLI's configuration from the user file and .slop.yml/.slop.local.yml up to the git root; slop config show/paths (SLOP3-038)"
+
+### What I did
+
+- `git worktree add -b task/slop3-038-cli-remotes …/slop-worktrees/slop3-038 origin/main`.
+- `pkg/cliconfig/cliconfig.go`: `ProjectFile`/`LocalProjectFile`; `Alias` (`Kind()`, `Folder()`, `PinnedStore()`), `File`, `Config` (`Origins`, `Files`); `UserPath` (`$SLOP_CONFIG`); `Candidates`; `projectDirs` (stat walk for `.git`, farthest first; outside a work tree only the current directory); `Load` (glazed `NewPlan` with `LayerUser` and `LayerRepo`, two `SourceSpec`s with discover functions); `ReadFile` (yaml.v3 `KnownFields(true)`, empty file allowed, the error names the file and the allowed keys); `RemoteURL`; `DefaultURL`; `NormalizeURL`; `UpdateUser` (temporary file and rename, mode 0600); `TreeDigest`.
+- `pkg/cliconfig/cliconfig_test.go`: precedence through a nested tree, no walk outside a work tree, strict decoding (`token:`, a typo, an empty file), remote names and URL normalization, `UpdateUser`, the digest, alias kinds.
+- `cmd/slop/cmds/config.go`: `slop config show` (rows of key, value, from) and `slop config paths` (rows of path, layer, found); registered in `root.go`.
+- `internal/archtest/deps_test.go`: `pkg/cliconfig` added to `core`.
+- `go vet`, `go test ./pkg/cliconfig/` (`ok`), `go test ./internal/archtest/` (`ok`), and `slop config paths -o table` from `apps/chat` in the worktree.
+
+### Why
+
+- Discovery as a glazed `SourceSpec` rather than a separate loader, so the plan's ordering and deduplication are the ones the other go-go-golems tools use.
+- `config paths` does not call `Load`: it lists candidates with `os.Stat`, so it still works when a file does not decode, which is when it is needed.
+
+### What worked
+
+- All tests on the first run, for example the precedence test: default `yolo` from the root's `.slop.local.yml`, `remotes.local` from `apps/chat/.slop.yml`, the user file's `pb` kept, and `chat-dev`'s folder resolved against the root.
+- `slop config paths` from `apps/chat` listed the user file, then `.slop.yml` and `.slop.local.yml` at the worktree root, `apps/` and `apps/chat/`.
+
+### What didn't work
+
+- My first `config.go` called `rootContext()`, which does not exist in `cmd/slop/cmds`; replaced by `context.Background()` before the first build. The editor kept showing the old `undefined: rootContext` and "not included in your workspace" diagnostics afterwards; the build and tests are clean.
+
+### What I learned
+
+- The worktree has a `.git` *file* (a git worktree), so the precedence test's `.git` directory and the real worktree exercise both forms of the stop condition.
+
+### What was tricky to build
+
+- Strict YAML and an empty file: `yaml.Decoder.Decode` returns `io.EOF` for an empty document, which must be an empty `File`, not an error.
+
+### What warrants a second pair of eyes
+
+- `UpdateUser` writes with mode 0600 although the file holds no secrets; it shares `~/.config/slop` with `credentials.json`, and 0600 costs nothing.
+
+### What should be done in the future
+
+- Phase 2: remotes and server resolution.
+
+### Code review instructions
+
+- `pkg/cliconfig/cliconfig.go` (`projectDirs`, `Load`, `merge`, `ReadFile`), then the tests.
+- `GOWORK=off go test -count=1 ./pkg/cliconfig/ ./internal/archtest/`
+
+### Technical details
+
+```text
+$ slop config paths -o table      (in slop3-038/apps/chat)
+PATH                                            FOUND  LAYER
+…/none.yaml ($SLOP_CONFIG)                      false  user
+…/slop3-038/.slop.yml                           false  project
+…/slop3-038/.slop.local.yml                     false  project
+…/slop3-038/apps/.slop.yml                      false  project
+…                                               …
+```
