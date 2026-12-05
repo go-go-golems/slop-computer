@@ -228,7 +228,7 @@ Each existing file is read; missing ones are skipped. A nearer directory overrid
 
 The discovery is a glazed `SourceSpec` in the `LayerRepo` layer whose discover function performs the walk, added to a plan after `XDGAppConfig("slop")`. That keeps `Plan.Explain` for `slop config paths`. The walk looks for `.git` with `os.Stat` rather than running `git rev-parse` as glazed's `GitRootFile` does: the CLI runs once per command, often many times a minute in scripts and agent sessions, and a stat walk starts no process, works where git is not installed, and is not redirected by `GIT_DIR` set in a hook.
 
-**Decision record D2, file names.** Context: the request suggested `.sloprc` and `.sloprc.local`; sqleton and go-minitrace use `.<app>.yml` and `.<app>.override.yml`. Decision: `.slop.yml` and `.slop.local.yml`. Rationale: the `.yml` extension tells editors and linters the format, as the existing tools do; `.local` says what the request asked for, "not committed, yours", which `override` does not. Consequence: one more name than the ecosystem uses; the names are two constants in `pkg/cliconfig` if the reviewer prefers the ecosystem's.
+**Decision record D2, file names.** Context: the request suggested `.sloprc` and `.sloprc.local`; sqleton and go-minitrace use `.<app>.yml` and `.<app>.override.yml`. Decision: `.slop.yml` and `.slop.local.yml`. Rationale: the `.yml` extension tells editors and linters the format, as the existing tools do; `.local` says what the request asked for, "not committed, yours", which `override` does not. Consequence: one more name than the ecosystem uses. Status: accepted (review, 2026-12-05).
 
 ### 5.3 What a config file contains, and how files merge
 
@@ -314,11 +314,11 @@ Every alias is an entry in a config file, bound to one remote. The entry's `sour
 
 | Kind | Entry | Where the files come from at run time | Written by |
 | --- | --- | --- | --- |
-| **follow** | `{remote, app}`, no `source` | the target store, through `app.verbs`, with today's cache (what `slop pb` does now) | the CLI, the first time `slop on <store>` meets an app with an alias; or `slop alias add <name> --app <app>` |
+| **follow** | `{remote, app}`, no `source` | the target store, through `app.verbs`, with today's cache (what `slop pb` does now) | `slop alias add <name> --app <app>`, or `slop on <store> --add-aliases` |
 | **pinned** | `{remote, app, source: store:<store>, snapshot, digest}` | an installed copy, taken from `<store>` at install time | `slop alias add <name> store:<store>` |
 | **folder** | `{remote, source: <path>, app?}` | the folder, read on every run | `slop alias add <name> ./dir`, or a project file |
 
-The three kinds exist because they serve three different needs: zero-configuration use (follow, which is today's behaviour, now bound to a server), a reviewed version that does not change under you (pinned), and verbs you are writing (folder).
+The three kinds exist because they serve three different needs: verbs that track the app as each store runs it (follow, today's behaviour, now bound to a server and added on request), a reviewed version that does not change under you (pinned), and verbs you are writing (folder).
 
 **Running an alias.** `slop <alias> <target> <words…>`:
 
@@ -347,7 +347,13 @@ sequenceDiagram
   S-->>CLI: results
 ```
 
-**Learning aliases (follow entries).** When `slop on <store>` runs an app that declares an alias, `runAppVerbs` today calls `rememberAlias`. It now writes a follow entry `{remote, app}` to the user file instead, under the alias name, if that name is free. If the name is already taken by an entry bound to another remote, nothing is written and the CLI says so once: `pb is already yolo's pinboard; to use this server's: slop alias add pb-local --remote local --app pinboard`. Two servers can no longer silently share a command name.
+**Aliases are added on request (follow entries).** Today, when `slop on <store>` runs an app that declares an alias, `runAppVerbs` calls `rememberAlias` and the alias becomes a command without anyone asking. After the change the registry only changes when a person asks:
+
+- `slop on <store> …` runs the verbs and, when the app declares an alias that no alias for this remote provides, prints one line on stderr with the command that would add it: `pinboard's verbs have the alias pb: slop alias add pb --app pinboard --remote yolo`. It writes nothing.
+- `slop on <store> --add-aliases …` does the same run and also adds the alias, exactly as that printed `slop alias add` would. `slop on` parses its own flags by hand (its command has `DisableFlagParsing`, because the verbs have their own flags; `--server` is already taken out of the arguments in `runAppVerbs`), so `--add-aliases` is taken out the same way, anywhere on the line.
+- `slop alias add` refuses a name that an alias bound to another remote already uses, and says what to do: `pb is yolo's pinboard; for this server's, choose another name: slop alias add pb-local --remote local --app pinboard`. Two servers can no longer share a command name.
+
+Adding on request keeps the list of top-level commands under the person's control: a store you opened once does not add a command to your CLI, and the alias it would add is one copy-paste away.
 
 **Installing (pinned entries).** `slop alias add <name> store:<store> [--remote r]` calls `app.verbs` on `<store>` with no `have`, receives the files of the app snapshot the store runs, writes them to `~/.config/slop/verbs/<server>/installed/<name>.json`, and records `app`, `snapshot` and a `digest` in the entry. `slop alias update <name>` repeats this and replaces the copy. The copy is kept outside the `apps/` cache directory because a cache may be cleared and `app.verbs` cannot serve an old snapshot again.
 
@@ -383,7 +389,8 @@ Folder verbs remain store-scoped: they act on the target store named on the comm
 | `slop alias update [<name>]` | refreshes pinned copies |
 | `slop alias rm <name>` | removes an entry from the user file (and its installed copy) |
 | `slop auth login` (changed) | sets the default only when none exists, and prints the default |
-| `slop on <store>` (changed) | writes a follow entry instead of `aliases.json` |
+| `slop on <store>` (changed) | no longer remembers aliases; prints the `slop alias add` command for an app's alias that is missing |
+| `slop on <store> --add-aliases` (new) | also adds that alias (a follow entry for this remote) |
 
 The commands that write (`remote add|rm|default`, `alias add|update|rm`) write only the user file. Project files are edited by people and never rewritten by the CLI, so their comments and layout survive; the user file is CLI-managed and its comments are not preserved.
 
@@ -436,7 +443,7 @@ func TreeDigest(files map[string][]byte) string                      // SLOP3-03
 | --- | --- |
 | `pkg/client/client.go` | `Resolve(server)` takes a name or a URL; uses `cliconfig.Load` for remote names and the default (the order of section 5.5). `credentials.json` keeps its format. |
 | `cmd/slop/cmds/auth.go` | `saveLogin` sets the default only when none exists (writes the user config) and prints the default. |
-| `cmd/slop/cmds/appverbs.go` | `addAppCommands` builds the alias commands from the merged config, not from `aliases.json`; `runAppVerbs` takes the alias's remote; `rememberAlias` becomes "write a follow entry"; `verbsDir` uses `cliconfig.NormalizeURL`. |
+| `cmd/slop/cmds/appverbs.go` | `addAppCommands` builds the alias commands from the merged config, not from `aliases.json`; `runAppVerbs` takes the alias's remote; `rememberAlias` and `aliases.json` go away: `runAppVerbs` prints the `slop alias add` hint, or with `--add-aliases` (taken out of the arguments like `--server`) writes the follow entry; `verbsDir` uses `cliconfig.NormalizeURL`. |
 | `pkg/appverbs/appverbs.go` | `FolderSource(dir) (*Source, error)` (section 5.7); `ReadInstalled` / `WriteInstalled` for pinned copies. `Fetch`, `Scan` and `Execute` are unchanged. |
 | `cmd/slop/cmds/remote.go`, `config.go`, `alias.go` | new: the commands of chapter 6. |
 | `pkg/doc/topics/41-using-app-verbs.md`, `02-cli-reference-guide.md`, a new `cli-configuration` page | the files, the precedence, remotes and the registry. |
@@ -445,7 +452,7 @@ No server change is needed: `app.verbs` already serves everything the registry u
 
 ### 7.3 Migrating `aliases.json`
 
-Existing `aliases.json` files record no server URL, and their directory name (`<host>-<hash>`) cannot be turned back into a URL. On the first run after the change, the CLI matches each cache directory against the servers in `credentials.json` (same `serverKey`), writes follow entries for the matches into the user file, and renames each `aliases.json` to `aliases.json.migrated`. Aliases of a server with no stored login are dropped; the next `slop on <store>` on that server learns them again.
+Existing `aliases.json` files record no server URL, and their directory name (`<host>-<hash>`) cannot be turned back into a URL. On the first run after the change, the CLI matches each cache directory against the servers in `credentials.json` (same `serverKey`), writes follow entries for the matches into the user file, and renames each `aliases.json` to `aliases.json.migrated`. Aliases of a server with no stored login are dropped; `slop on <store>` on that server prints the `slop alias add` command for them. The migration keeps the commands people have today; from then on, aliases are added only on request.
 
 ## 8. Pseudocode
 
@@ -550,7 +557,7 @@ Each phase ends with its tests passing and a commit; the documentation phase can
 
 1. **`pkg/cliconfig`.** Types, `projectFiles`, the glazed plan, strict decoding, merging with origins, `NormalizeURL`, `TreeDigest`, `UpdateUser` (write to a temporary file and rename, as `Credentials.Save` does). `slop config show` and `slop config paths`. Tests: a temporary tree with a `.git` directory, files at the root, in a subdirectory and in the current directory, checking precedence, `.local` over committed, origins, a `token:` key rejected with its file name, a typo rejected, and no walk outside a work tree.
 2. **Remotes and resolution.** `client.Resolve` with names and the new precedence; `slop remote add|ls|rm|default`; `saveLogin` keeps the default. Tests: name and URL resolution, the default from a project file, `$SLOP_SERVER=<name>`, a login that does not move an existing default, `remote ls` showing a login without its token. Re-run `TestAuthLoginLocal` (SLOP3-037), which sets `$SLOP_CREDENTIALS` and `--server` and must not depend on the developer's own config: tests set `$SLOP_CONFIG` to a temporary file.
-3. **Server-bound aliases (follow).** `addAppCommands` from the config; `runAppVerbs` with the alias's remote; follow entries instead of `aliases.json`; the name-collision message; the `aliases.json` migration. Tests with two local servers (`startServer` from `cmd/slop/cmds/auth_test.go`), an app with verbs pushed to each (`apps/pinboard` ships verbs), checking that `slop pb` uses its own server whatever the default is.
+3. **Server-bound aliases (follow).** `addAppCommands` from the config; `runAppVerbs` with the alias's remote; `slop alias add --app` (follow entries) and its name-collision refusal; the `slop alias add` hint and `--add-aliases` in `slop on`; the `aliases.json` migration. Tests with two local servers (`startServer` from `cmd/slop/cmds/auth_test.go`), an app with verbs pushed to each (`apps/pinboard` ships verbs), checking that `slop pb` uses its own server whatever the default is.
 4. **Pinned and folder entries.** `slop alias add|ls|update|rm`, installed copies with digests, `FolderSource`, the app check and the snapshot warning. Tests: install from a store, push a new app snapshot, see the warning, `update`, the digest check failing on a changed copy; a folder entry run against a store on a local server.
 5. **Documentation.** A `cli-configuration` help page (files, precedence, remotes, `config show`), `using-app-verbs` (aliases bound to servers, the registry), the CLI reference rows, and a `.slop.local.yml` line in this repository's `.gitignore`.
 
@@ -575,7 +582,6 @@ GOWORK=off go test -tags sqlite_fts5 ./cmd/slop/cmds/ ./pkg/client/
 **Open questions, not blocking.**
 
 - Whether removing a key defined in an earlier file is needed (for example a project that wants to hide a user alias). Not in this version.
-- Whether `slop on <store>` should learn aliases at all, or only print the `slop alias add` command. This version keeps today's automatic learning, bound to the server.
 
 **Later.**
 

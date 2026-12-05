@@ -7,3 +7,7 @@
 ## 2026-12-05
 
 Intern guide (design doc 01): remotes, .slop.yml/.slop.local.yml discovery to the git root on glazed's config plan, server-bound alias registry (follow, pinned, folder); reviewed once; uploaded to reMarkable
+
+## 2026-12-05
+
+Decisions: file names .slop.yml/.slop.local.yml accepted; aliases added only on request (slop alias add, or slop on --add-aliases; plain slop on prints the command). Guide revised, v2 uploaded

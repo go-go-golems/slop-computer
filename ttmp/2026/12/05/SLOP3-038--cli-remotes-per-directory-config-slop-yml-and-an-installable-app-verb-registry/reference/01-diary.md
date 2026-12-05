@@ -197,3 +197,60 @@ The guide went to reMarkable as one PDF; the ticket's documents pass `docmgr doc
 ### Technical details
 
 - reMarkable: `/ai/2026/12/05/SLOP3-038/SLOP3-038 Remotes Project Config and Alias Registry Intern Guide.pdf`.
+
+## Step 4: The reviewer's two decisions
+
+The reviewer settled both open points of step 2. The file names stay `.slop.yml` and `.slop.local.yml`. Aliases are no longer added automatically: `slop on <store>` prints the `slop alias add` command for an app's missing alias and writes nothing, and `slop on <store> --add-aliases` adds it. The guide now describes that throughout; the open question about automatic learning is gone.
+
+### Prompt Context
+
+**User prompt (verbatim):** "1. file names: your choice is better
+2. slop alias add"
+
+and, while I was editing: "2. add slop on --add-aliases"
+
+**Assistant interpretation:** D2 accepted. Aliases are added only on request: by `slop alias add`, or by `slop on <store> --add-aliases`; plain `slop on` prints the command.
+**Inferred user intent:** The list of top-level commands changes only when the person asks, with a one-flag shortcut for the common case.
+**Commit (code):** N/A (documentation)
+
+### What I did
+
+- Guide, section 5.2: D2 marked accepted.
+- Section 5.6: the follow row's "written by" (`slop alias add --app`, `slop on --add-aliases`); "Learning aliases" rewritten as "Aliases are added on request" (the stderr hint, `--add-aliases` taken out of the arguments by hand like `--server`, because `slop on` has `DisableFlagParsing`; the collision refusal moved into `slop alias add`); the rationale for the three kinds.
+- Chapter 6: `slop on` (changed) and `slop on --add-aliases` (new). Section 7.2: `rememberAlias` and `aliases.json` go away. Section 7.3: the migration keeps today's aliases once, then aliases are added only on request. Chapter 9, phase 3, and chapter 10 (the open question removed).
+
+### Why
+
+- An alias is a top-level command; adding one silently whenever a store is opened is what produced the mixed `grove`/`pb` list of section 4.1.
+
+### What worked
+
+- The changes touched eight passages, found with one grep for "learn", `rememberAlias`, `aliases.json` and D2.
+
+### What didn't work
+
+- N/A.
+
+### What I learned
+
+- N/A.
+
+### What was tricky to build
+
+- `slop on` cannot declare `--add-aliases` as a cobra flag: everything after the store belongs to the verbs. `runAppVerbs` already takes `--server` out by hand; the new flag follows the same path.
+
+### What warrants a second pair of eyes
+
+- The one-time migration of existing `aliases.json` files still adds aliases without an explicit request (to keep today's commands working); the reviewer may prefer dropping them and letting `slop on` print the hint.
+
+### What should be done in the future
+
+- Implementation, phase 1, on a branch from `origin/main` (PR #63 is merged).
+
+### Code review instructions
+
+- Guide sections 5.6, 6 and 7.3.
+
+### Technical details
+
+- reMarkable: v2 of the guide, next to v1.
