@@ -321,3 +321,66 @@ PATH                                            FOUND  LAYER
 …/slop3-038/apps/.slop.yml                      false  project
 …                                               …
 ```
+
+## Step 6: Phase 2: remotes, server resolution, a default that stays put
+
+Every command that resolves a server now goes through `client.ServerURL`: the flag, then `$SLOP_SERVER` (each a remote name or a URL), then the configuration files' default, then `credentials.json`'s. A login sets the default only on a machine that has none. `slop remote add|ls|rm|default` manage the names. The resolution tests passed on the first run; the CLI tests failed to build once, on a helper name that already existed in the package.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 5.
+**Assistant interpretation:** Phase 2 of the guide (sections 5.4 and 5.5).
+**Inferred user intent:** Several servers by name, and logins that do not redirect later commands.
+**Commit (code):** `42bba017` — "Remotes: --server and $SLOP_SERVER take a remote name, a .slop.yml can set the default, a login no longer moves it (SLOP3-038)"
+
+### What I did
+
+- `pkg/client/client.go`: `Credentials.LoginKey` (exact key, else a key that normalizes to the URL); `Resolve` loads the configuration for the working directory and calls `ResolveWith`; `ServerURL(cfg, server)` implements the precedence; the error with no server names `slop remote add` and `slop remote default`.
+- `cmd/slop/cmds/auth.go`: login resolves its server with `ServerURL` (names, the default) and, when a name or a default chose it, prints `Logging in to <url> (remote X from <file>)` first; `saveLogin` drops older keys of the same server and sets `creds.Default` only if it is empty and no configuration file sets a default; `printDefault` after login and pairing; `auth status` marks the effective default; `logout` finds the login with `LoginKey`.
+- `cmd/slop/cmds/remote.go`: `remote add` (name `^[a-z][a-z0-9_-]{0,39}$`, `http(s)://` URL, a different URL under the same name is a conflict), `remote ls` (named remotes, then logins no remote names, each with its login: email or name, scopes, expiry), `remote rm` (refused while a user-file alias uses it, or when a project file names it), `remote default` (warns when a project file's default still wins here).
+- Tests: `pkg/client/client_test.go` (`TestResolveWithRemotes`: user and project defaults, names and URLs, `$SLOP_SERVER`, `$SLOP_TOKEN`, an old login's un-normalized key, an unknown name, the credentials fallback); `cmd/slop/cmds/remote_test.go` (`TestRemoteCommands`, `TestRemoteRowHidesTheToken`, `TestLoginKeepsTheDefault` with two local servers); `cmd/slop/cmds/main_test.go` (`TestMain`: temporary `SLOP_CONFIG` and `SLOP_CREDENTIALS`, no `SLOP_SERVER`/`SLOP_TOKEN`).
+- `go test ./pkg/client/` (`ok`), `go test ./cmd/slop/cmds/` (`ok … 20.284s`); a manual run with temporary files: `remote add` twice, `remote default yolo`, `remote ls -o table` and `config show -o table` in a directory whose `.slop.yml` says `default: local`.
+
+### Why
+
+- `credentials.json` keeps its format and its `default`: logins made before this change keep working, and a person who never adds a remote sees no difference except that a second login no longer takes over.
+
+### What worked
+
+- `TestLoginKeepsTheDefault`: two `--local` logins to two servers leave the first as the default; with a configured default, a first login leaves `credentials.json`'s empty.
+- The manual run: in the project directory `remote ls` marks `local` as the default and `config show` gives the `.slop.yml` as its origin; outside it, `store ls` went to `yolo`.
+
+### What didn't work
+
+- `go vet ./cmd/slop/cmds/`: `run redeclared in this block … refs_test.go:44:6: other declaration of run`. My test helper had the name of an existing one; renamed to `runQuiet`.
+
+### What I learned
+
+- The manual `store ls` outside the project reached the real staging server (`error: unauthenticated: sign in, or send Authorization: Bearer <token>`): with an empty temporary credentials file no token was sent, but a manual check of resolution should use a remote that points nowhere.
+
+### What was tricky to build
+
+- Isolation: once `Resolve` reads `~/.config/slop/config.yaml`, every test in `cmd/slop/cmds` depends on the developer's file. `TestMain` points `SLOP_CONFIG` and `SLOP_CREDENTIALS` at an empty temporary directory for the whole package; individual tests override with `t.Setenv`.
+
+### What warrants a second pair of eyes
+
+- `slop auth login` without `--server` now logs in to the default server instead of failing with `--server is required the first time`; with no default anywhere the error says how to name one.
+- `saveLogin` reads the configuration to decide about the default; a configuration file that does not decode makes it set no default rather than fail the login.
+
+### What should be done in the future
+
+- Phase 3: aliases bound to their remote.
+
+### Code review instructions
+
+- `pkg/client/client.go` (`ServerURL`, `ResolveWith`, `LoginKey`), `cmd/slop/cmds/auth.go` (`saveLogin`, `printDefault`, `serverOrigin`), `cmd/slop/cmds/remote.go`.
+- `GOWORK=off go test -tags sqlite_fts5 -count=1 ./pkg/client/ ./cmd/slop/cmds/`
+
+### Technical details
+
+```text
+$ slop remote ls -o table          (in a directory whose .slop.yml says default: local)
+NAME   URL                              DEFAULT  FROM              LOGIN
+local  http://slop.localhost:18300      true     …/config.yaml     none: slop auth login --server local
+yolo   https://slop.yolo.scapegoat.dev  false    …/config.yaml     none: slop auth login --server yolo
+```
