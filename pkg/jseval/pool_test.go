@@ -532,3 +532,16 @@ return [codes, ids]`
 		t.Fatalf("stats = %+v", s)
 	}
 }
+
+// SLOP3-029, seen under load and in CI: a worker's runtime faulting during an
+// allocation over RLIMIT_DATA is the memory limit; a fault in other code is
+// not.
+func TestRuntimeFault(t *testing.T) {
+	gc := "SIGSEGV: segmentation violation\nPC=0x43c09d m=4 sigcode=1 addr=0x0\n\ngoroutine 0 gp=0x327432f9f860 m=4 mp=0x327432ff1808 [idle]:\nruntime.(*spanQueue).tryDrain(0x728200000400?, 0x444825?, 0x17754e8?)\n\t/usr/local/go/src/runtime/mgcmark_greenteagc.go:520 +0x5d\n"
+	goja := "SIGSEGV: segmentation violation\nPC=0x801a7c m=0 sigcode=1 addr=0x0\n\ngoroutine 1 gp=0xc000002380 m=0 mp=0x1a3e620 [running]:\ngithub.com/dop251/goja.(*Runtime).stringproto_repeat(0x0, {{0x0, 0x0}})\n"
+	for in, want := range map[string]bool{gc: true, goja: false, "fatal error: concurrent map writes\n": false, "": false} {
+		if got := runtimeFault(in); got != want {
+			t.Fatalf("runtimeFault(%.40q) = %v, want %v", in, got, want)
+		}
+	}
+}
