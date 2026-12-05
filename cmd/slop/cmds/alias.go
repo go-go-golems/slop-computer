@@ -112,20 +112,41 @@ func aliasCmd() *cobra.Command {
 	return cmd
 }
 
-// aliasRemote is the remote an alias is added for: --remote (a name or a
-// URL), or this directory's server, named by a remote when one has its URL.
+// aliasRemote is the remote an alias is added for, as written into the user
+// file (userRef): --remote (a name or a URL), or this directory's server.
 func aliasRemote(cfg *cliconfig.Config, remote string) (string, error) {
-	if remote != "" {
-		if _, err := cfg.RemoteURL(remote); err != nil {
+	if remote == "" {
+		u, err := client.ServerURL(cfg, flagServer)
+		if err != nil {
 			return "", err
 		}
-		return remote, nil
+		remote = u
 	}
-	u, err := client.ServerURL(cfg, flagServer)
+	return userRef(cfg, remote)
+}
+
+// userRef is how a remote is written into the user file: the name of a
+// remote the user file defines with that URL, else the URL itself. A name
+// that only a project file defines would point nowhere outside that
+// project's directories (review on PR #64).
+func userRef(cfg *cliconfig.Config, ref string) (string, error) {
+	u, err := cfg.RemoteURL(ref)
 	if err != nil {
 		return "", err
 	}
-	return remoteFor(cfg, u), nil
+	user, err := cliconfig.ReadFile(cliconfig.UserPath())
+	if err != nil {
+		return "", err
+	}
+	if v, ok := user.Remotes[ref]; ok && cliconfig.NormalizeURL(v) == u {
+		return ref, nil
+	}
+	for _, n := range sortedKeys(user.Remotes) {
+		if cliconfig.NormalizeURL(user.Remotes[n]) == u {
+			return n, nil
+		}
+	}
+	return u, nil
 }
 
 // addSourceAlias adds a pinned alias (store:<store>: a copy of the verbs that
@@ -133,15 +154,7 @@ func aliasRemote(cfg *cliconfig.Config, remote string) (string, error) {
 // every run).
 func addSourceAlias(cfg *cliconfig.Config, name, remote, app, source string) error {
 	if strings.HasPrefix(source, "store:") {
-		a, err := install(cfg, name, cliconfig.Alias{Remote: remote, Source: source}, app)
-		if err != nil {
-			return err
-		}
-		if err := addAlias(cfg, name, a); err != nil {
-			return err
-		}
-		fmt.Fprintf(os.Stderr, "Installed %s: %s's verbs from %s at @%d (%s); slop %s <store> … runs them on %s.\n", name, a.App, a.PinnedStore(), a.Snapshot, a.Digest, name, remote)
-		return nil
+		return addPinned(cfg, name, cliconfig.Alias{Remote: remote, Source: source}, app)
 	}
 	dir, err := filepath.Abs(source)
 	if err != nil {
@@ -164,41 +177,106 @@ func addSourceAlias(cfg *cliconfig.Config, name, remote, app, source string) err
 	return nil
 }
 
-// install fetches the verbs the alias's store runs now and writes them as
-// the alias's installed copy; it returns the alias with its app, snapshot
-// and digest. app, when given, must be the app the store runs.
-func install(cfg *cliconfig.Config, name string, a cliconfig.Alias, app string) (cliconfig.Alias, error) {
+// addPinned installs a pinned alias, or installs it again when name already
+// is that alias (the same remote and store). The name is checked before
+// anything is written. A copy is stored under its digest, so writing the
+// new one never touches the copy the configuration points at; the
+// configuration then moves to the new copy, and only after that is the old
+// one deleted. A refused, failed or repeated add leaves a working alias
+// working (review on PR #64).
+func addPinned(cfg *cliconfig.Config, name string, a cliconfig.Alias, app string) error {
+	if err := checkAliasName(name); err != nil {
+		return err
+	}
+	old, exists := cfg.Aliases[name]
+	if exists && !samePinned(cfg, old, a) {
+		return aliasConflict(cfg, name, old, a.Remote)
+	}
+	staged, server, err := stage(cfg, name, a, app)
+	if err != nil {
+		return err
+	}
+	if err := cliconfig.UpdateUser(func(f *cliconfig.File) error {
+		if f.Aliases == nil {
+			f.Aliases = map[string]cliconfig.Alias{}
+		}
+		f.Aliases[name] = staged
+		return nil
+	}); err != nil {
+		if !exists || staged.Digest != old.Digest {
+			_ = os.Remove(installedPath(server, name, staged.Digest))
+		}
+		return err
+	}
+	keepCopy(server, name, staged.Digest)
+	if exists {
+		fmt.Fprintf(os.Stderr, "%s: %s @%d %s → @%d %s\n", name, staged.App, old.Snapshot, old.Digest, staged.Snapshot, staged.Digest)
+		return nil
+	}
+	fmt.Fprintf(os.Stderr, "Installed %s: %s's verbs from %s at @%d (%s); slop %s <store> … runs them on %s.\n", name, staged.App, staged.PinnedStore(), staged.Snapshot, staged.Digest, name, staged.Remote)
+	return nil
+}
+
+// samePinned reports a pinned alias with the same remote and store as a.
+func samePinned(cfg *cliconfig.Config, old, a cliconfig.Alias) bool {
+	ou, _ := cfg.RemoteURL(old.Remote)
+	nu, _ := cfg.RemoteURL(a.Remote)
+	return old.Kind() == cliconfig.KindPinned && old.Source == a.Source && ou == nu
+}
+
+// stage fetches the verbs the alias's store runs now and writes them as a
+// copy named by their digest, next to any copy already there; it returns
+// the alias with its app, snapshot and digest, and the server's URL. app,
+// when given, must be the app the store runs.
+func stage(cfg *cliconfig.Config, name string, a cliconfig.Alias, app string) (cliconfig.Alias, string, error) {
 	c, err := client.ResolveWith(cfg, a.Remote)
 	if err != nil {
-		return a, err
+		return a, "", err
 	}
 	src, err := appverbs.Fetch(c, a.PinnedStore(), "")
 	if err != nil {
-		return a, err
+		return a, "", err
 	}
 	if err := noVerbs(a.PinnedStore(), src); err != nil {
-		return a, err
+		return a, "", err
 	}
 	if app != "" && app != src.App {
-		return a, fmt.Errorf("invalid_argument: %s runs %s, not %s", a.PinnedStore(), src.App, app)
+		return a, "", fmt.Errorf("invalid_argument: %s runs %s, not %s", a.PinnedStore(), src.App, app)
 	}
 	a.App, a.Snapshot, a.Digest = src.App, src.Snapshot, sourceDigest(src)
 	b, err := json.Marshal(src)
 	if err != nil {
-		return a, err
+		return a, "", err
 	}
-	p := installedPath(c.Server, name)
+	p := installedPath(c.Server, name, a.Digest)
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		return a, err
+		return a, "", err
 	}
-	return a, os.WriteFile(p, b, 0o600)
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return a, "", err
+	}
+	return a, c.Server, os.Rename(tmp, p)
 }
 
 // installedPath is where a pinned alias's copy lives: next to the verb
 // cache of its server, but not in it (a cache may be cleared, and app.verbs
-// cannot serve an old snapshot again).
-func installedPath(server, name string) string {
-	return filepath.Join(verbsDir(server), "installed", name+".json")
+// cannot serve an old snapshot again), named <alias>@<digest>.json so that a
+// new copy never overwrites the one in use.
+func installedPath(server, name, digest string) string {
+	return filepath.Join(verbsDir(server), "installed", name+"@"+digest+".json")
+}
+
+// keepCopy deletes an alias's copies other than the one with digest keep
+// ("" deletes them all). Alias names cannot contain @, so <name>@* matches
+// only this alias's copies.
+func keepCopy(server, name, keep string) {
+	files, _ := filepath.Glob(filepath.Join(verbsDir(server), "installed", name+"@*.json"))
+	for _, f := range files {
+		if keep == "" || f != installedPath(server, name, keep) {
+			_ = os.Remove(f)
+		}
+	}
 }
 
 // sourceDigest is a source's TreeDigest (SLOP3-034's definition).
@@ -212,16 +290,17 @@ func sourceDigest(src *appverbs.Source) string {
 
 // readInstalled reads a pinned alias's copy and checks its digest.
 func readInstalled(server, name string, a cliconfig.Alias) (*appverbs.Source, error) {
-	b, err := os.ReadFile(installedPath(server, name))
+	p := installedPath(server, name, a.Digest)
+	b, err := os.ReadFile(p)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("%s's installed copy is missing on this machine (%s): slop alias update %s installs it again", name, installedPath(server, name), name)
+		return nil, fmt.Errorf("%s's installed copy is missing on this machine (%s): slop alias update %s installs it again", name, p, name)
 	}
 	if err != nil {
 		return nil, err
 	}
 	var src appverbs.Source
 	if err := json.Unmarshal(b, &src); err != nil {
-		return nil, fmt.Errorf("%s: %w", installedPath(server, name), err)
+		return nil, fmt.Errorf("%s: %w", p, err)
 	}
 	if d := sourceDigest(&src); d != a.Digest {
 		return nil, fmt.Errorf("%s's installed copy is %s, but the alias records %s: it changed on disk; slop alias update %s installs it again", name, d, a.Digest, name)
@@ -229,19 +308,22 @@ func readInstalled(server, name string, a cliconfig.Alias) (*appverbs.Source, er
 	return &src, nil
 }
 
-// removeInstalled deletes a pinned alias's installed copy.
+// removeInstalled deletes a pinned alias's installed copies.
 func removeInstalled(a cliconfig.Alias, name string) {
 	cfg, err := loadConfig()
 	if err != nil {
 		return
 	}
 	if u, err := cfg.RemoteURL(a.Remote); err == nil {
-		_ = os.Remove(installedPath(u, name))
+		keepCopy(u, name, "")
 	}
 }
 
 // updateCmd is slop alias update [<name>]: the pinned aliases of the user
-// file installed again from their stores.
+// file installed again from their stores. Every new copy is staged first;
+// if any fails, the configuration is not changed and the staged copies are
+// deleted, so no alias is left pointing at a copy it does not record
+// (review on PR #64).
 func updateCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "update [<name>]",
@@ -265,22 +347,37 @@ func updateCmd() *cobra.Command {
 			if len(args) == 1 && len(names) == 0 {
 				return fmt.Errorf("not_found: %s is not a pinned alias of %s (slop alias ls)", args[0], cliconfig.UserPath())
 			}
-			updated := map[string]cliconfig.Alias{}
-			for _, n := range names {
-				old := user.Aliases[n]
-				a, err := install(cfg, n, old, old.App)
-				if err != nil {
-					return fmt.Errorf("%s: %w", n, err)
+			staged, servers := map[string]cliconfig.Alias{}, map[string]string{}
+			drop := func() {
+				for n, a := range staged {
+					if a.Digest != user.Aliases[n].Digest {
+						_ = os.Remove(installedPath(servers[n], n, a.Digest))
+					}
 				}
-				updated[n] = a
-				fmt.Fprintf(os.Stderr, "%s: %s @%d %s → @%d %s\n", n, a.App, old.Snapshot, old.Digest, a.Snapshot, a.Digest)
 			}
-			return cliconfig.UpdateUser(func(f *cliconfig.File) error {
-				for n, a := range updated {
+			for _, n := range names {
+				a, server, err := stage(cfg, n, user.Aliases[n], user.Aliases[n].App)
+				if err != nil {
+					drop()
+					return fmt.Errorf("%s: %w (no alias was changed)", n, err)
+				}
+				staged[n], servers[n] = a, server
+			}
+			if err := cliconfig.UpdateUser(func(f *cliconfig.File) error {
+				for n, a := range staged {
 					f.Aliases[n] = a
 				}
 				return nil
-			})
+			}); err != nil {
+				drop()
+				return err
+			}
+			for _, n := range names {
+				keepCopy(servers[n], n, staged[n].Digest)
+				old := user.Aliases[n]
+				fmt.Fprintf(os.Stderr, "%s: %s @%d %s → @%d %s\n", n, staged[n].App, old.Snapshot, old.Digest, staged[n].Snapshot, staged[n].Digest)
+			}
+			return nil
 		},
 	}
 }

@@ -230,15 +230,35 @@ func TestPinnedAndFolderAliases(t *testing.T) {
 		t.Fatalf("pinned run: %q, %v", out, err)
 	}
 
+	c, err := client.Resolve(one)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Call("store.new", map[string]any{"id": "attic", "app": "pinboard", "type": "pinboard"}); err != nil {
+		t.Fatal(err)
+	}
+	copies := func() []string {
+		m, _ := filepath.Glob(filepath.Join(verbsDir(one), "installed", "pbx@*.json"))
+		return m
+	}
+	if got := copies(); len(got) != 1 || got[0] != installedPath(one, "pbx", pinned.Digest) {
+		t.Fatalf("copies: %v", got)
+	}
+
+	// A conflicting add (the same name, another store) is refused before
+	// anything is written: the alias keeps working (review on PR #64).
+	if _, _, err := slop("alias", "add", "pbx", "store:attic"); err == nil || !strings.Contains(err.Error(), "conflict: pbx is") {
+		t.Fatalf("a conflicting pinned add: %v", err)
+	}
+	if out, _, err := slop("pbx", "kitchen", "board", "describe"); err != nil || !strings.Contains(out, "Untitled board") {
+		t.Fatalf("pbx after a refused add: %q, %v", out, err)
+	}
+
 	// A new app snapshot: kitchen moves to it on its next use; the pinned
 	// alias still runs its copy and says so.
 	next := filepath.Join(dir, "pinboard-next")
 	copyTree(t, app, next)
 	replaceIn(t, filepath.Join(next, "verbs", "board.js"), `"Untitled board"`, `"Renamed board"`)
-	c, err := client.Resolve(one)
-	if err != nil {
-		t.Fatal(err)
-	}
 	if _, err := c.Push("pinboard", next, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -247,28 +267,70 @@ func TestPinnedAndFolderAliases(t *testing.T) {
 		t.Fatalf("after a new snapshot: %q, %q, %v", out, errOut, err)
 	}
 
-	// A copy changed on disk is refused.
-	copyPath := installedPath(one, "pbx")
-	replaceIn(t, copyPath, "Untitled board", "Tampered board")
-	if _, _, err := slop("pbx", "kitchen", "board", "describe"); err == nil || !strings.Contains(err.Error(), "changed on disk") {
-		t.Fatalf("a tampered copy: %v", err)
+	// Adding the same pinned alias again installs it again: the new digest is
+	// recorded and the old copy goes (review on PR #64).
+	if _, _, err := slop("alias", "add", "pbx", "store:kitchen"); err != nil {
+		t.Fatalf("a repeated add: %v", err)
 	}
-
-	if _, _, err := slop("alias", "update", "pbx"); err != nil {
-		t.Fatalf("update: %v", err)
+	f, _ = cliconfig.ReadFile(cfgPath)
+	again := f.Aliases["pbx"]
+	if again.Snapshot <= pinned.Snapshot || again.Digest == pinned.Digest {
+		t.Fatalf("after a repeated add: %+v (was %+v)", again, pinned)
 	}
-	if f, _ := cliconfig.ReadFile(cfgPath); f.Aliases["pbx"].Snapshot <= pinned.Snapshot || f.Aliases["pbx"].Digest == pinned.Digest {
-		t.Fatalf("after update: %+v (was %+v)", f.Aliases["pbx"], pinned)
+	if got := copies(); len(got) != 1 || got[0] != installedPath(one, "pbx", again.Digest) {
+		t.Fatalf("copies after a repeated add: %v", got)
 	}
 	out, errOut, err = slop("pbx", "kitchen", "board", "describe")
 	if err != nil || !strings.Contains(out, "Renamed board") || strings.Contains(errOut, "pinned at") {
-		t.Fatalf("after update: %q, %q, %v", out, errOut, err)
+		t.Fatalf("after a repeated add: %q, %q, %v", out, errOut, err)
+	}
+
+	// A copy changed on disk is refused; update installs it again.
+	replaceIn(t, installedPath(one, "pbx", again.Digest), "Renamed board", "Tampered board")
+	if _, _, err := slop("pbx", "kitchen", "board", "describe"); err == nil || !strings.Contains(err.Error(), "changed on disk") {
+		t.Fatalf("a tampered copy: %v", err)
+	}
+	if _, _, err := slop("alias", "update", "pbx"); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if out, _, err := slop("pbx", "kitchen", "board", "describe"); err != nil || !strings.Contains(out, "Renamed board") {
+		t.Fatalf("after update: %q, %v", out, err)
+	}
+
+	// An update that fails for one alias changes none: pbx keeps its digest
+	// and its copy even though kitchen runs a newer snapshot now.
+	if _, _, err := slop("alias", "add", "pby", "store:attic"); err != nil {
+		t.Fatal(err)
+	}
+	third := filepath.Join(dir, "pinboard-third")
+	copyTree(t, next, third)
+	replaceIn(t, filepath.Join(third, "verbs", "board.js"), `"Renamed board"`, `"Third board"`)
+	if _, err := c.Push("pinboard", third, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Call("store.rm", map[string]any{"id": "attic"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := slop("alias", "update"); err == nil || !strings.Contains(err.Error(), "no alias was changed") {
+		t.Fatalf("an update with a missing store: %v", err)
+	}
+	if f, _ := cliconfig.ReadFile(cfgPath); f.Aliases["pbx"] != again {
+		t.Fatalf("pbx after a failed update: %+v, want %+v", f.Aliases["pbx"], again)
+	}
+	if got := copies(); len(got) != 1 {
+		t.Fatalf("copies after a failed update: %v", got)
+	}
+	if out, _, err := slop("pbx", "kitchen", "board", "describe"); err != nil || !strings.Contains(out, "Renamed board") {
+		t.Fatalf("pbx after a failed update: %q, %v", out, err)
+	}
+	if _, _, err := slop("alias", "rm", "pby"); err != nil {
+		t.Fatal(err)
 	}
 	if _, _, err := slop("alias", "rm", "pbx"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(copyPath); !os.IsNotExist(err) {
-		t.Fatalf("the installed copy after rm: %v", err)
+	if got := copies(); len(got) != 0 {
+		t.Fatalf("copies after rm: %v", got)
 	}
 
 	// A folder alias: the verbs on disk, read on every run.

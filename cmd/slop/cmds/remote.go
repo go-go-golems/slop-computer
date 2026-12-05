@@ -132,6 +132,18 @@ func remoteCmd() *cobra.Command {
 			if _, err := cfg.RemoteURL(name); err != nil {
 				return err
 			}
+			// Your file's default applies everywhere: a remote only a
+			// project file names would point nowhere outside that
+			// project's directories (review on PR #64).
+			if !strings.Contains(name, "://") {
+				user, err := cliconfig.ReadFile(cliconfig.UserPath())
+				if err != nil {
+					return err
+				}
+				if _, ok := user.Remotes[name]; !ok {
+					return fmt.Errorf("invalid_argument: remote %s is defined in %s, not in your file (%s): a default there would point nowhere outside that project; slop remote add %s <url> first, or set the default in that file", name, cfg.Origins["remotes."+name], cliconfig.UserPath(), name)
+				}
+			}
 			if err := cliconfig.UpdateUser(func(f *cliconfig.File) error { f.Default = name; return nil }); err != nil {
 				return err
 			}

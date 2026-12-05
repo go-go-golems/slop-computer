@@ -349,9 +349,13 @@ func offerAlias(cfg *cliconfig.Config, server string, src *appverbs.Source, add 
 			return
 		}
 	}
-	remote := remoteFor(cfg, server)
 	if !add {
-		fmt.Fprintf(stderr, "%s's verbs have the alias %s: slop alias add %s --app %s --remote %s (or slop on … --add-aliases)\n", src.App, src.Alias, src.Alias, src.App, remote)
+		fmt.Fprintf(stderr, "%s's verbs have the alias %s: slop alias add %s --app %s --remote %s (or slop on … --add-aliases)\n", src.App, src.Alias, src.Alias, src.App, remoteFor(cfg, server))
+		return
+	}
+	remote, err := userRef(cfg, server)
+	if err != nil {
+		fmt.Fprintf(stderr, "Alias %s not added: %v\n", src.Alias, err)
 		return
 	}
 	if err := addAlias(cfg, src.Alias, cliconfig.Alias{Remote: remote, App: src.App}); err != nil {
@@ -375,11 +379,8 @@ func remoteFor(cfg *cliconfig.Config, server string) string {
 // has, or that an alias on another server (or of another app) already
 // has, is refused with what to do instead.
 func addAlias(cfg *cliconfig.Config, name string, a cliconfig.Alias) error {
-	if !commandName.MatchString(name) {
-		return fmt.Errorf("invalid_argument: %q: an alias is lower-case letters, digits, - and _, starting with a letter", name)
-	}
-	if builtinNames[name] {
-		return fmt.Errorf("invalid_argument: %s is one of slop's own commands; choose another name", name)
+	if err := checkAliasName(name); err != nil {
+		return err
 	}
 	if old, ok := cfg.Aliases[name]; ok {
 		ou, _ := cfg.RemoteURL(old.Remote)
@@ -387,7 +388,7 @@ func addAlias(cfg *cliconfig.Config, name string, a cliconfig.Alias) error {
 		if ou == nu && old.App == a.App && old.Source == a.Source {
 			return nil // already there
 		}
-		return fmt.Errorf("conflict: %s is %s's %s (%s); choose another name, for example: slop alias add %s-%s …", name, old.Remote, orApp(old), cfg.Origins["aliases."+name], name, aliasSuffix(a.Remote))
+		return aliasConflict(cfg, name, old, a.Remote)
 	}
 	return cliconfig.UpdateUser(func(f *cliconfig.File) error {
 		if f.Aliases == nil {
@@ -396,6 +397,23 @@ func addAlias(cfg *cliconfig.Config, name string, a cliconfig.Alias) error {
 		f.Aliases[name] = a
 		return nil
 	})
+}
+
+// checkAliasName refuses a name that is not a command word or is one of
+// slop's own commands.
+func checkAliasName(name string) error {
+	if !commandName.MatchString(name) {
+		return fmt.Errorf("invalid_argument: %q: an alias is lower-case letters, digits, - and _, starting with a letter", name)
+	}
+	if builtinNames[name] {
+		return fmt.Errorf("invalid_argument: %s is one of slop's own commands; choose another name", name)
+	}
+	return nil
+}
+
+// aliasConflict is the error for a name another alias has.
+func aliasConflict(cfg *cliconfig.Config, name string, old cliconfig.Alias, remote string) error {
+	return fmt.Errorf("conflict: %s is %s's %s (%s); choose another name, for example: slop alias add %s-%s …", name, old.Remote, orApp(old), cfg.Origins["aliases."+name], name, aliasSuffix(remote))
 }
 
 // aliasSuffix makes a remote name or URL into a word for an alias name.
@@ -473,7 +491,9 @@ func migrateAliases() {
 			}
 			remote := server
 			if cfg != nil {
-				remote = remoteFor(cfg, server)
+				if r, err := userRef(cfg, server); err == nil {
+					remote = r
+				}
 			}
 			for name, o := range m {
 				if _, taken := f.Aliases[name]; !taken && commandName.MatchString(name) && !builtinNames[name] {

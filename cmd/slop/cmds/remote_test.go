@@ -80,6 +80,17 @@ func TestRemoteCommands(t *testing.T) {
 	if err := runQuiet(remoteCmd(), "rm", "team"); err == nil || !strings.Contains(err.Error(), filepath.Join(cwd, cliconfig.ProjectFile)) {
 		t.Fatalf("rm of a project remote: %v", err)
 	}
+	// A name only this project defines is not written into your file: the
+	// default is refused, and an alias records the URL (review on PR #64).
+	if err := runQuiet(remoteCmd(), "default", "team"); err == nil || !strings.Contains(err.Error(), "not in your file") {
+		t.Fatalf("a project remote as your default: %v", err)
+	}
+	if err := runQuiet(aliasCmd(), "add", "tm", "--app", "pinboard", "--remote", "team"); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := cliconfig.ReadFile(user); f.Aliases["tm"].Remote != "http://slop.localhost:18300" || f.Default != "" {
+		t.Fatalf("your file after project-only names: %+v", f)
+	}
 }
 
 // slop remote ls shows who is logged in, never the token.
