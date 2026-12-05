@@ -17,6 +17,8 @@ func TestMain(m *testing.M) {
 	}
 	os.Setenv("SLOP_CONFIG", filepath.Join(dir, "config.yaml"))
 	os.Setenv("SLOP_CREDENTIALS", filepath.Join(dir, "credentials.json"))
+	// The verb cache and the aliases.json migration use os.UserConfigDir.
+	os.Setenv("XDG_CONFIG_HOME", dir)
 	os.Unsetenv("SLOP_SERVER")
 	os.Unsetenv("SLOP_TOKEN")
 	code := m.Run()
