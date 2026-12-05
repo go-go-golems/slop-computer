@@ -4,6 +4,7 @@ package client
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/go-go-golems/slop-computer/pkg/cliconfig"
 )
 
 // Login is one stored server login. The file keeps slop-computer v2's
@@ -92,27 +95,76 @@ type Client struct {
 	HTTP   *http.Client
 }
 
-// Resolve picks the server (flag, $SLOP_SERVER, the default login) and its token.
-func Resolve(server string) (*Client, error) {
-	if server == "" {
-		server = os.Getenv("SLOP_SERVER")
+// LoginKey is the key under which server's login is stored: server itself,
+// or a key that normalizes to it (logins saved before SLOP3-038 kept the
+// URL as it was typed).
+func (c *Credentials) LoginKey(server string) (string, bool) {
+	if _, ok := c.Servers[server]; ok {
+		return server, true
 	}
-	creds, err := LoadCredentials()
+	n := cliconfig.NormalizeURL(server)
+	for k := range c.Servers {
+		if cliconfig.NormalizeURL(k) == n {
+			return k, true
+		}
+	}
+	return "", false
+}
+
+// Resolve picks the server and its token, with the configuration files of
+// the current directory (pkg/cliconfig): see ServerURL.
+func Resolve(server string) (*Client, error) {
+	cwd, _ := os.Getwd()
+	cfg, err := cliconfig.Load(context.Background(), cwd)
 	if err != nil {
 		return nil, err
 	}
-	if server == "" {
-		server = creds.Default
+	return ResolveWith(cfg, server)
+}
+
+// ResolveWith is Resolve with a loaded configuration. The token is
+// $SLOP_TOKEN, or the login stored for the server's URL.
+func ResolveWith(cfg *cliconfig.Config, server string) (*Client, error) {
+	url, err := ServerURL(cfg, server)
+	if err != nil {
+		return nil, err
 	}
-	if server == "" {
-		return nil, errors.New("no server: run `slop auth login --server <url>` or set SLOP_SERVER")
-	}
-	server = strings.TrimRight(server, "/")
 	tok := os.Getenv("SLOP_TOKEN")
 	if tok == "" {
-		tok = creds.Servers[server].Token
+		creds, err := LoadCredentials()
+		if err != nil {
+			return nil, err
+		}
+		if k, ok := creds.LoginKey(url); ok {
+			tok = creds.Servers[k].Token
+		}
 	}
-	return &Client{Server: server, Token: tok, HTTP: &http.Client{Timeout: 10 * time.Minute}}, nil
+	return &Client{Server: url, Token: tok, HTTP: &http.Client{Timeout: 10 * time.Minute}}, nil
+}
+
+// ServerURL is the server a command talks to (SLOP3-038): server (the
+// --server flag, a remote name or a URL), then $SLOP_SERVER (the same),
+// then the default of the configuration files, then the default login of
+// credentials.json (logins made before remotes existed).
+func ServerURL(cfg *cliconfig.Config, server string) (string, error) {
+	if server == "" {
+		server = os.Getenv("SLOP_SERVER")
+	}
+	if server != "" {
+		return cfg.RemoteURL(server)
+	}
+	u, _, err := cfg.DefaultURL()
+	if err != nil || u != "" {
+		return u, err
+	}
+	creds, err := LoadCredentials()
+	if err != nil {
+		return "", err
+	}
+	if creds.Default != "" {
+		return cliconfig.NormalizeURL(creds.Default), nil
+	}
+	return "", errors.New("no server: run `slop auth login --server <url>`, set SLOP_SERVER, or name a default remote (slop remote add <name> <url>; slop remote default <name>)")
 }
 
 // APIError is an error answer from the server.

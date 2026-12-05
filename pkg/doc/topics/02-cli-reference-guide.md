@@ -309,7 +309,10 @@ call verbs underneath and follow the same output and error rules.
 | `slop pull <store> <dir>` | Write a store's tree (default `--at main`) into a folder | `store-data` |
 | `slop dev <dir>` | Push a folder to an app's `draft` on every change and run it in your dev instance | `deploying-apps` |
 | `slop vendor add/rm` | Add npm packages to an app as pinned, checked files | `deploying-apps` |
-| `slop on <store> …` | Run the command-line verbs of the app a store runs | `using-app-verbs` |
+| `slop on <store> …` | Run the command-line verbs of the app a store runs (`--add-aliases` adds the app's alias) | `using-app-verbs` |
+| `slop remote add/ls/rm/default` | Names for servers: `--server` and `$SLOP_SERVER` take them | `cli-configuration` |
+| `slop config show/paths` | The configuration for this directory (your file, `.slop.yml`, `.slop.local.yml`), each value with its file | `cli-configuration` |
+| `slop alias add/ls/update/rm` | Aliases that run an app's verbs on one server: follow, pinned (installed from a store) or folder | `cli-configuration`, `using-app-verbs` |
 | `slop import docs/table/files/folder` | Load CSV, JSONL, JSON or an exported folder | `store-data` |
 | `slop store export <id> --folder <dir>` | Write a store as a folder | `store-data` |
 | `slop files cat <store> <path>` | Write a file's raw bytes to stdout | `store-data` |

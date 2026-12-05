@@ -364,6 +364,8 @@ func (p *Pool) exitError(w *worker) *verbs.Error {
 	case strings.Contains(stderr, "out of memory"), strings.Contains(stderr, "cannot allocate memory"), strings.Contains(stderr, "pthread_create failed"),
 		strings.Contains(stderr, "failed to allocate"): // the race detector's runtime (go test -race)
 		return memory
+	case ws.Exited() && ws.ExitStatus() == 2 && runtimeFault(stderr):
+		return memory
 	case ws.Signaled() && ws.Signal() == syscall.SIGKILL && !w.killedByUs.Load():
 		// Not the server: the kernel, for the hard CPU limit or the OOM killer.
 		if cpu := st.UserTime() + st.SystemTime(); cpu >= p.cfg.Timeout {
@@ -373,6 +375,27 @@ func (p *Pool) exitError(w *worker) *verbs.Error {
 	}
 	log.Printf("eval worker %d exited during a job: %v; stderr: %s", w.pid(), st, firstLine(stderr))
 	return verbs.Errf("internal", "the eval worker exited (%v)", st)
+}
+
+// runtimeFault reports a worker that died of a fault inside the Go runtime
+// itself: a SIGSEGV or SIGBUS whose faulting goroutine, which a crash report
+// prints first, stops in package runtime. Under RLIMIT_DATA, Go 1.26's
+// garbage collector can fault where an allocation failed (a nil dereference
+// in runtime.(*spanQueue).tryDrain) instead of reporting "out of memory":
+// 17 of 180 runs of TestPoolMemoryBomb's 512 MiB string under load, and
+// once in CI. A fault in slop's or goja's code has their frame on top and
+// stays internal.
+func runtimeFault(stderr string) bool {
+	if !strings.HasPrefix(stderr, "SIGSEGV") && !strings.HasPrefix(stderr, "SIGBUS") {
+		return false
+	}
+	i := strings.Index(stderr, "\ngoroutine ")
+	if i < 0 {
+		return false
+	}
+	rest := stderr[i+1:]
+	j := strings.Index(rest, "\n")
+	return j >= 0 && strings.HasPrefix(rest[j+1:], "runtime.")
 }
 
 func firstLine(s string) string {

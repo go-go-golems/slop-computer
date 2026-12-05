@@ -1,7 +1,7 @@
 ---
 Title: "Using an app's command-line verbs"
 Slug: "using-app-verbs"
-Short: "Run any app's verbs with slop on or an alias such as slop pb: discovery, the cache, positional arguments, --help at each level, other servers."
+Short: "Run any app's verbs with slop on or an alias such as slop pb: discovery, the cache, adding aliases, positional arguments, --help at each level, other servers."
 Topics:
 - app-verbs
 - cli
@@ -32,10 +32,12 @@ slop <alias> <store> <command> [args] [flags]  # the app's alias, e.g. slop pb
 ```
 
 `slop on` works for every app and every store you may view. An app may
-declare an **alias** (Pinboard's is `pb`); `slop pb kitchen clip ls` is then
-the same as `slop on kitchen clip ls`. With an alias you may also name the
-store by its **title** instead of its id (`slop pb Kitchen …`, matched
-case-insensitively among your stores of that app's type).
+declare an **alias** (Pinboard's is `pb`). Once you add it
+(`slop alias add pb --app pinboard`, or `slop on <store> --add-aliases`),
+`slop pb kitchen clip ls` is the same as `slop on kitchen clip ls`, always on
+the server you added it for. With an alias you may also name the store by
+its **title** instead of its id (`slop pb Kitchen …`, matched
+case-insensitively among your stores that run that app).
 
 ```sh
 $ slop pb s-e3owvugb clip add --text "Buy oat milk" --tags shopping,errand --title Milk
@@ -80,8 +82,9 @@ Usage:
 ```
 
 `slop pb --help` (no store) only prints the usage line; the verbs depend on
-the app the store runs, so the store comes first. `slop --help` lists the
-aliases this machine knows (`pb  The pinboard app's verbs: …`).
+the app the store runs, so the store comes first. `slop --help` lists your
+aliases (`pb  The pinboard app's verbs on yolo: …`); `slop alias ls` shows
+them with their server and the file that defines each.
 
 ## Positional arguments and flags
 
@@ -128,7 +131,9 @@ App verbs are not built into the binary. On every `slop on <store> …` the CLI:
    (the JavaScript listed in the app's `slop.verbs.include`) and caches them
    as `apps/<app>@<snapshot>.json`. A snapshot never changes, so a cached one
    is reused for every store that runs it.
-3. Records the alias, if the app has one, in `aliases.json`.
+3. If the app has an alias and you have none for this server, prints the
+   command that adds it (`slop alias add pb --app pinboard --remote yolo`);
+   with `--add-aliases` it adds it.
 4. Builds the commands and runs yours locally, in a sandbox that reaches the
    server only through that store's actions and documents, with your token.
 
@@ -142,50 +147,60 @@ The cache lives under your config directory (`$XDG_CONFIG_HOME`, else
 ```text
 $XDG_CONFIG_HOME/slop/verbs/
   slop.localhost_18606-895203180b6d/      # <host>_<port>-<hash of the server URL>
-    aliases.json                          # {"pb": {"app": "pinboard", "type": "pinboard", "title": "board/meta"}}
+    installed/pbx.json                    # a pinned alias's copy (slop alias add pbx store:<store>)
     apps/pinboard@1.json                  # the verb sources of one snapshot
     apps/tally@2.json
     stores/s-e3owvugb                     # the app@snapshot that store ran last: "pinboard@1"
 ```
 
-Clearing the cache is always safe: `rm -rf ~/.config/slop/verbs` (or the one
-server's directory). The next `slop on` fetches again; aliases are forgotten
-until then.
+Clearing the cache is safe: `rm -rf ~/.config/slop/verbs` (or the one
+server's directory). The next `slop on` fetches again. Your aliases are in
+`~/.config/slop/config.yaml`, not in the cache; a pinned alias whose copy
+was deleted says so, and `slop alias update <name>` installs it again.
 
-## A fresh machine: aliases are learned
+## Adding an alias
 
-The CLI keeps the aliases it has seen in its config directory. On a fresh
-machine, or with an empty config directory, it does not know `pb` yet, so it
-asks the server: when the first word is not a command and a store follows it,
-the CLI fetches that store's verbs, and if the store's app has that alias it
-learns it and runs the command. Nothing has to run first:
+Aliases are added only when you ask; `slop help cli-configuration` has the
+whole registry. The three ways:
 
 ```text
-$ slop pb s-e3owvugb board describe       # first use on this machine: works, and learns pb
+$ slop alias add pb --app pinboard --remote yolo     # pb runs pinboard's verbs on yolo
+$ slop on s-e3owvugb --add-aliases board describe    # runs, and adds the app's alias for this server
+$ slop pb s-e3owvugb board describe                  # pb not added yet: runs once, prints the slop alias add command
 ```
 
 If the store runs another app, the error names that app's alias:
 
 ```text
 $ slop pb scores ls
-error: unknown command "pb": scores runs tally, whose alias is tally (slop tally scores …), or use slop on scores …
+error: unknown command "pb": scores runs tally, whose alias is tally (slop on scores …, or add it: slop alias add tally --app tally)
 ```
 
 `slop on <store> …` always works, with or without an alias. A word with no
 store after it (`slop pb` alone) stays `unknown command` until the alias is
-learned.
+added.
+
+Two more kinds of alias: a **pinned** one runs a copy of the verbs installed
+from a store (`slop alias add pbx store:kitchen`; `slop alias update pbx`
+refreshes it), and a **folder** one runs the verbs in a folder on every run
+(`slop alias add dev ./verbs --app pinboard`), for verbs you are still
+writing.
 
 To find which stores run which app: `slop store ls` (the `app` and `type`
 columns). Board-like apps usually have a mount where people create their
-stores; `slop mount ls` shows them. An alias that collides with a built-in
-command is never added: use `slop on` for that app.
+stores; `slop mount ls` shows them. An alias may not take the name of a
+built-in command: use `slop on` for that app, or another name.
 
 ## Other servers and MCP
 
-- `--server <url>` works anywhere on the line (`slop on t1 --server
-  https://slop.example.com report summary`); `$SLOP_SERVER` and the default
-  login apply as for every command. Each server has its own cache directory,
-  so the same alias may mean different apps on different servers.
+- `--server <remote or url>` works anywhere on the line (`slop on t1 --server
+  yolo report summary`); `$SLOP_SERVER` and the default apply as for every
+  command (`slop help cli-configuration`). Each server has its own cache
+  directory.
+- An alias runs only on the server it was added for, whatever the default
+  is; a `--server` naming another server is refused. For another server's
+  stores, use `slop on <store> --server <remote>`, or add a second alias
+  (`slop alias add pb-local --remote local --app pinboard`).
 - `slop app verb <store> "<words>" --values '<json>'` runs a verb **on the
   server** with JSON values instead of flags (keys are the flag names:
   `{"coll": "recipes", "order-by": "minutes"}`), and returns
@@ -198,7 +213,9 @@ command is never added: use `slop on` for that app.
 
 | Problem | Cause | Solution |
 | --- | --- | --- |
-| `unknown command "pb" for "slop"` | No store after the alias (`slop pb` alone), or the word is not an alias of any app the CLI knows | Give a store: `slop pb <store> …` (the CLI asks the server); or `slop on <store> …`; `slop store ls` to find a store of that app |
+| `unknown command "pb" for "slop"` | No store after the alias (`slop pb` alone), or an alias you have not added | Give a store: `slop pb <store> …` (the CLI asks the server and runs it once); `slop alias add pb --app pinboard`; or `slop on <store> …` |
+| `pb runs on yolo (…), not on local` | `--server` or `$SLOP_SERVER` names another server than the alias's | `slop on <store> --server local …`, or a second alias for that server |
+| `kitchen runs pinboard@7; pbx is pinned at @5` | A pinned alias's copy is older than what the store runs | `slop alias update pbx` |
 | `no store "X" (give a store id; …)` | A title given to `slop on`, or a typo | Use the id (`slop store ls`), or the alias with the title |
 | `none of your pinboards is called "X"` | No store of yours of that type has that title | `slop store ls`; titles are case-insensitive but exact |
 | `N of your pinboards are called "X": a, b` | Two stores share a title | Give the id |
@@ -211,6 +228,7 @@ command is never added: use `slop on` for that app.
 
 ## See Also
 
+- `slop help cli-configuration` — remotes, `.slop.yml`, and adding aliases
 - `slop help app-verbs` — writing verbs for your own app
 - `slop help pinboard` — Pinboard's verbs, one by one
 - `slop help cli-reference-guide` — the built-in verbs, output formats, errors
