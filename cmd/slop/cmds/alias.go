@@ -28,6 +28,7 @@ func aliasCmd() *cobra.Command {
 		Short: "Add an alias to your configuration file: --app <app> runs the verbs each store of that app runs; store:<store> installs a pinned copy; a folder runs the verbs in it",
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			migrateAliases()
 			cfg, err := loadConfig()
 			if err != nil {
 				return err
@@ -58,6 +59,7 @@ func aliasCmd() *cobra.Command {
 		Short: "The aliases for this directory: kind, remote, app, where the verbs come from, and the file that defines each",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			migrateAliases()
 			cfg, err := loadConfig()
 			if err != nil {
 				return err
@@ -86,6 +88,7 @@ func aliasCmd() *cobra.Command {
 		Short: "Remove an alias from your configuration file (and its installed copy)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			migrateAliases()
 			name := args[0]
 			var removed cliconfig.Alias
 			err := cliconfig.UpdateUser(func(f *cliconfig.File) error {
@@ -330,6 +333,7 @@ func updateCmd() *cobra.Command {
 		Short: "Install the pinned aliases of your configuration file again, from the snapshot their stores run now",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			migrateAliases()
 			cfg, err := loadConfig()
 			if err != nil {
 				return err

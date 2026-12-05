@@ -70,7 +70,6 @@ func addAppCommands(root *cobra.Command) {
 		builtinNames[c.Name()] = true
 	}
 	root.AddCommand(onCommand())
-	migrateAliases()
 	cfg, err := loadConfig()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "slop: aliases are off: %v (slop config paths lists the files)\n", err)
@@ -139,6 +138,7 @@ func wantsHelp(rest []string) bool {
 // runOn is slop on <store> …: the server from --server, $SLOP_SERVER or the
 // default; the verbs of the app the store runs.
 func runOn(cmd *cobra.Command, args []string) error {
+	migrateAliases()
 	rest, add := takeFlags(args)
 	if wantsHelp(rest) {
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Usage: slop on <store> <command> [flags]\n\nRuns the verbs the app ships, on that store, as you. slop on <store> --help lists them.\n--add-aliases also adds the app's alias (slop alias add) for this server.\n")
@@ -457,7 +457,10 @@ func orNone(s string) string {
 // follow aliases of the user file, once: each cache directory is matched to
 // a server of credentials.json by its key, and each file is renamed
 // aliases.json.migrated. Aliases of a server with no stored login are
-// dropped; slop on prints how to add them again.
+// dropped; slop on prints how to add them again. It runs before the
+// commands that use aliases (slop on, slop alias, an unknown command that
+// may be an alias), not on every command: slop help writes nothing (review
+// question on PR #64). With nothing left to migrate it is one glob.
 func migrateAliases() {
 	base, err := os.UserConfigDir()
 	if err != nil {
@@ -569,6 +572,16 @@ func RunUnknownAlias(err error, args []string) (handled bool, _ error) {
 		return false, err
 	}
 	alias, store := words[0], words[1]
+	// The first command after an upgrade: the alias may still be in an old
+	// aliases.json. Migrate, and run it if it is an alias now.
+	migrateAliases()
+	if cfg, err := loadConfig(); err == nil {
+		if a, ok := cfg.Aliases[alias]; ok && commandName.MatchString(alias) && !builtinNames[alias] {
+			cmd := aliasCommand(alias, a)
+			cmd.SetContext(context.Background())
+			return true, runAlias(cmd, alias, a, words[1:])
+		}
+	}
 	c, cerr := resolve()
 	if cerr != nil {
 		// No login to ask with (round 3: a fresh XDG_CONFIG_HOME hid the

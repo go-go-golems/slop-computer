@@ -86,6 +86,29 @@ func TestAliasesAreBoundToTheirServer(t *testing.T) {
 	}
 	t.Chdir(dir)
 
+	// The first command after an upgrade, with pb still in an old
+	// aliases.json for server one: the unknown-command fallback migrates it
+	// and runs it as the alias, bound to one (the default is two).
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	old := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "slop", "verbs", serverKey(one), "aliases.json")
+	if err := os.MkdirAll(filepath.Dir(old), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(old, []byte(`{"pb": {"app": "pinboard", "type": "pinboard", "title": "board/meta"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	words := []string{"pb", "kitchen", "board", "describe"}
+	_, _, err := slop(words...)
+	if err == nil || !strings.Contains(err.Error(), "unknown command") {
+		t.Fatalf("pb before the migration: %v", err)
+	}
+	if handled, err := RunUnknownAlias(err, words); !handled || err != nil {
+		t.Fatalf("the unknown-command fallback: %v, %v", handled, err)
+	}
+	if f, _ := cliconfig.ReadFile(cfgPath); f.Aliases["pb"] != (cliconfig.Alias{Remote: "one", App: "pinboard"}) {
+		t.Fatalf("migrated: %+v", f.Aliases)
+	}
+
 	if _, _, err := slop("alias", "add", "pb", "--app", "pinboard", "--remote", "one"); err != nil {
 		t.Fatalf("alias add: %v", err)
 	}
@@ -154,7 +177,15 @@ func TestMigrateAliases(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	migrateAliases()
+	// Building the CLI (what slop help does) migrates nothing; a command that
+	// uses aliases does.
+	_ = Root()
+	if _, err := os.Stat(known); err != nil {
+		t.Fatalf("building the CLI migrated: %v", err)
+	}
+	if _, _, err := slop("alias", "ls"); err != nil {
+		t.Fatal(err)
+	}
 	f, err := cliconfig.ReadFile(cfgPath)
 	if err != nil || len(f.Aliases) != 1 || f.Aliases["pb"] != (cliconfig.Alias{Remote: "https://slop.yolo.example", App: "pinboard"}) {
 		t.Fatalf("migrated: %+v, %v", f.Aliases, err)
