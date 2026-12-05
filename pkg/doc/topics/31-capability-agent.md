@@ -29,6 +29,11 @@ Use `agent` for chat panels and tool-using assistants. Use `sample`
 (`slop help capability-sample`) for one-shot calls, for anything with
 **images**, and as the fallback when `agent` is not available.
 
+`agent` is a page capability. In an actor, `use('agent')` is `null`, and a
+model call there uses `sample` (`slop help actors`, "sample from an
+actor"). An app whose model result must be stored runs the session in the
+page and passes the finished text to an action, which writes it.
+
 ## How it is granted and paid
 
 `agent` spends exactly like `sample`, and is governed by the same cell:

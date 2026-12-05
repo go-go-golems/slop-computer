@@ -103,6 +103,8 @@ A viewer holds one **level** on the store (`view` < `interact` < `admin` <
   "write": "self"}` makes `log` read-only to every page and CLI user, even
   the owner. The actor still writes it (an actor writes its own store
   without rules), so this is the way to say "only through an action".
+  `write: "admin"` does not say that: an admin's or the owner's page can
+  still write the path directly.
 - `data/users/<id>/…` is private to that person: everyone else, the owner
   included, finds nothing there and cannot write it. Use
   `db.doc("data/users/" + uid + "/prefs")` with `uid` from `user.id()`.

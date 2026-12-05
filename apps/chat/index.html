@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Chat</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="bar">
+    <span id="title" class="title">Chat</span>
+    <span id="count" class="muted small"></span>
+    <span class="sp"></span>
+    <button id="namechip" class="chip" type="button" hidden title="Change your name"><span class="dot"></span><span id="myname"></span><span class="pen" aria-hidden="true">✎</span></button>
+  </header>
+  <main id="log" aria-live="polite" aria-label="Messages">
+    <p id="empty" class="empty">Loading…</p>
+    <ol id="list"></ol>
+  </main>
+  <footer class="composer">
+    <p id="notice" class="notice" role="status" hidden></p>
+    <form id="send" autocomplete="off">
+      <textarea id="input" rows="1" maxlength="2000" placeholder="Message the room" aria-label="Message" disabled></textarea>
+      <button id="sendbtn" class="btn primary" disabled>Send</button>
+    </form>
+    <p id="hint" class="hint small muted">Enter sends · Shift+Enter for a new line · <b>@llm</b> asks the bot</p>
+  </footer>
+</div>
+
+<div id="namedlg" class="overlay" hidden>
+  <form id="nameform" class="card" autocomplete="off">
+    <h2 id="nametitle">What should people call you?</h2>
+    <p class="muted small">Everyone in this room sees this name next to your messages. You can change it later.</p>
+    <input id="nameinput" class="in" maxlength="32" placeholder="Your name" aria-label="Your name" required>
+    <p id="nameerr" class="err small" role="alert"></p>
+    <div class="row"><button id="namecancel" class="btn" type="button" hidden>Cancel</button><span class="sp"></span><button class="btn primary">Join the chat</button></div>
+  </form>
+</div>
+
+<script src="chat.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

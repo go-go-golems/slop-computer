@@ -18,6 +18,7 @@
 - `apps/`: apps pushed as stores (`apps/examples/`, `apps/upstream/` for unmodified Claude artifacts)
 - `web/`: frontend sources whose build output is committed and embedded (`make runtime`, `make admin`)
 - `doc/`: Documentation (the v3 design is `doc/design/slop-v3.md`)
+- `pkg/doc/`: the `slop help` pages (`go run -tags sqlite_fts5 ./cmd/slop help <slug>`). Building or changing an app under `apps/`: read `slop help building-an-app-playbook` first; it says which other pages to read for each step
 - `scripts/`: deployment scripts
 - `ttmp/YYYY-MM-DD/`: this is where all temporary documentation as well as debugging logs and other reports go
 

@@ -36,6 +36,11 @@ mount, level, grant, policy), then build one app end to end with
 public dashboard, a job every morning), `slop help recipes` names the
 pattern and the page.
 
+Building one now? `slop help building-an-app-playbook` gives the steps in
+the order that works, with the check and the page for each, and
+`slop help tutorial-chat-app` walks through a complete app (a chat room
+with a model in it) step by step.
+
 ## Four kinds of app
 
 Pick the kind first: it decides the host, the files and who can see it.
@@ -242,10 +247,12 @@ What worked in the catalog (browser behaviour, not slop-specific):
 Test against a local server you own, never a shared one.
 
 1. **Start one.** `slop serve --local --llm fake --data ./data
-   --admin-email admin@example.com`, then `slop auth login --server
-   http://slop.localhost:18300` (approve the device code in a browser signed
-   in as that email). Use a separate `SLOP_CREDENTIALS` file so your normal
-   login is untouched. `--local` gives a sign-in form that accepts any email:
+   --admin-email admin@example.com --pidfile ./data/server.pid`, then
+   `slop auth login --local admin@example.com --server
+   http://slop.localhost:18300`, which approves its own device login through
+   the local sign-in. Use a separate `SLOP_CREDENTIALS` file so your normal
+   login is untouched, and one per person when a test needs several. Stop
+   the server with `kill "$(cat ./data/server.pid)"`. `--local` gives a sign-in form that accepts any email:
    sign people in on the live host at `/_site/login?return=<path>`.
 2. **Iterate with `slop dev <folder> --app <app>`**: it pushes to `draft` on
    every save and runs it in your dev instance with its own data, printing

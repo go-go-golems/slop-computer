@@ -44,12 +44,15 @@ You need the `slop` binary and a login **as a platform admin**: only admins
 push app code. On your own machine, a local server gives you one:
 
 ```bash
-slop serve --local --llm fake --data ./data --admin-email admin@example.com &
-slop auth login --server http://slop.localhost:18300
+slop serve --local --llm fake --data ./data --admin-email admin@example.com --pidfile ./data/server.pid &
+slop auth login --local admin@example.com --server http://slop.localhost:18300
 ```
 
-`auth login` prints a device URL and a code. Open the URL in a browser, sign
-in with the local form as `admin@example.com`, approve the code. Then check:
+`auth login` is a device login: it asks the server for a code and waits for
+a person to approve it in a browser. On a local server, `--local
+admin@example.com` approves it through the local sign-in form instead, as
+that email. (Without `--local`, open the printed URL, sign in as
+`admin@example.com` and approve the code.) Then check:
 
 ```bash
 $ slop whoami -o json | jq -c '{role: .person.role, scopes}'
