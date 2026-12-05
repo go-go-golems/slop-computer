@@ -520,3 +520,69 @@ aliases:
   pbx: {remote: one, app: pinboard, source: "store:kitchen", snapshot: 1, digest: tree-…}
   pbf: {remote: one, app: pinboard, source: /…/pinboard-dev/verbs}
 ```
+
+## Step 9: Phase 5: documentation, the full suite, the pull request
+
+The help pages now describe what the code does. A new `slop help cli-configuration` page covers remotes, the order of the files, and the three kinds of alias. `using-app-verbs` no longer says that aliases are learned and remembered, and the CLI reference lists the new commands. The repository's full test suite passes. The branch is pushed as PR #64, and the guide has an "As implemented" section for the places where the code went beyond the design or narrowed it.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 5.
+**Assistant interpretation:** Phase 5 of the guide, then a reviewable branch.
+**Inferred user intent:** A finished, documented change to review and merge, as PR #63 was.
+**Commit (code):** `e857f3c4` — "doc: slop help cli-configuration (remotes, .slop.yml, aliases); using-app-verbs and the CLI reference for server-bound aliases (SLOP3-038)"; PR https://github.com/go-go-golems/slop-computer/pull/64
+
+### What I did
+
+- `pkg/doc/topics/06-cli-configuration.md` (slug `cli-configuration`): remotes, the resolution order, the files with a `.slop.yml`/`.slop.local.yml` example, the three alias kinds with their commands, troubleshooting.
+- `pkg/doc/topics/41-using-app-verbs.md`:
+  - "Two ways to call them": aliases are added and bound to a server;
+  - the `--help` paragraph;
+  - "How the CLI finds verbs", step 3: the hint and `--add-aliases`;
+  - the cache tree (`installed/` instead of `aliases.json`) and its clearing paragraph;
+  - "A fresh machine: aliases are learned" rewritten as "Adding an alias";
+  - "Other servers";
+  - three troubleshooting rows;
+  - See Also.
+- `pkg/doc/topics/02-cli-reference-guide.md`: rows for `slop remote`, `slop config`, `slop alias`; `slop on`'s `--add-aliases`. `.gitignore`: `.slop.local.yml`.
+- `go test ./pkg/doc/` (`ok`); `go run ./cmd/slop help cli-configuration` renders; `GOWORK=off go test -tags sqlite_fts5 -count=1 ./...`: no failing package (1 min 17 s).
+- `git push -u origin task/slop3-038-cli-remotes`; `gh pr create` → PR #64.
+- Guide: section 11, "As implemented".
+
+### Why
+
+- The old page taught the behaviour this change removes ("learns it and runs the command"); leaving it would send the next reader to the wrong mental model.
+
+### What worked
+
+- Every sentence of the new pages was checked against the code: the alias command's short help (`The pinboard app's verbs on yolo: …`), the unknown-alias error, the strict-decoding error text.
+
+### What didn't work
+
+- N/A.
+
+### What I learned
+
+- N/A.
+
+### What was tricky to build
+
+- N/A.
+
+### What warrants a second pair of eyes
+
+- The behaviour changes listed in the PR description: the login default, unknown aliases no longer remembered, a broken configuration file turning aliases off.
+
+### What should be done in the future
+
+- Review and merge PR #64.
+- Later (guide, chapter 10): a trust step for project files, `store:<app store>@<rev>` sources, several logins per server, moving the ancestor walk into glazed.
+
+### Code review instructions
+
+- The PR's five commits in order (`2690786a`, `42bba017`, `7af2a2b1`, `1d620026`, `e857f3c4`); `slop help cli-configuration`.
+- `GOWORK=off go test -tags sqlite_fts5 -count=1 ./...`
+
+### Technical details
+
+- Branch `task/slop3-038-cli-remotes`, worktree `slop-worktrees/slop3-038`, based on `origin/main` after PR #63.

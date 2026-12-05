@@ -20,6 +20,16 @@ RelatedFiles:
       Note: Credentials and Resolve, the server precedence the design changes
     - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-030/pkg/commands/appverbs.go
       Note: app.verbs, the server side
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-038/cmd/slop/cmds/alias.go
+      Note: slop alias, installed copies
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-038/cmd/slop/cmds/remote.go
+      Note: slop remote
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-038/pkg/appverbs/folder.go
+      Note: FolderSource
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-038/pkg/cliconfig/cliconfig.go
+      Note: the configuration package (files, discovery, merge, remotes, digest)
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-038/pkg/doc/topics/06-cli-configuration.md
+      Note: the help page
 ExternalSources: []
 Summary: 'Intern guide: named remotes for several slop servers (tokens stay one per URL), per-directory .slop.yml/.slop.local.yml files found up to the git root with glazed''s config plan, and an alias registry whose app verbs follow a store, come from an installed copy or from a folder, always on one server and one store.'
 LastUpdated: 2026-12-05T16:35:18.187479041-05:00
@@ -590,7 +600,18 @@ GOWORK=off go test -tags sqlite_fts5 ./cmd/slop/cmds/ ./pkg/client/
 - Several logins per server (`--as <login>`), for a personal login and an agent delegate side by side.
 - Moving the ancestor walk into glazed as a `config.AncestorFiles(name)` source, for the other tools.
 
-## 11. References
+## 11. As implemented (PR #64)
+
+The code follows chapters 5 to 8, with these differences and additions, each explained in the diary step named:
+
+- **An unknown alias typed with a store** (`slop pb kitchen …` before `pb` is added) still runs once, as SLOP3-026 made it do, but no longer remembers the alias; it prints the `slop alias add` command (diary step 7). The guide did not cover this path.
+- **Finding a store by title** uses `store.ls`: the rows carry each store's `app`, so an alias searches the stores that run its app and takes the title document from any of them. Aliases need no `type` or `title` fields (step 7).
+- **A configuration file that does not decode** turns the aliases off for that run with one line on stderr; every other command, `slop config paths` included, still works (step 7).
+- **Pinned aliases live only in the user file.** A pinned alias declared in a project file is refused when run, because its copy exists on one machine only (step 8).
+- **`slop auth login` without `--server`** logs in to the default server instead of failing; with no default anywhere, the error names `slop remote add` and `slop remote default` (step 6).
+- **Tests** run with temporary `SLOP_CONFIG`, `SLOP_CREDENTIALS` and `XDG_CONFIG_HOME` (`cmd/slop/cmds/main_test.go`), so they never read or migrate a developer's own files (steps 6 and 7).
+
+## 12. References
 
 - `pkg/client/client.go`: `Login`, `Credentials`, `CredentialsPath`, `Resolve`.
 - `cmd/slop/cmds/auth.go`: `authLoginCmd`, `saveLogin`.

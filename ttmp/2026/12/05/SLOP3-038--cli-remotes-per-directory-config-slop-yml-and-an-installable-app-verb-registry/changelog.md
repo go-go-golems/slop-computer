@@ -11,3 +11,7 @@ Intern guide (design doc 01): remotes, .slop.yml/.slop.local.yml discovery to th
 ## 2026-12-05
 
 Decisions: file names .slop.yml/.slop.local.yml accepted; aliases added only on request (slop alias add, or slop on --add-aliases; plain slop on prints the command). Guide revised, v2 uploaded
+
+## 2026-12-05
+
+Implemented in five commits on task/slop3-038-cli-remotes, PR #64: pkg/cliconfig and slop config; remotes and resolution; server-bound aliases added on request; pinned and folder aliases; docs. Full suite passes. Guide section 11: as implemented
