@@ -709,3 +709,70 @@ This step settles the open question of step 10. The one-time `aliases.json` migr
 ### Technical details
 
 - Installed: `slop v0.0.0-20261205230830-444910804919 (444910804919 2026-12-05T23:08:30Z)`; old binary `~/.local/bin/slop.pre-pr64`.
+
+## Step 12: A flaky test in PR #64's CI: the Go runtime faulting under the eval memory limit
+
+The user pasted a failed CI run of PR #64: `TestPoolMemoryBomb` in `pkg/jseval` (SLOP3-029's eval worker processes), which this branch does not touch. Under parallel load it failed 17 times in 180 local runs. Each failure was the same crash: Go 1.26's garbage collector faulting inside the worker when a 512 MiB string allocation hit `RLIMIT_DATA`, where the runtime normally reports "out of memory". The pool now treats a fault inside the Go runtime as the memory limit; under the same load, 0 failures in 180 runs.
+
+### Prompt Context
+
+**User prompt (verbatim):** the pasted tail of a `make test-ci` log, ending in `--- FAIL: TestPoolMemoryBomb (0.23s) … pool_test.go:341: one big repeat = internal: the eval worker exited (exit status 2)`, with no message of its own.
+**Assistant interpretation:** Find out why CI failed and fix it.
+**Inferred user intent:** A green PR #64.
+**Commit (code):** `03df827e` — "jseval: a worker's runtime faulting under the memory limit is resource_exhausted, not internal (flaky TestPoolMemoryBomb)"
+
+### What I did
+
+- `gh run list`: the failure was `publish-image` (which runs `make test-ci`) on `44491080`; the same job passed on this branch at 22:16 and 22:57, so it is flaky, and `44491080` touched only `cmd/slop/cmds`.
+- `go test -count=40 -run TestPoolMemoryBomb ./pkg/jseval/`: 40 passes, so the flake needs load.
+- Built a test binary with a temporary, uncommitted change that logs the whole stderr of a crashed worker (`pool.go` restored right after, `git status` clean). I ran it as 12 parallel processes of 15 runs each: 17 failures, all `pool_test.go:341: one big repeat = internal: the eval worker exited (exit status 2)`.
+- Tabulated each crash: all 17 were `exit status 2 | SIGSEGV: segmentation violation | goroutine 0 | runtime.(*spanQueue).tryDrain(...)` (`mgcmark_greenteagc.go:520`, `addr=0x0`), with goroutine 1 in `goja.(*Runtime).stringproto_repeat`.
+- `pkg/jseval/pool.go`: `runtimeFault(stderr)` (a `SIGSEGV`/`SIGBUS` whose first goroutine's top frame starts with `runtime.`), and a case in `exitError` mapping exit status 2 with `runtimeFault` to the memory error. `TestRuntimeFault`: the GC trace counts as a runtime fault; a goja frame on top, a fatal error and an empty stderr do not.
+- Stress run with the fix: 12 × 15, 0 failures. `go test ./pkg/jseval/`: `ok`. Committed on the PR branch and pushed; CI run 47583935420 started.
+
+### Why
+
+- The cause is in the Go runtime and cannot be changed here. GC experiments are build-time options, and the worker is the slop binary itself. What the pool controls is what it reports. A fault inside the runtime, in a worker running a program under a memory limit, is an allocation failure in practice. A fault in our own code or in goja keeps its frame on top and still reports `internal`.
+
+### What worked
+
+- Reproducing under load and logging the whole stderr: the first line alone (`SIGSEGV: segmentation violation`, all CI showed) did not say where the fault was.
+
+### What didn't work
+
+- 40 sequential runs passed; the flake only shows when several test processes compete for CPU and memory.
+
+### What I learned
+
+- Go 1.26's green tea collector can fault rather than report "out of memory" when a large allocation fails under `RLIMIT_DATA`. Worth an upstream report with the trace if it persists in later Go releases.
+
+### What was tricky to build
+
+- Telling a runtime fault from one in user code: a Go crash report prints the faulting goroutine first, so the frame right after the first `goroutine N … :` line is the faulting one. The pool keeps the first 8 KiB of stderr, which contains it.
+
+### What warrants a second pair of eyes
+
+- A genuine runtime bug unrelated to memory would now be reported as "eval exceeded its memory limit". That is rare, and the program failed either way, but the message would mislead.
+
+### What should be done in the future
+
+- Check CI on `03df827e`; consider an upstream Go issue.
+
+### Code review instructions
+
+- `runtimeFault` and `exitError` in `pkg/jseval/pool.go`; `TestRuntimeFault`.
+- Stress: `go test -c -tags sqlite_fts5 -o jseval.test ./pkg/jseval/`, then 12 parallel `./jseval.test -test.run TestPoolMemoryBomb -test.count=15` from `pkg/jseval`.
+
+### Technical details
+
+```text
+SIGSEGV: segmentation violation
+PC=0x43c09d m=4 sigcode=1 addr=0x0
+
+goroutine 0 gp=… m=4 mp=… [idle]:
+runtime.(*spanQueue).tryDrain(…)
+	…/src/runtime/mgcmark_greenteagc.go:520 +0x5d
+…
+goroutine 1 gp=… m=nil [runnable]:
+github.com/dop251/goja.(*Runtime).stringproto_repeat(…)
+```
