@@ -77,7 +77,7 @@ func Root() *cobra.Command {
 		}
 		return fmt.Errorf("%w\nusage: %s (slop %s --help)", err, c.UseLine(), strings.TrimPrefix(c.CommandPath(), "slop "))
 	})
-	root.AddCommand(serveCmd(), authCmd(), verbsCmd(), verbCmd(), evalWorkerCmd(), configCmd())
+	root.AddCommand(serveCmd(), authCmd(), verbsCmd(), verbCmd(), evalWorkerCmd(), configCmd(), remoteCmd())
 	addVerbCommands(root)
 	addExtraCommands(root)
 	addAppCommands(root)

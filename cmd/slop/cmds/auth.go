@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/go-go-golems/slop-computer/pkg/cliconfig"
 	"github.com/go-go-golems/slop-computer/pkg/client"
 	"github.com/go-go-golems/slop-computer/pkg/commands"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
@@ -35,12 +36,18 @@ func authLoginCmd() *cobra.Command {
 		Use:   "login",
 		Short: "Get a delegate by approving this CLI in the browser (device login)",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			server := strings.TrimRight(flagServer, "/")
-			if server == "" {
-				server = os.Getenv("SLOP_SERVER")
+			cfg, err := loadConfig()
+			if err != nil {
+				return err
 			}
-			if server == "" {
-				return errors.New("--server is required the first time")
+			server, err := client.ServerURL(cfg, flagServer) // a remote name or a URL, $SLOP_SERVER, or the default
+			if err != nil {
+				return err
+			}
+			if from := serverOrigin(cfg, flagServer); from != "" {
+				// A project file may name the server: say which file before
+				// a login is approved there (SLOP3-038, section 10).
+				fmt.Fprintf(os.Stderr, "Logging in to %s (%s).\n", server, from)
 			}
 			if name == "" {
 				h, _ := os.Hostname()
@@ -93,6 +100,7 @@ func authLoginCmd() *cobra.Command {
 					return err
 				}
 				fmt.Fprintf(os.Stderr, "Logged in to %s as %v with scopes %v (delegate %s), saved in %s.\n", server, l.User["name"], l.Scopes, l.TokenID, client.CredentialsPath())
+				printDefault(server)
 				return nil
 			}
 			return errors.New("the login expired; run it again")
@@ -184,8 +192,10 @@ func redirectProblem(resp *http.Response) string {
 }
 
 // saveLogin stores the login a device login or a pairing handed out (the
-// keys of /auth/device/token and /auth/pair) as server's, and makes it the
-// default.
+// keys of /auth/device/token and /auth/pair) as server's. It makes server
+// the default only when no default exists, in credentials.json or in the
+// configuration files: a login to a test server must not move every later
+// command there (SLOP3-038; slop remote default changes it).
 func saveLogin(server, name string, tok map[string]any) (client.Login, error) {
 	creds, err := client.LoadCredentials()
 	if err != nil {
@@ -203,9 +213,66 @@ func saveLogin(server, name string, tok map[string]any) (client.Login, error) {
 			l.Scopes = append(l.Scopes, fmt.Sprint(s))
 		}
 	}
+	for k := range creds.Servers {
+		if k != server && cliconfig.NormalizeURL(k) == server {
+			delete(creds.Servers, k) // the same server, saved before URLs were normalized
+		}
+	}
 	creds.Servers[server] = l
-	creds.Default = server
+	if creds.Default == "" && !configHasDefault() {
+		creds.Default = server
+	}
 	return l, creds.Save()
+}
+
+// configHasDefault reports a default remote in the configuration files of
+// the current directory.
+func configHasDefault() bool {
+	cfg, err := loadConfig()
+	return err == nil && cfg.Default != ""
+}
+
+// effectiveDefault is the server commands use when no --server or
+// $SLOP_SERVER names one: the configuration's default, else
+// credentials.json's.
+func effectiveDefault() string {
+	if cfg, err := loadConfig(); err == nil {
+		if u, _, err := cfg.DefaultURL(); err == nil && u != "" {
+			return u
+		}
+	}
+	if creds, err := client.LoadCredentials(); err == nil && creds.Default != "" {
+		return cliconfig.NormalizeURL(creds.Default)
+	}
+	return ""
+}
+
+// printDefault says which server is the default after a login, since a
+// login no longer moves it.
+func printDefault(server string) {
+	switch d := effectiveDefault(); {
+	case d == server:
+		fmt.Fprintf(os.Stderr, "%s is the default server.\n", server)
+	case d != "":
+		fmt.Fprintf(os.Stderr, "The default server is still %s (slop remote default <name> changes it; --server picks one per command).\n", d)
+	}
+}
+
+// serverOrigin says where a configured server came from, when a name or
+// the default chose it: "remote yolo from <file>" or "the default from
+// <file>"; "" for a URL on the command line.
+func serverOrigin(cfg *cliconfig.Config, flag string) string {
+	v := flag
+	if v == "" {
+		v = os.Getenv("SLOP_SERVER")
+	}
+	switch {
+	case v != "" && !strings.Contains(v, "://"):
+		return "remote " + v + " from " + cfg.Origins["remotes."+v]
+	case v == "" && cfg.Default != "":
+		return "the default " + cfg.Default + " from " + cfg.Origins["default"]
+	}
+	return ""
 }
 
 func authPairCmd() *cobra.Command {
@@ -229,6 +296,7 @@ func authPairCmd() *cobra.Command {
 				return err
 			}
 			fmt.Fprintln(os.Stderr, pairedSummary(server, tok))
+			printDefault(server)
 			return nil
 		},
 	}
@@ -252,8 +320,9 @@ func authStatusCmd() *cobra.Command {
 				return err
 			}
 			rows := []any{}
+			def := effectiveDefault()
 			for url, l := range creds.Servers {
-				rows = append(rows, map[string]any{"server": url, "default": url == creds.Default, "delegate": l.TokenID, "name": l.Name, "scopes": l.Scopes})
+				rows = append(rows, map[string]any{"server": url, "default": cliconfig.NormalizeURL(url) == def, "delegate": l.TokenID, "name": l.Name, "scopes": l.Scopes})
 			}
 			return printOut(rows)
 		},
@@ -273,7 +342,8 @@ func authLogoutCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			l := creds.Servers[c.Server]
+			key, _ := creds.LoginKey(c.Server)
+			l := creds.Servers[key]
 			if l.TokenID != "" {
 				res, err := c.Call("delegate.rm", map[string]any{"id": l.TokenID})
 				if err != nil {
@@ -282,8 +352,8 @@ func authLogoutCmd() *cobra.Command {
 					fmt.Fprintln(os.Stderr, logoutSummary(c.Server, l.TokenID, res))
 				}
 			}
-			delete(creds.Servers, c.Server)
-			if creds.Default == c.Server {
+			delete(creds.Servers, key)
+			if cliconfig.NormalizeURL(creds.Default) == c.Server {
 				creds.Default = ""
 			}
 			return creds.Save()
