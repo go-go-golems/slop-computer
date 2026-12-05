@@ -19,3 +19,7 @@ Implemented in five commits on task/slop3-038-cli-remotes, PR #64: pkg/cliconfig
 ## 2026-12-05
 
 Review on PR #64 addressed (970e1eb1: digest-named pinned copies, project-only remote names kept out of the user file); remote ls expiry dates (2e032fd3); the phase 5 help check had migrated the user's real aliases (recorded in diary step 10)
+
+## 2026-12-05
+
+Migration runs only before alias-using commands (44491080); branch build installed as the user's slop; pb rebound to the yolo remote

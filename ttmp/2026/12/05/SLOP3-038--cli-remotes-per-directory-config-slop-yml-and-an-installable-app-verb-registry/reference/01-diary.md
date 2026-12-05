@@ -647,3 +647,65 @@ Two things happened in this step. A try of the branch against the user's real co
 ### Technical details
 
 - Review threads: https://github.com/go-go-golems/slop-computer/pull/64#discussion_r4813842671, #discussion_r4813842726.
+
+## Step 11: The migration runs only before commands that use aliases; the rename; the installed binary
+
+This step settles the open question of step 10. The one-time `aliases.json` migration no longer runs whenever the CLI is built, which meant on every command, `slop help` included. It now runs before `slop on`, before `slop alias …`, and in the unknown-command fallback. In the fallback, an alias that the migration has just created runs immediately, so the first `slop pb <store>` after an upgrade works as it did. Earlier in the step, at the user's request, I installed the branch build as their `slop`, and rebound their migrated `pb` from the yolo URL to the `yolo` remote.
+
+### Prompt Context
+
+**User prompt (verbatim):** "install the new slop binary , it's fine", then "rename", then "ok" (to: fold the migration change into #64 now, start the test kit once #64 is merged)
+**Assistant interpretation:** Install the PR build in `~/.local/bin`; rebind `pb` to the remote name; make the migration lazy.
+**Inferred user intent:** Use the branch day to day, and remove the side effect of read-only commands before merging.
+**Commit (code):** `44491080` — "The aliases.json migration runs before commands that use aliases, not on every command"
+
+### What I did
+
+- Installed the build: `~/.local/bin/slop` backed up as `slop.pre-pr64`, the branch build installed. The first install reported `slop (devel)`: builds in the git worktree carry no VCS stamp, even with `-buildvcs=true`. Rebuilt from a plain clone of the branch (`v0.0.0-20261205225652-2e032fd31715`); after this step's commit, reinstalled from a clone at `44491080`.
+- The user logged in (`slop auth login --server yolo`: "Logging in to https://slop.yolo.scapegoat.dev (remote yolo from …/config.yaml)", then "… is the default server."). The try then passed: `slop pb s-qm6hrx4c board describe` printed `My First Board`; `--server http://slop.localhost:18300` was refused; `slop on s-qq6zpndw` printed no hint, since `pb` exists for yolo.
+- Rename: `slop alias rm pb`, `slop alias add pb --app pinboard --remote yolo`; the refusal message now reads `pb runs on yolo (https://slop.yolo.scapegoat.dev)`.
+- Code:
+  - `addAppCommands` no longer calls `migrateAliases`;
+  - `runOn` and the four `slop alias` subcommands call it first;
+  - `RunUnknownAlias` calls it, reloads the configuration, and runs the word as an alias if it now is one.
+- Tests:
+  - `TestMigrateAliases`: building the CLI (`Root()`) leaves `aliases.json` in place, and `slop alias ls` migrates it;
+  - `TestAliasesAreBoundToTheirServer`: an old `aliases.json` for server one, then `slop pb kitchen board describe` gives `unknown command`, then `RunUnknownAlias` migrates and runs it, and `pb` is `{remote: one, app: pinboard}`.
+- Affected packages `ok`; pushed; guide section 11 has a line for it.
+
+### Why
+
+- A command that only reads (`help`, `version`, `config paths`) should not write the user's files; the migration belongs to the commands that read aliases.
+
+### What worked
+
+- The fallback test: before migration `pb` is an unknown command; `RunUnknownAlias` returns handled without error and the alias exists, bound to the remote name `one` (via `userRef`, since the user file names that URL).
+
+### What didn't work
+
+- `slop --version` showed `(devel)` for worktree builds; plain-clone builds are stamped.
+
+### What I learned
+
+- `slop --help` lists only aliases already in the configuration; on the first run after an upgrade it shows none until a command that uses aliases has run once. A small cost for not writing files on `help`.
+
+### What was tricky to build
+
+- N/A.
+
+### What warrants a second pair of eyes
+
+- N/A.
+
+### What should be done in the future
+
+- After PR #64 is merged: the end-to-end test kit, on a new ticket and a branch from main.
+
+### Code review instructions
+
+- `RunUnknownAlias` and `runOn` in `cmd/slop/cmds/appverbs.go`; `slop alias` subcommands in `alias.go`.
+- `GOWORK=off go test -tags sqlite_fts5 -count=1 -run 'TestMigrateAliases|TestAliasesAreBoundToTheirServer' ./cmd/slop/cmds/`
+
+### Technical details
+
+- Installed: `slop v0.0.0-20261205230830-444910804919 (444910804919 2026-12-05T23:08:30Z)`; old binary `~/.local/bin/slop.pre-pr64`.

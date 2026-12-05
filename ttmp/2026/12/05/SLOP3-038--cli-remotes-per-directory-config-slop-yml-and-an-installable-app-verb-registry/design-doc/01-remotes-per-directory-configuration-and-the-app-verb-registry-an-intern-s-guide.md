@@ -609,6 +609,7 @@ The code follows chapters 5 to 8, with these differences and additions, each exp
 - **A configuration file that does not decode** turns the aliases off for that run with one line on stderr; every other command, `slop config paths` included, still works (step 7).
 - **Pinned aliases live only in the user file.** A pinned alias declared in a project file is refused when run, because its copy exists on one machine only (step 8).
 - **`slop auth login` without `--server`** logs in to the default server instead of failing; with no default anywhere, the error names `slop remote add` and `slop remote default` (step 6).
+- **The `aliases.json` migration** runs before the commands that use aliases (`slop on`, `slop alias`, and the unknown-command fallback, which then runs the migrated alias at once), not on every command, so `slop help` writes nothing (diary step 11).
 - **Tests** run with temporary `SLOP_CONFIG`, `SLOP_CREDENTIALS` and `XDG_CONFIG_HOME` (`cmd/slop/cmds/main_test.go`), so they never read or migrate a developer's own files (steps 6 and 7).
 
 ## 12. References
