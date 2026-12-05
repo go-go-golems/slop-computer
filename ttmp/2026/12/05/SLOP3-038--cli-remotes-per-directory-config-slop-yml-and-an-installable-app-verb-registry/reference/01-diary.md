@@ -448,3 +448,75 @@ slop on attic board describe   (default: two; pb is one's)
 slop pb kitchen --server two board describe
   error: invalid_argument: pb runs on one (http://slop.localhost:…), not on two: for that server's stores use slop on <store> --server two, or add an alias for it: slop alias add pb-two --remote two --app pinboard
 ```
+
+## Step 8: Phase 4: pinned and folder aliases, `slop alias update`
+
+The two other kinds of alias work. A pinned alias runs an installed copy whose digest is checked on every run, warns when the store has moved on, and refreshes with `slop alias update`. A folder alias reads the verbs from disk on every run, so an edit shows up immediately without a push. Both tests passed on their first run.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 5.
+**Assistant interpretation:** Phase 4 of the guide (sections 5.6 and 5.7).
+**Inferred user intent:** Verbs at a version you chose, and verbs you are writing, both still store-scoped and server-bound.
+**Commit (code):** `1d620026` — "Pinned and folder aliases, slop alias update (SLOP3-038)"
+
+### What I did
+
+- `pkg/appverbs/folder.go`: `FolderSource(dir)` builds a `Source` from disk. When the folder or its parent has an `app.json` with `slop.verbs`, its include globs apply relative to that file (doublestar, as `app.verbs` matches them), and the alias, type and title come from it. Otherwise every `.js`/`.ts` under the folder counts, skipping `node_modules` and dot directories. The limits are 200 files and 2 MiB, as on the server.
+- `cmd/slop/cmds/alias.go`:
+  - `addSourceAlias`: `store:<store>` goes through `install`; a folder must contain verb files that scan.
+  - `install`: `appverbs.Fetch` with no cache sends no `have` and so receives the files. It checks `--app` against what the store runs, writes `<verbs dir of the server>/installed/<name>.json`, and records app, snapshot and `sourceDigest` (`cliconfig.TreeDigest` over path and source).
+  - `readInstalled` checks the digest.
+  - `removeInstalled`.
+  - `updateCmd` (`slop alias update [<name>]`, the user file's pinned aliases only).
+- `cmd/slop/cmds/appverbs.go`: `aliasSource` runs the three kinds:
+  - pinned: resolves the target with `resolveTarget` (for the app check and the current snapshot), refuses a pinned alias declared in a project file, reads the copy, and warns on a snapshot difference;
+  - folder: `FolderSource`, with an app check when `app` is set.
+- Tests:
+  - `TestPinnedAndFolderAliases`: install, run, push a changed app (`Untitled board` → `Renamed board`) and expect the warning while the pinned code still runs, tamper with the copy and expect a refusal, update and expect the new code with no warning, `rm` deletes the copy; then a folder alias in a copy of `apps/pinboard`, run, edit `board.js`, run again.
+  - `TestFolderSource`.
+- All affected packages: `ok` (`cmd/slop/cmds` 29.9 s).
+
+### Why
+
+- The installed copy sits next to the verb cache but not in it: the cache may be cleared, and `app.verbs` cannot serve an old snapshot again.
+- Pinned aliases only in the user file. The copy is per machine, and a project file cannot carry it. A pinned alias in a committed file would fail on every other clone.
+
+### What worked
+
+- After the push, the pinned run printed `kitchen runs pinboard@N; pbx is pinned at @M (slop alias update pbx)` and still said `Untitled board`; after the update it said `Renamed board` with no warning.
+- The tampered copy: `pbx's installed copy is tree-…, but the alias records tree-…: it changed on disk; slop alias update pbx installs it again`.
+- The folder alias printed `Folder board` right after the edit, with no push.
+
+### What didn't work
+
+- My first draft of the test resolved `apps/pinboard` relative to the working directory after `t.Chdir`. Replaced before the first run by `repoRoot`, computed when the package loads.
+
+### What I learned
+
+- An instance store activates its app's newest snapshot on its next use (`Kernel.running` with `activate`), so the pinned-copy warning appears on the first run after a push, without any upgrade step. A store without an `app` setting runs itself, so `store:<app store>` is a valid pinned source too.
+
+### What was tricky to build
+
+- The pinned path asks the target for its current verbs (`resolveTarget`) only to learn its app and snapshot, then runs the copy instead. That downloads the target's files when they changed, a cost of one call per new snapshot, cached afterwards.
+
+### What warrants a second pair of eyes
+
+- A folder alias without `--app` runs against any store and does no app check. That is the developer's own code on their own store; with `--app` it checks.
+
+### What should be done in the future
+
+- Phase 5: help pages and `.gitignore`.
+
+### Code review instructions
+
+- `pkg/appverbs/folder.go`, `cmd/slop/cmds/alias.go` (`install`, `readInstalled`, `updateCmd`), `aliasSource` in `appverbs.go`.
+- `GOWORK=off go test -tags sqlite_fts5 -count=1 -run 'TestPinnedAndFolderAliases|TestFolderSource' ./cmd/slop/cmds/ ./pkg/appverbs/`
+
+### Technical details
+
+```yaml
+aliases:
+  pbx: {remote: one, app: pinboard, source: "store:kitchen", snapshot: 1, digest: tree-…}
+  pbf: {remote: one, app: pinboard, source: /…/pinboard-dev/verbs}
+```
