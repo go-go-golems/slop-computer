@@ -69,6 +69,8 @@ topics:
       description: experiment
     - slug: config
       description: Configuration files, discovery and precedence
+    - slug: identity
+      description: People, guests, sessions, delegates and claims
 docTypes:
     - slug: design-doc
       description: Structured rationale and architecture notes
