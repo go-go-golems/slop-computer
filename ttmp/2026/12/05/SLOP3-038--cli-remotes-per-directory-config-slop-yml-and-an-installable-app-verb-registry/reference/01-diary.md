@@ -384,3 +384,67 @@ NAME   URL                              DEFAULT  FROM              LOGIN
 local  http://slop.localhost:18300      true     …/config.yaml     none: slop auth login --server local
 yolo   https://slop.yolo.scapegoat.dev  false    …/config.yaml     none: slop auth login --server yolo
 ```
+
+## Step 7: Phase 3: aliases bound to their server, added on request
+
+The alias registry exists: `slop alias add|ls|rm`, alias commands built from the configuration files, each running only on its remote, `slop on` printing the `slop alias add` command (or adding it with `--add-aliases`), and the one-time migration of the old `aliases.json` files. A test with two local servers, each running Pinboard, shows the change that matters. With the default on server two, `slop pb kitchen board describe` runs on server one, where `pb` belongs; `--server two` and `SLOP_SERVER=two` are refused.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 5.
+**Assistant interpretation:** Phase 3 of the guide (section 5.6, follow aliases; chapter 6 commands; section 7.3).
+**Inferred user intent:** Aliases that cannot be confused between servers, and no commands added behind the person's back.
+**Commit (code):** `7af2a2b1` — "Aliases bound to their server and added on request: slop alias add|ls|rm, slop on --add-aliases, the aliases.json migration (SLOP3-038)"
+
+### What I did
+
+- Rewrote `cmd/slop/cmds/appverbs.go`: `aliasInfo`, `knownAliases`, `rememberAlias` removed; `addAppCommands` adds `on` and one command per configured alias (skipping built-in names, which it records in `builtinNames`), runs `migrateAliases` first, and turns aliases off with one stderr line if a configuration file does not decode; `takeFlags` takes `--server` and `--add-aliases` out of verb command lines; `runOn`; `runAlias` (resolves the alias's remote, refuses another server named by flag or environment); `aliasSource` (follow kind; pinned and folder return an error until phase 4); `resolveTarget` (by id, or by title among `store.ls` rows whose `app` is the alias's app, using the title document of any of them); `offerAlias`; `addAlias` (name rules, built-ins, collisions); `migrateAliases`; `serverKey` uses `cliconfig.NormalizeURL` (same keys as before); `RunUnknownAlias` runs once and prints the hint instead of remembering; `Explain`'s texts.
+- `cmd/slop/cmds/alias.go`: `slop alias add <name> --app <app> [--remote r]`, `alias ls` (kind, remote, URL, app, source, origin, a note for names that cannot be commands), `alias rm` (user file only; a project file's alias is that file's).
+- Tests: `alias_test.go` (`pinboardServer`: a local server, an admin login, `apps/pinboard` pushed, one instance; `slop(...)` runs a freshly built root; `TestAliasesAreBoundToTheirServer`; `TestMigrateAliases`); `main_test.go` also sets `XDG_CONFIG_HOME` to the temporary directory.
+- `go test ./cmd/slop/... ./pkg/client/ ./pkg/cliconfig/ ./internal/archtest/`: all `ok` (`cmd/slop/cmds` 26.4 s).
+
+### Why
+
+- `RunUnknownAlias` still runs the command once (SLOP3-026 P-2: people type `slop pb <store>` before learning `slop on`), but no longer saves the alias: the reviewer's rule is that aliases are added on request. The guide did not mention this path; it is consistent with section 5.6.
+- Title lookup without new configuration fields: `store.ls` rows carry `app`, so the title document comes from any store of that app.
+
+### What worked
+
+- The bound alias: `pb` added for remote `one`; `slop pb kitchen board describe` printed `Untitled board  (kitchen)` with `two` as the default.
+- The hint and the flag: `slop on attic board describe` printed `slop alias add pb --app pinboard --remote two` and wrote nothing; `--add-aliases` with `pb` taken printed `Alias pb not added: conflict: pb is one's pinboard (…)`; after `slop alias rm pb`, `--add-aliases` added `pb` for `two`.
+- The migration: a known server's `aliases.json` became `pb: {remote: https://slop.yolo.example, app: pinboard}`; an unknown server's was dropped; both files renamed `.migrated`.
+
+### What didn't work
+
+- The first run of the test failed: `alias_test.go:73: pb on its own server, with two as the default: "", <nil>`. The alias had run on the right server (its output, `Untitled board  (kitchen)`, appeared in the test log), but glazed writes verb output to `os.Stdout` itself, not to the cobra command's writer that `appverbs.Execute` sets. The test helper now swaps `os.Stdout` for a pipe during the call. The CLI's behaviour is unchanged (it always printed to the process's stdout).
+
+### What I learned
+
+- Building the root command now runs `migrateAliases` against `os.UserConfigDir()`. Without `XDG_CONFIG_HOME` in `TestMain`, running the test suite on a developer's machine would have migrated and renamed their real `aliases.json` files. Caught before the first run of the new tests.
+
+### What was tricky to build
+
+- `slop on` and alias commands have `DisableFlagParsing` (everything after the store is the verbs'), so `--add-aliases`, like `--server`, is taken out of the arguments by hand anywhere on the line (`takeFlags`).
+
+### What warrants a second pair of eyes
+
+- A configuration file that does not decode turns every alias off for that run, with one line on stderr; the other commands work and `slop config paths` shows the files.
+- `slop alias add` without `--remote` binds the alias to this directory's server (flag, environment or default), written as a remote name when one has that URL, else as the URL.
+
+### What should be done in the future
+
+- Phase 4: pinned and folder aliases, `slop alias update`.
+
+### Code review instructions
+
+- `cmd/slop/cmds/appverbs.go` (`addAppCommands`, `runAlias`, `resolveTarget`, `offerAlias`, `addAlias`, `migrateAliases`, `RunUnknownAlias`), `cmd/slop/cmds/alias.go`.
+- `GOWORK=off go test -tags sqlite_fts5 -count=1 -run 'TestAliasesAreBoundToTheirServer|TestMigrateAliases' ./cmd/slop/cmds/`
+
+### Technical details
+
+```text
+slop on attic board describe   (default: two; pb is one's)
+  stderr: pinboard's verbs have the alias pb: slop alias add pb --app pinboard --remote two (or slop on … --add-aliases)
+slop pb kitchen --server two board describe
+  error: invalid_argument: pb runs on one (http://slop.localhost:…), not on two: for that server's stores use slop on <store> --server two, or add an alias for it: slop alias add pb-two --remote two --app pinboard
+```
