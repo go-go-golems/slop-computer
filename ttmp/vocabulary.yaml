@@ -67,6 +67,8 @@ topics:
       description: vendoring
     - slug: experiment
       description: experiment
+    - slug: config
+      description: Configuration files, discovery and precedence
 docTypes:
     - slug: design-doc
       description: Structured rationale and architecture notes
