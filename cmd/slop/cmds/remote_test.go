@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -96,11 +97,17 @@ func TestRemoteCommands(t *testing.T) {
 // slop remote ls shows who is logged in, never the token.
 func TestRemoteRowHidesTheToken(t *testing.T) {
 	creds := &client.Credentials{Servers: map[string]client.Login{
-		"HTTP://Slop.Localhost:18300/": {Token: "slp_secret_value", TokenID: "dlg_x", User: map[string]any{"name": "Ann", "email": "ann@example.com"}, Scopes: []string{"read"}},
+		"HTTP://Slop.Localhost:18300/": {Token: "slp_secret_value", TokenID: "dlg_x", User: map[string]any{"name": "Ann", "email": "ann@example.com"}, Scopes: []string{"read"}, ExpiresAt: float64(1796237300000)},
 	}}
 	b, _ := json.Marshal(remoteRow("local", "http://slop.localhost:18300", "f", true, creds))
-	if strings.Contains(string(b), "slp_secret_value") || !strings.Contains(string(b), "ann@example.com [read]") {
+	if strings.Contains(string(b), "slp_secret_value") || !strings.Contains(string(b), "ann@example.com [read], expires 2026-12-02") {
 		t.Fatalf("row: %s", b)
+	}
+	if got := expiry(float64(time.Now().Add(-time.Hour).UnixMilli())); !strings.HasSuffix(got, "(expired: slop auth login again)") {
+		t.Fatalf("a past expiry: %q", got)
+	}
+	if got := expiry(float64(time.Now().Add(48 * time.Hour).UnixMilli())); strings.Contains(got, "expired") || expiry(nil) != "never" {
+		t.Fatalf("a future expiry: %q", got)
 	}
 	b, _ = json.Marshal(remoteRow("", "https://none.example", "f", false, creds))
 	if !strings.Contains(string(b), "none: slop auth login --server https://none.example") {

@@ -6,12 +6,14 @@ package cmds
 // a remote shows the login stored for its URL and never its token.
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -165,7 +167,7 @@ func remoteRow(name, u, from string, isDefault bool, creds *client.Credentials) 
 		if e, ok := l.User["email"].(string); ok && e != "" {
 			who = e
 		}
-		row["login"] = fmt.Sprintf("%s %v, expires %v", who, l.Scopes, orNever(l.ExpiresAt))
+		row["login"] = fmt.Sprintf("%s %v, expires %s", who, l.Scopes, expiry(l.ExpiresAt))
 	}
 	return row
 }
@@ -177,9 +179,29 @@ func orURL(name, u string) string {
 	return u
 }
 
-func orNever(v any) any {
-	if v == nil || v == "" {
+// expiry is a login's expiresAt as a date, marked when it has passed:
+// credentials.json keeps it as the server sent it, milliseconds since the
+// epoch (0 or absent: never).
+func expiry(v any) string {
+	var ms int64
+	switch x := v.(type) {
+	case float64:
+		ms = int64(x)
+	case int64:
+		ms = x
+	case json.Number:
+		ms, _ = x.Int64()
+	case string:
+		if x != "" {
+			return x
+		}
+	}
+	if ms == 0 {
 		return "never"
 	}
-	return v
+	d := time.UnixMilli(ms).UTC().Format("2006-01-02")
+	if time.Now().UnixMilli() > ms {
+		return d + " (expired: slop auth login again)"
+	}
+	return d
 }
