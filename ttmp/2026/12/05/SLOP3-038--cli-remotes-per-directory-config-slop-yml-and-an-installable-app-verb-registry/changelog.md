@@ -15,3 +15,7 @@ Decisions: file names .slop.yml/.slop.local.yml accepted; aliases added only on 
 ## 2026-12-05
 
 Implemented in five commits on task/slop3-038-cli-remotes, PR #64: pkg/cliconfig and slop config; remotes and resolution; server-bound aliases added on request; pinned and folder aliases; docs. Full suite passes. Guide section 11: as implemented
+
+## 2026-12-05
+
+Review on PR #64 addressed (970e1eb1: digest-named pinned copies, project-only remote names kept out of the user file); remote ls expiry dates (2e032fd3); the phase 5 help check had migrated the user's real aliases (recorded in diary step 10)

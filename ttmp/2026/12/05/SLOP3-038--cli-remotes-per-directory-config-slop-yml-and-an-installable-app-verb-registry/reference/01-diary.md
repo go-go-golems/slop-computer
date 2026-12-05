@@ -586,3 +586,64 @@ The help pages now describe what the code does. A new `slop help cli-configurati
 ### Technical details
 
 - Branch `task/slop3-038-cli-remotes`, worktree `slop-worktrees/slop3-038`, based on `origin/main` after PR #63.
+
+## Step 10: The try on the real machine, and the review on PR #64
+
+Two things happened in this step. A try of the branch against the user's real configuration showed that my phase 5 `slop help` check had already migrated their aliases, unintentionally. It also found that their yolo login had expired, and that `remote ls` printed the expiry as a raw number. Then Codex's two review findings on PR #64 turned out to be real bugs, both fixed with tests. The first: pinned copies could be overwritten before the registry was checked. The second: names only a project file defines could be written into the user file.
+
+### Prompt Context
+
+**User prompt (verbatim):** "go ahead, run it." and, during the try, "address code review comments"
+**Assistant interpretation:** Run the two-minute try I had suggested (PR #64 was not merged, so "run it" was the try); then fix what the review on PR #64 found.
+**Inferred user intent:** Confidence that the branch works on a real machine, and a PR whose review comments are answered.
+**Commit (code):** `970e1eb1` — "Review on PR #64: pinned copies staged under their digest; project-only remote names never written into the user file"; `2e032fd3` — "slop remote ls: a login's expiry as a date, marked when it has passed"
+
+### What I did
+
+- Backed up `~/.config/slop/config.yaml` (scratchpad `slop-config-backup-20261205-175157`) before running anything; built `slop-pr64` from the branch.
+- Found `config.yaml` already present (mtime 17:14:41) with `pb: {remote: https://slop.yolo.scapegoat.dev, app: pinboard}`, and both `aliases.json` renamed `aliases.json.migrated` (contents intact: `pb` from yolo, `grove` from `slop.localhost_18498`). The commit times place 17:14:41 between phase 4 (17:12:57) and phase 5 (17:16:10): my `go run ./cmd/slop help cli-configuration`, run without `SLOP_CONFIG`/`XDG_CONFIG_HOME`, built the root and ran `migrateAliases` on the real directory. `grove` was dropped as designed, since `credentials.json` has no login for that local test server.
+- Try: `alias ls` (pb, follow, bound to yolo), `remote add yolo https://slop.yolo.scapegoat.dev`, `remote ls` (yolo default, login `wesen@… [read write admin], expires 1.7962373...`), `config show`; `store ls` → `unauthenticated`, with the installed binary as well: the login expired on 2026-12-02. `SLOP_SERVER=http://slop.localhost:18300 slop pb <x> …` → the binding error, as designed.
+- Review comment 4813658941 (alias.go): `install` wrote `installed/<name>.json` before `addAlias` checked the registry. Fix: copies are `installed/<name>@<digest>.json`, written by `stage` (temporary file, rename); `addPinned` checks the name and conflicts first; a same-remote, same-store alias is installed again (new digest recorded, old copy deleted after the configuration moved); `updateCmd` stages all, then one `UpdateUser`, then deletes old copies; on any failure it deletes only the copies it staged and changed nothing. `keepCopy` globs `<name>@*.json` (alias names cannot contain `@`).
+- Review comment 4813658945 (remote.go): `remote default` refuses a name the user file does not define; `userRef` writes a user-file remote name with that URL, else the URL, for `alias add --remote`, `--add-aliases` and the migration.
+- `remote ls`: `expiry()` prints `expiresAt` (milliseconds) as a date, with `(expired: slop auth login again)` when it has passed.
+- Tests: `TestPinnedAndFolderAliases` rewritten around the review's cases (refused conflicting add keeps the alias working; repeated add after a new snapshot records the new digest and leaves one copy; tamper and update; a failing update with `store.rm attic` changes nothing and leaves `pbx` working; `rm` leaves no copies); `TestRemoteCommands` (project-only default refused, alias records the URL); `TestRemoteRowHidesTheToken` (expiry dates).
+- All affected packages `ok` (`cmd/slop/cmds` 30.8 s); pushed; replied on both review threads with the commit and the tests.
+
+### Why
+
+- Digest-named copies remove the ordering problem instead of guarding it: no write ever replaces the file the configuration points at, so every failure leaves a consistent alias.
+- A URL instead of a project-only name keeps the user file meaningful in every directory.
+
+### What worked
+
+- Each review scenario reproduced as a test and passed after the fix; the repeated add now prints `pbx: pinboard @1 tree-… → @2 tree-…`.
+
+### What didn't work
+
+- My phase 5 `go run … help` changed the user's real configuration. The outcome is the one their first run of the new binary would have produced, and the originals are kept as `*.migrated`, but it was not authorized at the time. Any manual run of a branch binary must set `SLOP_CONFIG` and `XDG_CONFIG_HOME` to temporary paths unless the run is meant to touch the real files.
+- `store ls -o json 2>/dev/null | python3 …` hid the `unauthenticated` error and failed in the JSON parse; rerun with stderr visible.
+
+### What I learned
+
+- Every CLI invocation, `slop help` included, builds the root and so runs the migration. That is the design, a one-time step on first run, but it means "just look at the help" is not side-effect free on this branch.
+
+### What was tricky to build
+
+- `updateCmd`'s cleanup must not delete a copy whose digest did not change (an update of an unchanged store re-stages the file in use); `drop` deletes only staged copies whose digest differs from the configuration's.
+
+### What warrants a second pair of eyes
+
+- Whether the migration should run on `slop help` and other read-only commands, or only before the first command that uses aliases.
+
+### What should be done in the future
+
+- The user: `slop auth login --server yolo` (the login expired), then `slop pb <board> board describe` to finish the try; merge PR #64.
+
+### Code review instructions
+
+- `cmd/slop/cmds/alias.go` (`addPinned`, `stage`, `keepCopy`, `updateCmd`, `userRef`), `remote.go` (`remote default`, `expiry`).
+- `GOWORK=off go test -tags sqlite_fts5 -count=1 -run 'TestPinnedAndFolderAliases|TestRemoteCommands|TestRemoteRowHidesTheToken' ./cmd/slop/cmds/`
+
+### Technical details
+
+- Review threads: https://github.com/go-go-golems/slop-computer/pull/64#discussion_r4813842671, #discussion_r4813842726.
