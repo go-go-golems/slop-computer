@@ -3,6 +3,8 @@
 dist/
 .env
 .envrc
+# your own slop CLI settings for a directory (slop help cli-configuration)
+.slop.local.yml
 node_modules/
 var/
 coverage/
