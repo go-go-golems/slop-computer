@@ -56,7 +56,7 @@ defineActor({
   http:    { /* 'GET /path/:p': { level, run(ctx, req) } */ },
   every:   { /* name: { every: '1h' | cron, run(ctx) } */ },
   alarms:  { /* name(ctx, data): one-shot alarms set with alarm.at */ },
-  on:      { /* 'doc:items/*'(ctx, commit): reactors */ },
+  on:      { /* 'doc:items/*'(ctx, commit): reactors; claim(ctx, commit): a guest became an account */ },
 });
 ```
 
@@ -340,6 +340,53 @@ that read that as no claims would hand the delegate whatever it gives a
 caller without any, its person's own rights, say. A claimed link whose claims
 the app cannot read is wrong claims, never none; it also hides its parents'
 claims from `ctx.visitor.claims`, like any link with claims.
+
+## A guest becomes an account: the claim reactor
+
+An app that keeps data under the visitor's id (a name in `people/<id>`, the
+`author` of a message) loses it when a guest signs in: the account has
+another id. When the person keeps what they did as a guest (`slop help
+access-control`, "A guest who signs in"), slop moves its grants and private
+documents, and records a **claim** in each of the guest's places whose actor
+has a reactor keyed `claim`. The app moves the rest:
+
+```js
+on: {
+  claim(ctx, commit) {
+    for (const ch of commit.changes) {
+      if (ch.kind !== 'claim') continue;
+      const from = ch.key, to = commit.principal;          // vis_…, usr_…
+      const was = db.doc('people/' + from).get();
+      if (was.exists) {
+        if (!db.doc('people/' + to).get().exists) db.doc('people/' + to).set(was.data());
+        db.doc('people/' + from).delete();
+      }
+      for (const d of db.collection('messages').where('author', '==', from).get().docs) db.doc('messages/' + d.id).update({ author: to });
+    }
+  },
+},
+```
+
+- The commit is the claim's: `commit.principal` is the account; its changes
+  include `{kind: "claim", key: "<the guest's id>", op: "claim"}`, beside
+  `doc` changes for the private documents copied in the same transaction.
+- The handler is a reactor: it runs as the store (`ctx.visitor.id` is
+  `store:<id>`, level `owner`, so it writes past the rules), with
+  `ctx.visitor.cause` the account, and its cursor moves with its writes. A
+  throw rolls it back, and the claim is delivered again with the next commit.
+- Each store gets a guest's claim once. Write the handler so that a second
+  delivery would change nothing anyway (move only what is still the
+  guest's).
+- Only versions with a reactor keyed `claim` (or `claim:<pattern>`) receive
+  claims: activation records it, and slop writes the claim only into those
+  stores. A `*` reactor sees claim changes in commits too, but does not
+  make the store receive them.
+- Nothing is sent when the person chooses **Leave it**, or for a public
+  store's guest who never signed in.
+- The handler runs in one turn with the actor's limits. An app that keeps a
+  great deal per person moves it in batches (an alarm per batch).
+
+`apps/chat/actor.js` is a complete example (it also moves `askedBy`).
 
 ## Calls between stores: use('stores')
 
