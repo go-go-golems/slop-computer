@@ -83,6 +83,13 @@ by Bea, and the room shows it: every bot message says "asked by Bea".
   is a new person and takes another use, and loses the old name (the old
   guest can still be seen in `slop docs ls lobby people`). People who want
   to keep their seat across devices should sign in.
+- A guest who signs in (the page's **Sign in**, or registering) and answers
+  **Keep it** when asked keeps everything: the invitation's grant becomes
+  the account's (so the room stays open even with the link used up), and
+  the room's `claim` reactor gives the account the guest's name and
+  messages (`people/<vis_…>` becomes `people/<usr_…>`; `author` and
+  `askedBy` are re-attributed). See `slop help access-control`, "A guest who
+  signs in".
 - `slop invite ls lobby` shows `used`; `slop invite rm inv_…` revokes the link
   and every grant it gave, at once.
 

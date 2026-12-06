@@ -22,7 +22,7 @@ var ErrReadOnly = errors.New("this turn may only read: its permit does not write
 
 // Change is one changed thing in a commit.
 type Change struct {
-	Kind    string `json:"kind"` // doc file table ref snapshot schema meta
+	Kind    string `json:"kind"` // doc file table ref snapshot schema meta claim
 	Key     string `json:"key"`
 	Op      string `json:"op"`
 	Version int64  `json:"version,omitempty"`
@@ -192,6 +192,13 @@ func summarize(cs []Change) string {
 
 // record adds a change to the turn.
 func (t *Turn) record(c Change) { t.changes = append(t.changes, c) }
+
+// RecordClaim records that a guest's claim reached this store (SLOP3-039):
+// a change of kind claim keyed by the guest's id, in the commit of the
+// person who kept what the guest did. The app's claim reactor receives it
+// and moves what the app keeps under the guest's id. Only the kernel calls
+// it; pages and actors write documents, files and tables.
+func (t *Turn) RecordClaim(guest string) { t.record(Change{Kind: "claim", Key: guest, Op: "claim"}) }
 
 // By is who acts in the turn (its permit's principal): usr_…, vis_…,
 // store:<id>, system.

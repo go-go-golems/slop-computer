@@ -168,6 +168,10 @@ the store. See `slop help llm-access`.
 These come from the apps that ship with slop (Pinboard, the catalog, the
 examples) and were each learned the hard way.
 
+- **Data under the visitor's id needs a `claim` reactor.** A guest who signs
+  in becomes another id; slop moves grants and `data/users/<id>/`, and an
+  actor's `on: { claim(ctx, commit) {…} }` moves the rest (`slop help
+  actors`, "A guest becomes an account"; the chat app has one).
 - **Check the visitor before offering writes.** A guest has an id and at most
   `interact` (often only `view`, as with a `@guest view` grant). Read `await (await claude.use('user')).me()` (or
   `slop.visitor()`, which gives `{id, name, audience, level, guest,

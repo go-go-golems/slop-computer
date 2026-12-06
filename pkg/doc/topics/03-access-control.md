@@ -389,6 +389,38 @@ $ slop invite new kitchen --level view --hours 168 --uses 5 --email bea@example.
 - Share links made before invitations existed are invitations now, with
   their `lnk_…` ids.
 
+## A guest who signs in: the claim
+
+A guest is a browser's cookie. When that browser signs in, through the
+page's **Sign in** (or by registering, which is signing in with a new
+email), the new session remembers the guest it was, and if the guest left
+something (a grant, a private document, or data in an app that moves it),
+the page asks once: "Keep what you did as a guest?"
+
+- **Keep it** moves the guest's **grants** to the account where the account
+  holds less (an invitation's grant too, so the room stays open even when
+  the invitation is used up), copies its **private documents**
+  (`data/users/<vis_…>/…` to `data/users/<usr_…>/…`, at most 2,000, never
+  over a document the account already has), and tells every app that asked
+  for it: in each of the guest's places (the stores granted to it and those
+  granted to `@guest`) whose actor has a `claim` reactor and where the guest
+  did something (wrote, or called an action; looking is not enough), slop
+  records a claim, and the app moves what it keeps under the guest's id
+  (`slop help actors`, "A guest becomes an account"). Each grant it moves is recorded in
+  the system log as `claim`, and the guest is marked as claimed.
+- **Leave it** moves nothing; the guest is deleted with everything else
+  unseen for 90 days.
+- It happens only in the browser that was the guest. Signing in on another
+  device has nothing to keep.
+- What does not move: model usage (counted for the guest's id, which spent
+  it), agent conversations (owned by the id that started them), and anything
+  an app keeps under the guest's id when its actor has no `claim` reactor.
+
+For a page or a test: `GET /_site/me` on the live host answers
+`claim: {docs, grants, apps, places}` while there is something to keep, and
+`POST /_site/claim {"keep": true|false}` answers
+`{kept, docs, grants, apps}` (`apps`: the stores whose app was told).
+
 ## Document rules: `capabilities.db.rules`
 
 An app's `app.json` decides, per document path, the level needed to read and
@@ -679,6 +711,7 @@ anonymous` is the check for those.
 | `invalid_argument: X does not declare sample, so it cannot be turned on` | Policy cells exist only for what `app.json` declares | Declare it, push, then `policy set` |
 | `not_granted` from a page or actor | Capability not declared, or its policy cell is off for the audience | `slop policy ls <app>` |
 | An invitation (share link) stopped working | Revoked, expired, used up, or its issuer lost the level | `slop invite ls <store>`; make a new one |
+| After signing in, a person's name or data in an app is gone | The app keeps it under the guest's id, and its actor has no `claim` reactor; or the person chose **Leave it**, or signed in on another browser | A `claim` reactor (`slop help actors`); the person signs in from the browser they used as a guest |
 | A person's CLI stopped working after a role change | `disabled` revokes every delegate | Set the role back, then they log in again |
 | `permission_denied: draft declares no requires, so it needs admin` | The action has no `requires` | Add `requires: 'interact'` (or the level meant) |
 

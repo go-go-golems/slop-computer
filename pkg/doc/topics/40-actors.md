@@ -56,7 +56,7 @@ defineActor({
   http:    { /* 'GET /path/:p': { level, run(ctx, req) } */ },
   every:   { /* name: { every: '1h' | cron, run(ctx) } */ },
   alarms:  { /* name(ctx, data): one-shot alarms set with alarm.at */ },
-  on:      { /* 'doc:items/*'(ctx, commit): reactors */ },
+  on:      { /* 'doc:items/*'(ctx, commit): reactors; claim(ctx, commit): a guest became an account */ },
 });
 ```
 
@@ -70,6 +70,15 @@ What happens when a store first uses a new snapshot of its app
    `slop app status <store>` shows the version as broken with the message.
 4. The recurring alarms of `every` are recorded, and reactor cursors start
    at the current head (reactors see only what happens after activation).
+
+A reactor (a key of `on`) receives, in order and exactly once, each commit
+after its cursor that its selector matches: `doc:<glob>`, `file:<glob>`,
+`table:<name>`, `ref:<name>`, `snapshot`, `schema`, `claim`, or `*`
+(`items/**` matches below `items/`). Commits made by reactors and by
+activation are skipped. A commit that matches wakes the reactor; its turn
+reads the log after the cursor, at most 5,000 commits, and continues in
+another turn, so a reactor whose selector matches rarely still reaches its
+commit.
 
 The actor itself is then built on first use and retired after 60 seconds
 without events; it is rebuilt transparently on the next event. Variables at
@@ -340,6 +349,59 @@ that read that as no claims would hand the delegate whatever it gives a
 caller without any, its person's own rights, say. A claimed link whose claims
 the app cannot read is wrong claims, never none; it also hides its parents'
 claims from `ctx.visitor.claims`, like any link with claims.
+
+## A guest becomes an account: the claim reactor
+
+An app that keeps data under the visitor's id (a name in `people/<id>`, the
+`author` of a message) loses it when a guest signs in: the account has
+another id. When the person keeps what they did as a guest (`slop help
+access-control`, "A guest who signs in"), slop moves its grants and private
+documents, and records a **claim** in each of the guest's places whose actor
+has a reactor keyed `claim` and where the guest did something (a commit of
+its own: a write, or an action it called). The app moves the rest:
+
+```js
+on: {
+  claim(ctx, commit) {
+    for (const ch of commit.changes) {
+      if (ch.kind !== 'claim') continue;
+      const from = ch.key, to = commit.principal;          // vis_…, usr_…
+      const was = db.doc('people/' + from).get();
+      if (was.exists) {
+        if (!db.doc('people/' + to).get().exists) db.doc('people/' + to).set(was.data());
+        db.doc('people/' + from).delete();
+      }
+      for (const d of db.collection('messages').where('author', '==', from).get().docs) db.doc('messages/' + d.id).update({ author: to });
+    }
+  },
+},
+```
+
+- The commit is the claim's: `commit.principal` is the account; its changes
+  include `{kind: "claim", key: "<the guest's id>", op: "claim"}`, beside
+  `doc` changes for the private documents copied in the same transaction.
+- The handler is a reactor: it runs as the store (`ctx.visitor.id` is
+  `store:<id>`, level `owner`, so it writes past the rules), with
+  `ctx.visitor.cause` the account, and its cursor moves with its writes. A
+  throw rolls it back (`slop app logs` shows it), and the claim is delivered
+  again with the next commit this reactor selects: the next claim there.
+- Each store gets a guest's claim once. Write the handler so that a second
+  delivery would change nothing anyway (move only what is still the
+  guest's).
+- Only versions with a reactor keyed `claim` (or `claim:<pattern>`) receive
+  claims: activation records it, and slop writes the claim only into those
+  stores. A `*` reactor sees claim changes in commits too, but does not
+  make the store receive them.
+- Nothing is sent when the person chooses **Leave it**, or to a store where
+  the guest did nothing: one it only looked at, or a store open to `@guest`
+  it never opened.
+- However long the store's log since activation, the claim arrives: a
+  reactor reads the log after its cursor a page at a time (at most 5,000
+  commits a turn) and continues in further turns.
+- The handler runs in one turn with the actor's limits. An app that keeps a
+  great deal per person moves it in batches (an alarm per batch).
+
+`apps/chat/actor.js` is a complete example (it also moves `askedBy`).
 
 ## Calls between stores: use('stores')
 

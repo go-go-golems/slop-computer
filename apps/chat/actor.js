@@ -86,4 +86,25 @@ defineActor({
       },
     },
   },
+
+  // A guest who signs in and keeps what they did (slop's claim, slop help
+  // access-control): their name and messages become the account's. slop
+  // delivers the claim once per guest, to the room itself, with
+  // commit.principal the account and the change's key the guest's id. The
+  // account's own name in this room, if it has one, wins.
+  on: {
+    claim(ctx, commit) {
+      for (const ch of commit.changes) {
+        if (ch.kind !== 'claim') continue;
+        const from = ch.key, to = commit.principal;
+        const was = personOf(from);
+        if (was) {
+          if (!personOf(to)) db.doc('people/' + to).set(was);
+          db.doc('people/' + from).delete();
+        }
+        for (const d of db.collection('messages').where('author', '==', from).get().docs) db.doc('messages/' + d.id).update({ author: to });
+        for (const d of db.collection('messages').where('askedBy', '==', from).get().docs) db.doc('messages/' + d.id).update({ askedBy: to });
+      }
+    },
+  },
 });
