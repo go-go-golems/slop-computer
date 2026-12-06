@@ -60,7 +60,10 @@ type Manager struct {
 	// manager's actors (tests: the package variable is read by every
 	// running actor, so changing it races). Set it before actors start.
 	TurnLimit time.Duration
-	engines   engineFactory // the engine runtimes' factory, built on first use
+	// ReactorBudget, when set, replaces reactorBudget: how many commits one
+	// reactor turn reads (tests lower it to see a backlog take several turns).
+	ReactorBudget int
+	engines       engineFactory // the engine runtimes' factory, built on first use
 
 	llmMu sync.RWMutex
 	llmB  llm.Backend // the sample backend (SetLLM, LLM)
@@ -890,35 +893,61 @@ func (m *Manager) onCommit(c *store.Commit) {
 		if !slices.ContainsFunc(a.keys("on"), func(n string) bool { return !strings.HasPrefix(n, "system:") && selects(n, *c) }) {
 			return
 		}
-		a.mu.Lock()
-		if a.reactor {
-			a.mu.Unlock()
-			return
-		}
-		a.reactor = true
-		a.mu.Unlock()
-		// Its cause is whoever made the commit that woke it (the reactor
-		// delivers every commit since its cursor; each carries its own).
-		ev := m.selfEvent(context.Background(), c.Store, c.Principal, &event{kind: "reactor", via: "reactor",
-			run: func(a *Actor, cx *goja.Object) (goja.Value, error) {
-				a.mu.Lock()
-				a.reactor = false
-				a.mu.Unlock()
-				return nil, a.react(cx)
-			}})
-		if m.push(c.Store, ev) != nil {
-			a.mu.Lock()
-			a.reactor = false // the queue is full: the next commit queues it again
-			a.mu.Unlock()
-		}
+		m.queueReactor(a, c.Store, c.Principal)
 	}()
 }
 
+// queueReactor queues a's reactor turn, unless one is queued already. Its
+// cause is whoever made the commit that woke it (the reactor delivers every
+// commit since its cursor; each carries its own). A turn that stops at its
+// budget queues the next once it commits, with the same cause.
+func (m *Manager) queueReactor(a *Actor, id, cause string) {
+	a.mu.Lock()
+	if a.reactor {
+		a.mu.Unlock()
+		return
+	}
+	a.reactor = true
+	a.mu.Unlock()
+	ev := m.selfEvent(context.Background(), id, cause, &event{kind: "reactor", via: "reactor",
+		run: func(a *Actor, cx *goja.Object) (goja.Value, error) {
+			a.mu.Lock()
+			a.reactor = false
+			a.mu.Unlock()
+			more, err := a.react(cx)
+			if err == nil && more {
+				a.cur.out = append(a.cur.out, func() { m.queueReactor(a, id, cause) })
+			}
+			return nil, err
+		}})
+	if m.push(id, ev) != nil {
+		a.mu.Lock()
+		a.reactor = false // the queue is full: the next commit queues it again
+		a.mu.Unlock()
+	}
+}
+
+// reactorPage is how many commits a reactor reads from the log at once, and
+// reactorBudget how many one reactor turn reads in all (with at most a
+// quarter of the turn's time spent): a reactor whose selector matches rarely
+// can be thousands of commits behind when its commit comes.
+const (
+	reactorPage   = 200
+	reactorBudget = 5000
+)
+
 // react delivers the commits after each reactor's cursor, and moves the
-// cursor, in this one turn: exactly once.
-func (a *Actor) react(cx *goja.Object) error {
+// cursor, in this one turn: exactly once. It reads the log a page at a
+// time; more is true when it stopped at its budget with commits left, for
+// the next reactor turn.
+func (a *Actor) react(cx *goja.Object) (more bool, err error) {
 	t := a.cur.t
 	ctx := t.Context()
+	budget := reactorBudget
+	if a.m.ReactorBudget > 0 {
+		budget = a.m.ReactorBudget
+	}
+	read, start := 0, time.Now()
 	for _, name := range a.keys("on") {
 		f := a.fn("on", name)
 		if f == nil || strings.HasPrefix(name, "system:") {
@@ -926,7 +955,7 @@ func (a *Actor) react(cx *goja.Object) error {
 		}
 		rows, err := t.Query(store.CallerKernel, `SELECT rev FROM _cursors WHERE name = ? AND source = 'self'`, name)
 		if err != nil {
-			return err
+			return false, err
 		}
 		var from int64
 		if len(rows) == 0 {
@@ -934,28 +963,38 @@ func (a *Actor) react(cx *goja.Object) error {
 		} else {
 			from = toInt(rows[0]["rev"])
 		}
-		commits, err := a.st.Log(ctx, from, 200)
-		if err != nil {
-			return err
-		}
 		last := from
-		for _, c := range commits {
-			last = c.Rev
-			if c.Via == "reactor" || c.Via == "activate" || !selects(name, c) {
-				continue
+		for {
+			if read >= budget || time.Since(start) > a.m.turnLimit()/4 {
+				more = true
+				break
 			}
-			if _, err := f(goja.Undefined(), cx, a.toJS(c)); err != nil {
-				return err
+			commits, err := a.st.Log(ctx, last, reactorPage)
+			if err != nil {
+				return false, err
+			}
+			read += len(commits)
+			for _, c := range commits {
+				last = c.Rev
+				if c.Via == "reactor" || c.Via == "activate" || !selects(name, c) {
+					continue
+				}
+				if _, err := f(goja.Undefined(), cx, a.toJS(c)); err != nil {
+					return false, err
+				}
+			}
+			if len(commits) < reactorPage {
+				break
 			}
 		}
 		if last != from || len(rows) == 0 {
 			if _, err := t.Exec(store.CallerKernel, `INSERT INTO _cursors (name, source, epoch, rev) VALUES (?, 'self', ?, ?)
 				ON CONFLICT (name) DO UPDATE SET rev = excluded.rev, epoch = excluded.epoch`, name, a.st.Epoch(), last); err != nil {
-				return err
+				return false, err
 			}
 		}
 	}
-	return nil
+	return more, nil
 }
 
 func toInt(v any) int64 {
