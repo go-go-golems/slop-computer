@@ -71,6 +71,15 @@ What happens when a store first uses a new snapshot of its app
 4. The recurring alarms of `every` are recorded, and reactor cursors start
    at the current head (reactors see only what happens after activation).
 
+A reactor (a key of `on`) receives, in order and exactly once, each commit
+after its cursor that its selector matches: `doc:<glob>`, `file:<glob>`,
+`table:<name>`, `ref:<name>`, `snapshot`, `schema`, `claim`, or `*`
+(`items/**` matches below `items/`). Commits made by reactors and by
+activation are skipped. A commit that matches wakes the reactor; its turn
+reads the log after the cursor, at most 5,000 commits, and continues in
+another turn, so a reactor whose selector matches rarely still reaches its
+commit.
+
 The actor itself is then built on first use and retired after 60 seconds
 without events; it is rebuilt transparently on the next event. Variables at
 the top level of `actor.js` therefore live only as long as one runtime:
@@ -348,7 +357,8 @@ An app that keeps data under the visitor's id (a name in `people/<id>`, the
 another id. When the person keeps what they did as a guest (`slop help
 access-control`, "A guest who signs in"), slop moves its grants and private
 documents, and records a **claim** in each of the guest's places whose actor
-has a reactor keyed `claim`. The app moves the rest:
+has a reactor keyed `claim` and where the guest did something (a commit of
+its own: a write, or an action it called). The app moves the rest:
 
 ```js
 on: {
@@ -373,7 +383,8 @@ on: {
 - The handler is a reactor: it runs as the store (`ctx.visitor.id` is
   `store:<id>`, level `owner`, so it writes past the rules), with
   `ctx.visitor.cause` the account, and its cursor moves with its writes. A
-  throw rolls it back, and the claim is delivered again with the next commit.
+  throw rolls it back (`slop app logs` shows it), and the claim is delivered
+  again with the next commit this reactor selects: the next claim there.
 - Each store gets a guest's claim once. Write the handler so that a second
   delivery would change nothing anyway (move only what is still the
   guest's).
@@ -381,8 +392,12 @@ on: {
   claims: activation records it, and slop writes the claim only into those
   stores. A `*` reactor sees claim changes in commits too, but does not
   make the store receive them.
-- Nothing is sent when the person chooses **Leave it**, or for a public
-  store's guest who never signed in.
+- Nothing is sent when the person chooses **Leave it**, or to a store where
+  the guest did nothing: one it only looked at, or a store open to `@guest`
+  it never opened.
+- However long the store's log since activation, the claim arrives: a
+  reactor reads the log after its cursor a page at a time (at most 5,000
+  commits a turn) and continues in further turns.
 - The handler runs in one turn with the actor's limits. An app that keeps a
   great deal per person moves it in batches (an alarm per batch).
 

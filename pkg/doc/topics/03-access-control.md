@@ -393,8 +393,9 @@ $ slop invite new kitchen --level view --hours 168 --uses 5 --email bea@example.
 
 A guest is a browser's cookie. When that browser signs in, through the
 page's **Sign in** (or by registering, which is signing in with a new
-email), the new session remembers the guest it was, and the page asks once:
-"Keep what you did as a guest?"
+email), the new session remembers the guest it was, and if the guest left
+something (a grant, a private document, or data in an app that moves it),
+the page asks once: "Keep what you did as a guest?"
 
 - **Keep it** moves the guest's **grants** to the account where the account
   holds less (an invitation's grant too, so the room stays open even when
@@ -402,9 +403,10 @@ email), the new session remembers the guest it was, and the page asks once:
   (`data/users/<vis_…>/…` to `data/users/<usr_…>/…`, at most 2,000, never
   over a document the account already has), and tells every app that asked
   for it: in each of the guest's places (the stores granted to it and those
-  granted to `@guest`) whose actor has a `claim` reactor, slop records a
-  claim, and the app moves what it keeps under the guest's id (`slop help
-  actors`, "A guest becomes an account"). Each grant it moves is recorded in
+  granted to `@guest`) whose actor has a `claim` reactor and where the guest
+  did something (wrote, or called an action; looking is not enough), slop
+  records a claim, and the app moves what it keeps under the guest's id
+  (`slop help actors`, "A guest becomes an account"). Each grant it moves is recorded in
   the system log as `claim`, and the guest is marked as claimed.
 - **Leave it** moves nothing; the guest is deleted with everything else
   unseen for 90 days.
@@ -415,7 +417,7 @@ email), the new session remembers the guest it was, and the page asks once:
   an app keeps under the guest's id when its actor has no `claim` reactor.
 
 For a page or a test: `GET /_site/me` on the live host answers
-`claim: {docs, grants, places}` while there is something to keep, and
+`claim: {docs, grants, apps, places}` while there is something to keep, and
 `POST /_site/claim {"keep": true|false}` answers
 `{kept, docs, grants, apps}` (`apps`: the stores whose app was told).
 
