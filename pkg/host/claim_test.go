@@ -135,3 +135,68 @@ func TestClaimReactor(t *testing.T) {
 		t.Fatalf("claim metas: plain %q, told %q", meta("plain", "claim:"+vis), meta("told", "claim:"+vis))
 	}
 }
+
+// SLOP3-039 with the chat room: a guest who joined through the invite, chose
+// a name and posted, signs in and keeps it; the room's claim reactor gives
+// the account the name and the messages, and the name is theirs to set again.
+func TestChatClaim(t *testing.T) {
+	h := newHarness(t)
+	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+	live := h.cfg.Hosts.Live[0]
+	h.call(admin, "store.new", map[string]any{"id": "chat"})
+	h.push(admin, map[string]any{"store": "chat", "files": appDir(t, "chat")})
+	h.call(admin, "store.new", map[string]any{"id": "lobby", "app": "chat", "type": "chat"})
+	h.call(admin, "mount.set", map[string]any{"host": live, "path": "/lobby", "store": "lobby"})
+	secret := h.call(admin, "invite.new", map[string]any{"store": "lobby", "level": "interact", "uses": 1, "hours": 24}).(map[string]any)["secret"].(string)
+	call := func(g *site, v map[string]any, action string, args map[string]any) map[string]any {
+		return rpc(g, v, "slop.call", map[string]any{"action": action, "args": args})
+	}
+
+	g := h.site(live)
+	st, v := openView(g, live, "/lobby", secret)
+	if st != 200 {
+		t.Fatalf("guest opens the invite: %d %v", st, v)
+	}
+	if out := call(g, v, "setName", map[string]any{"name": "Bea"}); out["error"] != nil {
+		t.Fatalf("setName: %v", out)
+	}
+	posted := call(g, v, "post", map[string]any{"text": "hello as a guest"})
+	mid, _ := posted["result"].(map[string]any)["id"].(string)
+	if mid == "" {
+		t.Fatalf("post: %v", posted)
+	}
+	_, me := g.do("GET", live, "/_site/me", nil, nil)
+	vis, _ := me["id"].(string)
+
+	b := h.browser()
+	b.signIn("bea@example.com")
+	signInSite(t, h, g, b, live, "/lobby")
+	_, me = g.do("GET", live, "/_site/me", nil, nil)
+	usr, _ := me["id"].(string)
+	if r, out := g.do("POST", live, "/_site/claim", map[string]any{"keep": true}, nil); r.StatusCode != 200 || out["apps"] != 1.0 {
+		t.Fatalf("claim: %d %v", r.StatusCode, out)
+	}
+	waitFor(t, "the room to move the name", func() bool {
+		p := docBody(h, admin, "lobby", "people/"+usr)
+		return p != nil && p["name"] == "Bea"
+	})
+	if docBody(h, admin, "lobby", "people/"+vis) != nil {
+		t.Fatal("the guest's name is still there")
+	}
+	if m := docBody(h, admin, "lobby", "messages/"+mid); m == nil || m["author"] != usr {
+		t.Fatalf("the message = %v", m)
+	}
+
+	// Signed in, through the claimed grant (the one-use invite is spent): the
+	// name is theirs, and they post as the account.
+	st, v = openView(g, live, "/lobby", "")
+	if st != 200 || v["level"] != "interact" {
+		t.Fatalf("the account opens the room: %d %v", st, v)
+	}
+	if out := call(g, v, "setName", map[string]any{"name": "bea"}); out["error"] != nil {
+		t.Fatalf("setName as the account: %v", out)
+	}
+	if out := call(g, v, "post", map[string]any{"text": "hello as myself"}); out["error"] != nil {
+		t.Fatalf("post as the account: %v", out)
+	}
+}
