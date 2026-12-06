@@ -83,7 +83,9 @@ func (s *Door) redeemInvite(ctx context.Context, storeID, secret string, p acces
 	return err
 }
 
-// claimable is what the guest a person signed in over left behind. With
+// claimable is what the guest a person signed in over left behind: private
+// documents, grants, and data in apps that move it on a claim (review on
+// PR #65: a guest in a room open to @guest may have only that). With
 // nothing left, the offer is settled at once.
 func (s *Door) claimable(r *http.Request, p access.Principal, sess *identity.Session) map[string]int {
 	if !p.Subject().IsUser() || sess == nil || sess.FromGuest == "" {
@@ -95,7 +97,8 @@ func (s *Door) claimable(r *http.Request, p access.Principal, sess *identity.Ses
 	if err != nil {
 		return nil
 	}
-	if len(docs) == 0 && len(grants) == 0 {
+	apps := s.K.ClaimPlaces(ctx, sess.FromGuest)
+	if len(docs) == 0 && len(grants) == 0 && len(apps) == 0 {
 		if c, err := r.Cookie(s.siteCookie()); err == nil {
 			_ = s.People.SettleClaim(ctx, c.Value)
 		}
@@ -108,16 +111,19 @@ func (s *Door) claimable(r *http.Request, p access.Principal, sess *identity.Ses
 	for _, g := range grants {
 		places[g.Store] = true
 	}
-	return map[string]int{"docs": len(docs), "grants": len(grants), "places": len(places)}
+	for _, id := range apps {
+		places[id] = true
+	}
+	return map[string]int{"docs": len(docs), "grants": len(grants), "apps": len(apps), "places": len(places)}
 }
 
 // siteClaim answers POST /_site/claim {keep}: the person keeps what the
 // guest they signed in over did (its private documents, copied where they
 // have none, and its grants), or leaves it to expire. Either way the offer
 // is settled. Keeping also tells each of the guest's places whose app has a
-// claim reactor (store metadata claims, set at activation): a claim change
-// keyed by the guest's id, once per store and guest, so the app moves what
-// it keeps under that id (SLOP3-039).
+// claim reactor and where the guest did something (ClaimPlaces): a claim
+// change keyed by the guest's id, once per store and guest, so the app
+// moves what it keeps under that id (SLOP3-039).
 func (s *Door) siteClaim(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Keep bool `json:"keep"`
@@ -140,17 +146,24 @@ func (s *Door) siteClaim(w http.ResponseWriter, r *http.Request) {
 			docs = docs[:claimDocsAtMost]
 		}
 		byStore := map[string][]store.Doc{}
+		var places []string
 		for _, d := range docs {
+			if byStore[d.Store] == nil {
+				places = append(places, d.Store)
+			}
 			byStore[d.Store] = append(byStore[d.Store], d.Doc)
 		}
-		for _, id := range s.K.GuestPlaces(ctx, guest) {
-			ds := byStore[id]
+		follow := map[string]bool{}
+		for _, id := range s.K.ClaimPlaces(ctx, guest) {
+			if byStore[id] == nil {
+				places = append(places, id)
+			}
+			follow[id] = true
+		}
+		for _, id := range places {
+			ds, follows := byStore[id], follow[id]
 			st, err := s.K.Store(ctx, id)
 			if err != nil {
-				continue
-			}
-			follows := st.Meta("claims") == "1"
-			if len(ds) == 0 && !follows {
 				continue
 			}
 			pm, perr := s.K.Permit(ctx, p.Through("claim"), id) // the user, keeping what was theirs as a guest

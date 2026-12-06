@@ -259,7 +259,8 @@
   // offer asks once whether to keep what this person did as a guest before
   // signing in; dismissing the dialog asks again next time.
   async function offer(claim) {
-    const what = [claim.docs ? `${claim.docs} of your own ${claim.docs === 1 ? "entry" : "entries"}` : "", claim.grants ? `access to ${claim.grants} ${claim.grants === 1 ? "thing" : "things"}` : ""].filter(Boolean).join(" and ");
+    const parts = [claim.docs ? `${claim.docs} of your own ${claim.docs === 1 ? "entry" : "entries"}` : "", claim.grants ? `access to ${claim.grants} ${claim.grants === 1 ? "thing" : "things"}` : "", claim.apps ? `what you did in ${claim.apps} ${claim.apps === 1 ? "app" : "apps"}` : ""].filter(Boolean);
+    const what = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts.join("");
     const yes = await ask("Keep what you did as a guest?", `Before you signed in, you used this site as a guest: ${what}. Keep it in your account?`, "Keep it", "Leave it");
     if (yes === null) return;
     await call("POST", "/_site/claim", { keep: yes });

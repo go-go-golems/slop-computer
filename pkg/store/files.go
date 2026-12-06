@@ -491,6 +491,18 @@ func (s *Store) Log(ctx context.Context, after int64, limit int) ([]Commit, erro
 }
 
 // changesOf is one commit's changes, in order.
+// CommittedBy reports whether principal made a commit in this store (a
+// write of its own, or an action it called): whether a guest did something
+// here, not only looked (SLOP3-039).
+func (s *Store) CommittedBy(ctx context.Context, principal string) (bool, error) {
+	var one int
+	err := s.ro.QueryRowContext(ctx, `SELECT 1 FROM _log WHERE principal = ? LIMIT 1`, principal).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (s *Store) changesOf(ctx context.Context, rev int64) ([]Change, error) {
 	cr, err := s.ro.QueryContext(ctx, `SELECT kind, key, op, coalesce(version, 0) FROM _changes WHERE rev = ? ORDER BY seq`, rev)
 	if err != nil {

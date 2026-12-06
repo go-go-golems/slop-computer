@@ -200,3 +200,68 @@ func TestChatClaim(t *testing.T) {
 		t.Fatalf("post as the account: %v", out)
 	}
 }
+
+// Review on PR #65: a guest in a chat room open to @guest has no grant and
+// no private document, only a name and messages in the room. The offer
+// still comes, and the claim reaches that room; not the room the guest only
+// looked at, nor the one the guest never opened.
+func TestClaimOpenRoom(t *testing.T) {
+	h := newHarness(t)
+	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+	live := h.cfg.Hosts.Live[0]
+	h.call(admin, "store.new", map[string]any{"id": "chat"})
+	h.push(admin, map[string]any{"store": "chat", "files": appDir(t, "chat")})
+	for _, id := range []string{"open", "looked", "unused"} {
+		h.call(admin, "store.new", map[string]any{"id": id, "app": "chat", "type": "chat"})
+		h.call(admin, "grant.set", map[string]any{"store": id, "subject": "@guest", "level": "interact"})
+		h.call(admin, "mount.set", map[string]any{"host": live, "path": "/" + id, "store": id})
+	}
+
+	g := h.site(live)
+	if st, v := openView(g, live, "/looked", ""); st != 200 {
+		t.Fatalf("guest opens looked: %d %v", st, v)
+	}
+	st, v := openView(g, live, "/open", "")
+	if st != 200 {
+		t.Fatalf("guest opens open: %d %v", st, v)
+	}
+	if out := rpc(g, v, "slop.call", map[string]any{"action": "setName", "args": map[string]any{"name": "Ada"}}); out["error"] != nil {
+		t.Fatalf("setName: %v", out)
+	}
+	if out := rpc(g, v, "slop.call", map[string]any{"action": "post", "args": map[string]any{"text": "hi"}}); out["error"] != nil {
+		t.Fatalf("post: %v", out)
+	}
+	_, me := g.do("GET", live, "/_site/me", nil, nil)
+	vis, _ := me["id"].(string)
+
+	b := h.browser()
+	b.signIn("ada@example.com")
+	signInSite(t, h, g, b, live, "/open")
+	_, me = g.do("GET", live, "/_site/me", nil, nil)
+	usr, _ := me["id"].(string)
+	c, _ := me["claim"].(map[string]any)
+	if c == nil || c["apps"] != 1.0 || c["grants"] != 0.0 || c["docs"] != 0.0 || c["places"] != 1.0 {
+		t.Fatalf("the offer = %v", me["claim"])
+	}
+	if r, out := g.do("POST", live, "/_site/claim", map[string]any{"keep": true}, nil); r.StatusCode != 200 || out["apps"] != 1.0 {
+		t.Fatalf("claim: %d %v", r.StatusCode, out)
+	}
+	waitFor(t, "the room to move the name", func() bool {
+		p := docBody(h, admin, "open", "people/"+usr)
+		return p != nil && p["name"] == "Ada"
+	})
+	ctx := context.Background()
+	for _, id := range []string{"looked", "unused"} {
+		s, err := h.k.Store(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := s.Meta("claim:" + vis); m != "" {
+			t.Fatalf("%s was told: %q", id, m)
+		}
+	}
+	// Settled: the offer is not made again.
+	if _, me = g.do("GET", live, "/_site/me", nil, nil); me["claim"] != nil {
+		t.Fatalf("offered again: %v", me["claim"])
+	}
+}

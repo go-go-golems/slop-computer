@@ -30,6 +30,25 @@ func (k *Kernel) GuestPlaces(ctx context.Context, guest string) []string {
 	return out
 }
 
+// ClaimPlaces are the stores a guest's claim is for (SLOP3-039): of its
+// places, those whose app has a claim reactor (the metadata claims, set at
+// activation), where the guest did something (a commit of its own), and
+// that were not told of this guest yet. A store open to @guest that the
+// guest never used, or only looked at, is not one.
+func (k *Kernel) ClaimPlaces(ctx context.Context, guest string) []string {
+	var out []string
+	for _, id := range k.GuestPlaces(ctx, guest) {
+		st, err := k.Store(ctx, id)
+		if err != nil || st.Meta("claims") != "1" || st.Meta("claim:"+guest) != "" {
+			continue
+		}
+		if did, err := st.CommittedBy(ctx, guest); err == nil && did {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 // PrivateDoc is a document under data/users/<person>/ in one store.
 type PrivateDoc struct {
 	Store string
