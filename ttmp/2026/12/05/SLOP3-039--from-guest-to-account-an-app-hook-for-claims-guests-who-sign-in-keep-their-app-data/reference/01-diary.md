@@ -315,3 +315,77 @@ The claim is now in `slop help`. It had no page before this change. `access-cont
 ### Technical details
 
 - Commits: `ab8f5d5b`, `770e1022`, `63247831`.
+
+## Step 6: Review on PR #65: the offer without grants, and the reactor backlog
+
+The Codex review found two real bugs. I confirmed each with a test that failed before its fix:
+- A guest whose only data is in a room open to `@guest` was never offered the claim.
+- A reactor more than 200 commits behind never reached the claim at all.
+
+The first fix also closes the open item about telling `@guest` stores the guest never used.
+
+### Prompt Context
+
+**User prompt (verbatim):** "Address code review issues https://github.com/go-go-golems/slop-computer/pull/65"
+**Assistant interpretation:** Verify the review's findings, fix those that hold with tests, update the docs and the PR, and reply on the threads.
+**Inferred user intent:** The claim works for the motivating case (an open chat room) and on rooms with history.
+**Commit (code):** `4e307d92` — "actor: a reactor far behind the log reads it to the end, over several turns (review on PR #65)"; `88244bcf` — "claim: offer it, and deliver it, where the guest did something in an app that follows claims (review on PR #65)"; `2cca0a57` — "doc: reactors' delivery and backlog; the claim goes where the guest did something (review on PR #65)"
+
+### What I did
+
+- Read both findings against the code:
+  - `claimable` (`siteinvites.go`) counted only private documents and the guest's own grants;
+  - `Actor.react` read `Log(ctx, from, 200)` once per turn, and only a matching commit queues a reactor turn.
+- Backlog:
+  - `TestReactorBacklog` (`pkg/host`): a `doc:rare/*` reactor, 450 `docs.set` of `other/*`, then `rare/x`. It failed with both budgets (timed out).
+  - The fix in `react`: page after page until a short page, stopping at `reactorBudget` (5,000; `Manager.ReactorBudget` for tests) or a quarter of `turnLimit`, and returning `more`. onCommit's queueing moved into `queueReactor`. When `more`, the event appends `queueReactor` to `turn.out`, which runs after the commit, with the same cause.
+  - It passes with both budgets. With the follow-up turn disabled (temporarily), the budget-250 case fails, so the test exercises it.
+- Offer:
+  - `Store.CommittedBy(principal)` (`SELECT 1 FROM _log WHERE principal = ? LIMIT 1`).
+  - `Kernel.ClaimPlaces(guest)`: `GuestPlaces` filtered by `claims == "1"`, empty `claim:<guest>`, and `CommittedBy`.
+  - `claimable` adds `apps`; `siteClaim` loops over the stores with private documents plus `ClaimPlaces`.
+  - `shell.js`'s offer names "what you did in N apps" and joins three parts with commas.
+  - `TestClaimOpenRoom`: three chat rooms granted to `@guest`; the guest posts in `open`, opens `looked`, and never opens `unused`. Expected: the offer is `{docs 0, grants 0, apps 1, places 1}`, keep moves the name, `looked` and `unused` have no `claim:<vis>`, and the offer is settled. It fails on the old `siteinvites.go` ("the offer = <nil>").
+- Docs:
+  - `actors`: a paragraph on what a reactor receives (selectors, skipped commits, the budget and the follow-up turn). In the claim section: the targets, the backlog line, and that a failed handler is retried with the next claim.
+  - `access-control`: when the offer comes, the targets, `claim.apps`.
+- vet, the full suite and the chat node tests pass. Pushed; replied on both threads; PR body updated through `gh api -X PATCH` (`gh pr edit` failed on the Projects (classic) deprecation error).
+
+### Why
+
+- Fixing the backlog in `react` rather than for claims alone: any rarely matching reactor had the bug.
+- The budget plus follow-up turn rather than an unbounded loop. An unbounded read could pass the turn limit, and a timed-out turn rolls back the cursor, so the reactor would never catch up.
+
+### What worked
+
+- `turn.out` (functions released after the commit) was the right place to queue the follow-up: a turn that rolls back queues nothing.
+
+### What didn't work
+
+- `gh pr edit 65 --body-file …` failed with "GraphQL: Projects (classic) is being deprecated" and did not change the body; the REST `PATCH` did.
+
+### What I learned
+
+- An action's commit has the caller as its principal (`event.principal`, `turnPermit`), so the log can show whether a guest did anything in a store.
+
+### What was tricky to build
+
+- `TestClaimOpenRoom` needed a store the guest opened but did not write in. Opening a view makes no commit, so `CommittedBy` excludes it, which is the intended meaning of "did something".
+
+### What warrants a second pair of eyes
+
+- `CommittedBy` scans `_log` without an index on `principal`, once per claim-following place, while an offer is pending. That is cheap for today's stores. An index would cost a build on every store's next open.
+- A failing claim handler is retried only when another claim reaches that store. This is the pre-existing retry rule for reactors, now documented.
+
+### What should be done in the future
+
+- Merge PR #65 after review.
+
+### Code review instructions
+
+- `queueReactor` and `react` in `pkg/actor/manager.go`; `ClaimPlaces` in `pkg/kernel/guests.go`; `claimable` and `siteClaim`.
+- `GOWORK=off go test -tags sqlite_fts5 -count=1 -run 'TestReactorBacklog|TestClaimOpenRoom|TestClaimReactor|TestChatClaim|TestGuestClaim|TestReactor' ./pkg/host/`
+
+### Technical details
+
+- `GET /_site/me` now answers `claim: {docs, grants, apps, places}`.

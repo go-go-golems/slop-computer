@@ -388,6 +388,9 @@ The code follows chapters 5 to 7, with these details:
 
 - **The activation flag** counts a reactor whose selector's kind is `claim` (`claim`, `claim:*`, `claim:vis_*`), read with `strings.Cut(name, ":")` rather than by matching a sample commit, and is written only when it changes. A `*` reactor does not make a store follow claims.
 - **`siteClaim`** loops over `GuestPlaces` (it used to loop over the stores where it found private documents), skips a store with neither documents nor the flag, and answers `{kept, docs, grants, apps}`.
+- **Review fixes:**
+  - The claim goes only to **claim places**: stores whose app follows claims, where the guest made a commit of its own (`Store.CommittedBy`), and that were not told yet (`Kernel.ClaimPlaces`). The offer counts them too, as `claim.apps`, so a guest whose only data is in a room open to `@guest` is still asked. This closes the open item about `@guest` stores the guest never used.
+  - Reactors read a backlog to the end, in several turns if needed: chapter 6's assumption that the claim commit reaches the reactor in the turn it wakes did not hold past 200 commits.
 - **The documentation** added the claim itself to `access-control` (it had no page), the claim reactor to `actors`, and a passage to the chat page and to `building-apps`'s patterns.
 
 ## 13. References
