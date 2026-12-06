@@ -136,3 +136,64 @@ The guide is written, reviewed once, and on reMarkable. It teaches people, sessi
 ### Technical details
 
 - reMarkable: `/ai/2026/12/05/SLOP3-039/SLOP3-039 From Guest to Account Claim Hook Intern Guide.pdf`.
+
+## Step 3: Phases 1 and 2: the claim change, the activation flag, siteClaim
+
+The platform side works. Activation records whether an app follows claims, `siteClaim` writes a `claim` change once per store and guest into the stores that do, and the app's reactor receives it. A host test covers it with three stores, two of whose apps follow claims and one of which has already been told: only the right store moves its data, exactly once. It passed on its first run, together with the existing `TestGuestClaim`.
+
+### Prompt Context
+
+**User prompt (verbatim):** "Implement, make sure to update the documentation"
+**Assistant interpretation:** Implement the guide's four phases on a branch from `main`, the help pages included; keep this diary.
+**Inferred user intent:** Guests who become accounts keep their app data, and the platform's documentation says how.
+**Commit (code):** `ab8f5d5b` — "A claim reaches the apps: a claim change in the store log for apps with a claim reactor (SLOP3-039)"
+
+### What I did
+
+- Worktree `slop-worktrees/slop3-039`, branch `task/slop3-039-claim-hook` from `origin/main` (`3e18cc8b`).
+- `pkg/store/turn.go`: `Turn.RecordClaim(guest)` appends `Change{Kind: "claim", Key: guest, Op: "claim"}`; the `Kind` comment lists `claim`.
+- `pkg/actor/manager.go` (`setup`, after the reactor cursors): `claims` is `"1"` when a key of `on` has the kind `claim` (`strings.Cut(name, ":")`), else `""`; `SetMeta` only when it changed.
+- `pkg/doors/pages/siteinvites.go` (`siteClaim`): loops over `GuestPlaces` instead of the stores with private documents; skips a store with neither documents nor `claims`; in the same transaction as the copies, `RecordClaim` and `SetMeta("claim:"+guest, user)` when `t.Meta("claim:"+guest)` is empty; the answer adds `apps`.
+- `pkg/host/claim_test.go`, `TestClaimReactor`:
+  - setup: `notesApp(withClaim)`, an actor that writes `notes/*` with `by: ctx.visitor.id`, and in its claim version re-attributes them and records `claims/<guest>` with a counter;
+  - stores: `lobby` (follows), `plain` (doesn't), and `told` (follows, but `claim:<guest>` is preset through `accesstest.Kernel`);
+  - flow: the guest notes in all three through invites, signs in, keeps;
+  - checks: the answer says `apps: 1, grants: 3`; lobby's note becomes the account's; `claims/<guest>` has `times: 1` with `cause` the account; nothing changes in `plain` or `told`.
+- `go test` of `pkg/host` (both claim tests), `pkg/store`, `pkg/actor`, `pkg/doors/...`: `ok`.
+
+### Why
+
+- The flag is computed from the selector's kind, not by matching a sample commit, so `claim`, `claim:*` and `claim:vis_*` all count.
+
+### What worked
+
+- `selects` needed no change: the reactor keyed `claim` received the commit through the unchanged `onCommit` and `react`.
+
+### What didn't work
+
+- My first test draft used a `Kernel.System()` that does not exist and `docs.ls` with a `prefix` it does not take; fixed before running (`accesstest.Kernel(st.ID)`, `coll`).
+
+### What I learned
+
+- The claim reached the reactor fast enough that the test's `waitFor` passed in its first polls (the whole test took 0.09 s).
+
+### What was tricky to build
+
+- The retry guard must be read inside the transaction (`t.Meta`) rather than with the store's `Meta` before it, which the test's preset `told` store exercises.
+
+### What warrants a second pair of eyes
+
+- `siteClaim` now opens every place (as `PrivateDocs` already did) and reads one metadata key in each.
+
+### What should be done in the future
+
+- Phase 3 (chat's handler) and phase 4 (documentation).
+
+### Code review instructions
+
+- `siteClaim` in `pkg/doors/pages/siteinvites.go`; the end of `setup` in `pkg/actor/manager.go`; `RecordClaim`.
+- `GOWORK=off go test -tags sqlite_fts5 -count=1 -run 'TestClaimReactor|TestGuestClaim' ./pkg/host/`
+
+### Technical details
+
+- `POST /_site/claim {keep: true}` now answers `{kept, docs, grants, apps}`.
