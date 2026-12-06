@@ -114,7 +114,10 @@ func (s *Door) claimable(r *http.Request, p access.Principal, sess *identity.Ses
 // siteClaim answers POST /_site/claim {keep}: the person keeps what the
 // guest they signed in over did (its private documents, copied where they
 // have none, and its grants), or leaves it to expire. Either way the offer
-// is settled.
+// is settled. Keeping also tells each of the guest's places whose app has a
+// claim reactor (store metadata claims, set at activation): a claim change
+// keyed by the guest's id, once per store and guest, so the app moves what
+// it keeps under that id (SLOP3-039).
 func (s *Door) siteClaim(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Keep bool `json:"keep"`
@@ -130,7 +133,7 @@ func (s *Door) siteClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	guest, user := sess.FromGuest, p.ID()
-	kept, moved := 0, 0
+	kept, moved, told := 0, 0, 0
 	if in.Keep {
 		docs := s.K.PrivateDocs(ctx, guest)
 		if len(docs) > claimDocsAtMost {
@@ -140,9 +143,14 @@ func (s *Door) siteClaim(w http.ResponseWriter, r *http.Request) {
 		for _, d := range docs {
 			byStore[d.Store] = append(byStore[d.Store], d.Doc)
 		}
-		for id, ds := range byStore {
+		for _, id := range s.K.GuestPlaces(ctx, guest) {
+			ds := byStore[id]
 			st, err := s.K.Store(ctx, id)
 			if err != nil {
+				continue
+			}
+			follows := st.Meta("claims") == "1"
+			if len(ds) == 0 && !follows {
 				continue
 			}
 			pm, perr := s.K.Permit(ctx, p.Through("claim"), id) // the user, keeping what was theirs as a guest
@@ -160,6 +168,15 @@ func (s *Door) siteClaim(w http.ResponseWriter, r *http.Request) {
 						return err
 					}
 					kept++
+				}
+				// Read in the transaction: a retried claim (one that failed
+				// after some stores) tells each store once.
+				if follows && t.Meta("claim:"+guest) == "" {
+					t.RecordClaim(guest)
+					if err := t.SetMeta("claim:"+guest, user); err != nil {
+						return err
+					}
+					told++
 				}
 				return nil
 			})
@@ -181,5 +198,5 @@ func (s *Door) siteClaim(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(s.siteCookie()); err == nil {
 		_ = s.People.SettleClaim(ctx, c.Value)
 	}
-	httpx.JSON(w, 200, map[string]any{"kept": in.Keep, "docs": kept, "grants": moved})
+	httpx.JSON(w, 200, map[string]any{"kept": in.Keep, "docs": kept, "grants": moved, "apps": told})
 }

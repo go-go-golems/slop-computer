@@ -627,6 +627,20 @@ func (m *Manager) setup(ctx context.Context, t *store.Turn, a *Actor) error {
 			return err
 		}
 	}
+	// Whether this version follows claims (SLOP3-039): a reactor keyed
+	// claim or claim:<pattern>. A guest's claim reaches only the stores
+	// that do, so the claim never writes into stores whose app ignores it.
+	claims := ""
+	for _, name := range a.keys("on") {
+		if kind, _, _ := strings.Cut(name, ":"); kind == "claim" {
+			claims = "1"
+		}
+	}
+	if t.Meta("claims") != claims {
+		if err := t.SetMeta("claims", claims); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

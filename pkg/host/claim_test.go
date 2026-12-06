@@ -1,0 +1,137 @@
+package host
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/go-go-golems/slop-computer/pkg/access/accesstest"
+	"github.com/go-go-golems/slop-computer/pkg/store"
+)
+
+// notesApp keeps notes under the visitor's id and, with withClaim, moves
+// them on a claim: the shape of an app whose data names a person.
+func notesApp(withClaim bool) []any {
+	claim := ""
+	if withClaim {
+		claim = `
+  on: {
+    claim(ctx, commit) {
+      for (const ch of commit.changes) {
+        if (ch.kind !== 'claim') continue;
+        for (const d of db.collection('notes').where('by', '==', ch.key).get().docs) db.doc('notes/' + d.id).update({ by: commit.principal });
+        const seen = db.doc('claims/' + ch.key).get();
+        db.doc('claims/' + ch.key).set({ to: commit.principal, cause: ctx.visitor.cause, times: (seen.exists ? seen.data().times : 0) + 1 });
+      }
+    },
+  },`
+	}
+	return files(map[string]string{
+		"app.json":   `{"title":"notes","type":"notes","actor":"actor.js","capabilities":{"db":{}}}`,
+		"index.html": "<!doctype html><title>notes</title>",
+		"actor.js": `const db = use('db');
+defineActor({
+  actions: {
+    note: { requires: 'interact', run(ctx, a) { db.doc('notes/n' + ctx.now.toString(36)).set({ by: ctx.visitor.id, text: String(a.text) }); return {}; } },
+  },` + claim + `
+});
+`,
+	})
+}
+
+// SLOP3-039: a guest who signs in and keeps what they did has the claim
+// delivered to the claim reactor of each of their places whose app has one,
+// once per store and guest; stores whose app has none get nothing.
+func TestClaimReactor(t *testing.T) {
+	h := newHarness(t)
+	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+	live := h.cfg.Hosts.Live[0]
+	stores := map[string]bool{"lobby": true, "plain": false, "told": true}
+	secrets := map[string]string{}
+	for id, withClaim := range stores {
+		h.call(admin, "store.new", map[string]any{"id": id})
+		h.push(admin, map[string]any{"store": id, "files": notesApp(withClaim)})
+		h.call(admin, "mount.set", map[string]any{"host": live, "path": "/" + id, "store": id})
+		secrets[id] = h.call(admin, "invite.new", map[string]any{"store": id, "level": "interact"}).(map[string]any)["secret"].(string)
+	}
+
+	// A guest opens each through its invite and writes a note in each.
+	g := h.site(live)
+	var vis string
+	for id := range stores {
+		st, v := openView(g, live, "/"+id, secrets[id])
+		if st != 200 {
+			t.Fatalf("guest opens %s: %d %v", id, st, v)
+		}
+		if out := rpc(g, v, "slop.call", map[string]any{"action": "note", "args": map[string]any{"text": "from a guest"}}); out["error"] != nil {
+			t.Fatalf("note in %s: %v", id, out)
+		}
+	}
+	_, me := g.do("GET", live, "/_site/me", nil, nil)
+	vis, _ = me["id"].(string)
+	if !strings.HasPrefix(vis, "vis_") {
+		t.Fatalf("me = %v", me)
+	}
+
+	ctx := context.Background()
+	meta := func(id, key string) string {
+		st, err := h.k.Store(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Meta(key)
+	}
+	// Activation recorded which apps follow claims.
+	if meta("lobby", "claims") != "1" || meta("plain", "claims") != "" {
+		t.Fatalf("claims flags: lobby %q, plain %q", meta("lobby", "claims"), meta("plain", "claims"))
+	}
+	// "told" already had this guest's claim (a claim retried after a failure).
+	st, err := h.k.Store(ctx, "told")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Do(ctx, accesstest.Kernel(st.ID), func(tt *store.Turn) error { return tt.SetMeta("claim:"+vis, "usr_earlier") }); err != nil {
+		t.Fatal(err)
+	}
+
+	b := h.browser()
+	b.signIn("bea@example.com")
+	signInSite(t, h, g, b, live, "/lobby")
+	_, me = g.do("GET", live, "/_site/me", nil, nil)
+	usr, _ := me["id"].(string)
+	if me["kind"] != "user" || me["claim"] == nil {
+		t.Fatalf("me after sign-in = %v", me)
+	}
+	r, out := g.do("POST", live, "/_site/claim", map[string]any{"keep": true}, nil)
+	if r.StatusCode != 200 || out["apps"] != 1.0 || out["grants"] != 3.0 {
+		t.Fatalf("claim: %d %v", r.StatusCode, out)
+	}
+
+	notesBy := func(id, who string) int {
+		n := 0
+		for _, d := range h.call(admin, "docs.ls", map[string]any{"store": id, "coll": "notes"}).([]any) {
+			if body, _ := d.(map[string]any)["body"].(map[string]any); body["by"] == who {
+				n++
+			}
+		}
+		return n
+	}
+	waitFor(t, "lobby's reactor to move the note", func() bool { return notesBy("lobby", usr) == 1 })
+	if n := notesBy("lobby", vis); n != 0 {
+		t.Fatalf("lobby still has %d notes by the guest", n)
+	}
+	c := docBody(h, admin, "lobby", "claims/"+vis)
+	if c == nil || c["to"] != usr || c["cause"] != usr || c["times"] != 1.0 {
+		t.Fatalf("lobby's claim record = %v", c)
+	}
+	if meta("lobby", "claim:"+vis) != usr {
+		t.Fatalf("lobby's claim meta = %q", meta("lobby", "claim:"+vis))
+	}
+	// plain has no claim reactor, told was told before: nothing moves.
+	if notesBy("plain", vis) != 1 || notesBy("told", vis) != 1 || docBody(h, admin, "told", "claims/"+vis) != nil {
+		t.Fatalf("plain or told changed: plain %d, told %d", notesBy("plain", vis), notesBy("told", vis))
+	}
+	if meta("plain", "claim:"+vis) != "" || meta("told", "claim:"+vis) != "usr_earlier" {
+		t.Fatalf("claim metas: plain %q, told %q", meta("plain", "claim:"+vis), meta("told", "claim:"+vis))
+	}
+}
