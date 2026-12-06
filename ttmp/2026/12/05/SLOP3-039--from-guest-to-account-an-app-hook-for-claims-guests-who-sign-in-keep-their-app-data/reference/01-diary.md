@@ -197,3 +197,121 @@ The platform side works. Activation records whether an app follows claims, `site
 ### Technical details
 
 - `POST /_site/claim {keep: true}` now answers `{kept, docs, grants, apps}`.
+
+## Step 4: Phase 3: the chat room's claim reactor
+
+The chat room now gives the account a guest's name and messages. The reactor moves `people/<guest>` to `people/<account>`, unless the account already has a name in the room, and re-attributes `author` and `askedBy`. A host test runs the person's whole path. The test and the existing chat tests passed on the first run.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 3.
+**Assistant interpretation:** Phase 3 of the guide.
+**Inferred user intent:** The chat demo, the motivating case, works end to end.
+**Commit (code):** `770e1022` — "apps/chat: a guest who signs in and keeps what they did keeps their name and messages (SLOP3-039)"
+
+### What I did
+
+- `apps/chat/actor.js`: `on: { claim(ctx, commit) }`, using the actor's own `personOf`.
+- `pkg/host/claim_test.go`, `TestChatClaim`:
+  - the guest's part: a one-use invite, `setName("Bea")`, `post`;
+  - the sign-in: `b.signIn` and `signInSite`, then the claim answers `apps: 1`;
+  - the checks: `waitFor` `people/<usr>` named "Bea", no `people/<vis>`, and the message's `author` is the account;
+  - the account then opens the room without the invite (through the claimed grant), `setName("bea")` succeeds, and it posts.
+- `go test -run 'TestChatClaim|TestChatApp|TestClaimReactor' ./pkg/host/`: `ok`; `node --test apps/chat/test/chat.test.js`: 15 of 15.
+
+### Why
+
+- The handler is in the actor, not in `chat.js`, because it uses the `db` module; the Go host test is the layer that can run it.
+
+### What worked
+
+- The same-name check: after the claim, `setName("bea")` succeeds for the account, which was the user-visible failure before.
+
+### What didn't work
+
+- N/A.
+
+### What I learned
+
+- The claimed grant is enough to reopen a room behind a one-use invite that is already spent.
+
+### What was tricky to build
+
+- N/A.
+
+### What warrants a second pair of eyes
+
+- A guest's pending bot reply moves to the account (`askedBy`). The account's page can finish it, and the guest's old page, if still open, can no longer.
+
+### What should be done in the future
+
+- Phase 4: documentation.
+
+### Code review instructions
+
+- The `on.claim` handler in `apps/chat/actor.js`; `TestChatClaim`.
+
+### Technical details
+
+- N/A.
+
+## Step 5: Phase 4: documentation, the full suite, PR #65
+
+The claim is now in `slop help`. It had no page before this change. `access-control` explains it, with a troubleshooting row; `actors` documents the claim reactor; the chat page and `building-apps` each gained a passage. The full suite passes, and the branch is PR #65.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 3.
+**Assistant interpretation:** Phase 4, then a reviewable branch.
+**Inferred user intent:** The documentation describes the claim and the hook, so apps can use it.
+**Commit (code):** `63247831` — "doc: the claim (a guest who signs in keeps what they did) and the claim reactor (SLOP3-039)"; PR https://github.com/go-go-golems/slop-computer/pull/65
+
+### What I did
+
+- `03-access-control.md`: a new section, "A guest who signs in: the claim", covering:
+  - Keep it and Leave it;
+  - the same-browser limit;
+  - what never moves;
+  - the `/_site/me` and `/_site/claim` shapes;
+  - a troubleshooting row.
+- `40-actors.md`: `claim` in the module-shape comment, and a section, "A guest becomes an account: the claim reactor", with the commit, the guarantees, an example and the limits.
+- `applications/03-chat.md`: what a guest who signs in keeps. `10-building-apps.md`: the pattern "data under the visitor's id needs a claim reactor".
+- Checked each sentence against the code. One correction before committing: the system log records the claim only for the grants it moves (`MoveGrants` logs per grant), not for every claim.
+- `go test ./pkg/doc/`: `ok`; `slop help actors` renders the section; `GOWORK=off go test -tags sqlite_fts5 -count=1 ./...`: no failing package (1 min 11 s).
+- `git push -u`; `gh pr create` → PR #65. Guide section 12, "As implemented".
+
+### Why
+
+- The documentation had to describe the claim itself, not only the hook: a reader of the hook's section needs to know when slop asks and what it already moves.
+
+### What worked
+
+- N/A beyond the above.
+
+### What didn't work
+
+- N/A.
+
+### What I learned
+
+- N/A.
+
+### What was tricky to build
+
+- N/A.
+
+### What warrants a second pair of eyes
+
+- The PR's "Not in this change" list: agent conversations, model usage, and narrowing claims to the public stores the guest used.
+
+### What should be done in the future
+
+- Review and merge PR #65.
+
+### Code review instructions
+
+- `git log task/slop3-039-claim-hook`, four commits; `slop help access-control` and `slop help actors`.
+
+### Technical details
+
+- Commits: `ab8f5d5b`, `770e1022`, `63247831`.

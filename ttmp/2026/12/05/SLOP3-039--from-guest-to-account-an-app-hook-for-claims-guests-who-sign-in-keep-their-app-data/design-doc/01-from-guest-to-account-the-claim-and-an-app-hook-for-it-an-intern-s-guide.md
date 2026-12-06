@@ -382,7 +382,15 @@ sequenceDiagram
 - Offer the claim when the person signs in on another device (today it needs the guest's browser).
 - Mention in the shell's question that apps will move the guest's activity.
 
-## 12. References
+## 12. As implemented (PR #65)
+
+The code follows chapters 5 to 7, with these details:
+
+- **The activation flag** counts a reactor whose selector's kind is `claim` (`claim`, `claim:*`, `claim:vis_*`), read with `strings.Cut(name, ":")` rather than by matching a sample commit, and is written only when it changes. A `*` reactor does not make a store follow claims.
+- **`siteClaim`** loops over `GuestPlaces` (it used to loop over the stores where it found private documents), skips a store with neither documents nor the flag, and answers `{kept, docs, grants, apps}`.
+- **The documentation** added the claim itself to `access-control` (it had no page), the claim reactor to `actors`, and a passage to the chat page and to `building-apps`'s patterns.
+
+## 13. References
 
 - Sign-in and claim: `pkg/doors/pages/live.go` (`siteLogin` 356, `handoff` 369, `siteCallback` 393, `siteMe` 224, route 215), `pkg/doors/pages/siteinvites.go` (`claimable` 88, `siteClaim` 118), `pkg/doors/pages/assets/shell.js` (`offer` 261).
 - People: `pkg/identity/sessions.go` (`CreateSession` 43), `pkg/identity/guests.go` (`MoveGrants` 87, `SettleClaim` 125), `pkg/kernel/guests.go` (`GuestPlaces`, `PrivateDocs`, `SweepGuests`).
