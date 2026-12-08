@@ -107,3 +107,46 @@ Implemented both image paths in slop rather than routing through `sample`. Messa
 
 ### Technical details
 - Session message: `session.send(text, {images: [blob], signal, onText})`; frontend tool: `return agent.imageResult(value, [blob])`. Supported source types are JPEG, PNG, WebP and GIF, re-encoded to JPEG with longest side ≤1568 px and white alpha flattening. Limits are decoded byte counts; HTTP bodies allow 12 MiB for base64 framing. Agent sessions use existing owner/app checks and the sample policy cell.
+
+
+## Step 3: Implementation checkpoint and local handoff
+
+Committed the feature, tests, documentation and example as `cb84ecbe`. The local Pi-backed server remains running at the mount in Step 2 so the user can inspect the app and try both image paths.
+
+### Prompt Context
+**User prompt:** See Step 2.
+**Assistant interpretation:** Deliver a runnable local test app and preserve an evidence-backed implementation checkpoint.
+**Inferred user intent:** Be able to test real image understanding without deploying or handling a compatibility wrapper.
+**Commit (code):** `cb84ecbe` — "SLOP3-041: support agent message and tool images". The earlier validation foundation is `c40eaba7`.
+
+### What I did
+- Checked off the four implementation tasks after testing, updated the design and capability reference, and committed the scoped files.
+- Verified the server process uses `/tmp/slop041/data`, port 18342, `--llm pi`, and the test mount; the worktree has no remaining feature changes.
+
+### Why
+- The checkpoint separates the reusable implementation and reproducible local test setup from this commit receipt.
+
+### What worked
+- The real model described both the user attachment and tool result on the final build, as recorded in Step 2. The local server reported 61 Pi models and remained active after the test.
+- Relevant Go packages passed with the race detector; runtime typecheck and 35 tests passed.
+
+### What didn't work
+- No additional failure in this checkpoint; see Step 2 for the initial missing TypeScript dependencies and early browser probe error.
+
+### What I learned
+- The Pi-backed test verifies the current configured model, not every provider or image size. Existing owner/app checks protect session routes, and tests cover image-bearing requests under those checks.
+
+### What was tricky to build
+- The local test runs under a separate CLI configuration directory so it does not replace the user's normal slop remote or credentials.
+
+### What warrants a second pair of eyes
+- Storage retention and cost of base64 tool-result events, larger-image tests, and other provider formats; see Step 2.
+
+### What should be done in the future
+- Integrate a client such as jigcad with `agent.imageResult`; follow up on retention and budgeting improvements if needed. Do not claim deployment or production rollout from the local test.
+
+### Code review instructions
+- Review commits `c40eaba7` and `cb84ecbe`, then follow `apps/examples/agent-images/README.md` or open the active local mount.
+
+### Technical details
+- Mount: `http://apps.localhost:18342/agent-images`; local sign-in email: `jig@example.test`; server PID file: `/tmp/slop041/slop.pid`; log: `/tmp/slop041/server.log`.
