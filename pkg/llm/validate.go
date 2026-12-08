@@ -11,13 +11,14 @@ import (
 
 var toolName = regexp.MustCompile(`^[-A-Za-z0-9_]{1,128}$`)
 
-// ValidateRequest bounds a page-supplied sampling request.
-func ValidateRequest(r Request) error {
-	if len(r.Images) > 4 {
+// ValidatePreparedImages bounds JPEG images already encoded by a page runtime.
+// It is shared by image-bearing model APIs so they enforce the same byte limit.
+func ValidatePreparedImages(images []Image) error {
+	if len(images) > 4 {
 		return errors.New("At most four images")
 	}
 	total := 0
-	for _, image := range r.Images {
+	for _, image := range images {
 		raw, err := base64.StdEncoding.DecodeString(image.Data)
 		if err != nil || image.MimeType != "image/jpeg" || len(raw) == 0 {
 			return errors.New("Invalid prepared image")
@@ -26,6 +27,14 @@ func ValidateRequest(r Request) error {
 	}
 	if total > 8<<20 {
 		return errors.New("Prepared images exceed 8 MiB")
+	}
+	return nil
+}
+
+// ValidateRequest bounds a page-supplied sampling request.
+func ValidateRequest(r Request) error {
+	if err := ValidatePreparedImages(r.Images); err != nil {
+		return err
 	}
 	var text string
 	if json.Unmarshal(r.Input, &text) != nil {

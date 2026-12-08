@@ -23,6 +23,7 @@ func (s *Door) Routes(m *http.ServeMux) {
 	m.HandleFunc("GET /auth/login", s.loginPage)
 	m.HandleFunc("POST /auth/local", s.localSignIn)
 	m.HandleFunc("POST /auth/logout", s.logout)
+	m.HandleFunc("GET /auth/live-logout", s.liveLogout)
 	m.HandleFunc("GET /auth/session", s.sessionInfo)
 	m.HandleFunc("GET /auth/callback", s.oidcCallback)
 	m.HandleFunc("POST /auth/pair", s.pairExchange)
@@ -102,6 +103,27 @@ func (s *Door) signIn(w http.ResponseWriter, r *http.Request, email, name, subje
 	return nil
 }
 
+// liveLogout completes a same-person, one-use sign-out initiated by a live
+// host. The code is not a credential for any other operation. It cannot log
+// out a different account which happens to be signed in on the main host.
+func (s *Door) liveLogout(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	p, _, _ := s.Web.Principal(r)
+	h, err := s.People.TakeHandoff(r.Context(), r.URL.Query().Get("code"), r.Host)
+	if err != nil || h.State != identity.LiveLogoutState {
+		http.Error(w, "invalid or expired sign-out link", http.StatusBadRequest)
+		return
+	}
+	if !p.IsSession() || !p.Subject().IsUser() || p.ID() != h.Person {
+		// Do not sign out a different main-host account. The current live
+		// host was already signed out; let the browser start over safely.
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	s.logout(w, r)
+}
+
 // logout ends the session; after an OIDC sign-in it goes on to the
 // provider's end_session_endpoint (RP-initiated logout), which ends the
 // provider's browser session too and comes back to the main host's /, so
@@ -110,7 +132,10 @@ func (s *Door) logout(w http.ResponseWriter, r *http.Request) {
 	idToken := ""
 	if c, err := r.Cookie(s.Web.CookieName()); err == nil {
 		idToken = s.People.SessionIDToken(r.Context(), c.Value)
-		_ = s.People.DeleteSession(r.Context(), c.Value)
+		if err := s.People.DeleteSession(r.Context(), c.Value); err != nil {
+			http.Error(w, "could not end the main session", http.StatusInternalServerError)
+			return
+		}
 	}
 	s.Web.SetCookie(w, s.Web.CookieName(), "", -1, http.SameSiteLaxMode)
 	next := ""

@@ -3,6 +3,7 @@
 // their results back; aborting cancels on the server. Who may sample, and
 // how many tokens they have left, is the admin's policy and LLM budget.
 import { limits } from "./limits.ts";
+import { prepareImage } from "./images.ts";
 import type { Grant } from "./consent.ts";
 import { request, rpc, type Hello } from "./transport.ts";
 import { bytes, canon, fail, freeze } from "./util.ts";
@@ -40,24 +41,6 @@ function checkInput(input: unknown): string | Turn[] {
   return input.map((t) => ({ role: t.role, content: t.content }));
 }
 
-/** Downscales an image to a JPEG of at most 1568 px a side. */
-async function prepare(blob: Blob): Promise<{ mimeType: string; data: string }> {
-  if (!/^image\/(jpeg|png|webp|gif)$/.test(blob.type)) throw fail("image_rejected", "images are JPEG, PNG, WebP or GIF");
-  const bmp = await createImageBitmap(blob);
-  const scale = Math.min(1, 1568 / Math.max(bmp.width, bmp.height));
-  const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
-  const canvas = new OffscreenCanvas(w, h);
-  const g = canvas.getContext("2d")!;
-  g.fillStyle = "#fff";
-  g.fillRect(0, 0, w, h);
-  g.drawImage(bmp, 0, 0, w, h);
-  const jpeg = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.85 });
-  const buf = new Uint8Array(await jpeg.arrayBuffer());
-  let bin = "";
-  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-  return { mimeType: "image/jpeg", data: btoa(bin) };
-}
-
 const codes: Record<string, string> = {
   cancelled: "cancelled", images_unavailable: "images_unavailable", prompt_too_large: "prompt_too_large",
   empty_completion: "empty_completion", rate_limited: "rate_limited", invalid_request: "invalid_request",
@@ -85,7 +68,7 @@ async function call(images: boolean, grant: Grant, input: unknown, o: Options = 
   const body = {
     input: prompt, modelTier: tier, model: o.model, effort: o.effort,
     tools: tools.map((t) => ({ name: t.name, description: String(t.description ?? ""), inputSchema: t.inputSchema })),
-    images: list.length ? await Promise.all(list.map(prepare)) : undefined,
+    images: list.length ? await Promise.all(list.map(prepareImage)) : undefined,
   };
   const ctrl = new AbortController();
   let callId = "";

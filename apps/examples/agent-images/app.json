@@ -1,0 +1,6 @@
+{
+  "title": "Agent image test",
+  "type": "agent-images",
+  "page": "index.html",
+  "capabilities": { "agent": {} }
+}

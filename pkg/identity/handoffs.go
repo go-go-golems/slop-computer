@@ -12,6 +12,9 @@ import (
 // HandoffTTL is how long a sign-in handoff code is good for (ms).
 const HandoffTTL = 2 * 60 * 1000
 
+// LiveLogoutState distinguishes one-use sign-out handoffs from sign-in handoffs.
+const LiveLogoutState = "live-logout-v1"
+
 // Handoff carries a main-host sign-in to a live host.
 type Handoff struct {
 	Person string

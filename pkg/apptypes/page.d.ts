@@ -1,4 +1,4 @@
-/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:029b67025ebbad12bd8377e37b5f162f3d1f73996d1b7d74a00f92961ffd6718 */
+/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:9906ebdcd06724b7778879ccabb853f31993ac82aaab6b191000b204c1803aaa */
 // window.claude: claude.use(name) resolves a capability's namespace, or null.
 // claude.use<Actions>("slop") types the actor's actions by the app's contract.
 declare module "slop:page/limits" {
@@ -315,8 +315,21 @@ declare module "slop:page/chatapp/index" {
     export { parentOf, TERMINAL, Timeline } from "slop:page/chatapp/timeline";
     export type { Answer, Entity, Part, Payload, Question, Snapshot, SnapshotEntity, TextPart, ToolPart, Turn, UIEvent, Usage } from "slop:page/chatapp/timeline";
 }
+declare module "slop:page/images" {
+    /** Strip metadata and bound dimensions before an image leaves the page. */
+    export function prepareImage(blob: Blob): Promise<{
+        mimeType: string;
+        data: string;
+    }>;
+}
 declare module "slop:page/agent" {
     import type { Grant } from "slop:page/consent";
+    const TOOL_IMAGES: unique symbol;
+    type ImageResult = {
+        [TOOL_IMAGES]: true;
+        value: unknown;
+        images: Blob[];
+    };
     type Tool = {
         name: string;
         description?: string;
@@ -344,6 +357,8 @@ declare module "slop:page/agent" {
     type SendOptions = {
         /** Appended after the message and kept in the conversation: send what changed. */
         context?: string;
+        /** Images sent with this message, prepared as bounded JPEGs in the browser. */
+        images?: Blob | Blob[] | FileList;
         onText?: (u: {
             text: string;
             delta: string;
@@ -384,6 +399,8 @@ declare module "slop:page/agent" {
         close(): void;
     }
     export function agent(grant: Grant): {
+        /** Return this from a frontend tool to send its value and images to the model. */
+        imageResult(value: unknown, images: Blob | Blob[] | FileList): ImageResult;
         /** Resumes the session with this key, or creates it with these settings. */
         open(key: string, o?: OpenOptions): Promise<Session>;
         /** The person's sessions in this app. */

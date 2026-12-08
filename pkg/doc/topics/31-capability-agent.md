@@ -25,9 +25,7 @@ time; the server adds it to the conversation, runs model rounds, asks the page
 to run tools when the model calls them, and streams the answer back. The page
 never resends the history, and a reload finds the conversation where it was.
 
-Use `agent` for chat panels and tool-using assistants. Use `sample`
-(`slop help capability-sample`) for one-shot calls, for anything with
-**images**, and as the fallback when `agent` is not available.
+Use `agent` for chat panels and tool-using assistants, including image-bearing messages and frontend tool results. Use `sample` (`slop help capability-sample`) for one-shot calls.
 
 `agent` is a page capability. In an actor, `use('agent')` is `null`, and a
 model call there uses `sample` (`slop help actors`, "sample from an
@@ -66,8 +64,7 @@ does not mean the person may spend: check `limits()` first.
 
 ## The rules that shape every agent page
 
-1. **Messages are text only.** `send` has no images option. To show the model
-   an image, use `sample` with `images` (and `sample: {images: true}`).
+1. **Images travel with the session.** `send(prompt, {images})` sends up to four images. A frontend tool can return `agent.imageResult(value, images)`; those images reach the next model round after the tool results. A vision-capable model is required.
 2. **Tier, model and effort are fixed at `open`.** A session keeps the
    settings it was created with; opening the same key with other settings
    returns the old session unchanged. Put the settings in the key
@@ -117,6 +114,7 @@ Sends one message and resolves when the run ends.
 | Option | Meaning |
 | --- | --- |
 | `context` | Text added after the message, for this message only: the live state of the page, or the earlier conversation of a `fresh` session. At most 65,536 bytes. |
+| `images` | A Blob, array of Blobs, or FileList: at most four, at most 8 MiB combined after preparation. |
 | `onText` | `({text, delta}) => void`, the answer so far (assign `text`) |
 | `signal` | An `AbortSignal`: stops the run; `send` rejects `cancelled` |
 
@@ -148,6 +146,10 @@ Both are *async*, as is `agent.open()`. `agent.list()` resolves to the person's 
 `agent.limits()` resolves to the same answer as `sample.limits()`: `available`,
 `allowed`, `remaining`, `models`, `modelTiers`. The session limits are the
 table above; they are not in `limits()`.
+
+## Images and tools
+
+`session.send('Describe this', {images: fileInput.files})` sends images along with a non-empty text prompt. For a tool: `return agent.imageResult('Rendered view', [blob])`. The runtime converts JPEG, PNG, WebP and GIF inputs to JPEG (at most 1568 pixels on the longest side), flattening transparency to white. Up to four images and 8 MiB decoded are accepted per message or tool result; tool outputs are further limited to eight images and 8 MiB total per agent message. Images are part of the persisted session and frontend-tool events; treat session access and retention accordingly. Model rounds are metered and images contribute to the input estimate. The server does not fetch URLs supplied by pages.
 
 ## Tools
 
@@ -286,9 +288,7 @@ if (fresh && earlier) context = '[earlier in this thread]\n' + earlier.slice(-20
 const r = await s.send(text, { context: fitBytes(context, 60000) });   // stay under 65,536 bytes
 ```
 
-Pinboard falls back to `sample` when `claude.use('agent')` is `null`: it then
-sends the history itself on every call (`sample` keeps none), and only then
-can it attach images.
+Pinboard may fall back to `sample` when `claude.use('agent')` is `null`; sample requires the page to send history itself.
 
 ## Testing with `--llm fake`
 
@@ -353,7 +353,7 @@ a real one.
 | `run_active` | Another `send` (or another tab) is still running | Wait, or `stop()` first |
 | Tool calls hang until `toolTimeout` | The session object that sent the message was closed (or its page left) | Keep it open while a run goes on, or `stop()` before `close()` |
 | Too many open connections | One event stream per open session object | `close()` sessions you no longer show |
-| Images do not reach the model | Agent messages are text only | Use `sample` with `images` for that message |
+| Images do not reach the model | The selected model cannot read images, or the image was rejected | Choose a vision-capable model and check the input type and limits |
 | With the fake engine an answer is empty | The session registered no tools and the script called one | Pass `tools` to `open` |
 
 ## See Also
