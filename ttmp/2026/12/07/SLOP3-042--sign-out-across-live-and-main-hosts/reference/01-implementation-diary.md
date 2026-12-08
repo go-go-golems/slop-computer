@@ -63,3 +63,46 @@ The local demo reproduced the user's symptom: signing out on the live host delet
 
 ### Technical details
 - Handoff token TTL is the existing `identity.HandoffTTL` (two minutes). Codes are hashed at rest and consumed once. The logout state is `identity.LiveLogoutState`. The live API is protected by `sameOrigin`; the handoff only accepts the configured main-host target and an authenticated same-person main session.
+
+
+## Step 2: Commit and verify the local handoff
+
+Committed the fix and its regression tests as `1604a7c3`. The locally running Pi-backed demo was rebuilt with this implementation, and a real browser confirmed both logout and switching to a different local account.
+
+### Prompt Context
+**User prompt:** See Step 1.
+**Assistant interpretation:** Finish the reported identity-switching fix with tested commits and an evidence-backed diary.
+**Inferred user intent:** A working local sign-out that does not automatically restore the previous account.
+**Commit (code):** `1604a7c3` — "SLOP3-042: sign out live and main host sessions".
+
+### What I did
+- Checked off both ticket tasks, ran `docmgr doctor`, and committed the implementation, regression tests, configuration help and diary.
+- Rebuilt and restarted the demo server with `--local --llm pi` on port 18342; an isolated browser signed in as `jig@example.test`, signed out, then signed in as `switch-check@example.test`.
+
+### Why
+- Tests against direct HTTP endpoints alone do not prove that the actual shell follows the handoff and renders a new account-selection form.
+
+### What worked
+- The browser result was `{mainSignedOut:true, originalKind:"user", nextKind:"user", differentIdentity:true}`. The prior targeted tests and full package tests are detailed in Step 1.
+- `docmgr doctor --ticket SLOP3-042` passed. The local image demo remains reachable at `http://apps.localhost:18342/agent-images`.
+
+### What didn't work
+- No new failure; the two browser probe timing mistakes are recorded in Step 1.
+
+### What I learned
+- The fix does not automatically revoke independent sessions on other live hosts or other devices. Those remain intentionally separate and the behavior is tested and documented.
+
+### What was tricky to build
+- The demo server had to be rebuilt and restarted after the final handler error-path changes, not just after the first successful browser test.
+
+### What warrants a second pair of eyes
+- As in Step 1: real OIDC provider behavior, cross-site deployment cookies, and the identity-bound one-use handoff security contract.
+
+### What should be done in the future
+- If a single-browser all-host logout is needed, design explicit browser/session-family tracking rather than deleting unrelated sessions globally.
+
+### Code review instructions
+- Review `1604a7c3` and run the tests listed in Step 1. For the local demo, use port 18342 and sign in as `jig@example.test`.
+
+### Technical details
+- Sign-out uses a purpose-tagged two-minute one-use token stored only as a hash, with a main-host identity match before revocation.
