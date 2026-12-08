@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-go-golems/geppetto/pkg/inference/engine"
 	"github.com/go-go-golems/geppetto/pkg/steps/ai/providers/pi"
+	"github.com/go-go-golems/geppetto/pkg/turns"
 	"github.com/go-go-golems/slop-computer/pkg/llm"
 )
 
@@ -24,5 +25,25 @@ func (b *Backend) Engine(ctx context.Context, o llm.Options) (engine.Engine, llm
 	if err != nil {
 		return nil, llm.EngineInfo{}, err
 	}
+	if ch.model.API == pi.APIOpenAICodexResponses {
+		eng = &codexEngine{inner: eng}
+	}
 	return eng, llm.EngineInfo{Model: ch.model.Ref(), MaxTokens: ch.model.MaxTokens}, nil
+}
+
+// Codex's Responses endpoint requires an explicit store:false on every call.
+// Geppetto's ordinary Responses engine leaves it unset unless supplied per turn.
+type codexEngine struct{ inner engine.Engine }
+
+func (e *codexEngine) RunInference(ctx context.Context, t *turns.Turn) (*turns.Turn, error) {
+	cfg := engine.ResolveOpenAIInferenceConfig(t)
+	if cfg == nil {
+		cfg = &engine.OpenAIInferenceConfig{}
+	}
+	no := false
+	cfg.Store = &no
+	if err := engine.KeyOpenAIInferenceConfig.Set(&t.Data, *cfg); err != nil {
+		return nil, err
+	}
+	return e.inner.RunInference(ctx, t)
 }
