@@ -205,6 +205,11 @@ func TestSessionsBelongToOnePersonInOneApp(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, status, "the same person in another app")
 	status, _ = f.do("usr_a", "notes", http.MethodPost, "/sessions/"+id+"/messages", `{"prompt":"hi"}`)
 	require.Equal(t, http.StatusForbidden, status)
+	image := `{"prompt":"describe","images":[{"mimeType":"image/jpeg","data":"YQ=="}]}`
+	status, _ = f.do("usr_b", "bench", http.MethodPost, "/sessions/"+id+"/messages", image)
+	require.Equal(t, http.StatusForbidden, status, "images do not bypass session owner authorization")
+	status, _ = f.do("usr_a", "notes", http.MethodPost, "/sessions/"+id+"/messages", image)
+	require.Equal(t, http.StatusForbidden, status, "images do not bypass session app authorization")
 
 	status, out := f.do("usr_a", "notes", http.MethodGet, "/sessions?label=app:bench", "")
 	require.Equal(t, http.StatusOK, status)

@@ -17,8 +17,18 @@ import type { Grant } from "./consent.ts";
 import { type Answer, ChatError, Session as ChatSession, TERMINAL } from "./chatapp/index.ts";
 import { request, rpc } from "./transport.ts";
 import { fail, freeze } from "./util.ts";
+import { prepareImage } from "./images.ts";
 
 const BASE = "/_rt/agent";
+const TOOL_IMAGES = Symbol("agent tool images");
+type ImageResult = { [TOOL_IMAGES]: true; value: unknown; images: Blob[] };
+
+async function prepareToolResult(value: unknown): Promise<unknown> {
+  const v = value as ImageResult | null;
+  if (!v || typeof v !== "object" || v[TOOL_IMAGES] !== true) return value;
+  if (v.images.length > 4) throw fail("invalid_request", "at most four images per tool result");
+  return { value: v.value, __slopAgentImages: await Promise.all(v.images.map(prepareImage)) };
+}
 
 type Tool = {
   name: string;
@@ -44,6 +54,8 @@ type OpenOptions = {
 type SendOptions = {
   /** Appended after the message and kept in the conversation: send what changed. */
   context?: string;
+  /** Images sent with this message, prepared as bounded JPEGs in the browser. */
+  images?: Blob | Blob[] | FileList;
   onText?: (u: { text: string; delta: string }) => void;
   signal?: AbortSignal;
 };
@@ -114,7 +126,13 @@ class Session {
     this.fresh = fresh;
     this.key = info.labels?.key ?? "";
     this.info = info;
-    this.#tools = tools;
+    this.#tools = tools.map((tool) => ({ ...tool, execute: async (input, ctx) => {
+      const value = await tool.execute(input, ctx);
+      if (ctx.signal.aborted) throw fail("cancelled", "the tool was stopped");
+      const result = await prepareToolResult(value);
+      if (ctx.signal.aborted) throw fail("cancelled", "the tool was stopped");
+      return result;
+    } }));
     this.#core = ChatSession.attach(BASE, info, { fetch: fetchVia }).then(
       async (chat) => {
         this.#chat = chat;
@@ -157,6 +175,8 @@ class Session {
     if (this.#closed) return Promise.reject(fail("cancelled", "the session is closed"));
     if (this.#run) return Promise.reject(fail("run_active", "an answer is still running in this session"));
     if (o.signal?.aborted) return Promise.reject(fail("cancelled", "the call was aborted"));
+    const images = o.images ? (o.images instanceof Blob ? [o.images] : Array.from(o.images)) : [];
+    if (images.length > 4) return Promise.reject(fail("invalid_request", "at most four images"));
     // Claim the slot now, synchronously: a second send sees it at once.
     let resolve!: (r: Result) => void, reject!: (e: unknown) => void, onCancel!: () => void;
     const promise = new Promise<Result>((a, b) => ((resolve = a), (reject = b)));
@@ -175,13 +195,13 @@ class Session {
     run.cancelled.then(() => run.stage === "preparing" && run.reject(fail("cancelled", "the call was aborted")));
     this.#run = run;
     o.signal?.addEventListener("abort", onAbort, { once: true });
-    void this.#start(run, prompt, o.context);
+    void this.#start(run, prompt, o.context, images);
     return promise;
   }
 
   // Preparation, then the POST. After every await: still this run's turn,
   // and not aborted? An aborted preparation posts nothing.
-  async #start(run: Run, prompt: string, context?: string) {
+  async #start(run: Run, prompt: string, context: string | undefined, images: Blob[]) {
     const live = () => !run.settled && !run.aborted;
     try {
       await this.#grant.consent();
@@ -190,8 +210,10 @@ class Session {
       if (!chat || !live()) return;
       if (this.#tools.length) await chat.tools(this.#tools); // the tab that sends runs the tools
       if (!live()) return;
+      const prepared = await Promise.race([Promise.all(images.map(prepareImage)), run.cancelled.then(() => null)]);
+      if (!prepared || !live()) return;
       run.stage = "posting";
-      run.id = await chat.send(prompt, clean({ context })); // the only way a send learns its run
+      run.id = await chat.send(prompt, clean({ context, images: prepared.length ? prepared : undefined })); // the only way a send learns its run
       run.stage = "running";
       if (run.aborted) {
         // aborted while posting: the message was sent, so stop its run
@@ -263,6 +285,11 @@ class Session {
 
 export function agent(grant: Grant) {
   return freeze({
+    /** Return this from a frontend tool to send its value and images to the model. */
+    imageResult(value: unknown, images: Blob | Blob[] | FileList): ImageResult {
+      const list = images instanceof Blob ? [images] : Array.from(images);
+      return { [TOOL_IMAGES]: true, value, images: list };
+    },
     /** Resumes the session with this key, or creates it with these settings. */
     async open(key: string, o: OpenOptions = {}) {
       if (typeof key !== "string" || !key || key.length > 200) throw fail("invalid_request", "a session key is a string of 1 to 200 characters");

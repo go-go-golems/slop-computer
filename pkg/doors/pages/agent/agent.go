@@ -128,10 +128,11 @@ func New(cfg Config) (*Service, error) {
 		httpapi.WithAuthenticator(authenticate),
 		httpapi.WithAuthorizer(authorize),
 		httpapi.WithCreateHook(s.complete),
-		httpapi.WithBlocks(httpapi.ContextField(MaxContextBytes)),
+		httpapi.WithBlocks(messageBlocks),
 		httpapi.WithFrontendTools(frontendtools.NewManager()),
 		httpapi.WithChatPlugins(frontendtools.NewPlugin(), plugins.NewReasoningPlugin(), plugins.NewToolCallPlugin()),
-		httpapi.WithMaxBodyBytes(MaxSystemBytes + 64<<10),
+		// Four prepared JPEGs may total 8 MiB decoded; JSON base64 requires ~11 MiB.
+		httpapi.WithMaxBodyBytes(12 << 20),
 	}
 	if cfg.Dir != "" {
 		opts = append(opts, httpapi.WithStateDir(cfg.Dir))
@@ -288,10 +289,25 @@ func (s *Service) resolve(ctx context.Context, r *http.Request, info sessions.In
 		// hold back), so a message's rounds must not reuse the last one's
 		call: "agent:" + info.ID + ":" + ids.New("m", 8), maxOut: maxOut,
 	}
+	// Do not silently discard images when a text-only model is selected.
+	vision := false
+	backend := s.cfg.Backend()
+	if _, fake := backend.(*llm.Fake); fake {
+		vision = true
+	} else if backend != nil {
+		for _, m := range backend.Models() {
+			if m.Provider+"/"+m.ID == model.Model {
+				vision = m.Images
+				break
+			}
+		}
+	}
+	imageQueue := &toolImageQueue{vision: vision}
 	mws := []middleware.Middleware{middleware.NewToolResultReorderMiddleware()}
 	if strings.TrimSpace(d.System) != "" {
 		mws = append(mws, middleware.NewSystemPromptMiddleware(d.System))
 	}
+	mws = append(mws, imageQueue.inject)
 	rounds := clamp(d.MaxRounds, DefaultMaxRounds, MaxRounds)
 	loop := toolloop.DefaultLoopConfig().WithMaxIterations(rounds).WithFinalAnswer(toolloop.FinalAnswer{
 		Prompt:            func(n int) turns.Block { return turns.NewUserTextBlock(fmt.Sprintf(s.texts.FinalRound, n)) },
@@ -309,6 +325,9 @@ func (s *Service) resolve(ctx context.Context, r *http.Request, info sessions.In
 		WrapToolExecutor: toolexec.Compose(
 			toolexec.Deadline(timeout, s.texts.ToolTimeout),
 			toolexec.CutResults(ResultCut, s.texts.ResultCut),
+			func(next geptools.ToolExecutor) geptools.ToolExecutor {
+				return &toolImageExecutor{next: next, queue: imageQueue}
+			},
 		),
 		RuntimeKey:         "agent",
 		RuntimeFingerprint: "agent:" + model.Model,

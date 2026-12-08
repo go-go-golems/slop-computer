@@ -54,3 +54,56 @@ Created a separate worktree from `origin/main` so changes do not interfere with 
 
 ### Technical details
 - Existing prepared-image contract: at most four JPEG images and 8 MiB decoded in aggregate. Validation currently checks base64 and MIME string, not JPEG decoding or integrity.
+
+
+## Step 2: Add message and frontend-tool image transport
+
+Implemented both image paths in slop rather than routing through `sample`. Message images are prepared in the browser and appended to the session's persisted turn; image-bearing tool results are captured by a per-message executor and appended in order after the tool results before the next inference. I added a small page-only app and exercised both paths with a real Pi-configured local server.
+
+### Prompt Context
+**User prompt (verbatim):** "implement, commit at appropriate intervals and keep a detailed diary as you work (using the diary format from the skill) the image support in slop-computer itself. add a small test app and run it with the pi coding agent configuration locally, so i can test it."
+**Assistant interpretation:** Finish SLOP3-041 end to end, make a runnable demo using Pi credentials, validate and commit.
+**Inferred user intent:** Manually test actual vision behavior on both incoming-message and frontend-tool image paths without sample or a proxy description call.
+**Commit (code):** recorded in the next checkpoint.
+
+### What I did
+- Added `web/runtime/src/images.ts`; sample and agent share browser JPEG preparation. `session.send(prompt, {images})` accepts Blob, Blob array or FileList. `agent.imageResult(value, images)` marks a frontend tool result; tool wrappers prepare those images before they enter the frontend tool protocol. Aborting during preparation does not post the message.
+- Added `pkg/doors/pages/agent/images.go`: `messageBlocks` validates prepared images and appends them as a multimodal user block alongside the page context. Raised the per-request JSON cap to 12 MiB to accommodate the 8 MiB decoded/base64 limit.
+- Added `toolimages.go`: a per-message queue and tool executor capture a marked result, validate and bound images, replace its JSON marker with the tool value, and add an ordered user image block after the round's tool results. A middleware rejects image-bearing turns before inference if the selected model does not advertise image support.
+- Tool outputs are limited to four images per result, eight images and 8 MiB decoded per message; user inputs are limited to four and 8 MiB per message. Queue state is isolated per message runtime.
+- Added Go and TypeScript tests and regenerated the embedded page runtime and declarations. Updated `slop help capability-agent` and the design. Added `apps/examples/agent-images` with a file chooser and a `see_test_image` tool, plus local run instructions.
+
+### Why
+- Pinocchio's HTTP attachment IDs are unresolved and therefore cannot be sent to the provider. Its existing `WithBlocks` hook does persist extra user blocks. Frontend tools carry JSON values, so the page's explicit branded image result is extracted before the existing text truncation wrapper and then inserted at the next inference boundary.
+- A fresh queue per message prevents cross-session image mixing. Appending all images after all tool results preserves provider tool-call ordering. No browser-supplied URL is fetched.
+
+### What worked
+- `go test -race ./pkg/doors/pages/... ./pkg/llm/...`: all four packages passed, including tests for image decoding/limits, ordered insertion after multiple tool results, queue isolation, vision rejection, and session owner/app authorization.
+- `npm --prefix web/runtime run check` passed; `npm --prefix web/runtime test` passed 35 tests including actual request preparation and tool-result transport, over-limit rejection, and abort during preparation.
+- `make runtime` and `make build` passed. Started `./slop serve --local --llm pi --data /tmp/slop041/data --admin-email jig@example.test --listen 127.0.0.1:18342 --pidfile /tmp/slop041/slop.pid`; startup reported 61 Pi models. `agent.limits()` reported `lunaroute/glm-5.3`, `images: true` for the configured tier.
+- With isolated CLI configuration in `/tmp/slop041/config`, created app store `agent-images`, pushed the test page, mounted it at `http://apps.localhost:18342/agent-images`, enabled the `sample` policy for admin (the cell agent uses), and verified `slop app status`: `broken: ""`.
+- Real-browser / real-model experiment: uploaded a locally generated green triangle on yellow, asked for a description without tools, and got "a solid green ... triangle ... solid yellow ... background". Then asked to call `see_test_image`; recorded a successful `/tools/results` request with one prepared image, and the model described a red circle at left and blue square at right on white. The generated input image, runtime, local server and model configuration were as described above.
+- Persistence experiment: sent an orange rectangle on purple with the instruction to reply only `OK`, reloaded the browser, and asked about the previous attachment. The model answered "solid orange rectangle ... solid purple background." A separate fresh store was used to test an image returned by a tool followed by browser reload; the model remembered at least the blue square after first replying only `OK`.
+
+### What didn't work
+- The first runtime check command `... && ls node_modules/.bin/tsc && npm run check` exited 2: `ls: cannot access 'node_modules/.bin/tsc': No such file or directory`. Installed the declared development dependencies with `npm install --no-save --no-package-lock --no-audit --no-fund`; then the check and tests passed. `make runtime` subsequently also passed with its frozen pnpm lockfile.
+- An initial browser limits probe tried to read the frame before it was created and failed `TypeError: Cannot read properties of undefined (reading 'evaluate')`; waiting for the app's `#send` element before locating the frame fixed the probe.
+
+### What I learned
+- The actual Pi-backed model can consume both image pathways through the current turn/tool loop, and attached images survive a browser reload. The fake scripted engine alone cannot establish vision behavior.
+- The frontend tool result event contains the encoded image before the executor extracts it. This is session-scoped data and is persisted in the event/timeline store; it is not an independently garbage-collected asset. The existing estimator counts serialized image bytes conservatively, potentially consuming a small token budget quickly.
+
+### What was tricky to build
+- The frontend tool bridge lives inside Pinocchio, and its result is JSON. The extraction wrapper must be inside `CutResults` so base64 is removed before text truncation. Injection must run after tool-result reordering but before the metered engine so the image is counted and the provider sees it. The queue must survive multiple tool calls in a round, but never cross a message boundary.
+
+### What warrants a second pair of eyes
+- Frontend event/timeline retention of encoded tool images, per-request body-size increase, conservative token holds for larger photos, memory bounds over long session histories, and provider-specific behavior beyond the exercised vision model. Browser preparation strips metadata but the server validates MIME labels/base64/size rather than JPEG structure.
+
+### What should be done in the future
+- Consider dedicated expiring image storage with scoped references and deletion/retention controls; improve token estimates with provider-specific evidence; test additional providers and very large session histories. Integrate jigcad's UI with the new API separately.
+
+### Code review instructions
+- Start with `pkg/doors/pages/agent/images.go`, `toolimages.go`, `agent.go`, `web/runtime/src/agent.ts` and their tests. Run `go test -race ./pkg/doors/pages/... ./pkg/llm/...`, `npm --prefix web/runtime run check`, `npm --prefix web/runtime test`, and `make runtime`. Run the demo using `apps/examples/agent-images/README.md` or the still-running local server above.
+
+### Technical details
+- Session message: `session.send(text, {images: [blob], signal, onText})`; frontend tool: `return agent.imageResult(value, [blob])`. Supported source types are JPEG, PNG, WebP and GIF, re-encoded to JPEG with longest side ≤1568 px and white alpha flattening. Limits are decoded byte counts; HTTP bodies allow 12 MiB for base64 framing. Agent sessions use existing owner/app checks and the sample policy cell.

@@ -1,4 +1,4 @@
-/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:029b67025ebbad12bd8377e37b5f162f3d1f73996d1b7d74a00f92961ffd6718 */
+/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:9906ebdcd06724b7778879ccabb853f31993ac82aaab6b191000b204c1803aaa */
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -2139,8 +2139,37 @@
   __privateAdd(_Session, _Session_static);
   var Session = _Session;
 
+  // src/images.ts
+  async function prepareImage(blob) {
+    if (!(blob instanceof Blob) || !/^image\/(jpeg|png|webp|gif)$/.test(blob.type)) throw fail("image_rejected", "images are JPEG, PNG, WebP or GIF");
+    const bmp = await createImageBitmap(blob);
+    try {
+      const scale = Math.min(1, 1568 / Math.max(bmp.width, bmp.height));
+      const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
+      const canvas = new OffscreenCanvas(w, h);
+      const g = canvas.getContext("2d");
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, w, h);
+      g.drawImage(bmp, 0, 0, w, h);
+      const jpeg = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.85 });
+      const buf = new Uint8Array(await jpeg.arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
+      return { mimeType: "image/jpeg", data: btoa(bin) };
+    } finally {
+      bmp.close();
+    }
+  }
+
   // src/agent.ts
   var BASE = "/_rt/agent";
+  var TOOL_IMAGES = Symbol("agent tool images");
+  async function prepareToolResult(value) {
+    const v = value;
+    if (!v || typeof v !== "object" || v[TOOL_IMAGES] !== true) return value;
+    if (v.images.length > 4) throw fail("invalid_request", "at most four images per tool result");
+    return { value: v.value, __slopAgentImages: await Promise.all(v.images.map(prepareImage)) };
+  }
   async function api2(method, path, body) {
     const r = await request(BASE + path, {
       method,
@@ -2185,7 +2214,13 @@
       this.fresh = fresh;
       this.key = info.labels?.key ?? "";
       this.info = info;
-      __privateSet(this, _tools2, tools);
+      __privateSet(this, _tools2, tools.map((tool) => ({ ...tool, execute: async (input, ctx) => {
+        const value = await tool.execute(input, ctx);
+        if (ctx.signal.aborted) throw fail("cancelled", "the tool was stopped");
+        const result = await prepareToolResult(value);
+        if (ctx.signal.aborted) throw fail("cancelled", "the tool was stopped");
+        return result;
+      } })));
       __privateSet(this, _core, Session.attach(BASE, info, { fetch: fetchVia }).then(
         async (chat) => {
           __privateSet(this, _chat, chat);
@@ -2227,6 +2262,8 @@
       if (__privateGet(this, _closed2)) return Promise.reject(fail("cancelled", "the session is closed"));
       if (__privateGet(this, _run)) return Promise.reject(fail("run_active", "an answer is still running in this session"));
       if (o.signal?.aborted) return Promise.reject(fail("cancelled", "the call was aborted"));
+      const images = o.images ? o.images instanceof Blob ? [o.images] : Array.from(o.images) : [];
+      if (images.length > 4) return Promise.reject(fail("invalid_request", "at most four images"));
       let resolve2, reject, onCancel;
       const promise = new Promise((a, b) => (resolve2 = a, reject = b));
       const run = {
@@ -2262,7 +2299,7 @@
       run.cancelled.then(() => run.stage === "preparing" && run.reject(fail("cancelled", "the call was aborted")));
       __privateSet(this, _run, run);
       o.signal?.addEventListener("abort", onAbort, { once: true });
-      void __privateMethod(this, _Session_instances2, start_fn2).call(this, run, prompt, o.context);
+      void __privateMethod(this, _Session_instances2, start_fn2).call(this, run, prompt, o.context, images);
       return promise;
     }
     async stop() {
@@ -2298,7 +2335,7 @@
   _run = new WeakMap();
   _listeners2 = new WeakMap();
   _Session_instances2 = new WeakSet();
-  start_fn2 = async function(run, prompt, context) {
+  start_fn2 = async function(run, prompt, context, images) {
     const live = () => !run.settled && !run.aborted;
     try {
       await __privateGet(this, _grant).consent();
@@ -2307,8 +2344,10 @@
       if (!chat || !live()) return;
       if (__privateGet(this, _tools2).length) await chat.tools(__privateGet(this, _tools2));
       if (!live()) return;
+      const prepared = await Promise.race([Promise.all(images.map(prepareImage)), run.cancelled.then(() => null)]);
+      if (!prepared || !live()) return;
       run.stage = "posting";
-      run.id = await chat.send(prompt, clean2({ context }));
+      run.id = await chat.send(prompt, clean2({ context, images: prepared.length ? prepared : void 0 }));
       run.stage = "running";
       if (run.aborted) {
         run.reject(fail("cancelled", "the call was aborted"));
@@ -2348,6 +2387,11 @@
   };
   function agent(grant) {
     return freeze({
+      /** Return this from a frontend tool to send its value and images to the model. */
+      imageResult(value, images) {
+        const list = images instanceof Blob ? [images] : Array.from(images);
+        return { [TOOL_IMAGES]: true, value, images: list };
+      },
       /** Resumes the session with this key, or creates it with these settings. */
       async open(key, o = {}) {
         if (typeof key !== "string" || !key || key.length > 200) throw fail("invalid_request", "a session key is a string of 1 to 200 characters");
@@ -2407,22 +2451,6 @@
     if (n > limits.MaxPromptBytes) throw fail("prompt_too_large", `a prompt is at most ${limits.MaxPromptBytes} bytes`);
     return input.map((t) => ({ role: t.role, content: t.content }));
   }
-  async function prepare(blob) {
-    if (!/^image\/(jpeg|png|webp|gif)$/.test(blob.type)) throw fail("image_rejected", "images are JPEG, PNG, WebP or GIF");
-    const bmp = await createImageBitmap(blob);
-    const scale = Math.min(1, 1568 / Math.max(bmp.width, bmp.height));
-    const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
-    const canvas = new OffscreenCanvas(w, h);
-    const g = canvas.getContext("2d");
-    g.fillStyle = "#fff";
-    g.fillRect(0, 0, w, h);
-    g.drawImage(bmp, 0, 0, w, h);
-    const jpeg = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.85 });
-    const buf = new Uint8Array(await jpeg.arrayBuffer());
-    let bin = "";
-    for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
-    return { mimeType: "image/jpeg", data: btoa(bin) };
-  }
   var codes = {
     cancelled: "cancelled",
     images_unavailable: "images_unavailable",
@@ -2459,7 +2487,7 @@
       model: o.model,
       effort: o.effort,
       tools: tools.map((t) => ({ name: t.name, description: String(t.description ?? ""), inputSchema: t.inputSchema })),
-      images: list.length ? await Promise.all(list.map(prepare)) : void 0
+      images: list.length ? await Promise.all(list.map(prepareImage)) : void 0
     };
     const ctrl = new AbortController();
     let callId = "";

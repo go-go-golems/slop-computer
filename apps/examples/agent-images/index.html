@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Agent image test</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font:16px system-ui;max-width:760px;margin:2rem auto;padding:0 1rem}textarea{width:100%;min-height:5em}button{padding:.5em;margin:.3em}pre{white-space:pre-wrap;background:#eee;padding:1em}canvas{border:1px solid #777}</style></head>
+<body><h1>Agent image test</h1><p>Attach an image, or ask the agent to call <code>see_test_image</code>. Both paths use the same server-held agent session.</p>
+<canvas id="image" width="300" height="160"></canvas><p>Test image: a red circle and a blue square.</p>
+<label>Attach image: <input id="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple></label>
+<p><label for="prompt">Message</label><textarea id="prompt">Call see_test_image and describe what you see.</textarea></p><button id="send" disabled>Send</button><button id="stop">Stop</button><p id="status">Connecting…</p><pre id="log"></pre>
+<script type="module">
+const $ = id => document.getElementById(id), canvas = $('image'), ctx = canvas.getContext('2d');
+ctx.fillStyle='white'; ctx.fillRect(0,0,300,160); ctx.fillStyle='red'; ctx.beginPath(); ctx.arc(75,80,45,0,Math.PI*2); ctx.fill(); ctx.fillStyle='blue'; ctx.fillRect(165,35,90,90);
+const blob = () => new Promise(r => canvas.toBlob(r, 'image/png'));
+const agent = await window.claude.use('agent');
+if (!agent) $('status').textContent = 'Agent is not granted for this view.';
+else {
+ const limits = await agent.limits();
+ if (!limits.available) $('status').textContent = 'No model or LLM access is available.';
+ else {
+  const session = await agent.open('agent-images-demo-v1', { title:'Image test', system:'You are testing image input. Describe only what you can actually see. Use the requested tool when asked.', modelTier:'default', tools:[{
+    name:'see_test_image', description:'Returns an image of a simple drawing. Call this when asked to inspect the test image.', inputSchema:{type:'object',properties:{}},
+    execute: async () => agent.imageResult('Here is the test image.', await blob())
+  }] });
+  $('status').textContent = 'Ready. Each image call spends tokens.'; $('send').disabled=false;
+  let ctl;
+  $('stop').onclick=()=>ctl?.abort();
+  $('send').onclick=async()=>{
+   const prompt=$('prompt').value.trim(); if(!prompt) return;
+   $('send').disabled=true; ctl=new AbortController(); $('log').textContent=''; $('status').textContent='Working…';
+   try { const r=await session.send(prompt,{images:[...$('file').files],signal:ctl.signal,onText:({text})=>$('log').textContent=text}); $('log').textContent=r.text; $('status').textContent=r.truncated?'Truncated':'Finished'; }
+   catch(e){$('status').textContent=`${e.code || 'error'}: ${e.message}`; if(e.text) $('log').textContent=e.text;}
+   finally{$('send').disabled=false;ctl=null;}
+  };
+ }
+}
+</script></body></html>

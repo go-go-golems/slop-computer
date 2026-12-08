@@ -279,3 +279,47 @@ test("a tool result lost at the network is delivered again after a reconnect, wi
   assert.equal(results().length, 2, "a received result is not sent again");
   s3.close();
 });
+
+
+test("image input and image-bearing tool results are prepared and posted", async () => {
+  (globalThis as any).createImageBitmap = async () => ({width: 32, height: 32, close() {}});
+  (globalThis as any).OffscreenCanvas = class {
+    getContext() { return {fillStyle: '', fillRect() {}, drawImage() {}}; }
+    async convertToBlob() { return new Blob(['photo'], {type:'image/jpeg'}); }
+  };
+  const image = new Blob(['source'], {type:'image/png'});
+  const session = await a.open('images', {tools:[{name:'look', execute: () => a.imageResult({ok:true}, [image])}]});
+  await waitFor(() => streamsOf.has('s-images')); snapshotTo('s-images', []);
+  const result = session.send('describe', {images:[image]});
+  await waitFor(() => posted('s-images', '/messages').length === 1);
+  assert.deepEqual(posted('s-images', '/messages')[0].body.images, [{mimeType:'image/jpeg', data:'cGhvdG8='}]);
+  const run = lastRun.get('s-images')!;
+  to('s-images', 'ChatRunStarted', {messageId:run});
+  to('s-images', 'ChatFrontendToolCallRequested', {messageId:run, toolCallId:'image-call', toolName:'look', input:{}, executor:{assignmentId:'a1'}});
+  await waitFor(() => posted('s-images', '/tools/results').length === 1);
+  assert.deepEqual(posted('s-images', '/tools/results')[0].body.result, {value:{ok:true}, __slopAgentImages:[{mimeType:'image/jpeg', data:'cGhvdG8='}]});
+  to('s-images', 'ChatFrontendToolResultReceived', {toolCallId:'image-call', status:'success'});
+  to('s-images', 'ChatTextSegmentFinished', {messageId:run+':text:a', content:'seen'});
+  to('s-images', 'ChatRunFinished', {messageId:run});
+  assert.equal((await result).text, 'seen');
+  await assert.rejects(session.send('many', {images:[image,image,image,image,image]}), (e: any) => e.code === 'invalid_request');
+  session.close();
+});
+
+
+test("aborting image preparation never posts the message", async () => {
+  let started!: () => void;
+  const called = new Promise<void>((r) => { started = r; });
+  let finish!: (bitmap: any) => void;
+  (globalThis as any).createImageBitmap = () => { started(); return new Promise((r) => { finish = r; }); };
+  const session = await a.open('image-abort', {});
+  await waitFor(() => streamsOf.has('s-image-abort')); snapshotTo('s-image-abort', []);
+  const ctrl = new AbortController();
+  const answer = session.send('describe', {images:[new Blob(['x'], {type:'image/png'})], signal:ctrl.signal});
+  await called; ctrl.abort();
+  await assert.rejects(answer, (e: any) => e.code === 'cancelled');
+  finish({width:1, height:1, close(){}});
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(posted('s-image-abort', '/messages').length, 0);
+  session.close();
+});
