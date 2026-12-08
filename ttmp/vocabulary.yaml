@@ -71,6 +71,8 @@ topics:
       description: Configuration files, discovery and precedence
     - slug: identity
       description: People, guests, sessions, delegates and claims
+    - slug: images
+      description: Image input, processing, storage and multimodal output
 docTypes:
     - slug: design-doc
       description: Structured rationale and architecture notes
