@@ -106,3 +106,12 @@ Committed the fix and its regression tests as `1604a7c3`. The locally running Pi
 
 ### Technical details
 - Sign-out uses a purpose-tagged two-minute one-use token stored only as a hash, with a main-host identity match before revocation.
+
+
+## Step 3: Open the pull request
+
+Published the current feature branch, including SLOP3-041 image support and SLOP3-042 sign-out, for review. The request was simply “ok, PR”; this is publication, not deployment.
+
+- `git fetch origin main && git rev-list --left-right --count origin/main...HEAD` returned `0 5`; pushed `task/slop3-041-agent-images` to origin.
+- Opened [slop-computer #66](https://github.com/go-go-golems/slop-computer/pull/66), documenting the local Pi/browser validation, automated checks, image retention and sign-out scope.
+- Initial GitHub status: open, not draft, mergeable; `release / publish` queued.
