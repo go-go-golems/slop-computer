@@ -414,8 +414,24 @@ func (s *Door) siteCallback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Door) siteLogout(w http.ResponseWriter, r *http.Request) {
+	// A live-host cookie cannot clear the main-host cookie. Mint a short-lived,
+	// one-use handoff for this person before ending the live session; the main
+	// host verifies it against its own signed-in principal before signing out.
+	p, _ := s.sitePrincipal(r)
+	next := ""
+	if p.Subject().IsUser() {
+		code, err := s.People.CreateHandoff(r.Context(), identity.Handoff{Person: p.ID(), Host: s.Cfg.Hosts.Main, State: identity.LiveLogoutState})
+		if err != nil {
+			httpx.Fail(w, http.StatusInternalServerError, "internal", "could not start sign-out")
+			return
+		}
+		next = s.Cfg.MainURL() + "/auth/live-logout?" + url.Values{"code": {code}}.Encode()
+	}
 	if c, err := r.Cookie(s.siteCookie()); err == nil {
-		_ = s.People.DeleteSession(r.Context(), c.Value)
+		if err := s.People.DeleteSession(r.Context(), c.Value); err != nil {
+			httpx.Fail(w, http.StatusInternalServerError, "internal", "could not end the live session")
+			return
+		}
 		// The session's views end with it (each would on its next call).
 		ended := ids.Hash(c.Value)
 		for _, v := range s.rt.views.Where(func(v *rt.View) bool {
@@ -426,7 +442,8 @@ func (s *Door) siteLogout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.setSiteCookie(w, s.siteCookie(), "", -1)
-	httpx.JSON(w, 200, map[string]any{"ok": true})
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.JSON(w, 200, map[string]any{"ok": true, "next": next})
 }
 
 // siteCreate makes a new store of a mount's app for a member and returns

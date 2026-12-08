@@ -187,7 +187,12 @@ Register a **web application** in the provider:
   sign-in to that organisation's users. The id is not a secret.
 
 Live hosts never talk to the provider: their sign-in hands off to the main
-host, so only the main host's callback is registered. A sign-in needs a
+host, so only the main host's callback is registered. Signing out in a live
+shell ends that live-host session and its active views, then uses a one-use
+handoff to end the matching main-host session and, if present, the provider
+session. Other live-host sessions and sessions on other devices are not revoked;
+sign out on those hosts separately. If the main host has a different account,
+the handoff never signs that account out. A sign-in needs a
 **verified email**; the person is matched by email. The server discovers the
 provider lazily, so it starts (and existing sessions keep working) while the
 provider is down. A missing `client_id_file` stops the server at start.

@@ -478,6 +478,40 @@ func TestOIDCSignIn(t *testing.T) {
 	if next, _ := out2["next"].(string); !strings.HasPrefix(next, op.ts.URL+"/logout?") || !strings.Contains(next, "id_token_hint=") {
 		t.Fatalf("logout asked for JSON = %v", out2)
 	}
+	// A live-host sign-out must reach the same OIDC logout, not merely
+	// delete the live cookie and leave the provider and main session active.
+	r = b.do("GET", "/auth/login?return=/", h.cfg.Hosts.Main, nil, nil)
+	auth, _ = url.Parse(r.Header.Get("Location"))
+	resp, err = (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Get(auth.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	back, _ = url.Parse(resp.Header.Get("Location"))
+	b.do("GET", back.RequestURI(), h.cfg.Hosts.Main, nil, nil)
+	live := h.cfg.Hosts.Live[0]
+	site := h.site(live)
+	lr, _ := site.do("GET", live, "/_site/login?return=/", nil, nil)
+	loc, _ := url.Parse(lr.Header.Get("Location"))
+	lr = b.do("GET", loc.RequestURI(), h.cfg.Hosts.Main, nil, nil)
+	cb, _ := url.Parse(lr.Header.Get("Location"))
+	site.do("GET", live, cb.RequestURI(), nil, nil)
+	lr, signedOut := site.do("POST", live, "/_site/logout", map[string]any{}, nil)
+	if lr.StatusCode != http.StatusOK {
+		t.Fatalf("live logout: %d %v", lr.StatusCode, signedOut)
+	}
+	logout, err := url.Parse(signedOut["next"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lr = b.do("GET", logout.RequestURI(), h.cfg.Hosts.Main, nil, nil)
+	provider, err := url.Parse(lr.Header.Get("Location"))
+	if err != nil || lr.StatusCode != http.StatusSeeOther || !strings.HasPrefix(provider.String(), op.ts.URL+"/logout?") || provider.Query().Get("id_token_hint") == "" {
+		t.Fatalf("live OIDC logout: %d %s (%v)", lr.StatusCode, lr.Header.Get("Location"), err)
+	}
+	if info := readJSON(t, b.do("GET", "/auth/session", h.cfg.Hosts.Main, nil, nil)); info["signedIn"] != false {
+		t.Fatalf("main session after live OIDC logout: %v", info)
+	}
 	// The local form is off.
 	if r := b.do("POST", "/auth/local", h.cfg.Hosts.Main, strings.NewReader("email=x@example.com"), map[string]string{"Content-Type": "application/x-www-form-urlencoded"}); r.StatusCode != 404 {
 		t.Fatalf("local sign-in with OIDC: %d", r.StatusCode)

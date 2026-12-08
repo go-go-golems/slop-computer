@@ -81,7 +81,18 @@
       meEl.replaceChildren(el("span", { textContent: "Guest" }), el("a", { href: signIn(), textContent: "Sign in" }));
     } else if (signedIn) {
       const out = el("button", { type: "button", className: "shell-link", textContent: "Sign out" });
-      out.onclick = async () => { await call("POST", "/_site/logout", {}); location.reload(); };
+      out.onclick = async () => {
+        out.disabled = true;
+        try {
+          const { status, body } = await call("POST", "/_site/logout", {});
+          if (status !== 200) throw new Error(body.error?.message || "Sign-out failed.");
+          if (body.next) location.assign(body.next);
+          else location.reload();
+        } catch (err) {
+          out.disabled = false;
+          say(err.message || "Sign-out failed. Please retry.");
+        }
+      };
       meEl.replaceChildren(el("span", { textContent: body.name || "Signed in" }), out);
     } else {
       meEl.replaceChildren(el("a", { href: signIn(), textContent: "Sign in" }));
