@@ -126,7 +126,7 @@ All requests used `openai-codex/gpt-6-astra` and low effort. Sample results expl
 Each result was untruncated and had no reported error. The probe server was stopped; port 18344 was no longer listening. Existing local and f services remained active.
 
 ### What didn't work
-No provider call failed in these seven cases. The sample page tool API has no image-result contract; an agent-style `agent.imageResult` is not a supported sample tool result, so this was not attempted or claimed as coverage.
+No provider call failed in these seven cases. The sample page tool API has no image-result contract; an agent-style `agent.imageResult` is not a supported sample tool result, so this was not attempted or claimed as coverage. The first `docmgr doctor --ticket SLOP3-043 --stale-after 30` reported `YAML/frontmatter syntax error` for the probe's `README.md` because its frontmatter delimiters were missing; added the required metadata and reran the check.
 
 ### What I learned
 These are genuine provider integrations with deliberately simple images, not deterministic or comprehensive visual-evaluation tests. They establish that these particular flows and tool rounds succeeded with this model and configuration, not that all images, models or schemas behave correctly.

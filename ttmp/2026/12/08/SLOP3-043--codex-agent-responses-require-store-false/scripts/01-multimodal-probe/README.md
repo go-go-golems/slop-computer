@@ -1,3 +1,12 @@
+---
+Title: Codex browser round probe
+Ticket: SLOP3-043
+Status: active
+Topics: [agent, backend]
+DocType: reference
+Intent: long-term
+---
+
 # Codex browser round probe
 
 This local-only fixture exercises real model calls through both slop page APIs. It generates a 400×200 white image with a red circle and a blue square. `window.runProbe(kind)` returns a JSON-safe report and displays it on the page. It is a manual integration probe, not a deterministic CI test: model responses, availability and cost depend on the selected provider.
