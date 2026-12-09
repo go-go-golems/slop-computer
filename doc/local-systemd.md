@@ -8,7 +8,7 @@ This playbook runs slop as a persistent, single-user **development** server on L
 - Choose an unused port and persistent data directory. The examples use `127.0.0.1:18300` and `~/.local/share/slop-local`. Verify with `ss -ltn '( sport = :18300 )'` before starting.
 - Run under the user who owns the Pi configuration. This service's binary is copied to its own stable path, so installing another CLI build does not silently change it; updating it requires an intentional replacement and restart.
 - The local mode can impersonate any email including an admin. Loopback limits network exposure, but is not strong multi-user authentication and does not protect against other local users or every browser-origin attack. Never forward it to the network or enable it on a public listener.
-- To use OpenAI Codex on the slop agent path, the server build must include the `store: false` fix from slop commit `7022ba2f` or an equivalent upstream fix. This fix is agent-specific and does not establish Codex support for slop's sample path.
+- To use OpenAI Codex with this worktree, the server build must include the Codex `store: false` handling in both the agent and sample paths, or an equivalent upstream fix. The original commit `7022ba2f` covered only the agent path.
 
 ## Install the service
 
@@ -86,6 +86,8 @@ On host `f`, 2026-12-09, the service bound `127.0.0.1:18300`, reported 61 Pi mod
 ## The separate OIDC/Tailscale installation on f
 
 A second, independent instance on f uses `slop-f.service` and `~/.local/share/slop-f`, leaving the loopback development instance unchanged. Its upstream listens only at `127.0.0.1:18343`; the systemd-managed Caddy container binds HTTPS **only** to the Tailscale address `100.72.131.20:443`. DNS for `slop.f.scapegoat.dev`, `*.slop.f.scapegoat.dev` and `*.sbx.slop.f.scapegoat.dev` points to f's Tailscale hostname. The ZITADEL `slop-f` public PKCE client has callback `https://slop.f.scapegoat.dev/auth/callback`; `local: false`, signup approval and an explicit admin email replace development login. Those exact names and address are machine-specific, not portable defaults.
+
+The f server pins `pi.models.quick` to `lunaroute/glm-5.3-flash:low`, `default` to `lunaroute/deepseek-4.1-flash:medium`, and `complex` to `openai-codex/gpt-6-astra:high`. These settings affect both sample and newly opened agent sessions using a tier. An explicitly requested available model takes precedence. Existing agent sessions retain their original model and effort. The server reads Pi configuration at startup: restart after changing it, then verify each tier by checking the returned `model` from `slop sample run --modelTier <tier> --server f`.
 
 The HTTPS certificate is issued by cert-manager on crib using DNS-01. Crib GitOps owns Certificate `slop/slop-f-tls` (crib PR #17). `slop-f-tls.service` copies the Ready certificate and key via the user's crib kubeconfig into `~/.config/slop-f/tls`, verifies key/certificate correspondence and expiry, and reloads Caddy. `slop-f-tls.timer` repeats this every six hours. This arrangement depends on crib, Tailscale, its DNS-01 issuer and the local kubeconfig; the kubeconfig currently grants broad cluster access and should eventually be replaced by a least-privilege credential scoped to that one certificate and secret. The private key stays in mode-0600 files under a mode-0700 directory. Alerting for renewal failures and f's Tailscale IP changes is not yet implemented.
 

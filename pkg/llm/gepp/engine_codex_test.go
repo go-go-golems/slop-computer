@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/go-go-golems/geppetto/pkg/inference/engine"
+	"github.com/go-go-golems/geppetto/pkg/steps/ai/providers/pi"
 	"github.com/go-go-golems/geppetto/pkg/turns"
 	"github.com/stretchr/testify/require"
 )
@@ -15,6 +16,19 @@ func (r *recordingEngine) RunInference(_ context.Context, t *turns.Turn) (*turns
 	r.saw = engine.ResolveOpenAIInferenceConfig(t)
 	return t, nil
 }
+func TestEngineForAPIOnlyWrapsCodex(t *testing.T) {
+	inner := &recordingEngine{}
+	require.Same(t, inner, engineForAPI(inner, pi.APIOpenAIResponses))
+	require.Same(t, inner, engineForAPI(inner, pi.APIOpenAICompletions))
+	wrapped := engineForAPI(inner, pi.APIOpenAICodexResponses)
+	for range 2 {
+		_, err := wrapped.RunInference(context.Background(), &turns.Turn{})
+		require.NoError(t, err)
+		require.NotNil(t, inner.saw.Store)
+		require.False(t, *inner.saw.Store)
+	}
+}
+
 func TestCodexEngineDisablesStoreAndPreservesOtherOverrides(t *testing.T) {
 	turn := &turns.Turn{}
 	yes, tier := true, "priority"

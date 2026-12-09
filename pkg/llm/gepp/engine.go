@@ -25,10 +25,16 @@ func (b *Backend) Engine(ctx context.Context, o llm.Options) (engine.Engine, llm
 	if err != nil {
 		return nil, llm.EngineInfo{}, err
 	}
-	if ch.model.API == pi.APIOpenAICodexResponses {
-		eng = &codexEngine{inner: eng}
+	return engineForAPI(eng, ch.model.API), llm.EngineInfo{Model: ch.model.Ref(), MaxTokens: ch.model.MaxTokens}, nil
+}
+
+// engineForAPI applies provider-specific request requirements in both the
+// agent engine and every sample round, based on the selected model's wire API.
+func engineForAPI(eng engine.Engine, api string) engine.Engine {
+	if api == pi.APIOpenAICodexResponses {
+		return &codexEngine{inner: eng}
 	}
-	return eng, llm.EngineInfo{Model: ch.model.Ref(), MaxTokens: ch.model.MaxTokens}, nil
+	return eng
 }
 
 // Codex's Responses endpoint requires an explicit store:false on every call.

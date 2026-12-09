@@ -199,7 +199,7 @@ func (c *call) run(ctx context.Context) error {
 			rctx = tools.WithRegistry(rctx, registry)
 		}
 		s := &sink{c: c, round: round, model: m.Ref()}
-		out, err := eng.RunInference(events.WithEventSinks(rctx, s), t)
+		out, err := engineForAPI(eng, m.API).RunInference(events.WithEventSinks(rctx, s), t)
 		if err != nil {
 			return err
 		}

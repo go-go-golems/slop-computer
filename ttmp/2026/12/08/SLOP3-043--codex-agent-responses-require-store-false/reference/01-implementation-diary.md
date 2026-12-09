@@ -59,3 +59,42 @@ The user asked to compare Astra and DeepSeek in jigcad. Both appeared in the Pi-
 
 ### Technical details
 - The model's Pi API type, not its display name, gates the override. The wrapper preserves service-tier and other existing OpenAI inference settings and forces the required boolean on every inference round.
+
+## Step 2: Extend the Codex requirement to sample and configure the f tiers
+
+The user asked to address the separately failing sample path and configure Astra as the high tier while retaining smaller lower-tier models. I shared the API-specific engine wrapper with sample's round loop and validated the actual f server against all three tier selections.
+
+### Prompt Context
+**User prompt (verbatim):** "continue  and address sample path and see if we can configure astra as the provider for the high level of sample for example while keeping the lwer ones at smaller models"
+**Assistant interpretation:** Correct Codex sample inference without altering non-Codex APIs, configure explicit tiers and test model attribution on the real f instance.
+**Inferred user intent:** Use cheaper smaller models by default and Astra for complex tasks on a persistent local slop server.
+
+### What I did
+Extracted `engineForAPI` so both `Backend.Engine` and the sample round loop wrap only `openai-codex-responses`. Added tests that non-Codex engines remain unwrapped and two independent Codex inference turns each force false. Preserved the existing override-preservation test. Built `/tmp/slop-codex-sample`, installed a separate versioned copy to `~/.local/lib/slop-f/slop-codex-sample`, and changed only the f service and `~/.config/slop-f/slop.yaml`. Set quick `lunaroute/glm-5.3-flash:low`, default `lunaroute/deepseek-4.1-flash:medium`, and complex `openai-codex/gpt-6-astra:high`. Updated `doc/local-systemd.md`.
+
+### Why
+The sample path calls `res.Engine()` directly on each round and previously bypassed the Codex wrapper in `Backend.Engine`. The API type selects the protocol requirement; other providers should not be forced to send a Codex-specific setting. Explicit tier mappings do not change a session already opened with fixed model settings.
+
+### What worked
+`go test -race ./pkg/llm/... ./pkg/doors/pages/...` passed. Against the restarted f server, explicit Astra low sample returned `READY`, model `openai-codex/gpt-6-astra` (11 input/5 output tokens); quick returned `QUICK`, model `lunaroute/glm-5.3-flash` (17/4); default returned `DEFAULT`, model `lunaroute/deepseek-4.1-flash` (35/4); complex returned `COMPLEX`, model `openai-codex/gpt-6-astra` (12/7), with no explicit model or effort override. All were actual provider calls. App status remained clean.
+
+### What didn't work
+An initial HTTP-boundary test using a local fake Codex provider failed before the HTTP request: `resolve provider route: codex base URL must be https://chatgpt.com/backend-api`. The upstream provider deliberately enforces that production origin. I did not bypass the origin security boundary; instead tested wrapper selection and repeated inference directly, and validated the sample path with real provider calls. Earlier the unpatched f sample returned only generic `upstream_error` (JIG-031 Step 13); the precise original provider response was not captured. The immediate post-restart curl returned connection error 7 while the proxy restarted; subsequent status and sample calls succeeded.
+
+### What I learned
+The post-fix behavior confirms the deployed sample path can reach Astra, but without the original provider diagnostic it does not prove the original generic failure was exclusively caused by `store`. `complex` is the actual tier name; `high` is a thinking effort, not a fourth tier.
+
+### What was tricky to build
+Sample constructs an engine on every round after image fallback, so the wrapper must use the final selected model's API and run each round. The same Pi auth file is used by several local slop processes; the Pi-backed Codex implementation coordinates refresh with the Pi auth lock, but sharing copies on different machines would be unsafe.
+
+### What warrants a second pair of eyes
+The mock test verifies the common wrapper and API gating, not an HTTP serialization fixture for sample; the real calls provide end-to-end coverage, subject to external provider availability. Decide whether the protocol rule belongs upstream in Geppetto. Recheck streaming/tool rounds and image inputs with Codex.
+
+### What should be done in the future
+Upstream or PR the shared fix, add provider-boundary tests without weakening origin validation if a suitable injectable transport exists, and monitor credentials and provider failures. The old `slop-local` service still uses its prior agent-patched binary; only the f server was upgraded and tier-configured.
+
+### Code review instructions
+Review `pkg/llm/gepp/engine.go`, `sample.go`, `engine_codex_test.go` and `doc/local-systemd.md`; run the race command above. On f inspect `~/.config/slop-f/slop.yaml`, `systemctl --user status slop-f`, and issue tier-specific sample calls while checking the returned model.
+
+### Technical details
+The f binary SHA-256 is `d45de1225f688bba141275670fc28e2b88ffe5712af35fb7f4bc3d59d245a25e`. Its old service unit was copied to `~/.config/systemd/user/slop-f.service.before-codex-sample` before editing. The binary was built from this worktree with the source changes present; the Pi provider owns credentials and the Codex connection remains origin restricted.
