@@ -141,7 +141,7 @@ Review the distinct sample and agent tool-result contracts, context and image pe
 Add deterministic provider-boundary integration tests without weakening Codex origin restrictions; test error, cancellation and larger/multiple-image cases separately. Remove the isolated `/tmp/slop-codex-probe` data and credentials when no longer needed; they can contain the generated image and text turns.
 
 ### Code review instructions
-Read the probe README and page in `scripts/01-multimodal-probe/`; reproduce with a loopback-only local server and an authenticated Pi Codex model. Each run incurs provider usage.
+Read `02-probe-guide.md` and the page in `scripts/01-multimodal-probe/`; reproduce with a loopback-only local server and an authenticated Pi Codex model. Each run incurs provider usage.
 
 ### Technical details
 The test image was generated client-side as PNG, then processed by slop's normal runtime image preparation. Probe app snapshots 1 and 2 activated with `broken: ""`; the second added the two combined image/tool cases. The tests do not change f's production store or model configuration.
