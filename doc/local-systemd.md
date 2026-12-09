@@ -82,3 +82,19 @@ Open `http://apps.localhost:18300/jigcad`. Guest viewing is optional and does no
 ## Observed local validation
 
 On host `f`, 2026-12-09, the service bound `127.0.0.1:18300`, reported 61 Pi models, and JigCAD activated as snapshot 1 with an empty `broken` field. A browser signed in as the local admin and selected `openai-codex/gpt-6-astra` with low thinking; a real agent turn returned `HELLO`. This checks one model turn, not image handling, tool execution, LAN reachability, OIDC or macOS.
+
+## The separate OIDC/Tailscale installation on f
+
+A second, independent instance on f uses `slop-f.service` and `~/.local/share/slop-f`, leaving the loopback development instance unchanged. Its upstream listens only at `127.0.0.1:18343`; the systemd-managed Caddy container binds HTTPS **only** to the Tailscale address `100.72.131.20:443`. DNS for `slop.f.scapegoat.dev`, `*.slop.f.scapegoat.dev` and `*.sbx.slop.f.scapegoat.dev` points to f's Tailscale hostname. The ZITADEL `slop-f` public PKCE client has callback `https://slop.f.scapegoat.dev/auth/callback`; `local: false`, signup approval and an explicit admin email replace development login. Those exact names and address are machine-specific, not portable defaults.
+
+The HTTPS certificate is issued by cert-manager on crib using DNS-01. Crib GitOps owns Certificate `slop/slop-f-tls` (crib PR #17). `slop-f-tls.service` copies the Ready certificate and key via the user's crib kubeconfig into `~/.config/slop-f/tls`, verifies key/certificate correspondence and expiry, and reloads Caddy. `slop-f-tls.timer` repeats this every six hours. This arrangement depends on crib, Tailscale, its DNS-01 issuer and the local kubeconfig; the kubeconfig currently grants broad cluster access and should eventually be replaced by a least-privilege credential scoped to that one certificate and secret. The private key stays in mode-0600 files under a mode-0700 directory. Alerting for renewal failures and f's Tailscale IP changes is not yet implemented.
+
+```bash
+systemctl --user status slop-f slop-f-proxy slop-f-tls.timer
+journalctl --user -u slop-f -u slop-f-proxy -u slop-f-tls -n 50
+curl -f https://slop.f.scapegoat.dev/readyz
+slop auth login --server f
+slop server hosts --server f
+```
+
+The Caddy container uses the host network to reach the loopback upstream, runs as the local UID, drops capabilities except `NET_BIND_SERVICE`, and preserves streaming. Docker must be available at user-service startup. Its configuration, sync script and unit files are local machine state under `~/.config/slop-f/`, `~/.local/lib/slop-f/`, and `~/.config/systemd/user/`; back them up separately. The source certificate and OIDC registration are managed in GitOps/Terraform. This is an example specific to f and crib, not an automated turnkey installer: another host needs its own DNS, certificate delivery, OIDC registration, Pi credentials, and firewall/access review. DNS resolution and `/readyz` do not by themselves prove OIDC callback, visitor access, agent use or images.
