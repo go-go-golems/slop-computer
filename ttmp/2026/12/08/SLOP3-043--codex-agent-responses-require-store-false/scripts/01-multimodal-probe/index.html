@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><title>Codex round probe</title>
+<h1>Codex round probe</h1><p id="status">Loading</p><pre id="output"></pre>
+<script type="module">
+const out = document.querySelector('#output'), status = document.querySelector('#status');
+const canvas = document.createElement('canvas'); canvas.width = 400; canvas.height = 200;
+const c = canvas.getContext('2d'); c.fillStyle = 'white'; c.fillRect(0,0,400,200);
+c.fillStyle = '#e00000'; c.beginPath(); c.arc(100,100,60,0,2*Math.PI); c.fill();
+c.fillStyle = '#0045dd'; c.fillRect(240,40,120,120);
+const blob = () => new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+const sample = await window.claude.use('sample'); const agent = await window.claude.use('agent');
+if (!sample || !agent) { status.textContent = 'Missing capability'; throw new Error('Missing capability'); }
+const opts = { model: 'openai-codex/gpt-6-astra', effort: 'low' };
+const counts = { tool: 0, image: 0 };
+const schema = {type:'object', properties:{}, additionalProperties:false};
+const textTool = {name:'read_marker', description:'Returns a secret marker needed to answer.', inputSchema:schema,
+  execute: () => { counts.tool++; return {marker:'ORANGE-7246'}; }};
+const imageTool = {name:'see_shapes', description:'Returns an image of two shapes.', inputSchema:schema,
+  execute: async () => { counts.image++; return agent.imageResult('Describe this image.', await blob()); }};
+window.runProbe = async kind => {
+  counts.tool = 0; counts.image = 0; status.textContent = 'Running '+kind; out.textContent = '';
+  try {
+    let result;
+    if (kind === 'sample-tool') result = await sample('Call read_marker, then reply with the exact marker it returned.', {...opts,tools:[textTool],cache:false});
+    else if (kind === 'sample-image') result = await sample('Describe the colors and shapes visible in the attached image.', {...opts,images:[await blob()],cache:false});
+    else if (kind === 'sample-image-tool') result = await sample('Call read_marker, then report its marker and describe the colors and shapes in the attached image.', {...opts,tools:[textTool],images:[await blob()],cache:false});
+    else {
+      const sess = await agent.open('probe-'+kind+'-'+Date.now(), {title:'Codex probe',system:'Follow the user instructions precisely.',...opts,tools:[textTool,imageTool]});
+      try {
+        if (kind === 'agent-tool') result = await sess.send('Call read_marker, then reply with the exact marker it returned.');
+        else if (kind === 'agent-image') result = await sess.send('Describe the colors and shapes visible in the attached image.',{images:[await blob()]});
+        else if (kind === 'agent-image-tool') result = await sess.send('Call read_marker, then report its marker and describe the colors and shapes in the attached image.',{images:[await blob()]});
+        else if (kind === 'agent-tool-image') result = await sess.send('Call see_shapes, then describe the colors and shapes in the returned image.');
+        else throw new Error('unknown probe');
+      } finally { sess.close(); }
+    }
+    const report = {kind, counts:{...counts}, text:result.text, modelApplied:result.modelApplied ?? null, truncated:result.truncated ?? false};
+    out.textContent = JSON.stringify(report); status.textContent='Done'; return report;
+  } catch(e) {const report={kind,counts:{...counts},error:e.message,code:e.code ?? null,text:e.text ?? null};out.textContent=JSON.stringify(report);status.textContent='Failed';return report;}
+};
+status.textContent = 'Ready';
+</script>
