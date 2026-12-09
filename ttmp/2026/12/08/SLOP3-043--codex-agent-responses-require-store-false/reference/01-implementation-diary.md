@@ -98,3 +98,50 @@ Review `pkg/llm/gepp/engine.go`, `sample.go`, `engine_codex_test.go` and `doc/lo
 
 ### Technical details
 The f binary SHA-256 is `d45de1225f688bba141275670fc28e2b88ffe5712af35fb7f4bc3d59d245a25e`. Its old service unit was copied to `~/.config/systemd/user/slop-f.service.before-codex-sample` before editing. The binary was built from this worktree with the source changes present; the Pi provider owns credentials and the Codex connection remains origin restricted.
+
+## Step 3: Exercise real Codex tool and image rounds
+
+The user requested testing Codex tool and image rounds in both APIs. I built a small page-only fixture and used an isolated loopback server with the patched binary and the actual Pi provider credentials. Seven probes succeeded. Sample's existing tool contract accepts text or JSON results, not image-bearing tool results, so the sample image-plus-tool probe covers an input image retained across a text tool round rather than an unsupported image tool result.
+
+### Prompt Context
+**User prompt (verbatim):** "test codex tool and image rounds, in sample too"
+**Assistant interpretation:** Exercise actual Codex agent and sample execution with page tools, images and multiple model rounds, then update the open PR with precise evidence.
+**Inferred user intent:** Confirm the store setting works through the real tool loop and multimodal paths, not only simple text.
+
+### What I did
+Created `scripts/01-multimodal-probe/` with a page manifest, a canvas image and seven manually invoked cases. Started `slop-codex-probe.service` via `systemd-run --user` on `127.0.0.1:18344`, using `/tmp/slop-codex-probe` for isolated data and CLI credentials, the same patched binary as f, `--local --llm pi`, and local admin `probe@example.test`. Pushed a dedicated probe store and enabled the sample policy for that admin. Executed the cases in the sandbox iframe using Playwright and the actual authenticated provider.
+
+### Why
+A visible model answer alone does not prove a page tool ran. A counter in each `execute` function distinguishes actual callbacks from guessed text, and combined cases exercise the original image across a subsequent model round. A fresh agent session per case avoids previous conversation contamination.
+
+### What worked
+All requests used `openai-codex/gpt-6-astra` and low effort. Sample results explicitly returned `modelApplied: openai-codex/gpt-6-astra`; agent session creation's request labels contained that model and effort. On the generated white image with red circle at left and blue square at right:
+- `sample-tool`: one callback, `ORANGE-7246`.
+- `sample-image`: correctly described both shapes and their positions.
+- `sample-image-tool`: one callback, correct marker and both shapes after the tool round.
+- `agent-tool`: one callback, `ORANGE-7246`.
+- `agent-image`: correctly described both shapes and positions.
+- `agent-image-tool`: one callback, correct marker and both shapes after the tool round.
+- `agent-tool-image`: one image-result callback; correctly described both shapes and positions after `agent.imageResult`.
+Each result was untruncated and had no reported error. The probe server was stopped; port 18344 was no longer listening. Existing local and f services remained active.
+
+### What didn't work
+No provider call failed in these seven cases. The sample page tool API has no image-result contract; an agent-style `agent.imageResult` is not a supported sample tool result, so this was not attempted or claimed as coverage.
+
+### What I learned
+These are genuine provider integrations with deliberately simple images, not deterministic or comprehensive visual-evaluation tests. They establish that these particular flows and tool rounds succeeded with this model and configuration, not that all images, models or schemas behave correctly.
+
+### What was tricky to build
+A model can produce a plausible marker without invoking a tool; the local counter and exact unique returned marker establish the callback. The sample result explicitly supplies `modelApplied`; agent session creation recorded the requested model in its labels, but the result object did not report `modelApplied`.
+
+### What warrants a second pair of eyes
+Review the distinct sample and agent tool-result contracts, context and image persistence across rounds, and any failure handling not covered by these happy paths. Session image bytes may persist in server data.
+
+### What should be done in the future
+Add deterministic provider-boundary integration tests without weakening Codex origin restrictions; test error, cancellation and larger/multiple-image cases separately. Remove the isolated `/tmp/slop-codex-probe` data and credentials when no longer needed; they can contain the generated image and text turns.
+
+### Code review instructions
+Read the probe README and page in `scripts/01-multimodal-probe/`; reproduce with a loopback-only local server and an authenticated Pi Codex model. Each run incurs provider usage.
+
+### Technical details
+The test image was generated client-side as PNG, then processed by slop's normal runtime image preparation. Probe app snapshots 1 and 2 activated with `broken: ""`; the second added the two combined image/tool cases. The tests do not change f's production store or model configuration.
