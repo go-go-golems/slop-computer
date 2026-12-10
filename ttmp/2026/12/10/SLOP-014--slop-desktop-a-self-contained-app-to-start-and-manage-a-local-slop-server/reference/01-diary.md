@@ -336,3 +336,88 @@ index, tasks, diary step 1"
 
 - reMarkable destination: `/ai/2026/12/10/SLOP-014/SLOP-014 Slop
   Desktop design guide`.
+
+## Step 3: Vault report, pushed to the fork with a PR
+
+I wrote the deep-dive report for the go-go-parc vault in the textbook
+style the existing slop reports use (frontmatter with ticket and repo,
+an opening that states the question, a summary callout, numbered
+chapters with code, tables and Mermaid diagrams, no analogies). It
+explains the design through its main finding (which clients resolve
+`*.localhost`) and ends with the rules that generalize. The user
+redirected the report from `~/code/tulip/playback-vault` to
+`~/code/go-go-golems/go-go-parc`, pushed to the `manuel-tulip` fork with
+a PR, so that is what I did.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1, including the follow-up
+"except store the vault report in ~/code/go-go-golems/go-go-parc after
+all, push to manuel-tulip fork and open a PR".
+**Assistant interpretation:** Report in go-go-parc on a branch, pushed
+to the `fork` remote (manuel-tulip), PR against go-go-golems/go-go-parc.
+**Inferred user intent:** Review the vault note through a PR rather than
+a direct push to main.
+**Commit (code):** go-go-parc `report/slop-014-desktop` (one commit,
+the report only).
+
+### What I did
+
+- Read the frontmatter and chapter layout of
+  `Projects/2026/12/01/PROJECT REPORT - slop v3 - Ten Agents Design the
+  Same Feature - ...` to match the format.
+- Wrote `Projects/2026/12/10/PROJECT REPORT - slop v3 - Slop Desktop -
+  Packaging a Host-Routed Server as a Desktop App - What localhost Names
+  Resolve To - A Technical Deep Dive.md`.
+- `git checkout -b report/slop-014-desktop`, staged only that file,
+  committed, `git push -u fork report/slop-014-desktop`.
+- `gh pr create --repo go-go-golems/go-go-parc --head
+  manuel-tulip:report/slop-014-desktop` →
+  https://github.com/go-go-golems/go-go-parc/pull/13
+
+### Why
+
+- The vault's existing slop reports are `type: article` with
+  `project-report` tags and the ticket path in frontmatter; following
+  that keeps them searchable together.
+
+### What worked
+
+- Push and PR creation succeeded on the first attempt.
+
+### What didn't work
+
+- No failures observed.
+
+### What I learned
+
+- The vault's earlier slop reports record the repo as
+  `/home/manuel/code/wesen/slop-computer` (a Linux machine); this one
+  records the macOS path where the work happened. That difference fits
+  the observation that `*.localhost` problems had not surfaced before:
+  Linux's resolver maps those names.
+
+### What was tricky to build
+
+- Keeping the report from repeating the design guide. The guide is
+  organized for an implementer (components, endpoints, phases); the
+  report is organized around the experiment and its consequences, and
+  ends with rules that apply outside slop.
+
+### What warrants a second pair of eyes
+
+- Mermaid blocks with non-ASCII characters (`‹label›`) should render in
+  Obsidian; check the two flowcharts in the PR preview.
+
+### What should be done in the future
+
+- Implementation phases 1–5 remain open in `tasks.md`.
+
+### Code review instructions
+
+- Review the PR diff (one new file).
+
+### Technical details
+
+- Vault branch: `report/slop-014-desktop` on
+  `https://github.com/manuel-tulip/go-go-parc`.
