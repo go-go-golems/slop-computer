@@ -16,3 +16,12 @@ Researched slop serve, hosts, sign-in, device login and CLI credentials; probed 
 ## 2026-12-10
 
 Delivered the design guide to reMarkable (/ai/2026/12/10/SLOP-014); wrote the go-go-parc deep-dive report and opened go-go-golems/go-go-parc#13 from the manuel-tulip fork
+
+## 2026-12-10
+
+Phase 1 (b574c57d): CLI dials *.localhost on loopback; TestAuthLoginLocal now passes on macOS. Phase 2 (d1999d2f): desktop mode, /auth/desktop/{handoff,callback,approve}, slop auth desktop, help page desktop-app
+
+### Related Files
+
+- /Users/manuel.odendahl/code/go-go-golems/slop-computer/cmd/slop/cmds/auth_desktop.go — slop auth desktop
+- /Users/manuel.odendahl/code/go-go-golems/slop-computer/pkg/doors/auth/desktop.go — desktop sign-in routes

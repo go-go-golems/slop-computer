@@ -421,3 +421,176 @@ the report only).
 
 - Vault branch: `report/slop-014-desktop` on
   `https://github.com/manuel-tulip/go-go-parc`.
+
+## Step 4: Phases 1 and 2 — CLI loopback dialer, desktop mode in the server
+
+The user asked to implement the design. I started with the two Go
+phases, because the Electron app depends on both: the CLI must reach a
+`*.localhost` server, and the server must offer a sign-in only the app
+can complete. Phase 1 turned out to fix an existing test that fails on
+macOS today; phase 2 added the `desktop:` configuration, three routes,
+the `slop auth desktop` command, tests and a help page.
+
+### Prompt Context
+
+**User prompt (verbatim):** "implement, btw commit at appropriate
+intervals and keep a detailed diary as you work
+    (using the diary format from the skill)."
+
+Mid-step message (verbatim): "you can install golangci-lint if you want"
+
+**Assistant interpretation:** Build the design from design-doc/01,
+phase by phase, with commits at phase boundaries and diary entries.
+**Inferred user intent:** A working Slop Desktop, not just a design.
+**Commit (code):** b574c57d — "client: dial *.localhost names on
+loopback (SLOP-014 phase 1)"; d1999d2f — "Desktop mode: launch-secret
+sign-in and slop auth desktop (SLOP-014 phase 2)"
+
+### What I did
+
+- Phase 1: `pkg/client/dial.go` with `IsLocalhost`, `DialContext`,
+  `Transport`, `HTTPClient`. `ResolveWith` now builds its client with
+  `HTTPClient(10 * time.Minute)`; `approveLocally` passes
+  `Transport: client.Transport()` to its cookie-jar client. Those are
+  the only two `http.Client`s in the CLI (`grep -rn 'http.Client{'`;
+  the other hits, `pkg/npmvendor` and `pkg/actor`, are server-side).
+- Tests: `pkg/client/dial_test.go` (`TestIsLocalhost`, and a test that
+  GETs an `httptest` server through `slop.localhost:<port>` and
+  `s0123.sbx.localhost:<port>` and checks the `Host` the server saw).
+- Installed golangci-lint at the pinned version
+  (`.golangci-lint-version` = v2.12.2; Homebrew only had 2.16.0):
+  `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2`
+  into `$(go env GOPATH)/bin` (not on PATH; called by full path).
+- Phase 2, Go:
+  - `pkg/config/config.go`: `Desktop{OwnerEmail, OwnerName}`,
+    `Config.Desktop`, `Config.DesktopSecret` (`yaml:"-"`),
+    `DesktopSecretEnv`, `MinDesktopSecret = 32`, `DesktopMode()`,
+    `CheckDesktop()`.
+  - `cmd/slop/cmds/serve.go`: reads `$SLOP_DESKTOP_SECRET` in desktop
+    mode and `os.Unsetenv`s it; `runServer` calls `CheckDesktop` and
+    adds the owner to `AdminEmails`.
+  - `pkg/doors/auth/desktop.go`: `desktopHandoff`, `desktopCallback`,
+    `desktopApprove`, `desktopCaller` (constant-time compare),
+    `desktopOwner` (`SignInUser`), `ownerPrincipal` (a temporary
+    session authenticated with `People.Authenticate`, deleted after the
+    approval). Registered in `Door.Routes`; login page text.
+  - `pkg/client/client.go`: `Post` now calls `PostAuth(path, auth, …)`.
+  - `cmd/slop/cmds/auth_desktop.go`: `slop auth desktop`.
+  - `cmd/slop/cmds/auth_desktop_test.go`: four tests.
+  - `pkg/doc/topics/62-desktop-app.md` (slug `desktop-app`) and one row
+    in `60-server-configuration.md`.
+
+### Why
+
+- `Unsetenv` after reading: eval workers are `os.Executable()` started
+  by the server (`pkg/jseval/pool.go`), so they would otherwise inherit
+  the launch secret. The design guide did not mention this; it came up
+  while placing the read.
+- The approval needs an `access.Principal` for the owner (`Mint`
+  refuses anything but a signed-in person). Building one from a real,
+  short-lived session through `Authenticate` keeps every invariant
+  `Mint` relies on, instead of constructing a principal by hand.
+- `slop auth desktop` does not revoke the previous login on renewal:
+  `delegate.rm` also ends every agent minted from that login, which a
+  silent renewal must not do. The old delegate expires on its own.
+
+### What worked
+
+- Before phase 1, on macOS:
+
+  ```
+  --- FAIL: TestAuthLoginLocal (0.06s)
+      auth_test.go:91: admin login: Post
+      "http://slop.localhost:53339/auth/device": dial tcp: lookup
+      slop.localhost: no such host
+  ```
+
+  After: `ok .../cmd/slop/cmds 11.194s` for the same test.
+- Phase 2 tests: `go test -tags sqlite_fts5 ./cmd/slop/cmds -run
+  'TestDesktop|TestAuthDesktop|TestAuthLoginLocal'` → ok (13.6 s).
+  `./pkg/config/... ./pkg/client/... ./pkg/doors/... ./pkg/identity/...`
+  → all ok. `./pkg/doc` → ok.
+- `golangci-lint run --new-from-rev=1eafe2ff ./...` → `0 issues.`
+
+### What didn't work
+
+- Two tests in `cmd/slop/cmds` fail on macOS before and after my
+  change, for an unrelated reason:
+
+  ```
+  --- FAIL: TestMigrateAliases (0.11s)
+      alias_test.go:191: migrated: map[], <nil>
+  --- FAIL: TestAliasesAreBoundToTheirServer (7.09s)
+      alias_test.go:106: the unknown-command fallback: false,
+      unknown command "pb" for "slop"
+  ```
+
+  With `git stash` (phase 1 removed), `TestAliasesAreBoundToTheirServer`
+  stopped earlier at the DNS error (`alias_test.go:79 ... no such
+  host`) and `TestMigrateAliases` failed identically. Both tests put the
+  old aliases file under `$XDG_CONFIG_HOME`, which `os.UserConfigDir`
+  ignores on macOS (it returns `~/Library/Application Support`). Out of
+  scope for SLOP-014; left as is.
+- Full `golangci-lint run` on the CLI packages reports 13 issues
+  (errcheck 9, nonamedreturns 2, predeclared 1, staticcheck 1), all in
+  code that existed before this branch.
+- Editing `client.go` with my Python replace script failed:
+
+  ```
+  AssertionError: 	req.Header.Set("X-Slop-Via", "cli")
+  	if c.Token != "" { ...
+  ```
+
+  The snippet occurs twice (`CallStream` builds the same request). The
+  script asserts uniqueness and aborts before writing, so nothing was
+  half-edited; I redid the change with the Edit tool and a larger
+  unique context.
+- My first login-page assertion matched a fragment of the template
+  across a newline; replaced with "the page has no `name=\"email\"`
+  input".
+
+### What I learned
+
+- The handoff table needed no change: `TakeHandoff` already binds a
+  code to a host and deletes it on first use, and `State` is a free
+  string, so `desktop-v1` separates desktop codes from live-host ones.
+- `web.Presented` reads only `Authorization: Bearer`, so the
+  `Desktop <secret>` scheme cannot be mistaken for a delegate secret by
+  the rest of the main host.
+
+### What was tricky to build
+
+- Ordering in `serve`: the secret must be read in `RunE` (where flags
+  and the environment belong) but checked in `runServer`, which the
+  tests call directly with a `Config`. The tests set
+  `cfg.DesktopSecret` instead of the environment, and the checks still
+  run on every path that starts a server.
+
+### What warrants a second pair of eyes
+
+- `desktopApprove` approves with every scope of the owner's role,
+  including `admin`, for 90 days. That is the point (the desktop CLI is
+  the owner's), but it is a powerful credential minted without a
+  browser; its only gate is the launch secret.
+- `desktopOwner` calls `SignInUser` on every handoff, which updates
+  the owner's name from `desktop.owner_name` each time.
+
+### What should be done in the future
+
+- Fix the two macOS-only alias tests (separate ticket).
+- Add golangci-lint's bin directory to PATH or a Make variable.
+
+### Code review instructions
+
+- Start at `pkg/doors/auth/desktop.go`, then `cmd/slop/cmds/serve.go`
+  (`RunE` and the top of `runServer`), then `auth_desktop.go`.
+- `GOWORK=off go test -tags sqlite_fts5 ./cmd/slop/cmds -run
+  'TestDesktop|TestAuthDesktop|TestAuthLoginLocal' -count=1`
+
+### Technical details
+
+- Handoff response: `{"url":
+  "http://slop.localhost:<port>/auth/desktop/callback?code=hnd_…"}`.
+- `slop auth desktop` stdout: `{"expiresAt":…, "remote":"desktop",
+  "scopes":["read","write","admin"], "server":"http://slop.localhost:<port>",
+  "tokenId":"dlg_…"}`.
