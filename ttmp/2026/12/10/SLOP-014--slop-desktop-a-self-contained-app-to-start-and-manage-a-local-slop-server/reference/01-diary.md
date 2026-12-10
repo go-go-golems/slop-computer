@@ -218,3 +218,121 @@ Electron and WKWebView"
   log) and `.../scratchpad/electron-probe` (Electron install).
 - The Electron zip came from
   `~/Library/Caches/electron/<hash>/electron-v33.2.1-darwin-arm64.zip`.
+
+## Step 2: Write the design guide, review it, deliver it
+
+I wrote the intern-level guide (`design-doc/01-...`) in the order a new
+reader needs: what slop is, a walkthrough of a local session (serve,
+hosts, sandbox origins, sign-in, CLI login, probes), the problems a
+desktop app must solve with the Step 1 evidence, then the design
+(supervisor, Go changes, Electron app, packaging) and a five-phase plan
+with tests. I then reread the whole draft as a newcomer would, wrote
+down review notes, and revised before delivering it to the reMarkable.
+
+The review caught one real design error: the first draft had the
+Electron main process POST to `slop.localhost`, but Node resolves names
+through the same macOS resolver as Go, so that call would fail. The
+fix is Electron's `net.fetch` (Chromium networking) with an IP plus
+`Host` header as a fallback, and the phase 3 spike now has to confirm
+it.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1.
+**Assistant interpretation:** Produce the design guide in the ticket,
+reviewed, and upload it.
+**Inferred user intent:** A document an intern can build from.
+**Commit (code):** 6f22533e — "SLOP-014: Slop Desktop design guide,
+index, tasks, diary step 1"
+
+### What I did
+
+- Wrote the guide (sections 1–12: purpose, slop basics, current local
+  flow, problems with evidence, design overview with decision records
+  D1–D5, supervisor, Go changes, Electron app, packaging, plan, open
+  questions, references).
+- Second pass: reread end to end; review notes below; applied the
+  revisions with a small Python replace script that asserts each
+  pattern occurs exactly once.
+- Checked code-block widths:
+  `awk '/^```/{c=!c; next} c && length($0)>62' 01-*.md` (two lines
+  over 62 characters, both shortened).
+- Verified claims I had not yet checked: `slop llm set --help`
+  (`slop llm set <subject> <value>`, subject may be an email),
+  `identity.SessionDays = 30` (`pkg/identity/sessions.go:26`), and
+  Node's resolver:
+  `node -e "require('dns').lookup('slop.localhost', ...)"` →
+  `ENOTFOUND`.
+- Ticket bookkeeping: index overview, nine tasks (three checked),
+  changelog entry, diary relations; `docmgr doctor --ticket SLOP-014
+  --stale-after 30` → "All checks passed".
+- Upload: `remarquee upload bundle <guide> --name "SLOP-014 Slop
+  Desktop design guide" --remote-dir /ai/2026/12/10/SLOP-014
+  --toc-depth 2 --non-interactive`.
+
+### Why
+
+- The guide teaches the current system before the proposal, because
+  every design decision (fixed port, launch secret, Electron) follows
+  from a property of the current code.
+
+### What worked
+
+- Upload result: `OK: uploaded SLOP-014 Slop Desktop design guide.pdf
+  -> /ai/2026/12/10/SLOP-014` (cloud delivery; device sync not checked).
+
+### What didn't work
+
+- My first revision script aborted on its last replacement:
+
+  ```
+  AssertionError:   | POST /auth/desktop/handoff     ...
+  ```
+
+  The diagram line has three leading spaces, not two. The script raised
+  the error before it wrote the file, so nothing was half-applied
+  (`grep -c net.fetch` → 0). I reran it with the corrected pattern.
+
+### What I learned
+
+- Review notes taken before revising:
+  1. Error: Electron main → `slop.localhost` cannot resolve under Node
+     (fixed in 6.4 and the 7.2 diagram).
+  2. Gap: in EXTERNAL state the app has no launch secret, so the
+     window cannot be signed in (added to D5).
+  3. Correction: `llm set` takes an email; 7.4 used a placeholder id.
+  4. Detail: the session lifetime (30 days) was unstated.
+
+### What was tricky to build
+
+- Choosing how the window gets its session. Setting the cookie from
+  Electron would work but would make the shell a second place that
+  creates sessions; the guide reuses `CreateHandoff`/`TakeHandoff`
+  with a new state value so the server stays the only issuer and the
+  secret never enters a renderer or a URL.
+
+### What warrants a second pair of eyes
+
+- Section 7.2/7.3 security model: a per-launch secret in the child's
+  environment, compared in constant time, `desktop` and `local`
+  mutually exclusive. Environment variables are readable by same-user
+  processes on some systems; the threat model assumes same-user
+  processes are already trusted (they can read `data/` directly).
+- `POST /auth/desktop/approve` mints an admin-scoped CLI login; check
+  it cannot be reached without the secret.
+
+### What should be done in the future
+
+- Phase 1 (CLI loopback dialer) can ship before the rest.
+- The phase 3 spike must confirm `net.fetch` resolves `*.localhost`.
+
+### Code review instructions
+
+- Read `design-doc/01-...` sections 4 and 7 first; check the cited
+  lines in `pkg/doors/auth/auth.go`, `pkg/doors/pages/live.go`,
+  `pkg/doors/pages/views.go:76`.
+
+### Technical details
+
+- reMarkable destination: `/ai/2026/12/10/SLOP-014/SLOP-014 Slop
+  Desktop design guide`.
