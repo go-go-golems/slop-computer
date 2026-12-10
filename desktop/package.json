@@ -1,0 +1,32 @@
+{
+  "name": "slop-desktop",
+  "productName": "Slop Desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Slop Desktop: run and manage a local slop server (SLOP-014)",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc -p tsconfig.json",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "start": "node build.mjs && electron .",
+    "smoke": "node build.mjs && node test/smoke.mjs",
+    "dist": "node build.mjs && electron-builder --config electron-builder.yml"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.12"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.10",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.1",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.65.1",
+    "typescript": "7.0.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "electron-winstaller": false
+  }
+}

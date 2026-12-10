@@ -1,0 +1,3 @@
+# electron-builder output and the slop binary copied in by make desktop
+/release/
+/resources/bin/
