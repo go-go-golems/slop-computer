@@ -139,7 +139,7 @@ func ResolveWith(cfg *cliconfig.Config, server string) (*Client, error) {
 			tok = creds.Servers[k].Token
 		}
 	}
-	return &Client{Server: url, Token: tok, HTTP: &http.Client{Timeout: 10 * time.Minute}}, nil
+	return &Client{Server: url, Token: tok, HTTP: HTTPClient(10 * time.Minute)}, nil
 }
 
 // ServerURL is the server a command talks to (SLOP3-038): server (the
