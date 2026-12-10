@@ -25,7 +25,7 @@ import (
 
 func authCmd() *cobra.Command {
 	auth := &cobra.Command{Use: "auth", Short: "Log in to a slop server and manage the stored login (a delegate)"}
-	auth.AddCommand(authLoginCmd(), authPairCmd(), authStatusCmd(), authLogoutCmd())
+	auth.AddCommand(authLoginCmd(), authPairCmd(), authStatusCmd(), authLogoutCmd(), authDesktopCmd())
 	return auth
 }
 
