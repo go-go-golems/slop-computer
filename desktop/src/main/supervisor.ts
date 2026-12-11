@@ -36,6 +36,7 @@ export interface SupervisorOptions {
 
 export class Supervisor extends EventEmitter {
   private child: ChildProcess | null = null;
+  private ended: Promise<void> | null = null;
   private status: Status = { state: 'stopped', port: 0 };
   // The launch secret of the running server, made new at every start.
   // Only the main process holds it; it never reaches a renderer.
@@ -90,22 +91,32 @@ export class Supervisor extends EventEmitter {
     this.child = child;
     child.stdout?.on('data', (c: Buffer) => this.log.write(c));
     child.stderr?.on('data', (c: Buffer) => this.log.write(c));
+    // The child ends once: by exiting, or by an error from a process that
+    // never started (not executable, wrong architecture), which emits no
+    // exit. stop() waits for this ending, not for an exit.
     let exited = false;
-    child.once('error', (err) => {
-      this.log.note(`could not start: ${err.message}`);
-    });
-    child.once('exit', (code, signal) => {
+    let endedNow: () => void = () => {};
+    this.ended = new Promise<void>((r) => (endedNow = r));
+    const end = (note: string, why: string) => {
+      if (exited) return;
       exited = true;
       this.child = null;
       this.secret = '';
-      this.log.note(`server exited (code ${code}, signal ${signal})`);
-      const was = this.status.state;
-      if (was === 'stopping') {
+      this.log.note(note);
+      if (this.status.state === 'stopping') {
         this.set({ state: 'stopped', port });
       } else {
-        const last = this.log.tail(5).join('\n');
-        this.set({ state: 'failed', port, message: `the server exited (code ${code ?? signal})\n${last}` });
+        this.set({ state: 'failed', port, message: why });
       }
+      endedNow();
+    };
+    child.once('error', (err) => {
+      if (child.pid === undefined) end(`could not start: ${err.message}`, `could not start ${this.opts.binary}: ${err.message}`);
+      else this.log.note(`server process error: ${err.message}`);
+    });
+    child.once('exit', (code, signal) => {
+      const last = this.log.tail(5).join('\n');
+      end(`server exited (code ${code}, signal ${signal})`, `the server exited (code ${code ?? signal})\n${last}`);
     });
     const deadline = Date.now() + (this.opts.readyTimeoutMs ?? 30_000);
     while (!exited && Date.now() < deadline) {
@@ -132,7 +143,7 @@ export class Supervisor extends EventEmitter {
       return;
     }
     this.set({ ...this.status, state: 'stopping' });
-    const done = new Promise<void>((r) => child.once('exit', () => r()));
+    const done = this.ended ?? Promise.resolve();
     child.kill('SIGTERM');
     const timeout = sleep(this.opts.stopTimeoutMs ?? 10_000).then(() => 'timeout');
     if ((await Promise.race([done.then(() => 'done'), timeout])) === 'timeout') {

@@ -57,7 +57,7 @@ test("ops, leases, batches, errors and messages", async () => {
   await lease.release();
   assert.deepEqual(sent, [
     { op: "lease", ttl: "30s", label: "Importing" },
-    { op: "set", node: "tray:notes", props: { status: null }, lease: "L1" },
+    { op: "set", node: "tray:notes", props: { status: "idle" }, lease: "L1" },
     { op: "release", lease: "L1" },
   ]);
 
@@ -76,8 +76,7 @@ test("ops, leases, batches, errors and messages", async () => {
   const w = await desk.live.create.window("preview").page("/note/1").size(400, 300).alwaysOnTop().open();
   await w.close();
   assert.deepEqual(sent, [
-    { op: "create", kind: "window", id: "preview", props: { page: "/note/1", size: [400, 300], onTop: true } },
-    { op: "window", id: "live:view:v/preview", action: "open", args: {} },
+    { op: "create", kind: "window", id: "preview", props: { page: "/note/1", size: [400, 300], onTop: true }, args: {} },
     { op: "window", id: "live:view:v/preview", action: "close", args: {} },
   ]);
 
@@ -104,4 +103,9 @@ test("asTools: tools from the plan's ids, owned by the agent, confirm marked", a
     { op: "set", node: "tray:notes", props: { status: "busy" }, agent: "helper", confirm: false },
   ]);
   assert.throws(() => desk.asTools({ allow: ["shortcut.register"] }), /not offered to agents/);
+  // the window.create tool is one create operation, which opens the window
+  sent.length = 0;
+  const [create] = desk.asTools({ allow: ["window.create"], as: "helper" });
+  await create.execute({ id: "peek", page: "/note/1" });
+  assert.deepEqual(sent, [{ op: "create", kind: "window", id: "peek", props: { page: "/note/1" }, agent: "helper", confirm: false }]);
 });

@@ -86,3 +86,21 @@ test('re-applying keeps unchanged roots, rebuilds changed ones, drops removed on
   assert.ok(scene.journal('s1').some((e) => e.op === 'release' && e.node === 'window:w'));
   assert.equal(p.ir.nodes.length > p2.ir.nodes.length, true);
 });
+
+// Every value the page runtime and the agent tools send must pass the
+// scene: one rule for unset values (the review of PR #68, finding 3).
+test('the scene accepts what the runtime and agent tools send', () => {
+  const { scene } = setup();
+  const sent: [string, Record<string, unknown>][] = [
+    ['tray:t', { status: 'idle' }], ['tray:t', { status: 'busy' }], ['tray:t', { status: 'error' }], ['tray:t', { status: 'attention' }],
+    ['tray:t', { status: null }], ['tray:t', { badge: 3 }], ['tray:t', { badge: '!' }], ['tray:t', { badge: null }],
+    ['tray:t', { label: 'x' }], ['tray:t', { label: null }], ['tray:t', { tooltip: null }],
+    ['tray:t/menu/0', { enabled: true }], ['tray:t/menu/0', { enabled: false }], ['window:w', { opacity: 0.5 }],
+  ];
+  for (const [node, props] of sent) assert.doesNotThrow(() => scene.set('s1', node, props, 'view:v'), `${node} ${JSON.stringify(props)}`);
+  scene.set('s1', 'tray:t', { status: 'busy' }, 'view:v');
+  scene.set('s1', 'tray:t', { status: 'idle' }, 'view:v');
+  assert.equal(scene.effective('s1', 'tray:t').status, 'idle');
+  assert.throws(() => scene.set('s1', 'tray:t', { status: 'sleepy' }, 'v'), /tray\.status: "sleepy" is not one of idle, busy, error, attention/);
+  assert.throws(() => scene.set('s1', 'window:w', { opacity: null }, 'v'), /window\.opacity: null is not a number/);
+});

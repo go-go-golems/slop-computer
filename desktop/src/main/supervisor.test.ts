@@ -26,6 +26,22 @@ async function setup() {
   return { root, p, s, sup };
 }
 
+// The review of PR #68: a binary the system cannot start emits an error
+// and no exit; the supervisor fails the start and stop() returns.
+test('a binary that cannot be started fails the start; stop returns', { timeout: 30_000 }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'slop-desktop-'));
+  const bad = join(root, 'slop');
+  writeFileSync(bad, '#!/bin/sh\necho never\n', { mode: 0o644 }); // not executable
+  const p = paths(root);
+  const s = { ...defaults(await choosePort(18400, 50)), llm: 'fake' as const };
+  const sup = new Supervisor({ binary: bad, readyTimeoutMs: 5_000 }, new LogFile(p.log));
+  const st = await sup.start(s, p);
+  assert.equal(st.state, 'failed');
+  assert.match(st.message ?? '', /could not start .*EACCES/);
+  await sup.stop(); // returns at once: nothing runs
+  assert.equal(sup.current.state, 'failed');
+});
+
 test('start, sign in, CLI login, stop', { skip, timeout: 120_000 }, async () => {
   const { root, p, s, sup } = await setup();
   const states: string[] = [];

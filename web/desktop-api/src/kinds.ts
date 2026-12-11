@@ -3,10 +3,15 @@
 // other kind (fragments compile to these), so this table is what the host
 // has to understand.
 
-/** A prop type checks a value and returns why it is wrong, or null. */
+/** A prop type checks a value and returns why it is wrong, or null.
+ * nullable: null means "unset" (the adapter shows nothing). fixed: only
+ * the plan sets it; live changes may not (it is the node's identity: a
+ * window's page, a shortcut's accelerator). */
 export interface PropType {
   name: string;
   check(v: unknown): string | null;
+  nullable?: boolean;
+  fixed?: boolean;
 }
 
 const t = (name: string, check: (v: unknown) => string | null): PropType => ({ name, check });
@@ -15,11 +20,20 @@ export const str = t('a string', (v) => (typeof v === 'string' ? null : 'not a s
 export const num = t('a number', (v) => (typeof v === 'number' && Number.isFinite(v) ? null : 'not a number'));
 export const bool = t('true or false', (v) => (typeof v === 'boolean' ? null : 'not true or false'));
 export const any = t('any JSON value', () => null);
-export const badge = t('a number, a short string or null', (v) =>
-  v === null || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 8)
+/** nullable: the type, or null for "unset". */
+export const nullable = (p: PropType): PropType => ({
+  ...p,
+  name: `${p.name} or null`,
+  nullable: true,
+  check: (v) => (v === null ? null : p.check(v)),
+});
+/** fixed: set by the plan only. */
+export const fixed = (p: PropType): PropType => ({ ...p, fixed: true });
+export const badge = nullable(t('a number or a short string', (v) =>
+  (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 8)
     ? null
     : 'not a number, a string of at most 8 characters, or null',
-);
+));
 export const asset = t('a path in the app\'s tree', (v) =>
   typeof v === 'string' && v !== '' && !v.startsWith('/') && !v.split('/').includes('..') ? null : 'not a relative path in the app\'s tree',
 );
@@ -160,7 +174,7 @@ export const FEATURES = ['tray', 'menu', 'windows', 'shortcuts', 'notifications'
 export const KINDS: Record<string, KindSpec> = {
   tray: {
     feature: 'tray',
-    props: { icon: asset, tooltip: str, label: str, badge, status: oneOf('idle', 'busy', 'error', 'attention'), visible: bool },
+    props: { icon: asset, tooltip: nullable(str), label: nullable(str), badge, status: nullable(oneOf('idle', 'busy', 'error', 'attention')), visible: bool },
     events: ['click'],
     required: ['icon'],
   },
@@ -175,7 +189,7 @@ export const KINDS: Record<string, KindSpec> = {
   window: {
     feature: 'windows',
     props: {
-      page: route, title: str, size, position, opacity, onTop: bool, frame: bool, resizable: bool,
+      page: fixed(route), title: str, size, position, opacity, onTop: bool, frame: bool, resizable: bool,
       hideOn: listOf('blur', 'escape'), remember: listOf('bounds'),
     },
     events: ['open', 'closed', 'focus', 'blur', 'message'],
@@ -184,17 +198,17 @@ export const KINDS: Record<string, KindSpec> = {
   },
   shortcut: {
     feature: 'shortcuts',
-    props: { accel, global: bool, fallback: accel },
+    props: { accel: fixed(accel), global: bool, fallback: accel },
     events: ['press', 'conflict'],
     required: ['accel'],
   },
   drop: {
     feature: 'drop',
-    props: { targets: strings, accept: any, highlight: str },
+    props: { targets: fixed(strings), accept: any, highlight: str },
     events: ['drop', 'reject'],
     required: ['targets'],
   },
-  files: { feature: 'files', props: { ext: strings, role: oneOf('editor', 'viewer') }, events: ['open'], required: ['ext'] },
+  files: { feature: 'files', props: { ext: fixed(strings), role: oneOf('editor', 'viewer') }, events: ['open'], required: ['ext'] },
   dock: { feature: 'dock', props: { badge }, events: [] },
   timer: { feature: 'timers', props: { interval: duration }, events: ['tick'], required: ['interval'] },
   state: { props: { initial: any }, events: [] },
@@ -209,3 +223,22 @@ export const KINDS: Record<string, KindSpec> = {
 
 /** The native object kinds a host renders (the others are data or sugar). */
 export const RENDERED = ['tray', 'menu', 'item', 'separator', 'menubar', 'window', 'shortcut', 'drop', 'files', 'dock'];
+
+/** propWhy says why v is wrong for kind.prop (the type's reason), or null.
+ * One rule for every layer: the builder, the engine, the scene and the
+ * bridge all ask here (nullable props take null as "unset"). */
+export function propWhy(kind: string, prop: string, v: unknown): string | null {
+  const type = KINDS[kind]?.props[prop];
+  if (!type) return `not a prop of ${kind}`;
+  return type.check(v);
+}
+
+/** checkProp is propWhy as a message, and with live, also refuses the
+ * props only the plan sets. */
+export function checkProp(kind: string, prop: string, v: unknown, live = false): string | null {
+  const type = KINDS[kind]?.props[prop];
+  if (!type) return `${kind} has no prop '${prop}'`;
+  if (live && type.fixed) return `${kind}.${prop} is set by the plan only`;
+  const why = type.check(v);
+  return why ? `${kind}.${prop}: ${JSON.stringify(v)} is ${why}` : null;
+}

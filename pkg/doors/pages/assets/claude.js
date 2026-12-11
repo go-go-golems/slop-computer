@@ -1,4 +1,4 @@
-/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:8365432bd5d695ee811c038b8c19dd18465056f705076d025da9abb420a9c6c6 */
+/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:fea55316f5285c7d9a167fc992ac7fe94ba9594a09dd0e75db4a7d801327ca71 */
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -1270,7 +1270,7 @@
       set,
       status(s) {
         if (!STATUSES.has(s)) return Promise.reject(fail("invalid_argument", `status is one of idle, busy, error, attention; got ${JSON.stringify(s)}`));
-        return set({ status: s === "idle" ? null : s });
+        return set({ status: s });
       },
       enable: () => set({ enabled: true }),
       disable: () => set({ enabled: false }),
@@ -1296,7 +1296,7 @@
         set,
         status: (s) => {
           if (!STATUSES.has(s)) throw fail("invalid_argument", `status is one of idle, busy, error, attention; got ${JSON.stringify(s)}`);
-          return set({ status: s === "idle" ? null : s });
+          return set({ status: s });
         },
         enable: () => set({ enabled: true }),
         disable: () => set({ enabled: false })
@@ -1328,10 +1328,8 @@
       b[name] = (...a) => (f(props, ...a), b);
     }
     b.open = async (args) => {
-      const r = await call2({ op: "create", kind: "window", id, props, ...scope });
-      const w = windowOf(String(r.id), scope);
-      await w.open(args);
-      return w;
+      const r = await call2({ op: "create", kind: "window", id, props, args: args ?? {}, ...scope });
+      return windowOf(String(r.id), scope);
     };
     return freeze(b);
   }
@@ -1409,7 +1407,7 @@
         "Show a status on this app's tray icon.",
         { id: idOf2("tray", ids.tray), status: { type: "string", enum: ["idle", "busy", "error", "attention"] } },
         ["id", "status"],
-        (i) => ({ op: "set", node: `tray:${String(i.id)}`, props: { status: i.status === "idle" ? null : String(i.status) } })
+        (i) => ({ op: "set", node: `tray:${String(i.id)}`, props: { status: String(i.status) } })
       );
     }
     add(

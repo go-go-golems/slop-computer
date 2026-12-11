@@ -5,7 +5,7 @@
 // JavaScript: the app process and the testing kit both use it.
 import { type Ctx, type IRNode, type Plan, type Ref, refId, runDynamic, type SignalHost } from './builder.ts';
 import { DesktopError } from './errors.ts';
-import { KINDS, parseDuration } from './kinds.ts';
+import { parseDuration, KINDS, propWhy } from './kinds.ts';
 
 export interface PropPatch {
   node: string;
@@ -248,10 +248,9 @@ export class Engine implements SignalHost {
     const v = this.values.get(refId(ref));
     const cur = this.props.get(node)!;
     if (same(cur[prop], v)) return;
-    const type = KINDS[rec.kind]?.props[prop];
-    if (v !== undefined && type) {
-      const why = type.check(v);
-      if (why && !(v === null && ['badge', 'label', 'tooltip'].includes(prop))) {
+    if (v !== undefined && KINDS[rec.kind]?.props[prop]) {
+      const why = propWhy(rec.kind, prop, v);
+      if (why) {
         this.log('error', `${node}.${prop}: computed ${JSON.stringify(v)} is ${why} (kept ${JSON.stringify(cur[prop])})`);
         return;
       }

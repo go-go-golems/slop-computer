@@ -81,7 +81,7 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
   });
   try {
     const inst = await host.install('notes7');
-    assert.deepEqual(ui.shift(), 'approve notes7 drop,files,notifications,shortcuts,tray,windows interact');
+    assert.deepEqual(ui.shift(), 'approve notes7 drop,files,notifications,shortcuts,tray,windows admin');
     assert.equal(inst.url, `http://apps.localhost:${s.port}/desktop/notes7`);
     assert.ok(installations.secret('notes7').length > 20, 'the delegate secret is stored');
     assert.ok(existsSync(join(installations.codeDir(inst), 'icons/tray.png')), 'binary files are written');
@@ -114,6 +114,15 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     const recent = await host.scene.nodes('notes7') && (await (host as any).proc('notes7').dynamic('tray:notes/menu/3'));
     assert.deepEqual(recent.map((n: any) => n.props.label).sort(), ['hello', 'keep me']);
 
+    // "Delete all" with the confirmation answered yes: the action needs
+    // admin, which the installation's level gives it (review of PR #68)
+    confirmAnswer = true;
+    await host.dispatch('notes7', 'tray:notes/menu/6', 'click');
+    assert.equal(ui.shift(), 'confirm Delete every note?');
+    assert.equal(JSON.parse(slop('docs', 'query', 'notes7', 'notes')).length, 0, 'the notes are gone');
+    slop('call', 'notes7', 'add', '{"text":"hello"}');
+    confirmAnswer = false;
+
     // a parameter reaches the window, and is saved
     host.setParam('notes7', 'quickOpacity', 0.5);
     await until('the opacity', () => host.scene.effective('notes7', 'window:quick').opacity === 0.5);
@@ -144,6 +153,7 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     const created = ((await b('v2', { op: 'create', kind: 'window', id: 'preview', props: { page: '/note/1', size: [400, 300] } }, 2)) as any).result.id;
     assert.equal(created, 'live:view:v2/preview');
     assert.ok(calls.includes('create live:view:v2/preview'));
+    assert.ok(ui.includes('window live:view:v2/preview open'), 'a created window opens');
     assert.equal(await host.dispatch('notes7', 'live:view:v2/preview', 'focus'), null, 'a created window has no handlers');
     bridge.closeSender(1); // the window of v1 closed: its change and its lease's go
     assert.equal(host.scene.effective('notes7', 'tray:notes/menu/5').label, 'Mark all read');

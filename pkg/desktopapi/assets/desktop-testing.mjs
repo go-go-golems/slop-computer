@@ -1,4 +1,4 @@
-/* built from web/desktop-api by make desktop-api: do not edit. source sha256:13b16d58a328da294f2a206c21ba0e9055e1ef98c25d4bab937702fe06b81128 */
+/* built from web/desktop-api by make desktop-api: do not edit. source sha256:7c0efb41a4ca1065a6bb6c320a5b3e13954a4ffad1ff4c019f561ff64e63ddd5 */
 // src/errors.ts
 var DesktopError = class extends Error {
   code;
@@ -92,10 +92,17 @@ var str = t("a string", (v) => typeof v === "string" ? null : "not a string");
 var num = t("a number", (v) => typeof v === "number" && Number.isFinite(v) ? null : "not a number");
 var bool = t("true or false", (v) => typeof v === "boolean" ? null : "not true or false");
 var any = t("any JSON value", () => null);
-var badge = t(
-  "a number, a short string or null",
-  (v) => v === null || typeof v === "number" && Number.isFinite(v) || typeof v === "string" && v.length <= 8 ? null : "not a number, a string of at most 8 characters, or null"
-);
+var nullable = (p) => ({
+  ...p,
+  name: `${p.name} or null`,
+  nullable: true,
+  check: (v) => v === null ? null : p.check(v)
+});
+var fixed = (p) => ({ ...p, fixed: true });
+var badge = nullable(t(
+  "a number or a short string",
+  (v) => typeof v === "number" && Number.isFinite(v) || typeof v === "string" && v.length <= 8 ? null : "not a number, a string of at most 8 characters, or null"
+));
 var asset = t(
   "a path in the app's tree",
   (v) => typeof v === "string" && v !== "" && !v.startsWith("/") && !v.split("/").includes("..") ? null : "not a relative path in the app's tree"
@@ -248,7 +255,7 @@ var FEATURES = ["tray", "menu", "windows", "shortcuts", "notifications", "files"
 var KINDS = {
   tray: {
     feature: "tray",
-    props: { icon: asset, tooltip: str, label: str, badge, status: oneOf("idle", "busy", "error", "attention"), visible: bool },
+    props: { icon: asset, tooltip: nullable(str), label: nullable(str), badge, status: nullable(oneOf("idle", "busy", "error", "attention")), visible: bool },
     events: ["click"],
     required: ["icon"]
   },
@@ -263,7 +270,7 @@ var KINDS = {
   window: {
     feature: "windows",
     props: {
-      page: route,
+      page: fixed(route),
       title: str,
       size,
       position,
@@ -280,17 +287,17 @@ var KINDS = {
   },
   shortcut: {
     feature: "shortcuts",
-    props: { accel, global: bool, fallback: accel },
+    props: { accel: fixed(accel), global: bool, fallback: accel },
     events: ["press", "conflict"],
     required: ["accel"]
   },
   drop: {
     feature: "drop",
-    props: { targets: strings, accept: any, highlight: str },
+    props: { targets: fixed(strings), accept: any, highlight: str },
     events: ["drop", "reject"],
     required: ["targets"]
   },
-  files: { feature: "files", props: { ext: strings, role: oneOf("editor", "viewer") }, events: ["open"], required: ["ext"] },
+  files: { feature: "files", props: { ext: fixed(strings), role: oneOf("editor", "viewer") }, events: ["open"], required: ["ext"] },
   dock: { feature: "dock", props: { badge }, events: [] },
   timer: { feature: "timers", props: { interval: duration }, events: ["tick"], required: ["interval"] },
   state: { props: { initial: any }, events: [] },
@@ -303,6 +310,18 @@ var KINDS = {
   "param.shortcut": { props: { label: str, default: accel }, events: [] }
 };
 var RENDERED = ["tray", "menu", "item", "separator", "menubar", "window", "shortcut", "drop", "files", "dock"];
+function propWhy(kind, prop, v) {
+  const type = KINDS[kind]?.props[prop];
+  if (!type) return `not a prop of ${kind}`;
+  return type.check(v);
+}
+function checkProp(kind, prop, v, live = false) {
+  const type = KINDS[kind]?.props[prop];
+  if (!type) return `${kind} has no prop '${prop}'`;
+  if (live && type.fixed) return `${kind}.${prop} is set by the plan only`;
+  const why = type.check(v);
+  return why ? `${kind}.${prop}: ${JSON.stringify(v)} is ${why}` : null;
+}
 
 // src/builder.ts
 function newCtx(build, features) {
@@ -1352,10 +1371,9 @@ var Engine = class {
     const v = this.values.get(refId(ref));
     const cur = this.props.get(node);
     if (same(cur[prop], v)) return;
-    const type = KINDS[rec.kind]?.props[prop];
-    if (v !== void 0 && type) {
-      const why = type.check(v);
-      if (why && !(v === null && ["badge", "label", "tooltip"].includes(prop))) {
+    if (v !== void 0 && KINDS[rec.kind]?.props[prop]) {
+      const why = propWhy(rec.kind, prop, v);
+      if (why) {
         this.log("error", `${node}.${prop}: computed ${JSON.stringify(v)} is ${why} (kept ${JSON.stringify(cur[prop])})`);
         return;
       }
@@ -1709,11 +1727,13 @@ export {
   KINDS,
   RENDERED,
   VERSION,
+  checkProp,
   file,
   isSignal,
   normalizeAccel,
   parseDuration,
   plan,
+  propWhy,
   refId,
   reserved,
   runDynamic,

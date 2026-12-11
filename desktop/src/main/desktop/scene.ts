@@ -6,7 +6,7 @@
 // bar's menus, a window, a shortcut, the dock) into native objects; a
 // change below a root (a menu item) goes to the root's adapter. Pure: the
 // Electron adapters are injected, and tests use fakes.
-import { type IRNode, KINDS } from '../../../../web/desktop-api/src/index.ts';
+import { checkProp, type IRNode, KINDS } from '../../../../web/desktop-api/src/index.ts';
 
 export interface AdapterEnv {
   inst: string;
@@ -256,13 +256,8 @@ export class Scene {
         throw new LiveError('not_found', `no ${op.node} in ${inst}'s plan; ids: ${ids.join(', ')}`);
       }
       for (const [prop, v] of Object.entries(op.props)) {
-        const type = KINDS[n.kind]?.props[prop];
-        if (!type) throw new LiveError('invalid_argument', `${n.kind} has no prop '${prop}'`);
-        if (prop === 'page' || prop === 'accel' || prop === 'targets' || prop === 'ext') {
-          throw new LiveError('invalid_argument', `${n.kind}.${prop} is set by the plan only`);
-        }
-        const why = v === null && ['badge', 'label', 'tooltip'].includes(prop) ? null : type.check(v);
-        if (why) throw new LiveError('invalid_argument', `${n.kind}.${prop}: ${JSON.stringify(v)} is ${why}`);
+        const why = checkProp(n.kind, prop, v, true);
+        if (why) throw new LiveError('invalid_argument', why);
       }
     }
     const at = Date.now();
@@ -299,10 +294,8 @@ export class Scene {
     if (!LOCAL_ID.test(localId)) throw new LiveError('invalid_argument', `${JSON.stringify(localId)} is not an id (a letter, then letters, digits, _ . -)`);
     if (typeof props.page !== 'string') throw new LiveError('invalid_argument', 'a window needs page(route)');
     for (const [prop, v] of Object.entries(props)) {
-      const type = KINDS.window.props[prop];
-      if (!type) throw new LiveError('invalid_argument', `window has no prop '${prop}'`);
-      const why = type.check(v);
-      if (why) throw new LiveError('invalid_argument', `window.${prop}: ${JSON.stringify(v)} is ${why}`);
+      const why = checkProp('window', prop, v);
+      if (why) throw new LiveError('invalid_argument', why);
     }
     const id = `live:${owner}/${localId}`;
     if (s.handles.has(id)) this.destroyCreated(s, id);

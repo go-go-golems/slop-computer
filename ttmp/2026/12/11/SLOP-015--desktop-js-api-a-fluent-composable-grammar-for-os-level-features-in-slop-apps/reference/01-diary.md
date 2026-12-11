@@ -1270,3 +1270,73 @@ reports, of good-looking demo apps, framed for presentation.
   `apps/examples/desktop-focus/desktop.js`.
 - `node scripts/01-report-screenshots.mjs <dir> && python3
   scripts/02-frame-screenshots.py <dir> <framed>`.
+
+## Step 11: The PR #68 review, part 1: one rule for unset values, and the local fixes
+
+The review of PR #68 (nine findings, all real) is designed in the SLOP-015
+guide (16.5) and the SLOP-014 guide (14), committed first as `15aef368`.
+This step implements the first group: a single validation rule for
+prop values (finding 3), and the three local fixes (5, 7, 9).
+
+### Prompt Context
+
+**User prompt (verbatim):** "ok, well extend the design docs of both
+tickets to tackle the code review issues in the order you talked about,
+then build and push"
+**Assistant interpretation:** Write the decisions into both guides, then
+implement them in the order unset values → local fixes → installation
+state → store state → dynamic scopes, commit per step, push.
+**Commit (code):** see the commit adding this entry.
+
+### What I did
+
+- `web/desktop-api/src/kinds.ts`: `PropType` gains `nullable` and
+  `fixed`; `nullable(p)` and `fixed(p)` wrap types; the tray's tooltip,
+  label, badge and status are nullable; window `page`, shortcut `accel`,
+  drop `targets` and files `ext` are fixed. `propWhy(kind, prop, v)` and
+  `checkProp(kind, prop, v, live)` are the one rule; the engine and the
+  scene call them instead of their own lists (`['badge', 'label',
+  'tooltip']` twice, `page/accel/targets/ext` once).
+- `web/runtime/src/desktop.ts`: `status('idle')` sends `'idle'`, as do
+  batches and the agent tool.
+- Bridge `create` opens the window unless `open: false`, with `args`;
+  the page's `create.window(…).open(args)` is one operation, and the
+  agent's `window.create` tool now shows its window.
+- `desktop-notes/app.json`: `"level": "admin"`; host test clicks "Delete
+  all" with the confirmation answered yes and checks the notes are gone.
+- `supervisor.ts`: the child ends once, by `exit` or by an `error` from
+  a process with no PID; `stop()` waits on that ending.
+- Tests: scene table test (every value the runtime and tools send),
+  runtime test (the create tool is one opening `create`), host test
+  (created window opens; delete with yes), supervisor test (a
+  non-executable binary: `failed` with `EACCES`, `stop()` returns).
+
+### What worked
+
+- `web/desktop-api` 29 pass; `web/runtime` 37 pass + 1 skipped (as
+  before); scene 5 pass; supervisor 4 pass; host test pass;
+  `go test ./pkg/desktopapi ./pkg/host -run 'Plan|Desktop|BuildOutputsFresh'` ok.
+
+### What didn't work
+
+- `go test` failed before running anything:
+
+  ```
+  go: could not create module cache: mkdir /Users/manuel.odendahl/go/pkg/mod: file exists
+  ```
+
+  `~/go/pkg/mod` is now a symlink (made today, 16:06) to
+  `/Volumes/SSD/offload/go-mod`, and `/Volumes/SSD` is an empty mount
+  point: the disk is not mounted. I left the symlink alone and ran Go
+  with `GOMODCACHE=<scratchpad>/gomodcache` (`go mod download`, 1.3 GB,
+  15 s).
+
+### What warrants a second pair of eyes
+
+- `fixed` props: a live change to a window's `page` or a shortcut's
+  `accel` is refused, as before; the rule now lives in `KINDS`.
+
+### Code review instructions
+
+- `web/desktop-api/src/kinds.ts` (end), `desktop/src/main/desktop/scene.ts`
+  (`batch`), `desktop/src/main/supervisor.ts` (`end`).

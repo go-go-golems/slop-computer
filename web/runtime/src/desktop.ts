@@ -26,7 +26,7 @@ function node(target: Op, scope: Op) {
     set,
     status(s: string) {
       if (!STATUSES.has(s)) return Promise.reject(fail("invalid_argument", `status is one of idle, busy, error, attention; got ${JSON.stringify(s)}`));
-      return set({ status: s === "idle" ? null : s });
+      return set({ status: s });
     },
     enable: () => set({ enabled: true }),
     disable: () => set({ enabled: false }),
@@ -51,7 +51,7 @@ function tx(ops: Op[]) {
       set,
       status: (s: string) => {
         if (!STATUSES.has(s)) throw fail("invalid_argument", `status is one of idle, busy, error, attention; got ${JSON.stringify(s)}`);
-        return set({ status: s === "idle" ? null : s });
+        return set({ status: s });
       },
       enable: () => set({ enabled: true }),
       disable: () => set({ enabled: false }),
@@ -86,10 +86,8 @@ function createWindow(id: string, scope: Op) {
     b[name] = (...a: unknown[]) => (f(props, ...a), b);
   }
   b.open = async (args?: Record<string, unknown>) => {
-    const r = await call({ op: "create", kind: "window", id, props, ...scope });
-    const w = windowOf(String(r.id), scope);
-    await w.open(args);
-    return w;
+    const r = await call({ op: "create", kind: "window", id, props, args: args ?? {}, ...scope });
+    return windowOf(String(r.id), scope);
   };
   return freeze(b);
 }
@@ -172,7 +170,7 @@ function tools(ids: { window: string[]; tray: string[] }, o: { allow?: string[];
       (i) => ({ op: "set", node: `tray:${String(i.id)}`, props: Object.fromEntries(["label", "tooltip", "badge"].filter((k) => k in i).map((k) => [k, i[k]])) }));
     add("tray.status", "Show a status on this app's tray icon.",
       { id: idOf("tray", ids.tray), status: { type: "string", enum: ["idle", "busy", "error", "attention"] } }, ["id", "status"],
-      (i) => ({ op: "set", node: `tray:${String(i.id)}`, props: { status: i.status === "idle" ? null : String(i.status) } }));
+      (i) => ({ op: "set", node: `tray:${String(i.id)}`, props: { status: String(i.status) } }));
   }
   add("notify", "Show a desktop notification.", { title: { type: "string" }, body: { type: "string" } }, ["title"],
     (i) => ({ op: "notify", title: String(i.title), body: i.body === undefined ? undefined : String(i.body) }));

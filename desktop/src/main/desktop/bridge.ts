@@ -112,8 +112,13 @@ export class LiveBridge {
         if (!WINDOW_ACTIONS.has(action)) throw new LiveError('invalid_argument', `window actions: ${[...WINDOW_ACTIONS].join(', ')}`);
         return (await this.host.window(store, String(op.id), action, op.args && typeof op.args === 'object' ? op.args : {})) ?? null;
       }
-      case 'create':
-        return { id: this.host.create(store, String(op.kind), String(op.id), this.props(op.props), owner) };
+      case 'create': {
+        // A created window opens unless the caller says otherwise: an agent
+        // tool that creates a window means to show it (review of PR #68).
+        const id = this.host.create(store, String(op.kind), String(op.id), this.props(op.props), owner);
+        if (op.open !== false) await this.host.window(store, id, 'open', op.args && typeof op.args === 'object' ? op.args : {});
+        return { id };
+      }
       case 'notify':
         return this.host.live(store, { op: 'notify', title: String(op.title ?? ''), body: op.body, silent: op.silent === true }, owner);
       case 'lease':

@@ -49,7 +49,7 @@ func TestAppDesktopVerb(t *testing.T) {
 	h.push(admin, map[string]any{"store": "desktop-notes", "files": desktopNotesFiles(t)})
 
 	out := h.call(admin, "app.desktop", map[string]any{"store": "desktop-notes"}).(map[string]any)
-	if out["entry"] != "desktop.js" || out["level"] != "interact" {
+	if out["entry"] != "desktop.js" || out["level"] != "admin" {
 		t.Fatalf("app.desktop = %v", out)
 	}
 	if got := out["features"].([]any); len(got) != 6 || got[0] != "drop" || got[1] != "files" {
