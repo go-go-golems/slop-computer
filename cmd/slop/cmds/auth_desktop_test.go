@@ -236,3 +236,56 @@ func TestAuthDesktopStoresALogin(t *testing.T) {
 		t.Fatalf("whoami: %s", b)
 	}
 }
+
+// The review of PR #68 (SLOP-014 14.3): Slop Desktop's installations get
+// root delegates from the launch secret, not children of the CLI login,
+// narrowed to one store and a level; revoke ends them.
+func TestDesktopDelegatesAreRoots(t *testing.T) {
+	main := desktopServer(t)
+	if r := postDesktop(t, main+"/auth/desktop/delegate", "", map[string]any{"name": "x", "store": "notes", "level": "interact", "days": 30}); r.StatusCode != 401 {
+		t.Fatalf("no secret: %s", r.Status)
+	}
+	if r := postDesktop(t, main+"/auth/desktop/delegate", testDesktopSecret, map[string]any{"name": "x", "store": "notes", "level": "owner", "days": 30}); r.StatusCode != 400 {
+		t.Fatalf("level owner: %s", r.Status)
+	}
+	r := postDesktop(t, main+"/auth/desktop/delegate", testDesktopSecret, map[string]any{"name": "Slop Desktop: notes", "store": "notes", "level": "interact", "days": 30})
+	var d struct {
+		ID, Secret string
+		ExpiresAt  int64
+	}
+	if err := json.NewDecoder(r.Body).Decode(&d); err != nil || r.StatusCode != 200 || d.Secret == "" {
+		t.Fatalf("delegate: %s %v %+v", r.Status, err, d)
+	}
+	whoami := func(secret string) (int, map[string]any) {
+		req, _ := http.NewRequest("POST", main+"/api/v1/whoami", strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+secret)
+		resp, err := noRedirects().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out struct {
+			Result map[string]any `json:"result"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out.Result
+	}
+	st, who := whoami(d.Secret)
+	if st != 200 {
+		t.Fatalf("whoami: %d %v", st, who)
+	}
+	chain, _ := who["chain"].([]any)
+	lim, _ := who["limits"].(map[string]any)
+	if len(chain) != 1 || lim["maxLevel"] != "interact" || lim["admin"] != false || lim["canDelegate"] != false {
+		t.Fatalf("not a narrow root: chain %v limits %v", chain, lim)
+	}
+	if stores, _ := lim["stores"].([]any); len(stores) != 1 || stores[0] != "notes" {
+		t.Fatalf("stores = %v", lim["stores"])
+	}
+	if r := postDesktop(t, main+"/auth/desktop/revoke", testDesktopSecret, map[string]any{"id": d.ID}); r.StatusCode != 200 {
+		t.Fatalf("revoke: %s", r.Status)
+	}
+	if st, _ := whoami(d.Secret); st != 401 {
+		t.Fatalf("a revoked delegate still answers: %d", st)
+	}
+}

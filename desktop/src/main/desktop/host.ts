@@ -159,23 +159,39 @@ export class DesktopHost {
 
   async startAll(): Promise<void> {
     await Promise.all(this.installations.list().map(async (i) => {
-      await this.renew(i);
+      await this.reconcile(i.store, true);
       await this.start(i.store).catch(() => {});
     }));
   }
 
-  /** renew keeps an installation's delegate from expiring; a running app
-   * process gets the new secret by a restart. */
-  async renew(i: Installation, now = Date.now(), force = false): Promise<boolean> {
+  /** reconcile makes what an installation owns outside its record match
+   * it (SLOP-015 16.5.3): a delegate that is a root, at its level, not
+   * about to expire (asked of the delegate itself); with place, also its
+   * mount on the current live host and the app's policy cell. It returns
+   * true when it replaced the delegate (a running app process needs a
+   * restart to use the new secret). Failures are logged, not thrown. */
+  async reconcile(store: string, place = false, now = Date.now()): Promise<boolean> {
+    const i = this.installations.get(store);
+    if (!i) return false;
+    let replaced = false;
     try {
-      const next = await this.installations.renew(i, now, force);
-      if (next.delegateId === i.delegateId) return false;
-      this.log('info', `${i.store}: renewed its delegate`);
-      return true;
+      const why = await this.installations.ensureDelegate(i, now);
+      if (why) {
+        replaced = true;
+        this.note(store, `new delegate: ${why}`);
+        this.log('info', `${store}: new delegate: ${why}`);
+      }
     } catch (e) {
-      this.log('warn', `${i.store}: renewing its delegate: ${(e as Error).message}`);
-      return false;
+      this.log('warn', `${store}: its delegate: ${(e as Error).message}`);
     }
+    if (place) {
+      try {
+        await this.installations.ensurePlace(this.installations.get(store) ?? i);
+      } catch (e) {
+        this.log('warn', `${store}: its mount and policy: ${(e as Error).message}`);
+      }
+    }
+    return replaced;
   }
 
   /** start runs an installation's app process and resolves when its plan is
@@ -299,7 +315,7 @@ export class DesktopHost {
    * marks the others pending until the owner approves. */
   async checkUpdates(): Promise<void> {
     for (const i of this.installations.list()) {
-      if ((await this.renew(i)) && this.procs.has(i.store)) await this.start(i.store).catch(() => {});
+      if ((await this.reconcile(i.store)) && this.procs.has(i.store)) await this.start(i.store).catch(() => {});
       try {
         const { changed } = await this.installations.update(this.installations.get(i.store) ?? i);
         if (changed) await this.start(i.store).catch(() => {});
@@ -318,6 +334,8 @@ export class DesktopHost {
     if (!(await this.o.ui.approve({ store, app: src.app, title: src.title || store, snapshot: src.snapshot, features: src.features, level: src.level }, true))) return;
     this.installations.writeCode(src);
     this.installations.put({ ...inst, snapshot: src.snapshot, entry: src.entry, features: src.features, level: src.level, pending: undefined });
+    // a new level needs a delegate at that level before the code runs
+    await this.reconcile(store, true);
     await this.start(store);
   }
 

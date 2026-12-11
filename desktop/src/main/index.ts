@@ -22,6 +22,7 @@ import { cliLogin, grantLLM, handoffURL, needsCLILogin } from './auth.ts';
 import { backupNow, list as listBackups, restore } from './backup.ts';
 import { cliState, cliTarget, installCLI } from './cli.ts';
 import { createDesktop, type Desktop, registerBridgeIPC, type TestAnswers } from './desktop/electron.ts';
+import { Installations } from './desktop/installations.ts';
 import { LogFile } from './logs.ts';
 import { choosePort } from './net.ts';
 import { DEFAULT_PORT, hosts, isSlopURL, load, mainURL, type Paths, paths, save, type Settings, validate } from './settings.ts';
@@ -53,6 +54,7 @@ let lastError = '';
 // Desktop apps (SLOP-015): one host per running server.
 let desk: Desktop | null = null;
 let updateTimer: NodeJS.Timeout | null = null;
+let loginTimer: NodeJS.Timeout | null = null;
 const testMode = process.env.SLOP_DESKTOP_TEST === '1';
 const testAnswers: TestAnswers = { approve: true, confirm: true, open: [], save: null, choose: 0, notifications: [], openedDefault: [] };
 let deskReady = false;
@@ -108,12 +110,8 @@ async function startServer(): Promise<Status> {
 // once. Failures are logged and shown, but do not stop the server.
 async function afterRunning(): Promise<void> {
   if (!settings) return;
-  const secret = sup.launchSecret;
   try {
-    if (needsCLILogin(P.cliLogin, settings.port)) {
-      const l = await cliLogin(binary, settings.port, secret, P.cliLogin);
-      log.note(`CLI login ${l.tokenId} for ${l.server} (remote ${l.remote})`);
-    }
+    await renewCLILogin();
     if (settings.llm !== 'off' && !settings.llmGranted) {
       await grantLLM(binary, settings.port, settings.owner.email);
       settings = { ...settings, llmGranted: true };
@@ -125,7 +123,34 @@ async function afterRunning(): Promise<void> {
     lastError = (err as Error).message;
     log.note(lastError);
   }
+  await moveMountsAfterPortChange();
   startDesktop();
+}
+
+// renewCLILogin keeps the owner's CLI login: after each start, and once a
+// day while the server runs (it lasts 90 days; a tray app stays open).
+async function renewCLILogin(): Promise<void> {
+  if (!settings || !sup.launchSecret || !needsCLILogin(P.cliLogin, settings.port)) return;
+  const l = await cliLogin(binary, settings.port, sup.launchSecret, P.cliLogin);
+  log.note(`CLI login ${l.tokenId} for ${l.server} (remote ${l.remote})`);
+}
+
+// After a port change the server's hosts carry the new port, and slop keys
+// mounts by host: move the old port's mounts (SLOP-014 14.4), and recreate
+// the Slop window, whose preload trusts one live origin.
+let movedFrom: number | null = null;
+async function moveMountsAfterPortChange(): Promise<void> {
+  if (!settings || movedFrom === null || movedFrom === settings.port) return;
+  const from = movedFrom;
+  movedFrom = null;
+  try {
+    const r = await new Installations(root, binary, settings.port, () => sup.launchSecret).moveMounts(from);
+    log.note(`port ${from} → ${settings.port}: moved ${r.moved.length} mounts${r.kept.length ? `, kept ${r.kept.join(', ')}` : ''}`);
+  } catch (err) {
+    log.note(`moving mounts from port ${from}: ${(err as Error).message}`);
+  }
+  slopWindow?.destroy();
+  slopWindow = null;
 }
 
 // startDesktop runs the installed desktop apps against the server; a new
@@ -139,6 +164,7 @@ function startDesktop(): void {
     binary,
     port: settings.port,
     appproc: join(__dirname, 'appproc.cjs'),
+    launchSecret: () => sup.launchSecret,
     preload: join(__dirname, 'shell-preload.cjs'),
     liveOrigin: liveOrigin(settings.port),
     log: (t) => log.note(t),
@@ -161,12 +187,15 @@ function startDesktop(): void {
     void flushFiles();
   });
   updateTimer = setInterval(() => void desk?.host.checkUpdates(), testMode ? 3000 : 120_000);
+  loginTimer = setInterval(() => void renewCLILogin().catch((e) => log.note(`CLI login: ${(e as Error).message}`)), 24 * 3600_000);
 }
 
 const liveOrigin = (port: number) => `http://${hosts(port).live}`;
 
 function stopDesktop(): void {
   deskReady = false;
+  if (loginTimer) clearInterval(loginTimer);
+  loginTimer = null;
   if (updateTimer) clearInterval(updateTimer);
   updateTimer = null;
   desk?.stop();
@@ -465,6 +494,7 @@ function registerIPC(): void {
       prev.dataDir !== next.dataDir ||
       prev.owner.email !== next.owner.email ||
       prev.owner.name !== next.owner.name;
+    if (prev && prev.port !== next.port) movedFrom = prev.port;
     if (prev && prev.owner.email !== next.owner.email) next.llmGranted = false;
     else next.llmGranted = prev?.llmGranted ?? false;
     settings = next;
@@ -554,6 +584,7 @@ if (testMode) {
     setParam: (store: string, id: string, value: unknown) => needDesk().host.setParam(store, id, value),
     uninstall: (store: string) => needDesk().host.uninstall(store),
     openFiles: (paths: string[]) => needDesk().host.openFiles(paths),
+    openSettings: () => openSettings(false),
   };
 }
 

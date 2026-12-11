@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
 	"github.com/go-go-golems/slop-computer/pkg/doors/web"
 	"github.com/go-go-golems/slop-computer/pkg/httpx"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
+	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
 
@@ -32,6 +34,93 @@ func (s *Door) desktopRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /auth/desktop/handoff", s.desktopHandoff)
 	m.HandleFunc("GET /auth/desktop/callback", s.desktopCallback)
 	m.HandleFunc("POST /auth/desktop/approve", s.desktopApprove)
+	m.HandleFunc("POST /auth/desktop/delegate", s.desktopDelegate)
+	m.HandleFunc("POST /auth/desktop/revoke", s.desktopRevoke)
+}
+
+// desktopDelegateDays bounds an installation delegate's lifetime; Slop
+// Desktop renews it well before.
+const desktopDelegateDays = 90
+
+// desktopDelegate mints a root delegate of the owner for one store, for
+// Slop Desktop's installations (SLOP-014 14.3): a root, so it does not die
+// with the CLI login; narrow (one store, a level, effects write, no admin
+// power, no delegating), so the launch secret gives nothing it did not
+// have.
+func (s *Door) desktopDelegate(w http.ResponseWriter, r *http.Request) {
+	if !s.desktopCaller(w, r) {
+		return
+	}
+	var in struct {
+		Name  string `json:"name"`
+		Store string `json:"store"`
+		Level string `json:"level"`
+		Days  int    `json:"days"`
+	}
+	if err := httpx.Read(r, &in, 4096); err != nil || in.Store == "" || in.Name == "" {
+		httpx.Fail(w, 400, "invalid_argument", "send {name, store, level, days}")
+		return
+	}
+	level, ok := rt.ParseLevel(in.Level)
+	if !ok || level > rt.LevelAdmin {
+		httpx.Fail(w, 400, "invalid_argument", "level is view, interact or admin")
+		return
+	}
+	if in.Days < 1 || in.Days > desktopDelegateDays {
+		httpx.Fail(w, 400, "invalid_argument", "days is 1 to 90")
+		return
+	}
+	p, err := s.desktopOwner(r)
+	if err != nil {
+		httpx.Fail(w, 403, "permission_denied", err.Error())
+		return
+	}
+	from, done, err := s.ownerPrincipal(r, p)
+	if err != nil {
+		httpx.Fail(w, 500, "internal", err.Error())
+		return
+	}
+	defer done()
+	spec := identity.DelegateSpec{Name: in.Name, Lifetime: time.Duration(in.Days) * identity.Day,
+		Limits: access.Limits{Stores: []string{in.Store}, MaxLevel: level, Effects: access.EffectWrite, Budget: -1}}
+	row, secret, err := s.People.Mint(r.Context(), from, spec)
+	if err != nil {
+		httpx.Fail(w, 400, "failed_precondition", err.Error())
+		return
+	}
+	httpx.JSON(w, 200, map[string]any{"id": row.ID, "secret": secret, "expiresAt": row.ExpiresAt})
+}
+
+// desktopRevoke revokes one of the owner's delegates (and those made from
+// it): what Slop Desktop does when it renews or removes an installation.
+func (s *Door) desktopRevoke(w http.ResponseWriter, r *http.Request) {
+	if !s.desktopCaller(w, r) {
+		return
+	}
+	var in struct {
+		ID string `json:"id"`
+	}
+	if err := httpx.Read(r, &in, 4096); err != nil || in.ID == "" {
+		httpx.Fail(w, 400, "invalid_argument", "send {id}")
+		return
+	}
+	p, err := s.desktopOwner(r)
+	if err != nil {
+		httpx.Fail(w, 403, "permission_denied", err.Error())
+		return
+	}
+	from, done, err := s.ownerPrincipal(r, p)
+	if err != nil {
+		httpx.Fail(w, 500, "internal", err.Error())
+		return
+	}
+	defer done()
+	revoked, err := s.People.Revoke(r.Context(), from, in.ID)
+	if err != nil {
+		httpx.Fail(w, 400, "failed_precondition", err.Error())
+		return
+	}
+	httpx.JSON(w, 200, map[string]any{"revoked": revoked})
 }
 
 // desktopCaller reports whether r carries the launch secret

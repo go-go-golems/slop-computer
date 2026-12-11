@@ -33,6 +33,8 @@ export interface DesktopOptions {
   preload: string; // dist/shell-preload.cjs
   liveOrigin: string; // http://apps.localhost:<port>
   log(text: string): void;
+  /** the server's launch secret, for the desktop-mode delegate routes */
+  launchSecret(): string;
   /** opens a URL of the live host in the slop window, signed in */
   openInSlop(url: string): Promise<void>;
   openSettings(): void;
@@ -65,7 +67,7 @@ const FEATURE_TEXT: Record<string, string> = {
 };
 
 export function createDesktop(o: DesktopOptions) {
-  const installations = new Installations(o.root, o.binary, o.port);
+  const installations = new Installations(o.root, o.binary, o.port, o.launchSecret);
   const saveTargets = new Set<string>();
   const ad = electronAdapters({
     port: o.port,
@@ -75,7 +77,7 @@ export function createDesktop(o: DesktopOptions) {
     info: (store) => {
       const i = installations.get(store);
       if (!i) throw new Error(`${store} is not installed`);
-      return { codeDir: installations.codeDir(i), url: i.url, title: i.title, dir: installations.dir(store) };
+      return { codeDir: installations.codeDir(i), url: installations.url(store), title: i.title, dir: installations.dir(store) };
     },
   });
 
@@ -100,7 +102,7 @@ export function createDesktop(o: DesktopOptions) {
 
   const ui: HostUI = {
     approve,
-    open: (inst, route) => o.openInSlop(`${inst.url}#${route.startsWith('/') ? route : `/${route}`}`),
+    open: (inst, route) => o.openInSlop(`${installations.url(inst.store)}#${route.startsWith('/') ? route : `/${route}`}`),
     window: (inst, id, action, args) => ad.windowAction(inst.store, id, action, args),
     async confirm(inst, message) {
       if (o.test) return o.test.confirm;

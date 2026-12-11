@@ -273,5 +273,22 @@ for (let i = 0; i < 100; i++) {
 }
 assert.equal(back.signedIn, true, `still signed out at ${again.url()}`);
 step('an ended session is signed in again from /auth/login');
+
+// A port change in Settings moves the mounts to the new port (SLOP-014 14.4).
+execFileSync(cli, ['--server', 'desktop', 'mount', 'set', `apps.localhost:${port}`, '/notes', 'notes', '-o', 'json'], { env });
+await app.evaluate(() => globalThis.slopDesktopTest.openSettings());
+const sw = await until('the settings window', async () => app.windows().find((w) => w.url().includes('settings.html')));
+await sw.waitForLoadState('domcontentloaded');
+await until('the form', async () => (await sw.inputValue('#port')) === String(port));
+const newPort = port + 7;
+sw.once('dialog', (d) => void d.accept());
+await sw.fill('#port', String(newPort));
+await sw.click('#save');
+await until('running on the new port', async () => new RegExp(`Running on port ${newPort}`).test(await sw.textContent('#status-text')), 90_000);
+const mountsNow = await until('the mount on the new port', async () => {
+  const ms = JSON.parse(execFileSync(cli, ['--server', 'desktop', 'mount', 'ls', '--host', `apps.localhost:${newPort}`, '-o', 'json'], { env, encoding: 'utf8' }) || '[]');
+  return ms.some((m) => m.mount?.path === '/notes') ? ms : null;
+}, 30_000);
+step(`changing the port to ${newPort} moved the mounts (${mountsNow.map((m) => m.mount.path).join(', ')})`);
 await app.close();
 console.log('smoke: ok');

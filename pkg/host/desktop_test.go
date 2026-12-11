@@ -1,7 +1,9 @@
 package host
 
 import (
+	"context"
 	"encoding/base64"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-go-golems/slop-computer/pkg/config"
+	"github.com/go-go-golems/slop-computer/pkg/registry"
 )
 
 // desktopNotesFiles is apps/examples/desktop-notes as push files: text as
@@ -180,4 +183,42 @@ func TestDesktopManifestErrors(t *testing.T) {
 			t.Errorf("%s: broken = %q, want %q", c.desktop, st["broken"], c.want)
 		}
 	}
+}
+
+// The review of PR #68 (SLOP-014 14.4): after a port change, mount.rehost
+// moves the old host's mounts to the current one, keeping what they
+// carry; a path the new host already mounts stays.
+func TestMountRehost(t *testing.T) {
+	h := newHarness(t)
+	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+	live := h.cfg.Hosts.Live[0]
+	old := "apps.localhost:9"
+	for _, id := range []string{"a", "b"} {
+		h.call(admin, "store.new", map[string]any{"id": id})
+	}
+	// mounts on a host this server no longer has (as after a port change)
+	for _, m := range []registry.Mount{{Host: old, Path: "/a", Store: "a"}, {Host: old, Path: "/b", Store: "b"}} {
+		if _, err := h.k.Registry.SetMount(context.Background(), "test", "test", m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := h.k.Registry.SetMount(context.Background(), "test", "test", registry.Mount{Host: live, Path: "/b", Store: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	out := h.call(admin, "mount.rehost", map[string]any{"from": old, "to": live}).(map[string]any)
+	if fmt.Sprint(out["moved"]) != "[/a]" || fmt.Sprint(out["kept"]) != "[/b]" {
+		t.Fatalf("rehost = %v", out)
+	}
+	ms, err := h.k.Registry.Mounts(context.Background(), live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, m := range ms {
+		got[m.Path] = m.Store
+	}
+	if got["/a"] != "a" || got["/b"] != "a" {
+		t.Fatalf("mounts at %s: %v", live, got)
+	}
+	h.fail(admin, "mount.rehost", map[string]any{"from": live, "to": "nowhere.localhost:1"}, "invalid_argument")
 }

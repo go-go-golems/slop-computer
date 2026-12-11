@@ -1,16 +1,23 @@
 // Installations: stores whose app declares the desktop capability, enabled
 // on this computer by the owner (SLOP-015). Each has a folder under
 // <userData>/installations/<store>/ with its delegate's secret, its
-// parameters, the code of the snapshot it runs, and its journal. The
-// owner's CLI login (made by slop auth desktop) does what needs the owner:
-// reading the desktop files, minting the installation's delegate, mounting
-// the store for windows, and turning the app's desktop policy cell on.
+// parameters, the code of the snapshot it runs, and its journal.
+//
+// Its delegate is a root delegate of the owner, minted and revoked with
+// the launch secret (/auth/desktop/delegate, /revoke; SLOP-014 14.3), so it
+// does not die with the CLI login. The owner's CLI login does the rest of
+// what needs the owner: reading desktop files, mounting the store for its
+// windows, the app's desktop policy cell. checkDelegate/ensureDelegate and
+// ensurePlace are the pieces of the reconciler (SLOP-015 16.5.3); its URL
+// is derived from the current port, never stored.
 // Pure Node: tested against the real slop binary.
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { slopRequest } from '../net.ts';
 import { hosts, mainURL, writeAtomic } from '../settings.ts';
+import { callVerb } from './api.ts';
 
 export interface DesktopFile {
   path: string;
@@ -41,9 +48,6 @@ export interface Installation {
   features: string[]; // what the owner approved
   level: string;
   delegateId: string;
-  /** when the delegate was made; it lasts DELEGATE_DAYS, renewed after RENEW_DAYS */
-  delegateAt?: string;
-  url: string; // the store's page on the live host, for windows
   installedAt: string;
   /** a newer snapshot that asks for more than was approved */
   pending?: { snapshot: number; features: string[]; level: string };
@@ -59,18 +63,46 @@ export interface InstallInfo {
 }
 
 const STORE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+/** An installation delegate lasts DELEGATE_DAYS and is replaced when it
+ * has less than RENEW_WITHIN_DAYS left. */
 export const DELEGATE_DAYS = 30;
-export const RENEW_DAYS = 20;
+export const RENEW_WITHIN_DAYS = 10;
+const DAY = 86_400_000;
 
 export class Installations {
   readonly root: string;
   readonly binary: string;
   port: number;
+  /** the server's launch secret (desktop mode), for the delegate routes */
+  private launchSecret: () => string;
 
-  constructor(root: string, binary: string, port: number) {
+  constructor(root: string, binary: string, port: number, launchSecret: () => string) {
     this.root = root;
     this.binary = binary;
     this.port = port;
+    this.launchSecret = launchSecret;
+  }
+
+  /** url is the store's page on the live host, at the current port. */
+  url(store: string): string {
+    return `http://${hosts(this.port).live}/desktop/${store}`;
+  }
+
+  /** desktop calls a launch-secret route of the server (desktop mode). */
+  private async desktop(path: string, body: Record<string, unknown>): Promise<any> {
+    const r = await slopRequest(this.port, 'POST', path, {
+      host: hosts(this.port).main,
+      headers: { Authorization: `Desktop ${this.launchSecret()}` },
+      body,
+    });
+    let out: any;
+    try {
+      out = JSON.parse(r.body);
+    } catch {
+      out = null;
+    }
+    if (r.status !== 200) throw new Error(`${path}: ${out?.error?.message ?? r.body.slice(0, 200)}`);
+    return out;
   }
 
   private get file() {
@@ -186,45 +218,85 @@ export class Installations {
     const src = await this.source(store);
     if (!src.entry) throw new Error(src.note || `${store} declares no desktop capability`);
     if (!(await approve(info(src)))) throw new Error('not approved');
-    const dir = this.dir(store);
-    mkdirSync(dir, { recursive: true });
-    const del = await this.mintDelegate(store, src.level, join(dir, 'delegate.secret'));
-    const live = hosts(this.port).live;
-    const path = `/desktop/${store}`;
-    try {
-      await this.cli(['mount', 'set', live, path, store]);
-    } catch (e) {
-      if (!/conflict|already/i.test((e as Error).message)) throw e;
-    }
-    await this.cli(['policy', 'set', src.app, 'desktop', '@admin', 'on']);
+    mkdirSync(this.dir(store), { recursive: true });
+    const id = await this.mintDelegate(store, src.level);
     this.writeCode(src);
     const inst: Installation = {
       store, app: src.app, title: src.title || store, snapshot: src.snapshot, entry: src.entry,
-      features: src.features, level: src.level, delegateId: delegateIdOf(del), delegateAt: new Date().toISOString(),
-      url: `http://${live}${path}`, installedAt: new Date().toISOString(),
+      features: src.features, level: src.level, delegateId: id, installedAt: new Date().toISOString(),
     };
     this.put(inst);
+    await this.ensurePlace(inst);
     return inst;
   }
 
-  private mintDelegate(store: string, level: string, secretFile: string): Promise<any> {
-    return this.cli(['delegate', 'new', `Slop Desktop: ${store}`, '--store', store, '--level', level,
-      '--days', String(DELEGATE_DAYS), '--secretFile', secretFile]);
+  /** mintDelegate makes a root delegate for store at level and stores its
+   * secret (mode 0600) in the installation's folder; it returns its id. */
+  private async mintDelegate(store: string, level: string): Promise<string> {
+    const d = await this.desktop('/auth/desktop/delegate', { name: `Slop Desktop: ${store}`, store, level, days: DELEGATE_DAYS });
+    if (typeof d?.id !== 'string' || typeof d?.secret !== 'string') throw new Error('the server did not return a delegate');
+    const dir = this.dir(store);
+    const fresh = join(dir, 'delegate.secret.new');
+    writeFileSync(fresh, d.secret + '\n', { mode: 0o600 });
+    renameSync(fresh, join(dir, 'delegate.secret'));
+    return d.id;
   }
 
-  /** renew replaces an installation's delegate once it is RENEW_DAYS old
-   * (or `force`): a new one first, then the old one is revoked. */
-  async renew(inst: Installation, now = Date.now(), force = false): Promise<Installation> {
-    const at = Date.parse(inst.delegateAt ?? inst.installedAt);
-    if (!force && now - at < RENEW_DAYS * 86_400_000) return inst;
-    const dir = this.dir(inst.store);
-    const fresh = join(dir, 'delegate.secret.new');
-    const del = await this.mintDelegate(inst.store, inst.level, fresh);
-    renameSync(fresh, join(dir, 'delegate.secret'));
-    if (inst.delegateId) await this.cli(['delegate', 'rm', inst.delegateId]).catch(() => {});
-    const next = { ...inst, delegateId: delegateIdOf(del), delegateAt: new Date(now).toISOString() };
-    this.put(next);
-    return next;
+  private revoke(id: string): Promise<void> {
+    return this.desktop('/auth/desktop/revoke', { id }).then(() => undefined);
+  }
+
+  /** checkDelegate asks the delegate itself (whoami) whether it is still
+   * what the installation needs: a root, at the installation's level, for
+   * more than RENEW_WITHIN_DAYS. It returns why not, or null. */
+  async checkDelegate(inst: Installation, now = Date.now()): Promise<string | null> {
+    let who: any;
+    try {
+      who = await callVerb(this.port, this.secret(inst.store), 'whoami', {}, 15_000);
+    } catch (e) {
+      return `it does not answer (${(e as Error).message})`;
+    }
+    if ((who?.chain ?? []).length !== 1) return 'it was made by another delegate (the CLI login)';
+    if (who?.limits?.maxLevel !== inst.level) return `its level is ${who?.limits?.maxLevel}, the app asks for ${inst.level}`;
+    const exp = Number(who?.limits?.expiresAt ?? 0);
+    if (!exp || exp < now + RENEW_WITHIN_DAYS * DAY) return 'it expires within 10 days';
+    return null;
+  }
+
+  /** ensureDelegate replaces the delegate when checkDelegate finds a
+   * reason: a new one first, then the old one is revoked. It returns the
+   * reason, or null when the delegate was fine. */
+  async ensureDelegate(inst: Installation, now = Date.now()): Promise<string | null> {
+    const why = await this.checkDelegate(inst, now);
+    if (!why) return null;
+    const id = await this.mintDelegate(inst.store, inst.level);
+    if (inst.delegateId && inst.delegateId !== id) await this.revoke(inst.delegateId).catch(() => {});
+    this.put({ ...(this.get(inst.store) ?? inst), delegateId: id });
+    return why;
+  }
+
+  /** ensurePlace makes sure the store is mounted for its windows on the
+   * current live host, and the app's desktop policy cell is on. */
+  async ensurePlace(inst: Installation): Promise<void> {
+    const live = hosts(this.port).live;
+    const path = `/desktop/${inst.store}`;
+    // mount.ls rows are {mount: {host, path, store, …}, kind, url}
+    const rows = ((await this.cli(['mount', 'ls', '--host', live]).catch(() => [])) ?? []) as { mount?: { path?: string; store?: string } }[];
+    if (!rows.some((r) => r.mount?.path === path && r.mount?.store === inst.store)) await this.cli(['mount', 'set', live, path, inst.store]);
+    await this.cli(['policy', 'set', inst.app, 'desktop', '@admin', 'on']);
+  }
+
+  /** moveMounts moves every mount of the old port's live and static hosts
+   * to the current port's (a port change, SLOP-014 14.4). */
+  async moveMounts(oldPort: number): Promise<{ moved: string[]; kept: string[] }> {
+    const from = hosts(oldPort), to = hosts(this.port);
+    const out = { moved: [] as string[], kept: [] as string[] };
+    for (const k of ['live', 'static'] as const) {
+      const r = await this.cli(['mount', 'rehost', '--from', from[k], '--to', to[k]]);
+      out.moved.push(...(r?.moved ?? []).map((p: string) => to[k] + p));
+      out.kept.push(...(r?.kept ?? []).map((p: string) => to[k] + p));
+    }
+    return out;
   }
 
   /** update fetches the store's current snapshot. Code with no more
@@ -247,18 +319,11 @@ export class Installations {
   async uninstall(store: string): Promise<void> {
     const inst = this.get(store);
     if (!inst) return;
-    if (inst.delegateId) await this.cli(['delegate', 'rm', inst.delegateId]).catch(() => {});
+    if (inst.delegateId) await this.revoke(inst.delegateId).catch(() => {});
     await this.cli(['mount', 'rm', hosts(this.port).live, `/desktop/${store}`]).catch(() => {});
     rmSync(this.dir(store), { recursive: true, force: true });
     this.save(this.list().filter((i) => i.store !== store));
   }
-}
-
-/** delegateIdOf reads the id from `slop delegate new -o json` ({info: {id}}). */
-function delegateIdOf(out: any): string {
-  const id = out?.info?.id ?? out?.id;
-  if (typeof id !== 'string' || !id) throw new Error('slop delegate new did not say the delegate\'s id');
-  return id;
 }
 
 function info(src: DesktopSource): InstallInfo {

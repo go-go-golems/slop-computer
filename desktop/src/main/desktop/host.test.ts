@@ -14,6 +14,7 @@ import { LogFile } from '../logs.ts';
 import { choosePort } from '../net.ts';
 import { defaults, mainURL, paths } from '../settings.ts';
 import { Supervisor } from '../supervisor.ts';
+import { callVerb } from './api.ts';
 import { nodeSpawn } from './appprocess.ts';
 import { fileItem } from './files.ts';
 import { LiveBridge } from './bridge.ts';
@@ -73,16 +74,22 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
   };
   let picked: string[] = [];
   let saveTo = '';
-  const installations = new Installations(root, binary, s.port);
+  const installations = new Installations(root, binary, s.port, () => sup.launchSecret);
   const host = new DesktopHost({
     installations, ui: hostUI, platform: 'darwin', port: s.port,
     spawn: nodeSpawn(join(repo, 'desktop/src/appproc/main.ts')),
     adapters: { tray: fake, window: fake, shortcut: fake, drop: fake },
   });
+  let host2: DesktopHost | null = null;
   try {
     const inst = await host.install('notes7');
     assert.deepEqual(ui.shift(), 'approve notes7 drop,files,notifications,shortcuts,tray,windows admin');
-    assert.equal(inst.url, `http://apps.localhost:${s.port}/desktop/notes7`);
+    assert.equal(installations.url('notes7'), `http://apps.localhost:${s.port}/desktop/notes7`);
+    // its delegate is a root of the owner, not a child of the CLI login
+    const who = await callVerb(s.port, installations.secret('notes7'), 'whoami', {});
+    assert.equal(who.chain.length, 1, JSON.stringify(who.chain));
+    assert.equal(who.limits.maxLevel, 'admin');
+    assert.match(inst.delegateId, /^dlg_/);
     assert.ok(installations.secret('notes7').length > 20, 'the delegate secret is stored');
     assert.ok(existsSync(join(installations.codeDir(inst), 'icons/tray.png')), 'binary files are written');
     assert.ok(calls.includes('create tray:notes') && calls.includes('create window:quick'));
@@ -218,16 +225,18 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     await until('a note in notes8', () => JSON.parse(slop('docs', 'query', 'notes8', 'notes')).length === 1);
     await host.uninstall('notes8');
 
-    // the delegate is renewed when old: a new secret, the old delegate revoked
+    // reconcile replaces a delegate about to expire, and one revoked behind
+    // its back: a new secret, the old delegate revoked
     const oldSecret = installations.secret('notes7');
-    const old = installations.get('notes7')!;
-    assert.equal(await host.renew(old, Date.now()), false, 'a fresh delegate stays');
-    assert.match(old.delegateId, /^dlg_/);
-    assert.equal(await host.renew(old, Date.now() + 21 * 86_400_000), true);
+    const oldId = installations.get('notes7')!.delegateId;
+    assert.equal(await host.reconcile('notes7'), false, 'a fresh delegate stays');
+    assert.equal(await host.reconcile('notes7', false, Date.now() + 25 * 86_400_000), true);
     assert.notEqual(installations.secret('notes7'), oldSecret);
-    assert.notEqual(installations.get('notes7')!.delegateId, old.delegateId);
-    const was = JSON.parse(slop('delegate', 'ls')).find((d: any) => d.id === old.delegateId);
-    assert.ok(was?.revokedAt, `the old delegate is revoked: ${JSON.stringify(was)}`);
+    assert.notEqual(installations.get('notes7')!.delegateId, oldId);
+    await assert.rejects(callVerb(s.port, oldSecret, 'whoami', {}), (e: any) => e.status === 401, 'the old delegate is revoked');
+    const revokedBehind = installations.get('notes7')!.delegateId;
+    slop('delegate', 'rm', revokedBehind);
+    assert.equal(await host.reconcile('notes7'), true, 'a revoked delegate is replaced');
     await host.start('notes7');
 
     // a new snapshot that asks for more waits, and the status says so
@@ -240,6 +249,18 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     const pending = host.statuses().find((x) => x.store === 'notes7')!.pending;
     assert.deepEqual(pending?.features, ['dock', 'drop', 'files', 'notifications', 'shortcuts', 'tray', 'windows']);
     assert.equal(host.statuses().find((x) => x.store === 'notes7')!.snapshot, 1, 'the running version stays');
+
+    // approving an update that changes the level gives the app a delegate
+    // at that level before its code runs (review of PR #68, finding 2)
+    const v3 = join(root, 'notes-v3');
+    cpSync(v2, v3, { recursive: true });
+    writeFileSync(join(v3, 'app.json'), readFileSync(join(v3, 'app.json'), 'utf8').replace('"level": "admin"', '"level": "interact"'));
+    slop('push', v3, '--store', 'notes7');
+    await host.checkUpdates();
+    assert.equal(host.statuses().find((x) => x.store === 'notes7')!.pending?.level, 'interact');
+    await host.approvePending('notes7');
+    assert.equal((await callVerb(s.port, installations.secret('notes7'), 'whoami', {})).limits.maxLevel, 'interact');
+    assert.equal(installations.get('notes7')!.snapshot, 3);
 
     // a desktop file with a mistake: the installation fails with the
     // diagnostic, located in the app's own file
@@ -258,11 +279,37 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     (host as any).procs.get('notes7').ch.kill();
     await until('the restart', () => host.statuses()[0].state === 'running' && !(host as any).procs.get('notes7')?.exited, 20_000);
 
-    await host.uninstall('notes7');
-    assert.equal(installations.list().length, 0);
-    assert.ok(!existsSync(installations.dir('notes7')));
+    // a port change: the server comes back on another port, the mounts
+    // move, and the installation follows: its URL, its mount, its app
+    // process (review of PR #68, finding 6)
+    host.stopAll();
+    await sup.stop();
+    const s2 = { ...s, port: await choosePort(s.port + 1, 40) };
+    assert.equal((await sup.start(s2, p)).state, 'running');
+    await cliLogin(binary, s2.port, sup.launchSecret, p.cliLogin);
+    const installations2 = new Installations(root, binary, s2.port, () => sup.launchSecret);
+    const moved = await installations2.moveMounts(s.port);
+    assert.ok(moved.moved.includes(`apps.localhost:${s2.port}/desktop/notes7`), JSON.stringify(moved));
+    host2 = new DesktopHost({
+      installations: installations2, ui: hostUI, platform: 'darwin', port: s2.port,
+      spawn: nodeSpawn(join(repo, 'desktop/src/appproc/main.ts')),
+      adapters: { tray: fake, window: fake, shortcut: fake, drop: fake },
+    });
+    await host2.startAll();
+    assert.equal(installations2.url('notes7'), `http://apps.localhost:${s2.port}/desktop/notes7`);
+    const rows = JSON.parse(execFileSync(binary, ['--server', mainURL(s2.port), 'mount', 'ls', '--host', `apps.localhost:${s2.port}`, '-o', 'json'], { encoding: 'utf8' }));
+    assert.ok(rows.some((r: any) => r.mount.path === '/desktop/notes7' && r.mount.store === 'notes7'), JSON.stringify(rows));
+    const slop2 = (...args: string[]) => execFileSync(binary, ['--server', mainURL(s2.port), ...args, '-o', 'json'], { encoding: 'utf8' });
+    const before2 = Number(host2.scene.effective('notes7', 'tray:notes').badge ?? 0);
+    slop2('call', 'notes7', 'add', '{"text":"after the port change"}');
+    await until('the badge on the new port', () => Number(host2!.scene.effective('notes7', 'tray:notes').badge ?? 0) === before2 + 1);
+
+    await host2.uninstall('notes7');
+    assert.equal(installations2.list().length, 0);
+    assert.ok(!existsSync(installations2.dir('notes7')));
   } finally {
     host.stopAll();
+    host2?.stopAll();
     await sup.stop();
   }
 });

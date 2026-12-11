@@ -45,7 +45,10 @@ The first run asks for a name, an email and the model backend, picks the
 first free port from 18300, and starts the server. **The port then stays**:
 every app keeps its browser storage per origin, and the port is part of
 every origin (`s<label>.sbx.localhost:<port>`). Change it in Settings only
-if you must.
+if you must. A port change moves your mounts to the new port's hosts
+(`slop mount rehost --from apps.localhost:<old> --to apps.localhost:<new>`,
+which Slop Desktop runs for you), but apps start over with empty browser
+storage and the windows sign in again.
 
 The tray menu shows the server's state and opens Slop, the apps
 (`apps.localhost`) in the same window, the log, the data folder, a backup,
@@ -72,7 +75,8 @@ icon, menus, windows, global shortcuts, notifications and file handling
 for this computer (`slop help capability-desktop`). **Settings → Desktop
 apps** lists the stores whose app has one; **Install** shows what the
 file gets and asks first. Each installed app runs in its own process
-with a delegate for its store only, renewed before it expires; its
+with a delegate for its store only (a root delegate, independent of the
+CLI login, replaced before it expires); its
 windows open the store's page at `http://apps.localhost:<port>/desktop/<store>`.
 The section shows each app's state, log, parameters and live changes
 (with **Undo**), and offers **Restart**, **Remove** and **Review

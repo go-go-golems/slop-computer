@@ -229,7 +229,7 @@ $('form').addEventListener('submit', (e) => {
   const next = read();
   const old = snap.settings;
   if (old && old.port !== next.port &&
-      !confirm(`Change the port from ${old.port} to ${next.port}? Apps start over with empty browser storage.`)) return;
+      !confirm(`Change the port from ${old.port} to ${next.port}? Your mounts move to the new port; apps start over with empty browser storage.`)) return;
   void act(() => desktop.saveSettings(next), snap.settings ? 'Saved.' : 'Starting…');
 });
 $('open').addEventListener('click', () => void desktop.openSlop());

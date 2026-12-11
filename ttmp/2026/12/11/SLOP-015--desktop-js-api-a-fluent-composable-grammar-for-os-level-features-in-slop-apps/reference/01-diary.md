@@ -1340,3 +1340,97 @@ state → store state → dynamic scopes, commit per step, push.
 
 - `web/desktop-api/src/kinds.ts` (end), `desktop/src/main/desktop/scene.ts`
   (`batch`), `desktop/src/main/supervisor.ts` (`end`).
+
+## Step 12: The PR #68 review, part 2: installations reconcile; root delegates; mounts move with the port
+
+The second group of review findings (2, 6, 8) had one cause: an
+installation owns a delegate, a mount, a policy cell and a URL, and each
+was set in one code path and changed in another. This step implements
+the design (SLOP-015 16.5.3, SLOP-014 14.2-14.4): root delegates minted
+with the launch secret, one reconcile step that asks the delegate itself
+whether it still fits, a server verb that moves mounts to a new port,
+and a daily CLI-login check.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 11.
+**Assistant interpretation:** Group A of the review.
+**Commit (code):** see the commit adding this entry.
+
+### What I did
+
+- Server: `POST /auth/desktop/delegate {name, store, level, days}` and
+  `POST /auth/desktop/revoke {id}` (launch secret). The delegate route
+  acts as the owner through a one-call session (`ownerPrincipal`), so
+  `Mint` makes a root: one store, level ≤ admin, effects write, no admin
+  power, no delegating, at most 90 days.
+- Server: `mount.rehost {from, to}` (platform admin; `to` a configured
+  live or static host) over `Registry.RehostMounts`: moves rows in one
+  transaction keeping aliases and API policy, logs a removal and a
+  mount per path, keeps paths `to` already mounts.
+- `installations.ts`: `mintDelegate` / `revoke` through the routes
+  (secret file written mode 0600 via `.new` + rename); `checkDelegate`
+  (`whoami` with the installation's secret: a chain of one, the
+  installation's level, more than 10 days left), `ensureDelegate`,
+  `ensurePlace` (mount on the current live host, policy cell),
+  `moveMounts(oldPort)`; `url(store)` derived from the port; the stored
+  `url` and `delegateAt` are gone.
+- `host.ts`: `reconcile(store, place, now)` replaces `renew`; runs
+  before every start (with place), after approving an update (with
+  place: a new level gets a new delegate first), and on the update timer
+  (delegate only; a replaced delegate restarts a running app process).
+- `index.ts`: `renewCLILogin()` after a start and daily; a port change
+  records the old port, and `afterRunning` moves the mounts (CLI
+  `mount rehost`) before the desktop apps start, then recreates the Slop
+  window; the launch secret is passed to the installations; the settings
+  window says mounts move.
+- Help pages: `capability-desktop` (installing), `desktop-app` (the port,
+  desktop apps).
+- Tests: `TestDesktopDelegatesAreRoots` (no secret 401, level owner 400,
+  a narrow root by `whoami`, revoke → 401), `TestMountRehost`; host test:
+  the delegate is a root at the app's level; reconcile replaces it near
+  expiry and after a revocation behind its back; approving a level
+  change gives a delegate at the new level; a real port change (server
+  restarted on another port, mounts moved, the app process follows a
+  store change on the new port); smoke: a port change in the settings
+  window moves a mount.
+
+### What didn't work
+
+- The host test first failed with `/auth/desktop/delegate: 404 page not
+  found`: it runs the repository's `slop` binary, which was older than
+  the routes. Rebuilt it.
+- The smoke test's port change timed out waiting for the mount although
+  the log said `port 18450 → 18457: moved 1 mounts`: `mount.ls` rows are
+  `{mount: {host, path, store, …}, kind, url}` and I read `path` at the
+  top level, in the test and in `ensurePlace` (which therefore re-set
+  the mount every time). Both read `mount.path` now; the host test
+  checks the mount row too.
+- `golangci-lint`: two unchecked `rows.Close` and a named return in
+  `RehostMounts`; the rows are read by `mountsOn` with a deferred close.
+- `go test ./cmd/...`: the two macOS-only alias tests fail as before.
+
+### What worked
+
+- `go test ./pkg/...` all ok; `TestDesktopDelegatesAreRoots` ok;
+  `golangci-lint --new-from-rev` 0 issues; desktop 21 pass; host test
+  7.5 s; smoke ok with the new step:
+
+  ```
+  - changing the port to 18457 moved the mounts (/notes)
+  ```
+
+### What warrants a second pair of eyes
+
+- The delegate routes accept any store name; the delegate only acts on
+  it as far as the owner can. They refuse levels above admin.
+- `mount.rehost` moves from any host, including one this server no
+  longer serves (the point of it); `to` must be served.
+
+### Code review instructions
+
+- `pkg/doors/auth/desktop.go` (`desktopDelegate`, `desktopRevoke`),
+  `pkg/registry/mounts.go` (`RehostMounts`), `pkg/commands/mounts.go`
+  (`mount.rehost`), `desktop/src/main/desktop/installations.ts`,
+  `host.ts` (`reconcile`), `index.ts` (`renewCLILogin`,
+  `moveMountsAfterPortChange`).

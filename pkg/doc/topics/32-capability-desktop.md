@@ -100,7 +100,11 @@ desktop file runs on the computer as a program with the owner's
 permissions. On **Install**, Slop Desktop:
 
 1. makes a delegate that may act only on that store, at the declared
-   level, for 30 days (renewed after 20);
+   level: a root delegate of the owner, made with Slop Desktop's launch
+   secret, so it does not depend on the CLI login. Slop Desktop asks the
+   delegate itself (`whoami`) at every start and every two minutes, and
+   replaces it when it expires within 10 days, was revoked, or no longer
+   has the app's level (after an approved update);
 2. mounts the store at `http://apps.localhost:<port>/desktop/<store>`,
    where its windows open;
 3. turns the app's `desktop` policy cell on for `@admin`;
