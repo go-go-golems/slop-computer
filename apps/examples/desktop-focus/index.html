@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Focus</title>
+<style>
+  :root {
+    --fg: #f1efff; --dim: #a8a3c8; --glass: rgba(255, 255, 255, .06); --line: rgba(255, 255, 255, .10);
+    --accent: #8b7bff; --accent2: #ff7ac6; color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { min-height: 100%; background:
+    radial-gradient(900px 500px at 15% -10%, rgba(139, 123, 255, .35), transparent 60%),
+    radial-gradient(700px 500px at 110% 110%, rgba(255, 122, 198, .22), transparent 60%),
+    linear-gradient(160deg, #141128, #0c0b18) fixed; }
+  body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; color: var(--fg); -webkit-font-smoothing: antialiased; }
+  main { max-width: 840px; margin: 0 auto; padding: 30px 26px 40px; display: grid; grid-template-columns: 1fr 300px; gap: 18px; }
+  @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--glass); border: 1px solid var(--line); border-radius: 22px; padding: 22px; backdrop-filter: blur(20px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 20px 50px rgba(0, 0, 0, .35); }
+  .timer { display: grid; place-items: center; gap: 18px; padding: 30px 24px 26px; }
+  .ring { position: relative; width: 260px; height: 260px; }
+  .ring svg { transform: rotate(-90deg); overflow: visible; }
+  #arc { filter: drop-shadow(0 0 10px rgba(139, 123, 255, .75)) drop-shadow(0 0 22px rgba(255, 122, 198, .35)); transition: stroke-dashoffset .25s linear; }
+  .ring .time { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+  .ring .clock { font-size: 58px; font-weight: 250; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .ring .what { color: var(--dim); font-size: 13px; max-width: 180px; margin: 0 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ring .state { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin-bottom: 2px; font-weight: 600; }
+  input { width: 100%; font: inherit; font-size: 15px; color: inherit; background: rgba(255, 255, 255, .05); border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; outline: none; text-align: center; }
+  input::placeholder { color: var(--dim); }
+  input:focus { border-color: rgba(139, 123, 255, .7); box-shadow: 0 0 0 4px rgba(139, 123, 255, .15); }
+  .lengths { display: flex; gap: 6px; padding: 4px; border-radius: 999px; background: rgba(255, 255, 255, .05); border: 1px solid var(--line); }
+  .lengths button { border: 0; background: transparent; border-radius: 999px; padding: 5px 14px; font-size: 12.5px; color: var(--dim); }
+  .lengths button.on { background: rgba(139, 123, 255, .9); color: #fff; box-shadow: 0 4px 14px rgba(139, 123, 255, .45); }
+  .actions { display: flex; gap: 10px; }
+  button { font: inherit; font-size: 13px; padding: 9px 16px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .06); color: inherit; cursor: pointer; }
+  button.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border: 0; font-weight: 600; padding: 11px 30px; font-size: 14px; box-shadow: 0 8px 24px rgba(139, 123, 255, .45); }
+  button:disabled { opacity: .35; cursor: default; }
+  .side { display: flex; flex-direction: column; gap: 14px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--dim); margin: 0 0 8px; font-weight: 600; }
+  .stats { display: flex; gap: 18px; }
+  .stat { font-size: 34px; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .stat small { display: block; font-size: 11.5px; font-weight: 500; color: var(--dim); margin-top: 2px; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  li { display: grid; grid-template-columns: 8px 1fr auto; align-items: center; gap: 10px; font-size: 13px; }
+  li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 0 8px rgba(139, 123, 255, .8); }
+  li .l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  li .m { color: var(--dim); font-variant-numeric: tabular-nums; font-size: 12px; }
+  li.empty { display: block; color: var(--dim); }
+  li.empty::before { display: none; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--fg); background: var(--glass); }
+  .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 8px #4ade80; }
+  kbd { font: 11px ui-monospace, SFMono-Regular, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 1px 6px; color: var(--fg); background: rgba(255, 255, 255, .06); }
+  .empty { color: var(--dim); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <section class="card timer">
+    <div class="ring">
+      <svg width="260" height="260" viewBox="0 0 260 260">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b7bff"/><stop offset="1" stop-color="#ff7ac6"/></linearGradient></defs>
+        <circle cx="130" cy="130" r="112" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="12"/>
+        <circle id="arc" cx="130" cy="130" r="112" fill="none" stroke="url(#g)" stroke-width="12" stroke-linecap="round" stroke-dasharray="703.7" stroke-dashoffset="703.7"/>
+      </svg>
+      <div class="time"><div class="state" id="phase">Ready</div><div class="clock" id="clock">25:00</div><div class="what" id="what">&nbsp;</div></div>
+    </div>
+    <input id="label" placeholder="What are you focusing on?" maxlength="120">
+    <div class="lengths" id="lengths"></div>
+    <div class="actions">
+      <button class="primary" id="go">Start focus</button>
+      <button id="early" disabled>Done early</button>
+    </div>
+  </section>
+  <aside class="side">
+    <div class="card">
+      <h2>Today</h2>
+      <div class="stats"><div class="stat" id="count">0<small>sessions</small></div><div class="stat" id="mins">0<small>minutes</small></div></div>
+    </div>
+    <div class="card">
+      <h2>Sessions</h2>
+      <ul id="sessions"><li class="empty">None yet today.</li></ul>
+    </div>
+    <div id="desk" hidden><span class="pill"><span class="dot"></span>in your menu bar</span><p class="empty" style="margin:8px 2px 0">Start or stop from anywhere with <span style="white-space:nowrap"><kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>F</kbd></span></p></div>
+  </aside>
+</main>
+<script>
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  const pad = (n) => String(n).padStart(2, '0');
+  const today = () => new Date().toISOString().slice(0, 10);
+  const slop = await claude.use('slop');
+  const db = await claude.use('db');
+  const desk = await claude.use('desktop');
+  $('desk').hidden = !desk;
+
+  let state = {};
+  let minutes = 25;
+  const lengths = [15, 25, 50];
+  const drawLengths = () => $('lengths').replaceChildren(...lengths.map((m) => {
+    const b = Object.assign(document.createElement('button'), { textContent: `${m} min`, className: m === minutes ? 'on' : '' });
+    b.onclick = () => { minutes = m; drawLengths(); tick(); };
+    return b;
+  }));
+  drawLengths();
+
+  const tick = () => {
+    const left = Math.max(0, (state.endsAt || 0) - Date.now());
+    const total = (state.minutes || minutes) * 60_000;
+    const running = left > 0;
+    const s = Math.ceil((running ? left : minutes * 60_000) / 1000);
+    $('clock').textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
+    $('phase').textContent = running ? 'Focusing' : 'Ready';
+    $('what').textContent = running ? (state.label || 'Focus') : '\u00a0';
+    $('arc').setAttribute('stroke-dashoffset', String(703.7 * (running ? 1 - left / total : 0)));
+    $('go').textContent = running ? 'Stop' : 'Start focus';
+    $('early').disabled = !running;
+    if (running && document.activeElement !== $('label') && $('label').value !== (state.label || '')) $('label').value = state.label || '';
+  };
+  setInterval(tick, 250);
+
+  if (db) {
+    db.doc('desktop/state').onSnapshot((s) => { state = s.exists ? s.data() : {}; tick(); });
+    db.collection('sessions').onSnapshot((snap) => {
+      const list = snap.docs.map((d) => d.data()).filter((x) => x.day === today()).sort((a, b) => b.at - a.at);
+      $('count').firstChild.textContent = String(list.length);
+      $('mins').firstChild.textContent = String(list.reduce((n, x) => n + (x.minutes || 0), 0));
+      $('sessions').replaceChildren(...(list.length ? list.map((x) => {
+        const li = document.createElement('li');
+        const t = new Date(x.at);
+        li.innerHTML = '<span class="l"></span><span class="m"></span>';
+        li.querySelector('.l').textContent = x.label;
+        li.querySelector('.m').textContent = `${x.minutes} min · ${pad(t.getHours())}:${pad(t.getMinutes())}`;
+        return li;
+      }) : [Object.assign(document.createElement('li'), { className: 'empty', textContent: 'None yet today.' })]));
+    });
+  }
+
+  $('go').onclick = () => (state.endsAt > Date.now()
+    ? slop.call('stop', {})
+    : slop.call('start', { minutes, label: $('label').value }));
+  $('early').onclick = () => slop.call('finish', {});
+  tick();
+})();
+</script>
+</body>
+</html>

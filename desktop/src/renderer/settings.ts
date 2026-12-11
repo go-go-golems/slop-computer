@@ -17,6 +17,8 @@ let snap: Snapshot;
 let filled = false;
 
 function render(s: Snapshot): void {
+  // The first save picks the port (and saves the rest): show what was saved.
+  const firstRunDone = !!snap && !snap.settings && !!s.settings;
   snap = s;
   const st = s.status;
   const first = !s.settings;
@@ -55,7 +57,7 @@ function render(s: Snapshot): void {
   ($('cli') as HTMLButtonElement).disabled = s.cli.state !== 'missing';
   $('folders').textContent = `Data: ${s.paths.data}\nLog: ${s.paths.log}`;
 
-  if (!filled) fill(s.settings);
+  if (!filled || firstRunDone) fill(s.settings);
   renderDesktop(s.desktop);
 }
 

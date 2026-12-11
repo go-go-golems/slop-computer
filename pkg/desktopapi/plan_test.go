@@ -87,3 +87,33 @@ func TestPlanError(t *testing.T) {
 		t.Fatalf("a loop: %v", err)
 	}
 }
+
+// The focus timer example plans in goja: a timer, a radio menu from a
+// parameter, a dock badge from a runtime signal.
+func TestPlanFocusExample(t *testing.T) {
+	src, err := FolderSource(filepath.Join("..", "..", "apps", "examples", "desktop-focus"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := Plan(context.Background(), src, Options{Platform: "darwin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ir struct {
+		Nodes []struct {
+			ID   string `json:"id"`
+			Kind string `json:"kind"`
+		} `json:"nodes"`
+		Diagnostics []string `json:"diagnostics"`
+	}
+	if err := json.Unmarshal(raw, &ir); err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]int{}
+	for _, n := range ir.Nodes {
+		kinds[n.Kind]++
+	}
+	if kinds["timer"] != 1 || kinds["dock"] != 1 || kinds["tray"] != 1 || kinds["item"] != 7 || len(ir.Diagnostics) != 0 {
+		t.Fatalf("kinds %v, diagnostics %v", kinds, ir.Diagnostics)
+	}
+}

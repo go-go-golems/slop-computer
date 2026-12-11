@@ -5,59 +5,188 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Desktop Notes</title>
 <style>
-  :root { --bg: #f7f6f2; --fg: #1c1e24; --dim: #6b6d74; --line: #d9d7d0; color-scheme: light dark; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #1c1e24; --fg: #eeece6; --dim: #9a9ca3; --line: #3a3c43; } }
-  body { margin: 0; font: 14px/1.5 -apple-system, system-ui, sans-serif; background: var(--bg); color: var(--fg); }
-  main { max-width: 640px; margin: 0 auto; padding: 16px; }
-  textarea { width: 100%; box-sizing: border-box; font: inherit; color: inherit; background: transparent;
-             border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
-  button { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; }
-  li { padding: 6px 0; border-bottom: 1px solid var(--line); list-style: none; white-space: pre-wrap; }
-  li.unread { font-weight: 600; }
-  ul { padding: 0; } .dim { color: var(--dim); font-size: 12px; }
-  body.quick main { padding: 10px; } body.quick #list, body.quick h1 { display: none; }
+  :root {
+    --bg1: #fbf6ee; --bg2: #f3ecff; --glass: rgba(255, 255, 255, .72); --fg: #1d1b22; --dim: #6f6a78; --line: rgba(60, 40, 90, .10);
+    --accent: #e0703a; --accent2: #f2a65a; --ok: #2f9e62;
+    --shadow: 0 1px 1px rgba(40, 20, 60, .04), 0 8px 24px rgba(40, 20, 60, .08);
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg1: #191720; --bg2: #1f1a2c; --glass: rgba(40, 36, 52, .72); --fg: #efecf5; --dim: #a29dae; --line: rgba(255, 255, 255, .08); --shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+  }
+  * { box-sizing: border-box; }
+  html { background: linear-gradient(160deg, var(--bg1) 0%, var(--bg2) 100%) fixed; min-height: 100%; }
+  body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; color: var(--fg); -webkit-font-smoothing: antialiased; }
+  main { max-width: 860px; margin: 0 auto; padding: 30px 28px 44px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+  .logo { width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #f6b765, #e0703a 55%, #c8508a); display: grid; place-items: center; box-shadow: 0 6px 16px rgba(224, 112, 58, .35), inset 0 1px 0 rgba(255, 255, 255, .35); }
+  .logo svg { width: 22px; height: 22px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -.02em; font-weight: 700; }
+  .sub { color: var(--dim); font-size: 12.5px; }
+  .grow { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 500; padding: 6px 12px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); color: var(--dim); white-space: nowrap; backdrop-filter: blur(12px); box-shadow: var(--shadow); }
+  .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px rgba(47, 158, 98, .18); }
+  .pill.busy .dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(224, 112, 58, .2); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .count { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent); }
+  form { background: var(--glass); border: 1px solid var(--line); border-radius: 16px; padding: 14px 14px 10px; box-shadow: var(--shadow); backdrop-filter: blur(16px); }
+  textarea { width: 100%; border: 0; outline: 0; resize: none; font: inherit; font-size: 15.5px; color: inherit; background: transparent; min-height: 58px; }
+  textarea::placeholder { color: var(--dim); opacity: .8; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .hint { color: var(--dim); font-size: 12px; }
+  kbd { font: 11px ui-monospace, SFMono-Regular, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; background: var(--glass); }
+  button { font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--glass); color: inherit; cursor: pointer; }
+  button.primary { background: linear-gradient(135deg, var(--accent2), var(--accent)); border-color: transparent; color: #fff; font-weight: 600; box-shadow: 0 4px 12px rgba(224, 112, 58, .3); }
+  button.link { border: 0; background: transparent; color: var(--dim); padding: 4px 6px; }
+  button.link:hover { color: var(--fg); }
+  .bar { display: flex; align-items: center; margin: 26px 2px 12px; }
+  .bar h2 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .1em; color: var(--dim); margin: 0; font-weight: 600; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  li { --tint: 255, 214, 165; position: relative; border-radius: 14px; padding: 14px 16px 12px; min-height: 96px; display: flex; flex-direction: column; justify-content: space-between;
+       background: linear-gradient(160deg, rgba(var(--tint), .55), rgba(var(--tint), .28)); border: 1px solid rgba(var(--tint), .9); box-shadow: var(--shadow); }
+  li:nth-child(5n+2) { --tint: 196, 224, 255; }
+  li:nth-child(5n+3) { --tint: 214, 240, 205; }
+  li:nth-child(5n+4) { --tint: 236, 214, 255; }
+  li:nth-child(5n+5) { --tint: 255, 210, 220; }
+  @media (prefers-color-scheme: dark) { li { background: linear-gradient(160deg, rgba(var(--tint), .16), rgba(var(--tint), .07)); border-color: rgba(var(--tint), .22); } }
+  li .text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.45; }
+  li.unread .text { font-weight: 650; }
+  li .foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  li .meta { color: var(--dim); font-size: 11.5px; }
+  li .mark { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgba(224, 112, 58, .18); display: none; }
+  li.unread .mark { display: block; }
+  li .open { margin-left: auto; font-size: 12px; opacity: 0; transition: opacity .15s; padding: 2px 4px; }
+  li:hover .open, li .open:focus { opacity: 1; }
+  .empty { grid-column: 1 / -1; color: var(--dim); text-align: center; padding: 30px; border: 1.5px dashed var(--line); border-radius: 14px; }
+  .error { color: #c0392b; font-size: 12px; }
+  /* the quick-note window (#/quick) and a note's own window (#/note/<id>) */
+  body.quick main, body.single main { padding: 14px; }
+  body.quick header, body.quick .bar, body.quick #list, body.single header, body.single .bar, body.single #list, body.single form { display: none; }
+  body.quick main { padding: 10px; }
+  body.quick form { padding: 10px 12px 8px; border-radius: 14px; }
+  body.quick textarea { min-height: 52px; font-size: 16px; }
+  body.quick .hint { display: none; }
+  #single { display: none; }
+  body.single #single { display: block; border-radius: 16px; padding: 18px 20px; background: linear-gradient(160deg, rgba(255, 214, 165, .6), rgba(255, 214, 165, .3)); border: 1px solid rgba(255, 214, 165, .95); box-shadow: var(--shadow); min-height: calc(100vh - 28px); }
+  #single .text { font-size: 19px; line-height: 1.45; white-space: pre-wrap; font-weight: 600; letter-spacing: -.01em; }
+  #single .meta { color: var(--dim); font-size: 12px; margin-top: 12px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Desktop Notes</h1>
-  <form id="add"><textarea id="text" rows="3" placeholder="A note…"></textarea>
-    <p><button>Add</button> <span class="dim" id="status"></span></p></form>
+  <header>
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M6 4h9l3 3v13H6z"/><path d="M9 11h6M9 15h4"/></svg></div>
+    <div>
+      <h1>Notes</h1>
+      <div class="sub"><span class="count" id="unread">0</span> unread · <span id="total">0</span> notes</div>
+    </div>
+    <div class="grow"></div>
+    <span class="pill" id="desk" hidden><span class="dot"></span><span id="status"></span></span>
+  </header>
+
+  <form id="add">
+    <textarea id="text" placeholder="Write a note…" autofocus></textarea>
+    <div class="row">
+      <span class="hint" id="keys"><kbd>⌘</kbd> <kbd>↩</kbd> to add · <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>Y</kbd> anywhere for a quick note</span>
+      <div class="grow"></div>
+      <button class="primary">Add note</button>
+    </div>
+  </form>
+
+  <div class="bar"><h2>Recent</h2><div class="grow"></div><button class="link" id="readall" type="button">Mark all read</button></div>
   <ul id="list"></ul>
+  <p class="error" id="error" hidden></p>
+
+  <section id="single"><div class="text" id="single-text"></div><div class="meta" id="single-meta"></div></section>
 </main>
 <script>
 (async () => {
+  const $ = (id) => document.getElementById(id);
   const route = () => location.hash.replace(/^#/, '') || '/';
-  const quick = () => document.body.classList.toggle('quick', route() === '/quick');
-  addEventListener('hashchange', quick);
-  quick();
+  const ago = (t) => {
+    const s = Math.round((Date.now() - t) / 1000);
+    if (s < 60) return 'just now';
+    if (s < 3600) return `${Math.round(s / 60)} min ago`;
+    if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+    return new Date(t).toLocaleDateString();
+  };
+  let notes = [];
+  const show = () => {
+    const r = route();
+    document.body.classList.toggle('quick', r === '/quick');
+    document.body.classList.toggle('single', r.startsWith('/note/'));
+    if (r.startsWith('/note/')) {
+      const n = notes.find((x) => x.id === r.slice(6));
+      $('single-text').textContent = n ? n.text : '';
+      $('single-meta').textContent = n ? `Written ${ago(n.at)}` : '';
+    }
+  };
+  addEventListener('hashchange', show);
+
   const slop = await claude.use('slop');
   const db = await claude.use('db');
   const desk = await claude.use('desktop'); // null outside Slop Desktop
-  document.getElementById('status').textContent = desk ? 'on the desktop' : '';
+  if (desk) {
+    $('desk').hidden = false;
+    $('status').textContent = 'on the desktop';
+  }
+
+  const render = () => {
+    $('unread').textContent = notes.filter((n) => !n.read).length;
+    $('total').textContent = notes.length;
+    const list = $('list');
+    if (!notes.length) {
+      list.replaceChildren(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'No notes yet. Drop text on the tray icon, or press ⌘⇧Y anywhere.' }));
+      return;
+    }
+    list.replaceChildren(...notes.map((n) => {
+      const li = document.createElement('li');
+      li.className = n.read ? '' : 'unread';
+      li.innerHTML = '<div class="text"></div><div class="foot"><span class="mark"></span><span class="meta"></span></div>';
+      li.querySelector('.text').textContent = n.text;
+      li.querySelector('.meta').textContent = ago(n.at);
+      if (desk && desk.features.includes('windows')) {
+        const b = Object.assign(document.createElement('button'), { className: 'link open', type: 'button', textContent: 'Pop out ↗' });
+        // A window that exists while this page does (live.create.window).
+        b.onclick = () => desk.live.create.window(`note-${n.id}`).page(`/note/${n.id}`).size(380, 220).alwaysOnTop().open();
+        li.querySelector('.foot').append(b);
+      }
+      return li;
+    }));
+  };
+
   if (db) {
     db.collection('notes').onSnapshot((snap) => {
-      const list = document.getElementById('list');
-      list.replaceChildren(...snap.docs
-        .sort((a, b) => (b.data().at ?? 0) - (a.data().at ?? 0))
-        .map((d) => Object.assign(document.createElement('li'), {
-          textContent: d.data().text, className: d.data().read ? '' : 'unread',
-        })));
+      notes = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+      render();
+      show();
+    }, (e) => {
+      $('error').hidden = false;
+      $('error').textContent = `Could not read notes: ${e.code || ''} ${e.message || e}`;
     });
   }
-  document.getElementById('add').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const t = document.getElementById('text');
+  show();
+
+  const add = async () => {
+    const t = $('text');
     if (!t.value.trim()) return;
+    // While saving, the tray says so; the lease ends with this call, or
+    // with the page if it closes first.
     const lease = desk ? await desk.live.lease({ ttl: '30s', label: 'Saving a note' }) : null;
+    $('desk').classList.add('busy');
     try {
       await lease?.tray('notes').status('busy');
       await slop.call('add', { text: t.value });
       t.value = '';
     } finally {
       await lease?.release();
+      $('desk').classList.remove('busy');
     }
-  });
+  };
+  $('add').addEventListener('submit', (e) => { e.preventDefault(); void add(); });
+  $('text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void add(); } });
+  $('readall').addEventListener('click', () => slop.call('markAllRead', {}));
+  setInterval(render, 60_000);
 })();
 </script>
 </body>

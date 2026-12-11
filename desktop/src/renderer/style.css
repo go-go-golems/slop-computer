@@ -42,3 +42,5 @@ code { font-size: 12px; }
 .inst .param { display: grid; grid-template-columns: 160px 1fr auto; gap: 8px; align-items: center; margin: 6px 0; }
 .inst .param input[type=text] { width: 100%; }
 .inst pre { white-space: pre-wrap; font-size: 11px; max-height: 120px; overflow: auto; }
+
+#folders { white-space: pre-line; overflow-wrap: anywhere; }

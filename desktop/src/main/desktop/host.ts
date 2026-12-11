@@ -139,15 +139,18 @@ export class DesktopHost {
   private note(store: string, line: string) {
     const s = this.stat.get(store);
     if (!s) return;
-    s.log = [...s.log, `${new Date().toISOString().slice(11, 19)} ${line}`].slice(-50);
+    s.log = [...s.log, `${new Date().toTimeString().slice(0, 8)} ${line}`].slice(-50);
   }
 
   statuses(): InstStatus[] {
     return this.installations.list().map((i) => ({
       ...(this.stat.get(i.store) ?? {
         store: i.store, app: i.app, title: i.title, snapshot: i.snapshot, features: i.features, level: i.level,
-        state: 'stopped' as const, params: [], log: [], pending: i.pending,
+        state: 'stopped' as const, params: [], log: [],
       }),
+      // from the installation, not the cached status: an update check
+      // marks an installation pending without changing its process state
+      pending: i.pending,
       owners: this.scene.owners(i.store),
     }));
   }
@@ -347,6 +350,9 @@ export class DesktopHost {
   // --- events, live changes, requests ---------------------------------------------------
 
   async dispatch(store: string, id: string, event: string, payload: Record<string, unknown> = {}): Promise<unknown> {
+    // Windows a page or an agent created (live.create.window) are not in
+    // the plan: the desktop file has no handlers for their events.
+    if (id.startsWith('live:')) return null;
     try {
       return await this.proc(store).event(id, event, payload);
     } catch (e) {

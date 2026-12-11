@@ -83,6 +83,8 @@ assert.equal(sess.signedIn, true, JSON.stringify(sess));
 assert.equal(sess.person.email, 'smoke@desktop.local');
 assert.equal(sess.person.role, 'admin');
 step('signed in as the owner, an admin');
+await settings.waitForFunction((p) => document.getElementById('port').value === String(p), port);
+step(`the settings form shows the port the first run chose (${port})`);
 await shot(win, '2-slop-window');
 
 // The live host signs in through the handoff from the main host.

@@ -5,7 +5,7 @@
 // prop patches, and receives events (clicks, presses, drops), parameter
 // changes and requests. Its rt reaches the server with the installation's
 // delegate, and follows the store's desktop/state document with log.wait.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -167,7 +167,8 @@ async function loadState(): Promise<{ body: Record<string, unknown>; rev: number
 
 async function begin(m: StartMsg) {
   start = m;
-  setSourceRoot(m.codeDir);
+  // Stack traces carry real paths (/private/var/… on macOS for /var/…).
+  setSourceRoot(realpathSync(m.codeDir));
   const mod = await import(pathToFileURL(join(m.codeDir, m.entry)).href);
   const p = plan(mod.default, {
     app: m.app, store: m.store, snapshot: m.snapshot, platform: m.platform, features: m.features, files: textFiles(m.codeDir),

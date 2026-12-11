@@ -4,7 +4,7 @@
 // adapters are fakes that record what would be shown.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -144,6 +144,7 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     const created = ((await b('v2', { op: 'create', kind: 'window', id: 'preview', props: { page: '/note/1', size: [400, 300] } }, 2)) as any).result.id;
     assert.equal(created, 'live:view:v2/preview');
     assert.ok(calls.includes('create live:view:v2/preview'));
+    assert.equal(await host.dispatch('notes7', 'live:view:v2/preview', 'focus'), null, 'a created window has no handlers');
     bridge.closeSender(1); // the window of v1 closed: its change and its lease's go
     assert.equal(host.scene.effective('notes7', 'tray:notes/menu/5').label, 'Mark all read');
     assert.equal(host.scene.effective('notes7', 'tray:notes').status, undefined);
@@ -218,6 +219,30 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     const was = JSON.parse(slop('delegate', 'ls')).find((d: any) => d.id === old.delegateId);
     assert.ok(was?.revokedAt, `the old delegate is revoked: ${JSON.stringify(was)}`);
     await host.start('notes7');
+
+    // a new snapshot that asks for more waits, and the status says so
+    const v2 = join(root, 'notes-v2');
+    cpSync(join(repo, 'apps/examples/desktop-notes'), v2, { recursive: true });
+    writeFileSync(join(v2, 'app.json'), readFileSync(join(v2, 'app.json'), 'utf8').replace('"files"]', '"files", "dock"]'));
+    writeFileSync(join(v2, 'desktop.js'), readFileSync(join(v2, 'desktop.js'), 'utf8').replace("  d.window('quick')", "  d.dock().badge(unread);\n  d.window('quick')"));
+    slop('push', v2, '--store', 'notes7');
+    await host.checkUpdates();
+    const pending = host.statuses().find((x) => x.store === 'notes7')!.pending;
+    assert.deepEqual(pending?.features, ['dock', 'drop', 'files', 'notifications', 'shortcuts', 'tray', 'windows']);
+    assert.equal(host.statuses().find((x) => x.store === 'notes7')!.snapshot, 1, 'the running version stays');
+
+    // a desktop file with a mistake: the installation fails with the
+    // diagnostic, located in the app's own file
+    const draft = join(root, 'draft');
+    cpSync(join(repo, 'apps/examples/desktop-notes'), draft, { recursive: true });
+    writeFileSync(join(draft, 'desktop.js'), readFileSync(join(draft, 'desktop.js'), 'utf8').replace('.tooltip(', '.tooltp('));
+    slop('store', 'new', 'draft7');
+    slop('push', draft, '--store', 'draft7');
+    await assert.rejects(host.install('draft7'), /tray has no method 'tooltp'\. Did you mean 'tooltip'\?/);
+    const failed = host.statuses().find((x) => x.store === 'draft7')!;
+    assert.equal(failed.state, 'failed');
+    assert.match(failed.error ?? '', /\nat desktop\.js:\d+:\d+$/, failed.error ?? '');
+    await host.uninstall('draft7');
 
     // a crash of the app process is noticed, and the host restarts it
     (host as any).procs.get('notes7').ch.kill();

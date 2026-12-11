@@ -1154,3 +1154,119 @@ go-go-parc this time since it's go-go-golems work"
   commit), and the smoke test's menu line from a fresh run.
 - The PR body first showed `\`desktop\`` with literal backslashes (escaped
   backticks inside a quoted heredoc); fixed with `gh pr edit --body-file`.
+
+## Step 10: Screenshots for both reports; a second example app; five bugs the screenshots exposed
+
+The user asked for screenshots in both vault reports, then for "cool"
+and "slick" demo apps. Native captures were not possible (below), so the
+shots are each window's own page rendered by Chromium at 2x, framed on a
+gradient. To have something worth showing, the notes page was redesigned
+and a second example, `apps/examples/desktop-focus` (a focus timer in the
+menu bar), was added. Staging realistic scenes surfaced five real bugs,
+all fixed with tests.
+
+### Prompt Context
+
+**User prompts (verbatim):** "did you take screenshots for both
+reports/" · "yes, nice screenshots" · (mid-turn) "you can add more
+screenshots please of cool shit." · "make your demo apps look cool / add
+more if you think that warrants it" · "like, make it look slick
+graphically too" · "sorry i had aerospace enabled again, in case the
+screenshots are weird"
+**Assistant interpretation:** Real screenshots of the apps in both
+reports, of good-looking demo apps, framed for presentation.
+**Commit (code):** see the commit adding this entry.
+
+### What I did
+
+- `apps/examples/desktop-notes/index.html`: redesigned (glass header with
+  live counts, a grid of tinted note cards, a "Pop out ↗" button per note
+  that opens a page-created window, `#/note/<id>` and a compact
+  `#/quick`); the meeting template has real lines. Ids the tests use
+  (`#status`, `#text`, `#list li`, `body.quick`) are unchanged.
+- `apps/examples/desktop-focus/`: actor (start, stop, complete, finish;
+  sessions under `sessions/`), `desktop.js` (a 1 s timer, a tray label
+  counting down, a radio menu from `p.choice`, `p.toggle` for seconds, a
+  `d.runtime` count of today's sessions feeding the menu and the dock
+  badge, a global shortcut, a notification at the end), a template icon
+  drawn with PIL, a dark glass page with a glowing progress ring.
+  Tests: `TestPlanFocusExample` (goja), `web/desktop-api/test/focus.test.ts`.
+- `scripts/01-report-screenshots.mjs`: runs the real app and server in a
+  throwaway profile, stages notes (backdated), focus sessions and a
+  running session, a draft app with a typo, an update asking for `dock`,
+  a backup; captures ten views. `scripts/02-frame-screenshots.py` frames
+  them.
+
+### Why
+
+- **Page renders instead of screen captures:** `screencapture` here
+  returns only the wallpaper and the menu bar's left side, and
+  `CGWindowListCopyWindowInfo` returns windows without names: kitty has
+  no Screen Recording permission (also outside the command sandbox), and
+  granting it requires restarting kitty, which ends the session. The
+  user chose in-app captures.
+- **An emulated viewport per shot** (`Emulation.setDeviceMetricsOverride`
+  with explicit width and height, then `Page.captureScreenshot`): the
+  first shots came out at AeroSpace's tiled sizes (864×2135, 1295×693)
+  and at 1x on this display. With the viewport emulated, every shot has
+  exactly its intended size whatever the window manager does.
+- **Zoom 2 for pages with an app frame:** the device scale override does
+  not reach the cross-origin app iframe (its own renderer process): the
+  shell was sharp and the app content upscaled. `setZoomFactor(2)` in a
+  viewport twice the size renders the iframe natively at 2x.
+
+### What didn't work
+
+- The settings shot showed "Running on port 18470" above a Port field of
+  `18300`: the settings form is filled once, before the first save picks
+  the port; pressing Save afterwards would ask to move the server back.
+  Fixed: the form refills when the first run completes; the smoke test
+  now asserts the field shows the chosen port.
+- The pending update never appeared: `statuses()` returned the cached
+  status, whose `pending` was copied only on process state changes, so
+  an update check marking a version pending was invisible. Fixed: read
+  from the installation each time; `host.test.ts` pushes a v2 asking for
+  `dock` and checks.
+- The Desktop apps card logged `error: live:view:…/note-… focus: no node
+  live:view:…` for every event of a page-created window (and, outside
+  test mode, would have notified "focus failed"): the window adapter
+  dispatches `open`, `focus`, `blur`, `closed` for every window, and the
+  desktop file has no node for runtime windows. Fixed in
+  `DesktopHost.dispatch`; tested.
+- Diagnostics read `at /private/var/folders/…/code/notes-draft@1/desktop.js:17:5`:
+  macOS's `/var` is a link to `/private/var`, stack traces carry the
+  real path, and the app process set its source root to the unresolved
+  one. Fixed with `realpathSync`; `host.test.ts` installs a draft with a
+  typo and checks the error ends in `at desktop.js:N:M`.
+- The settings window printed "Data: … Log: …" on one line (`\n` in a
+  paragraph); `#folders` now has `white-space: pre-line`. Log lines in
+  the Desktop apps card were stamped in UTC; now local time.
+- Framing: `Image.linear_gradient('L').rotate(45)` left diamond-shaped
+  corners in the background, and drawing the hairline with alpha onto
+  the RGBA canvas replaced pixels (a black border). Fixed with a blended
+  diagonal gradient and the line on its own layer.
+- The log window was not captured: its text names the home folder or
+  the host name (the script checks and skips it). The back office's
+  Activity tab names the host too (the CLI delegate is "Slop Desktop CLI
+  on <host>"); the Stores tab is shown instead.
+
+### What I learned
+
+- Pages that would be screenshotted for a report are a cheap end-to-end
+  review: four of the five bugs were visible only as wrong text on
+  screen, with every test passing.
+
+### What warrants a second pair of eyes
+
+- The staged data (backdated notes, seeded sessions, a session moved to
+  14:59 left) is written through the CLI; the reports say the shots are
+  staged.
+
+### Code review instructions
+
+- `desktop/src/main/desktop/host.ts` (`statuses`, `dispatch`),
+  `desktop/src/appproc/main.ts` (`realpathSync`),
+  `desktop/src/renderer/settings.ts` (`firstRunDone`),
+  `apps/examples/desktop-focus/desktop.js`.
+- `node scripts/01-report-screenshots.mjs <dir> && python3
+  scripts/02-frame-screenshots.py <dir> <framed>`.
