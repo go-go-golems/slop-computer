@@ -1131,3 +1131,26 @@ phase 7)").
   `pkg/doc/topics/32-capability-desktop.md`.
 - `cd web/desktop-api && npm test`; `cd desktop && npm test && npm run
   smoke`; `./slop help capability-desktop`.
+
+## Step 9: Vault report (milestone)
+
+A textbook-style project report on the desktop work, with SLOP-015 as its
+subject and a link to the SLOP-014 report, went to the go-go-parc vault:
+`Projects/2026/12/11/PROJECT REPORT - slop v3 - Desktop Apps - A Builder
+Grammar, an App Process and a Live Layer on Slop Desktop - A Technical
+Deep Dive.md`, on branch `report/slop-015-desktop-apps` (from
+`origin/main`), commit `8ac0e453`, pushed to the `manuel-tulip` fork,
+PR https://github.com/go-go-golems/go-go-parc/pull/15.
+
+**User prompt (verbatim):** "also, write a vault report in
+~/code/go-go-golems/go-go-parc about the desktop work so far, and push to
+manuel-tulip and open a PR. […] But not in playback-vault, but really in
+go-go-parc this time since it's go-go-golems work"
+
+- Figures in the report were checked against the code: the golden IR (21
+  nodes, 3 signals, 8 edges, 16 lambdas), `git diff --stat
+  a0145ba4..HEAD` without the ticket and generated bundles (8,579 added
+  lines; my first figure, 8,800, counted an unrelated SLOP-014 docs
+  commit), and the smoke test's menu line from a fresh run.
+- The PR body first showed `\`desktop\`` with literal backslashes (escaped
+  backticks inside a quoted heredoc); fixed with `gh pr edit --body-file`.
