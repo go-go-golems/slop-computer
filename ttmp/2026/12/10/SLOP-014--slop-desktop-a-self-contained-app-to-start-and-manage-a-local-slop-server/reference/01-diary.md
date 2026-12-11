@@ -772,3 +772,128 @@ backups, CLI install, updater (SLOP-014 phases 3-4)"
 - Test environment variables: `SLOP_DESKTOP_USER_DATA`,
   `SLOP_DESKTOP_PORT`, `SLOP_DESKTOP_NO_UPDATES`, `SLOP_BINARY`,
   `SLOP_CREDENTIALS`, `SLOP_CONFIG`.
+
+## Step 6: Phase 5 — packaging, the package smoke test, final validation
+
+I added electron-builder packaging, Make targets, and a way to run the
+same smoke test against the packaged app. The package carries its own
+`slop` per architecture; the smoke test against it passed, including an
+eval program that makes the server re-execute the bundled binary. The
+full Go suite shows only failures unrelated to this branch.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 4.
+**Assistant interpretation:** Finish the remaining phase and validate.
+**Inferred user intent:** An app that can be built and installed.
+**Commit (code):** 9ec2d5e5 — "desktop: packaging with
+electron-builder, make targets, smoke test of the package (SLOP-014
+phase 5)"
+
+### What I did
+
+- Built `slop` for both architectures:
+  `GOARCH=amd64 CC="clang -arch x86_64" go build ...` and `GOARCH=arm64`;
+  `file` → `Mach-O 64-bit executable x86_64` / `arm64`;
+  `arch -x86_64 desktop/resources/bin/x64/slop help desktop-app` runs.
+- `desktop/electron-builder.yml`: dmg + zip, `extraResources` from
+  `resources/bin/${arch}/slop` to `bin/slop`, `mac.binaries` signs it,
+  hardened runtime, `resources/entitlements.mac.plist` (allow-jit,
+  network server/client), AppImage for Linux, GitHub publish.
+- Makefile: `desktop-bin`, `desktop`, `desktop-test`, `desktop-smoke`.
+- `CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dir
+  --arm64`, then `--mac dmg zip --arm64 --publish never`.
+- `test/smoke.mjs`: `SMOKE_APP=<executable>` launches a package;
+  a new step runs `slop --server desktop eval -e 'return 6 * 7'`.
+- Help page: "The app" section; design guide: section 13.
+
+### Why
+
+- Per-architecture packages: a universal Electron app doubles the
+  Electron framework; `${arch}` in `extraResources` gives each package
+  the right `slop` with no `lipo` step.
+- The eval step: eval workers are the server re-executing
+  `os.Executable()`, so it is the one feature that depends on the
+  bundled binary's location and permissions.
+
+### What worked
+
+- Package: `release/mac-arm64/Slop Desktop.app` (340 MB),
+  `Contents/Resources/bin/slop` executable arm64;
+  `Slop Desktop-0.1.0-arm64.dmg` (144,036,868 bytes),
+  `…-arm64-mac.zip` (139,601,584 bytes), `latest-mac.yml`;
+  `Contents/Resources/app-update.yml` names github
+  go-go-golems/slop-computer.
+- Package smoke with `SLOP_BINARY=/nonexistent` (proves the bundled
+  binary is used; the log shows `starting …/Slop Desktop.app/Contents/
+  Resources/bin/slop serve --config …`): all steps ok, including
+  `slop --server desktop eval -e 'return 6 * 7' → 42`.
+- `make desktop-test` → 11 pass, exit 0. `make desktop-smoke` → ok.
+- `golangci-lint run --new-from-rev=1eafe2ff ./...` → `0 issues.`;
+  `gofmt -l cmd pkg` → nothing.
+
+### What didn't work
+
+- My first eval step used `eval -e '6 * 7'` and got `null`: an eval
+  program returns a value with `return` (`slop help cli-reference-guide`
+  examples), so the worker ran but returned nothing. Fixed to
+  `return 6 * 7`.
+- Full `go test -tags sqlite_fts5 ./... -count=1`:
+
+  ```
+  --- FAIL: TestAliasesAreBoundToTheirServer (6.13s)
+  --- FAIL: TestMigrateAliases (0.08s)
+  FAIL github.com/go-go-golems/slop-computer/cmd/slop/cmds
+  --- FAIL: TestPoolClose (0.03s)
+  FAIL github.com/go-go-golems/slop-computer/pkg/jseval
+  ```
+
+  The alias tests are the macOS-only failures from Step 4.
+  `TestPoolClose` passed `-count=5` alone and the whole package passed
+  three runs in a row; `git diff --stat 1eafe2ff -- pkg/jseval` is
+  empty. It is flaky under the full suite's load, not caused here.
+- `codesign -dv` on the package shows `Identifier=Electron`: the ad-hoc
+  signature from Electron's zip. No Developer ID here, so nothing is
+  signed or notarized.
+
+### What I learned
+
+- electron-builder 26 needs no extra step for `${arch}` in
+  `extraResources`; the executable bit survives.
+- On macOS, Squirrel.Mac (behind electron-updater) installs updates
+  only into signed apps, so the update path cannot be exercised
+  locally.
+
+### What was tricky to build
+
+- Proving which binary a package runs. The development fallback
+  (`SLOP_BINARY` or the repository's `./slop`) would have hidden a
+  broken `extraResources` path, so the package smoke sets
+  `SLOP_BINARY=/nonexistent` and checks the log line.
+
+### What warrants a second pair of eyes
+
+- Entitlements: allow-jit is the usual Electron need; the network
+  entitlements matter only if the app is ever sandboxed. Review before
+  the first signed build.
+
+### What should be done in the future
+
+- Signing and notarization in CI (Developer ID, `notarize: true`).
+- Build and smoke the x64 package on an Intel runner.
+- Windows stop path; Linux AppImage smoke.
+- Fix the macOS-only alias tests; look at `TestPoolClose` flakiness.
+
+### Code review instructions
+
+- `desktop/electron-builder.yml`, the Makefile's desktop targets,
+  `desktop/test/smoke.mjs` (`launch`, the eval step).
+- `make desktop-test && make desktop-smoke`; for a package:
+  `make desktop-bin && cd desktop && node build.mjs &&
+  CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dir --arm64
+  && SMOKE_APP="$PWD/release/mac-arm64/Slop Desktop.app/Contents/MacOS/Slop Desktop" SLOP_BINARY=/nonexistent npm run smoke`
+
+### Technical details
+
+- `latest-mac.yml` lists the zip and dmg with sha512 and size; the
+  updater downloads the zip.

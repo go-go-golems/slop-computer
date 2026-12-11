@@ -35,3 +35,11 @@ Phases 3-4 (be610c1c, cb786b09): desktop/ Electron app with supervisor, signed-i
 - /Users/manuel.odendahl/code/go-go-golems/slop-computer/desktop/src/main/index.ts — Electron main process
 - /Users/manuel.odendahl/code/go-go-golems/slop-computer/desktop/src/main/supervisor.ts — server supervision
 - /Users/manuel.odendahl/code/go-go-golems/slop-computer/desktop/test/smoke.mjs — end-to-end smoke test
+
+## 2026-12-11
+
+Phase 5 (9ec2d5e5): electron-builder packaging per architecture, make desktop targets, smoke test of the packaged app (bundled slop, eval). Design guide section 13 records deviations and what is not done (signing, x64/Linux/Windows)
+
+### Related Files
+
+- /Users/manuel.odendahl/code/go-go-golems/slop-computer/desktop/electron-builder.yml — packaging

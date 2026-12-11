@@ -1185,3 +1185,51 @@ git checkout task/SLOP-014-desktop-app
 go run -tags sqlite_fts5 ./cmd/slop help server-configuration
 go test -tags sqlite_fts5 ./pkg/host -run Auth
 ```
+
+## 13. Implementation status (2026-12-11)
+
+Phases 1 to 5 are implemented on branch `task/SLOP-014-desktop-app`
+(commits `b574c57d`, `d1999d2f`, `be610c1c`, `cb786b09`, `9ec2d5e5`).
+The help page `slop help desktop-app` describes the result for users.
+Where the build differs from the sections above:
+
+- **Main-process requests (6.4, 7.2).** The app does not use
+  `net.fetch`. Every request goes to `127.0.0.1` with an explicit `Host`
+  header through Node's `http.request` (`desktop/src/main/net.ts`). This
+  needs no assumption about Chromium's resolver in the main process and
+  runs in plain Node tests.
+- **The launch secret leaves the environment (7.2).** `slop serve`
+  reads `$SLOP_DESKTOP_SECRET` once and unsets it, because eval workers
+  are child processes of the server and would inherit it.
+- **First-run port (6.3).** The first free port from 18300 is chosen,
+  skipping any occupied port, including a developer's own slop server.
+- **Orphans (6.2, D5).** A server whose PID is in the app's own pidfile
+  and that answers on the app's port was started by an earlier run that
+  crashed. It is stopped and started again, since its launch secret is
+  lost. Any other server is "external" and never touched.
+- **Open apps (8.5).** The tray opens the live host in the slop window,
+  not the default browser, because Safari's engine cannot resolve
+  `*.localhost`.
+- **CLI renewal (7.3).** A renewal does not revoke the previous login:
+  `delegate.rm` would also end the agents minted from it.
+- **Packages (9.1).** One package per architecture, each with its own
+  `slop`, instead of a universal binary: a universal Electron app would
+  carry Electron twice.
+
+Validation: `go test` for the changed packages; 11 Node unit tests (three
+against the real binary); `desktop/test/smoke.mjs`, which drives the real
+app through first run, sign-in on the main and live hosts, the CLI login,
+`slop eval` through the stored login, quit, relaunch and re-sign-in. It
+passes for the development build and for the packaged arm64 app.
+`golangci-lint --new-from-rev=1eafe2ff` reports 0 issues.
+
+Not done:
+
+- Signing and notarization need a Developer ID; local builds are
+  unsigned. Automatic updates install only into a signed app on macOS.
+- The x86_64 package is configured (`make desktop`) but was not built
+  or run in this session; its `slop` binary was built and runs under
+  Rosetta.
+- Windows: no clean stop (Node's SIGTERM is a hard kill there).
+- The tray menu and the backup/restore dialogs are not covered by the
+  automated smoke test; backup and restore logic is unit-tested.
