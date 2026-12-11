@@ -151,6 +151,10 @@ export interface KindSpec {
   required?: string[];
 }
 
+/** The file types Slop Desktop's bundle declares (fixed when it is built:
+ * desktop/electron-builder.yml); d.files.associate only routes these. */
+export const FILE_TYPES = ['md', 'txt', 'json', 'csv', 'pdf', 'png', 'jpg', 'eml', 'ics'];
+
 export const FEATURES = ['tray', 'menu', 'windows', 'shortcuts', 'notifications', 'files', 'drop', 'dock', 'timers'];
 
 export const KINDS: Record<string, KindSpec> = {

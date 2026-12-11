@@ -1,4 +1,4 @@
-/* built from web/desktop-api by make desktop-api: do not edit. source sha256:a26d72dc6c8f963860b059403a266eb1e01f56d97a7c97c26617b30fbf20dffc */
+/* built from web/desktop-api by make desktop-api: do not edit. source sha256:cb04e6c765b7cd6c702723e80eda6fd69de9fef405b833cf7aef9a08ea727be7 */
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -268,6 +268,7 @@
       return e.message;
     }
   });
+  var FILE_TYPES = ["md", "txt", "json", "csv", "pdf", "png", "jpg", "eml", "ics"];
   var FEATURES = ["tray", "menu", "windows", "shortcuts", "notifications", "files", "drop", "dock", "timers"];
   var KINDS = {
     tray: {
@@ -871,6 +872,10 @@
             const ext = Array.isArray(s == null ? void 0 : s.ext) ? s.ext : typeof (s == null ? void 0 : s.ext) === "string" ? [s.ext] : null;
             if (!ext || ext.length === 0 || !ext.every((e) => typeof e === "string" && /^[a-z0-9]{1,10}$/.test(e))) {
               throw new DesktopError("invalid_argument", 'files.associate({ext}) needs extensions such as ["md"] (lower case, no dot)', { at });
+            }
+            const unknown = ext.filter((e) => !FILE_TYPES.includes(e));
+            if (unknown.length) {
+              ctx.diagnostics.push(`files.associate: Slop Desktop does not open ${unknown.map((e) => "." + e).join(", ")} files; it opens ${FILE_TYPES.join(", ")} (at ${at})`);
             }
             const rec = create(ctx, "files", `files:${ext.join(",")}`, at);
             rec.props.ext = ext;

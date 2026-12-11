@@ -6,7 +6,7 @@
 //   make build && cd desktop && npm run smoke
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron } from 'playwright-core';
@@ -141,7 +141,7 @@ assert.equal(ins.statuses[0].state, 'running', JSON.stringify(ins.statuses));
 assert.deepEqual(ins.trays.map((x) => [x.key, x.shown]), [['notes tray:notes', true]]);
 assert.equal(ins.shortcuts[0].accel, 'CmdOrCtrl+Shift+Y');
 const menu = ins.trays[0].menu;
-assert.deepEqual([menu[0], menu[1], menu.at(-2), menu.at(-1)], ['Open Notes', 'Quick note…', 'Mark all read (off)', 'Delete all notes']);
+assert.deepEqual([menu[0], menu[1], menu[5], menu[6], menu[8], menu[9]], ['Open Notes', 'Quick note…', 'Mark all read (off)', 'Delete all notes', 'Import…', 'Export…']);
 assert.deepEqual(menu[2], { 'New from template': ['idea', 'meeting'] });
 step(`installed desktop-notes: a tray icon, a global shortcut (registered: ${ins.shortcuts[0].registered}), menu ${JSON.stringify(menu)}`);
 
@@ -149,7 +149,7 @@ cliJSON('call', 'notes', 'add', '{"text":"from the smoke test"}');
 // The badge and the menu item's enabled state may come in separate patches.
 ins = await until('the tray badge and an enabled Mark all read', async () => {
   const i = await inspect();
-  return i.trays[0].title === '1' && i.trays[0].menu.at(-2) === 'Mark all read' ? i : null;
+  return i.trays[0].title === '1' && i.trays[0].menu[5] === 'Mark all read' ? i : null;
 });
 step(`an actor call set desktop/state; the tray shows '${ins.trays[0].title}'`);
 
@@ -212,6 +212,24 @@ step('a live change showed busy on the tray; releasing it restored the plan');
 await dt((t) => t.dispatch('notes', 'tray:notes/menu/5', 'click'));
 ins = await until('the badge to clear', async () => ((await inspect()).trays[0].title === '' ? inspect() : null));
 step('Mark all read (a menu click in the app process) cleared the badge');
+
+// Files: a .md opened with Slop Desktop (macOS open-file) goes to the app
+// that associates md; Import… and Export… use the open and save dialogs.
+const md = join(tmp, 'opened.md');
+writeFileSync(md, 'opened with Slop Desktop');
+await app.evaluate(({ app: a }, p) => a.emit('open-file', { preventDefault() {} }, p), md);
+await until('the opened file as a note', async () => (await inspect()).trays[0].title === '1');
+const notified = await app.evaluate(() => globalThis.slopDesktopTest.answers.notifications.map((n) => n.title));
+assert.ok(notified.includes('Imported 1 note'), JSON.stringify(notified));
+step('a .md file opened with Slop Desktop became a note, and the app notified');
+await app.evaluate((_e, p) => void (globalThis.slopDesktopTest.answers.open = [p]), md);
+await dt((t) => t.dispatch('notes', 'tray:notes/menu/8', 'click'));
+await until('the imported note', async () => (await inspect()).trays[0].title === '2');
+const exported = join(tmp, 'export.md');
+await app.evaluate((_e, p) => void (globalThis.slopDesktopTest.answers.save = p), exported);
+await dt((t) => t.dispatch('notes', 'tray:notes/menu/9', 'click'));
+assert.match(readFileSync(exported, 'utf8'), /- opened with Slop Desktop\n- opened with Slop Desktop\n$/);
+step('Import… read a picked file; Export… wrote the chosen file');
 
 await app.close();
 assert.equal(existsSync(join(ud, 'slop.pid')), false, 'quitting stopped the server');

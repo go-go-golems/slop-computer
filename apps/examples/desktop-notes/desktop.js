@@ -1,6 +1,7 @@
 // Desktop Notes on Slop Desktop (SLOP-015): a tray icon with the unread
 // count, a quick-note window on a global shortcut, notes from templates,
-// recent notes, and text dropped on the tray becoming notes.
+// recent notes, text dropped on the tray becoming notes, .md and .txt
+// files opened with Slop Desktop becoming notes, import and export.
 import { confirm } from './fragments/confirm.js';
 
 export default (d, p) => {
@@ -37,7 +38,25 @@ export default (d, p) => {
         .on('click', (ev, rt) => rt.actor.call('markAllRead', {}))
       .item('Delete all notes')
         .confirm('Delete every note?')
-        .on('click', (ev, rt) => rt.actor.call('deleteAll', {})));
+        .on('click', (ev, rt) => rt.actor.call('deleteAll', {}))
+      .separator()
+      .item('Import…').on('click', async (ev, rt) => {
+        for (const f of await rt.dialog.open({ ext: ['md', 'txt'], multiple: true })) {
+          await rt.actor.call('add', { text: await f.read('utf8') });
+        }
+      })
+      .item('Export…').on('click', async (ev, rt) => {
+        const target = await rt.dialog.save({ name: 'notes.md' });
+        if (!target) return;
+        const docs = await rt.docs.query('notes', { orderBy: 'at' });
+        await target.write(docs.map((doc) => `- ${doc.body.text}`).join('\n') + '\n');
+      }));
+
+  d.files.associate({ ext: ['md', 'txt'], role: 'viewer' })
+    .on('open', async (ev, rt) => {
+      for (const f of ev.files) await rt.actor.call('add', { text: await f.read('utf8') });
+      rt.notify(`Imported ${ev.files.length} note${ev.files.length === 1 ? '' : 's'}`);
+    });
 
   d.window('quick')
     .page('/quick')

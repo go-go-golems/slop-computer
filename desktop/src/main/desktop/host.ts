@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import type { IRNode } from '../../../../web/desktop-api/src/index.ts';
 import { callVerb } from './api.ts';
 import { AppProcess, type Spawn } from './appprocess.ts';
+import { fileItem, type FileTarget, targetsFor } from './files.ts';
 import { type InstallInfo, type Installation, Installations } from './installations.ts';
 import { type Adapter, LiveError, Scene } from './scene.ts';
 
@@ -32,6 +33,10 @@ export interface HostUI {
   notify(inst: Installation, title: string, opts: Record<string, unknown>): void;
   openSettings(): void;
   changed(): void;
+  /** several apps open this file: which one (null: none) */
+  choose(fileName: string, targets: FileTarget[]): Promise<FileTarget | null>;
+  /** no app opens this file: open it the way the system would */
+  openDefault(path: string): Promise<void>;
 }
 
 export interface ParamView {
@@ -380,6 +385,37 @@ export class DesktopHost {
   async stateSet(store: string, name: string, value: unknown): Promise<void> {
     this.inst(store);
     await callVerb(this.o.port, this.installations.secret(store), 'docs.update', { store, path: 'desktop/state', data: { [name]: value } });
+  }
+
+  /** openFiles routes files the system opened with Slop Desktop (or that
+   * were dropped on its dock icon) to the installations that take them. */
+  async openFiles(paths: string[]): Promise<{ path: string; store: string | null }[]> {
+    const running = new Set(this.scene.installed());
+    const insts = this.installations.list().filter((i) => running.has(i.store)).map((i) => ({
+      store: i.store, title: i.title, nodes: this.scene.nodes(i.store), props: (id: string) => this.scene.effective(i.store, id),
+    }));
+    const out: { path: string; store: string | null }[] = [];
+    for (const p of paths) {
+      let item;
+      try {
+        item = fileItem(p);
+      } catch {
+        this.log('warn', `open-file: cannot read ${p}`);
+        continue;
+      }
+      const targets = targetsFor(p, insts);
+      const t = targets.length === 1 ? targets[0] : targets.length > 1 ? await this.o.ui.choose(item.name, targets) : null;
+      if (!t) {
+        if (targets.length === 0) await this.o.ui.openDefault(p);
+        out.push({ path: p, store: null });
+        continue;
+      }
+      this.note(t.store, `opened ${item.name}`);
+      if (t.via === 'files') await this.dispatch(t.store, t.node, 'open', { files: [item] }).catch(() => {});
+      else await this.dispatch(t.store, t.node, 'drop', { target: 'dock', items: [item] }).catch(() => {});
+      out.push({ path: p, store: t.store });
+    }
+    return out;
   }
 
   private fromApp(store: string, op: Record<string, any>) {

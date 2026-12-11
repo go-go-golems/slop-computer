@@ -4,7 +4,7 @@
 // adapters are fakes that record what would be shown.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -15,6 +15,7 @@ import { choosePort } from '../net.ts';
 import { defaults, mainURL, paths } from '../settings.ts';
 import { Supervisor } from '../supervisor.ts';
 import { nodeSpawn } from './appprocess.ts';
+import { fileItem } from './files.ts';
 import { LiveBridge } from './bridge.ts';
 import { DesktopHost, type HostUI } from './host.ts';
 import { Installations } from './installations.ts';
@@ -60,14 +61,18 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     open: async (_i, route) => void ui.push(`open ${route}`),
     window: async (_i, id, action) => void ui.push(`window ${id} ${action}`),
     confirm: async (_i, m) => (ui.push(`confirm ${m}`), confirmAnswer),
-    dialogOpen: async () => [],
-    dialogSave: async () => null,
-    write: async () => {},
+    dialogOpen: async () => picked.map(fileItem),
+    dialogSave: async () => (saveTo ? { path: saveTo } : null),
+    write: async (path, data) => writeFileSync(path, data as string),
     upload: async () => 'asset',
     notify: (_i, title) => void ui.push(`notify ${title}`),
     openSettings: () => {},
     changed: () => {},
+    choose: async (name, targets) => (ui.push(`choose ${name} ${targets.map((t) => t.store).join(',')}`), targets[1] ?? null),
+    openDefault: async (path) => void ui.push(`default ${path}`),
   };
+  let picked: string[] = [];
+  let saveTo = '';
   const installations = new Installations(root, binary, s.port);
   const host = new DesktopHost({
     installations, ui: hostUI, platform: 'darwin', port: s.port,
@@ -76,7 +81,7 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
   });
   try {
     const inst = await host.install('notes7');
-    assert.deepEqual(ui.shift(), 'approve notes7 drop,notifications,shortcuts,tray,windows interact');
+    assert.deepEqual(ui.shift(), 'approve notes7 drop,files,notifications,shortcuts,tray,windows interact');
     assert.equal(inst.url, `http://apps.localhost:${s.port}/desktop/notes7`);
     assert.ok(installations.secret('notes7').length > 20, 'the delegate secret is stored');
     assert.ok(existsSync(join(installations.codeDir(inst), 'icons/tray.png')), 'binary files are written');
@@ -124,7 +129,7 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     // the page's bridge: views and leases own their changes
     const bridge = new LiveBridge(host);
     const b = (view: string, op: Record<string, unknown>, sender = 1) => bridge.handle({ store: 'notes7', view, op }, sender);
-    assert.deepEqual(await b('v1', { op: 'hello' }), { result: { installed: true, features: ['drop', 'notifications', 'shortcuts', 'tray', 'windows'] } });
+    assert.deepEqual(await b('v1', { op: 'hello' }), { result: { installed: true, features: ['drop', 'files', 'notifications', 'shortcuts', 'tray', 'windows'] } });
     assert.deepEqual(await bridge.handle({ store: 'other', view: 'v9', op: { op: 'hello' } }, 1), { result: { installed: false, features: [] } });
     assert.deepEqual(await b('v1', { op: 'set', menu: '#markRead', props: { label: 'Read all' } }), { result: null });
     assert.equal(host.scene.effective('notes7', 'tray:notes/menu/5').label, 'Read all');
@@ -153,6 +158,36 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     assert.ok(existsSync(join(installations.dir('notes7'), 'journal.jsonl')));
     bridge.stop();
     slop('call', 'notes7', 'markAllRead', '{}');
+
+    // files: one app takes .md; .csv goes to the system; dialogs
+    const md = join(root, 'hello.md');
+    writeFileSync(md, '# from a file');
+    const count = () => JSON.parse(slop('docs', 'query', 'notes7', 'notes')).length;
+    const before = count();
+    assert.deepEqual(await host.openFiles([md]), [{ path: md, store: 'notes7' }]);
+    await until('the opened file to be a note', () => count() === before + 1);
+    await until('the import notification', () => ui.includes('notify Imported 1 note'));
+    ui.length = 0;
+    const csv = join(root, 'x.csv');
+    writeFileSync(csv, 'a,b');
+    assert.deepEqual(await host.openFiles([csv]), [{ path: csv, store: null }]);
+    assert.equal(ui.shift(), `default ${csv}`);
+    picked = [md];
+    await host.dispatch('notes7', 'tray:notes/menu/8', 'click'); // Import…
+    assert.equal(count(), before + 2);
+    saveTo = join(root, 'export.md');
+    await host.dispatch('notes7', 'tray:notes/menu/9', 'click'); // Export…
+    assert.match(readFileSync(saveTo, 'utf8'), /^- hello\n.*- # from a file\n/s);
+
+    // two apps take .md: the person chooses (the fake picks the second)
+    slop('store', 'new', 'notes8');
+    slop('push', join(repo, 'apps/examples/desktop-notes'), '--store', 'notes8');
+    await host.install('notes8');
+    ui.length = 0;
+    assert.deepEqual(await host.openFiles([md]), [{ path: md, store: 'notes8' }]);
+    assert.equal(ui.shift(), 'choose hello.md notes7,notes8');
+    await until('a note in notes8', () => JSON.parse(slop('docs', 'query', 'notes8', 'notes')).length === 1);
+    await host.uninstall('notes8');
 
     // a crash of the app process is noticed, and the host restarts it
     (host as any).procs.get('notes7').ch.kill();

@@ -5,7 +5,7 @@
 // the export once and turns the records into the IR: nodes, derived
 // signals, edges and a table of lambdas (the functions stay in memory).
 import { DesktopError, describe, unknownName, where } from './errors.ts';
-import { FEATURES, KINDS, normalizeAccel, parseDuration, type PropType, RENDERED, reserved } from './kinds.ts';
+import { FEATURES, FILE_TYPES, KINDS, normalizeAccel, parseDuration, type PropType, RENDERED, reserved } from './kinds.ts';
 
 // --- records and context ------------------------------------------------------
 
@@ -650,6 +650,10 @@ function filesBuilder(ctx: Ctx) {
           const ext = Array.isArray(s?.ext) ? s.ext : typeof s?.ext === 'string' ? [s.ext] : null;
           if (!ext || ext.length === 0 || !ext.every((e) => typeof e === 'string' && /^[a-z0-9]{1,10}$/.test(e))) {
             throw new DesktopError('invalid_argument', 'files.associate({ext}) needs extensions such as ["md"] (lower case, no dot)', { at });
+          }
+          const unknown = ext.filter((e) => !FILE_TYPES.includes(e));
+          if (unknown.length) {
+            ctx.diagnostics.push(`files.associate: Slop Desktop does not open ${unknown.map((e) => '.' + e).join(', ')} files; it opens ${FILE_TYPES.join(', ')} (at ${at})`);
           }
           const rec = create(ctx, 'files', `files:${ext.join(',')}`, at);
           rec.props.ext = ext;

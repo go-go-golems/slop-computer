@@ -885,3 +885,116 @@ windows (SLOP-015 phase 5)").
   `shell.js`, `web/runtime/src/desktop.ts`.
 - `cd desktop && node --test src/main/desktop/host.test.ts && npm run
   smoke`; `cd web/runtime && pnpm test`.
+
+## Step 7: Phase 6 — files: open-file routing, dialogs, dock drops
+
+Files reach desktop apps three ways now. A file opened with Slop
+Desktop (Open With, or dropped on its dock icon) goes to the
+installation whose `d.files.associate({ext})` names its extension, or
+whose dock `drop` accepts its type; with several, the person picks one;
+with none, the system opens it as usual. `rt.dialog.open` returns
+`PickedFile`s, and `rt.dialog.save` writes the one path the person
+chose. The example app opens `.md`/`.txt` files as notes and gained
+Import… and Export…; the smoke test opens a file through a real
+`open-file` event and runs both dialogs.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 3.
+**Assistant interpretation:** Phase 6 of the plan.
+**Inferred user intent:** desktop apps that work with the person's files.
+**Commit (code):** see the commit adding this entry ("desktop apps open
+files: open-file routing, dialogs, dock drops (SLOP-015 phase 6)").
+
+### What I did
+
+- `web/desktop-api`: `FILE_TYPES` (md, txt, json, csv, pdf, png, jpg,
+  eml, ics) in `kinds.ts`; `files.associate` with another extension
+  adds a diagnostic ("Slop Desktop does not open .docx files; it opens
+  …"). Bundle rebuilt.
+- `desktop/electron-builder.yml`: `fileAssociations` for those types,
+  `role: Viewer`, `rank: Alternate` (offered in Open With, never the
+  default).
+- `desktop/src/main/desktop/files.ts`: `mimeOf`, `fileItem`, `accepts`,
+  `targetsFor(path, installations)` (a `files` node by extension, else a
+  `drop` node targeting `dock` that accepts the type; one per app).
+- `host.ts`: `openFiles(paths)`: one target → `open` (or `drop` with
+  `target: 'dock'`); several → `ui.choose`; none → `ui.openDefault`.
+- `electron.ts`: `choose` (a message box with one button per app),
+  `openDefault` (`shell.openPath`), test answers for both.
+- `index.ts`: `open-file` registered in `will-finish-launching` (so a
+  launch by opening a file is caught); file arguments on Windows and
+  Linux (startup and `second-instance`); files wait in `pendingFiles`
+  until the installations have started.
+- Example: `files` feature, `files.associate({ext: ['md','txt']})`,
+  Import… (`rt.dialog.open`) and Export… (`rt.dialog.save`) after a
+  separator at the end of the tray menu (indexes 8 and 9; earlier item
+  indexes unchanged). Golden IR regenerated; Go tests now expect 6
+  features.
+- Tests: `files.test.ts` (routing, accept patterns, the diagnostic);
+  `host.test.ts` (one app takes `.md`, `.csv` goes to the system,
+  Import… and Export…, two installations → choose); smoke test step.
+
+### Why
+
+- **Rank Alternate**: if Slop Desktop were the default for `.md`, "no
+  app takes this file, open it the usual way" would hand the file back
+  to Slop Desktop.
+- **open-file in `will-finish-launching`**: macOS delivers the file that
+  launched the app before `ready`; a handler added later misses it.
+
+### What worked
+
+- `node --test src/main/desktop/files.test.ts` → 3 pass; `host.test.ts`
+  → pass (3.7 s); desktop `npm test` → 19 pass; `web/desktop-api` → 22
+  pass; `go test ./pkg/desktopapi` and the desktop host tests → ok.
+- Smoke:
+
+  ```
+  - a .md file opened with Slop Desktop became a note, and the app notified
+  - Import… read a picked file; Export… wrote the chosen file
+  smoke: ok
+  ```
+
+### What didn't work
+
+- `host.test.ts` failed once on my own ordering:
+
+  ```
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+    actual: 'notify Imported 1 note',
+    expected: 'default /var/folders/…/x.csv',
+  ```
+
+  The file-open handler notifies; the test now waits for that
+  notification and clears the log before the `.csv` case.
+
+### What I learned
+
+- `app.emit('open-file', {preventDefault() {}}, path)` from Playwright's
+  `app.evaluate` exercises the real handler; there is no other way to
+  make macOS send the event in a test.
+
+### What was tricky to build
+
+- Nothing beyond the ordering above; the app process already turned
+  `files` and `items` with `kind: 'file'` into readable handles.
+
+### What warrants a second pair of eyes
+
+- The file types are fixed at build time; an app that associates other
+  types gets a diagnostic, not an error.
+- The packaged app's `Info.plist` entries were not checked (no
+  `make desktop` run in this step).
+
+### What should be done in the future
+
+- Phase 7: `asTools` for agents, undo by owner from the settings
+  window, the testing kit, the `capability-desktop` help page.
+
+### Code review instructions
+
+- `desktop/src/main/desktop/files.ts`, `openFiles` in `host.ts`, the
+  `open-file` block at the top of `index.ts`.
+- `cd desktop && node --test src/main/desktop/files.test.ts
+  src/main/desktop/host.test.ts && npm run smoke`.

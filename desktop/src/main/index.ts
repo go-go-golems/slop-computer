@@ -3,7 +3,7 @@
 // the settings and log windows over IPC, and installs updates after a
 // backup. The pieces that do not need Electron live in the modules it
 // imports and are tested on their own.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import {
@@ -54,7 +54,35 @@ let lastError = '';
 let desk: Desktop | null = null;
 let updateTimer: NodeJS.Timeout | null = null;
 const testMode = process.env.SLOP_DESKTOP_TEST === '1';
-const testAnswers: TestAnswers = { approve: true, confirm: true, open: [], save: null, notifications: [] };
+const testAnswers: TestAnswers = { approve: true, confirm: true, open: [], save: null, choose: 0, notifications: [], openedDefault: [] };
+let deskReady = false;
+
+// Files the system opens with Slop Desktop (Open With, a drop on the dock
+// icon) wait until the desktop apps run, then go to the app that takes
+// them (SLOP-015).
+const pendingFiles: string[] = [];
+async function flushFiles(): Promise<void> {
+  if (!desk || !deskReady || pendingFiles.length === 0) return;
+  const paths = pendingFiles.splice(0);
+  try {
+    const routed = await desk.host.openFiles(paths);
+    for (const r of routed) log.note(`desktop: ${r.path} → ${r.store ?? 'no app'}`);
+  } catch (err) {
+    log.note(`desktop: opening files: ${(err as Error).message}`);
+  }
+}
+function fileArgs(argv: string[]): string[] {
+  if (process.platform === 'darwin') return []; // macOS sends open-file
+  return argv.slice(1).filter((a) => !a.startsWith('-') && existsSync(a) && statSync(a).isFile());
+}
+app.on('will-finish-launching', () => {
+  app.on('open-file', (e, path) => {
+    e.preventDefault();
+    pendingFiles.push(path);
+    void flushFiles();
+  });
+});
+pendingFiles.push(...fileArgs(process.argv));
 const STORE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 
 const iconDir = join(__dirname, 'icons');
@@ -118,13 +146,19 @@ function startDesktop(): void {
     changed: () => settingsWindow?.webContents.send('state', snapshot()),
     test: testMode ? testAnswers : undefined,
   });
-  void desk.host.startAll();
+  const started = desk;
+  void desk.host.startAll().then(() => {
+    if (desk !== started) return;
+    deskReady = true;
+    void flushFiles();
+  });
   updateTimer = setInterval(() => void desk?.host.checkUpdates(), testMode ? 3000 : 120_000);
 }
 
 const liveOrigin = (port: number) => `http://${hosts(port).live}`;
 
 function stopDesktop(): void {
+  deskReady = false;
   if (updateTimer) clearInterval(updateTimer);
   updateTimer = null;
   desk?.stop();
@@ -506,6 +540,7 @@ if (testMode) {
     live: (store: string, op: Record<string, unknown>, owner: string) => needDesk().host.live(store, op, owner),
     setParam: (store: string, id: string, value: unknown) => needDesk().host.setParam(store, id, value),
     uninstall: (store: string) => needDesk().host.uninstall(store),
+    openFiles: (paths: string[]) => needDesk().host.openFiles(paths),
   };
 }
 
@@ -514,7 +549,12 @@ if (testMode) {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => void openSlop('/'));
+  app.on('second-instance', (_e, argv) => {
+    const files = fileArgs(argv);
+    if (files.length === 0) return void openSlop('/');
+    pendingFiles.push(...files);
+    void flushFiles();
+  });
 
   app.whenReady().then(async () => {
     registerIPC();

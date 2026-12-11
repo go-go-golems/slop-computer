@@ -3,8 +3,8 @@
 // one application menu per process (composed from the focused
 // installation's menus), one dock badge (the sum), file types fixed in the
 // bundle (files nodes only route), tray drops on macOS only.
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { extname, join, basename } from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 
 import {
   app,
@@ -20,6 +20,7 @@ import {
 
 import type { IRNode } from '../../../../../web/desktop-api/src/index.ts';
 import { isSlopURL } from '../../settings.ts';
+import { accepts, fileItem } from '../files.ts';
 import type { Adapter, AdapterEnv } from '../scene.ts';
 
 export interface InstInfo {
@@ -36,22 +37,6 @@ export interface ElectronAdapterOptions {
   preload?: string;
   preloadArgs?: string[];
   log(level: string, text: string): void;
-}
-
-const MIME: Record<string, string> = {
-  '.txt': 'text/plain', '.md': 'text/markdown', '.csv': 'text/csv', '.json': 'application/json', '.html': 'text/html',
-  '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
-  '.webp': 'image/webp', '.eml': 'message/rfc822', '.ics': 'text/calendar', '.zip': 'application/zip',
-};
-export const mimeOf = (p: string) => MIME[extname(p).toLowerCase()] ?? 'application/octet-stream';
-
-export function fileItem(p: string) {
-  return { kind: 'file', name: basename(p), path: p, size: statSync(p).size, type: mimeOf(p) };
-}
-
-function accepts(accept: any, type: string): boolean {
-  const types: string[] = accept?.types ?? ['*/*'];
-  return types.some((t) => t === '*/*' || t === type || (t.endsWith('/*') && type.startsWith(t.slice(0, -1))));
 }
 
 /** menuTemplate builds an Electron menu template from a menu node. */

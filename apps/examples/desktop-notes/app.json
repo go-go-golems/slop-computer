@@ -7,7 +7,7 @@
     "desktop": {
       "entry": "desktop.js",
       "include": ["desktop.js", "fragments/**", "templates/**", "icons/**"],
-      "features": ["tray", "windows", "shortcuts", "notifications", "drop"]
+      "features": ["tray", "windows", "shortcuts", "notifications", "drop", "files"]
     }
   }
 }

@@ -6,6 +6,7 @@
   "platform": "darwin",
   "features": [
     "drop",
+    "files",
     "shortcuts",
     "tray",
     "windows"
@@ -64,7 +65,10 @@
         "tray:notes/menu/3",
         "tray:notes/menu/4",
         "tray:notes/menu/5",
-        "tray:notes/menu/6"
+        "tray:notes/menu/6",
+        "tray:notes/menu/7",
+        "tray:notes/menu/8",
+        "tray:notes/menu/9"
       ],
       "parent": "tray:notes"
     },
@@ -188,6 +192,54 @@
       ]
     },
     {
+      "id": "tray:notes/menu/7",
+      "kind": "separator",
+      "props": {},
+      "parent": "tray:notes/menu"
+    },
+    {
+      "id": "tray:notes/menu/8",
+      "kind": "item",
+      "props": {
+        "label": "Import…"
+      },
+      "on": {
+        "click": [
+          "λ12"
+        ]
+      },
+      "parent": "tray:notes/menu"
+    },
+    {
+      "id": "tray:notes/menu/9",
+      "kind": "item",
+      "props": {
+        "label": "Export…"
+      },
+      "on": {
+        "click": [
+          "λ13"
+        ]
+      },
+      "parent": "tray:notes/menu"
+    },
+    {
+      "id": "files:md,txt",
+      "kind": "files",
+      "props": {
+        "ext": [
+          "md",
+          "txt"
+        ],
+        "role": "viewer"
+      },
+      "on": {
+        "open": [
+          "λ14"
+        ]
+      }
+    },
+    {
       "id": "window:quick",
       "kind": "window",
       "props": {
@@ -218,7 +270,7 @@
       },
       "on": {
         "press": [
-          "λ12"
+          "λ15"
         ]
       }
     },
@@ -240,7 +292,7 @@
       },
       "on": {
         "drop": [
-          "λ13"
+          "λ16"
         ]
       }
     }
@@ -356,6 +408,18 @@
       "use": "handler"
     },
     "λ13": {
+      "phase": "runtime",
+      "use": "handler"
+    },
+    "λ14": {
+      "phase": "runtime",
+      "use": "handler"
+    },
+    "λ15": {
+      "phase": "runtime",
+      "use": "handler"
+    },
+    "λ16": {
       "phase": "runtime",
       "use": "handler"
     }

@@ -14,6 +14,16 @@ extraResources:
   - from: resources/bin/${arch}/slop
     to: bin/slop
 asar: true
+# The file types Slop Desktop opens (SLOP-015): fixed here, because the
+# system reads them from the bundle. Desktop apps route them with
+# d.files.associate({ext}). Rank Alternate: offered in Open With, never
+# the default, so a file no app takes opens in its usual program. Keep in
+# sync with FILE_TYPES in web/desktop-api/src/kinds.ts.
+fileAssociations:
+  - ext: [md, txt, json, csv, pdf, png, jpg, eml, ics]
+    name: Document
+    role: Viewer
+    rank: Alternate
 mac:
   target:
     - target: dmg

@@ -4,11 +4,12 @@
 // drops it when the server stops or moves to another port.
 import { writeFileSync } from 'node:fs';
 
-import { type BrowserWindow, dialog, ipcMain, Notification, utilityProcess } from 'electron';
+import { type BrowserWindow, dialog, ipcMain, Notification, shell, utilityProcess } from 'electron';
 
 import { type Spawn } from './appprocess.ts';
 import { LiveBridge } from './bridge.ts';
-import { electronAdapters, fileItem } from './adapters/electron.ts';
+import { electronAdapters } from './adapters/electron.ts';
+import { fileItem } from './files.ts';
 import { DesktopHost, type HostUI } from './host.ts';
 import { type InstallInfo, Installations } from './installations.ts';
 
@@ -45,7 +46,10 @@ export interface TestAnswers {
   confirm: boolean;
   open: string[];
   save: string | null;
+  /** which of several apps opens a file (an index), or null for none */
+  choose: number | null;
   notifications: { store: string; title: string; body?: string }[];
+  openedDefault: string[];
 }
 
 const FEATURE_TEXT: Record<string, string> = {
@@ -143,6 +147,26 @@ export function createDesktop(o: DesktopOptions) {
     },
     openSettings: () => o.openSettings(),
     changed: () => o.changed(),
+    async choose(name, targets) {
+      if (o.test) return o.test.choose === null ? null : (targets[o.test.choose] ?? null);
+      const r = await dialog.showMessageBox({
+        type: 'question',
+        message: `Open ${name} with`,
+        buttons: [...targets.map((t) => `${t.title} (${t.store})`), 'Cancel'],
+        cancelId: targets.length,
+      });
+      return targets[r.response] ?? null;
+    },
+    async openDefault(path) {
+      // Slop Desktop is never the default for these types (rank Alternate
+      // in the bundle), so the system opens the file elsewhere.
+      if (o.test) {
+        o.test.openedDefault.push(path);
+        return;
+      }
+      const err = await shell.openPath(path);
+      if (err) o.log(`desktop: opening ${path}: ${err}`);
+    },
   };
 
   const host = new DesktopHost({
