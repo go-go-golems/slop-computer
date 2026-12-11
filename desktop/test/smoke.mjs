@@ -5,6 +5,7 @@
 //
 //   make build && cd desktop && npm run smoke
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -22,6 +23,12 @@ const env = {
   SLOP_CONFIG: join(tmp, 'config.yaml'),
 };
 const step = (s) => console.log(`- ${s}`);
+// SMOKE_APP=<path to the packaged app's executable> tests a package
+// (its own bundled slop) instead of the development build.
+const launch = () =>
+  process.env.SMOKE_APP
+    ? electron.launch({ executablePath: process.env.SMOKE_APP, env })
+    : electron.launch({ args: [here], env, cwd: here });
 // SMOKE_SHOTS=<dir> saves screenshots of the windows along the way.
 const shot = async (page, name) => {
   if (process.env.SMOKE_SHOTS) await page.screenshot({ path: join(process.env.SMOKE_SHOTS, `${name}.png`) });
@@ -53,7 +60,7 @@ async function signedIn(page) {
 }
 
 console.log(`profile ${tmp}`);
-let app = await electron.launch({ args: [here], env, cwd: here });
+let app = await launch();
 const settings = await app.firstWindow();
 await settings.waitForLoadState('domcontentloaded');
 assert.match(settings.url(), /settings\.html\?firstRun=1$/);
@@ -100,13 +107,23 @@ assert.match(readFileSync(env.SLOP_CONFIG, 'utf8'), new RegExp(`desktop: http://
 assert.equal(JSON.parse(readFileSync(join(ud, 'desktop.json'), 'utf8')).llmGranted, true);
 step(`CLI login ${login.tokenId} stored, remote desktop named, LLM access granted`);
 
+// The CLI works with that login, and eval runs in a worker process,
+// which the server starts by re-executing its own binary (in a package:
+// Contents/Resources/bin/slop).
+const cli = process.env.SMOKE_APP
+  ? resolve(process.env.SMOKE_APP, '..', '..', 'Resources', 'bin', 'slop')
+  : env.SLOP_BINARY;
+const evalOut = execFileSync(cli, ['--server', 'desktop', 'eval', '-e', 'return 6 * 7'], { env, encoding: 'utf8' });
+assert.match(evalOut, /42/, evalOut);
+step(`slop --server desktop eval -e 'return 6 * 7' → ${evalOut.trim().split('\n').pop()}`);
+
 await app.close();
 assert.equal(existsSync(join(ud, 'slop.pid')), false, 'quitting stopped the server');
 const free = await fetch(`http://127.0.0.1:${port}/healthz`).then(() => false, () => true);
 assert.equal(free, true, 'nothing answers on the port after quit');
 step('quitting stopped the server');
 
-app = await electron.launch({ args: [here], env, cwd: here });
+app = await launch();
 const again = await slopWindow(app);
 await again.waitForLoadState('load');
 const sess2 = await signedIn(again);

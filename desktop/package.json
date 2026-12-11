@@ -5,6 +5,7 @@
   "private": true,
   "type": "module",
   "description": "Slop Desktop: run and manage a local slop server (SLOP-014)",
+  "author": "go-go-golems",
   "main": "dist/main.cjs",
   "scripts": {
     "build": "node build.mjs",

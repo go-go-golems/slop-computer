@@ -24,6 +24,45 @@ signed in, and sets up this CLI for the local server. This page describes the
 parts of slop it relies on. Running the app itself needs nothing from this
 page; read it to understand, debug or script a desktop server.
 
+## The app
+
+Slop Desktop keeps its files in its own folder (macOS:
+`~/Library/Application Support/Slop Desktop/`):
+
+| File | Holds |
+|------|-------|
+| `desktop.json` | Your settings: port, name and email, model backend, data folder |
+| `slop.yaml` | The server configuration, generated from `desktop.json` on every start |
+| `data/` | The server's data directory (unless you chose another) |
+| `logs/slop.log` | The server's output, rotated at 10 MB (three old files kept) |
+| `backups/` | Copies of `data/`, the five newest; updates make one first |
+| `slop.pid` | The running server's PID |
+| `cli-login.json` | When the CLI login expires (no secret) |
+
+The first run asks for a name, an email and the model backend, picks the
+first free port from 18300, and starts the server. **The port then stays**:
+every app keeps its browser storage per origin, and the port is part of
+every origin (`s<label>.sbx.localhost:<port>`). Change it in Settings only
+if you must.
+
+The tray menu shows the server's state and opens Slop, the apps
+(`apps.localhost`) in the same window, the log, the data folder, a backup,
+the settings and "Install slop command", which links `/usr/local/bin/slop`
+to the app's own binary (it asks for an administrator password once, and
+never replaces a `slop` it did not install). Closing the windows keeps the
+server running; quitting the app stops it.
+
+If a slop server the app did not start already answers on the port, the app
+shows it as **attached** and never stops it. A server a previous run of the
+app left behind (its PID in `slop.pid`) is stopped and started again, since
+its launch secret is gone.
+
+Building it from the repository: `make desktop` (slop for arm64 and x86_64,
+then the app with electron-builder; unsigned without a Developer ID),
+`make desktop-test` (type check and unit tests) and `make desktop-smoke`
+(drives the real app). Automatic updates come from the repository's GitHub
+releases and only work in a signed app.
+
 ## Desktop mode
 
 The app writes a `slop.yaml` with a `desktop:` block and every host spelled

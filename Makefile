@@ -1,4 +1,4 @@
-.PHONY: lint fmt-check test test-ci build run-local runtime runtime-test admin conformance blocks blocks-push pinup pinup-push deploy-apps bench sandbox sandbox-test
+.PHONY: lint fmt-check test test-ci build run-local runtime runtime-test admin conformance blocks blocks-push pinup pinup-push deploy-apps bench sandbox sandbox-test desktop-bin desktop desktop-test desktop-smoke
 
 SLOP ?= slop
 
@@ -89,3 +89,23 @@ pinup-push: pinup
 # their mounts, on the server you are logged in to (scripts/deploy-apps.sh).
 deploy-apps: pinup
 	scripts/deploy-apps.sh .
+
+# Slop Desktop (SLOP-014): desktop/ is an Electron app that supervises the
+# slop binary. desktop-bin builds slop for each macOS architecture (cgo:
+# clang targets x86_64 with -arch) into desktop/resources/bin/<arch>/;
+# desktop packages the app (unsigned without a Developer ID). See
+# slop help desktop-app.
+DESKTOP_LDFLAGS := -s -w
+desktop-bin:
+	mkdir -p desktop/resources/bin/arm64 desktop/resources/bin/x64
+	GOWORK=off CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -tags $(TAGS) -ldflags "$(DESKTOP_LDFLAGS)" -o desktop/resources/bin/arm64/slop ./cmd/slop
+	GOWORK=off CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 CC="clang -arch x86_64" go build -trimpath -tags $(TAGS) -ldflags "$(DESKTOP_LDFLAGS)" -o desktop/resources/bin/x64/slop ./cmd/slop
+
+desktop: desktop-bin
+	cd desktop && npm ci --no-audit --no-fund && node node_modules/electron/install.js && node build.mjs && npx electron-builder --config electron-builder.yml --mac --arm64 --x64
+
+desktop-test: build
+	cd desktop && npm ci --no-audit --no-fund && npx tsc -p tsconfig.json && node --test "src/**/*.test.ts"
+
+desktop-smoke: build
+	cd desktop && node node_modules/electron/install.js && npm run smoke
