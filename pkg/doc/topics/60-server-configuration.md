@@ -122,6 +122,7 @@ test: false
 | `admin_emails` | none | These addresses become admin when they sign in |
 | `guests_per_hour` | 30 | New guest identities one client address may create per hour |
 | `local` | `false` | The local sign-in form; never on a reachable server |
+| `desktop.owner_email`, `desktop.owner_name` | none | Desktop mode for Slop Desktop: one owner, signed in with the launch secret in `$SLOP_DESKTOP_SECRET`; not with `local` (see `slop help desktop-app`) |
 | `test` | `false` | Defaults `llm` to `fake` |
 | `oidc.*` | none | The sign-in provider (below). Without `issuer` (and without `local`) nobody can sign in. |
 | `stripe.*` | none | Subscriptions through Stripe Checkout; off without `secret_key_file`. A `sk_live_`/`rk_live_` key is live mode. The webhook is `POST https://<main>/webhooks/stripe`. |

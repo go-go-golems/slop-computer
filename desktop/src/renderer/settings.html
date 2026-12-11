@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'">
+<title>Slop Desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section id="welcome" class="hidden">
+    <h1>Welcome to Slop Desktop</h1>
+    <p class="lead">Slop runs on this computer, for you. Your name and email are
+    only used inside slop; nothing is sent anywhere.</p>
+  </section>
+  <section id="title" class="hidden">
+    <h1>Slop Desktop</h1>
+    <p class="lead" id="version"></p>
+  </section>
+
+  <div class="status" id="status-box">
+    <span class="dot" id="dot"></span>
+    <span id="status-text">…</span>
+  </div>
+  <pre class="msg hidden" id="status-msg"></pre>
+  <div class="row" id="server-actions">
+    <button id="open" class="primary">Open Slop</button>
+    <button id="restart">Restart server</button>
+    <button id="startstop">Stop server</button>
+    <button id="show-log">Show log</button>
+  </div>
+
+  <form id="form">
+    <h2>You</h2>
+    <label for="name">Name</label>
+    <input id="name" type="text" autocomplete="name">
+    <label for="email">Email</label>
+    <input id="email" type="email" required>
+    <div class="hint">Your identity inside slop. The default, me@desktop.local, is fine.</div>
+
+    <h2>Models</h2>
+    <label for="llm">Model backend</label>
+    <select id="llm">
+      <option value="pi">Pi (your models and logins from ~/.pi/agent)</option>
+      <option value="fake">Test model (answers without calling anyone)</option>
+      <option value="off">Off (apps cannot call models)</option>
+    </select>
+    <label for="pi">Pi agent directory</label>
+    <input id="pi" type="text" placeholder="~/.pi/agent">
+
+    <h2>Server</h2>
+    <label for="port">Port</label>
+    <input id="port" type="number" min="1024" max="65535">
+    <div class="hint">Every app keeps its browser storage per port. Changing it
+    moves your mounts to the new port, but apps start over with empty
+    browser storage.</div>
+    <label for="data">Data folder</label>
+    <input id="data" type="text">
+    <div class="hint">Empty: inside Slop Desktop's own folder. A folder from
+    another slop server brings its secret.key with it.</div>
+    <label class="check"><input id="login" type="checkbox"> Open Slop Desktop when you log in</label>
+
+    <div class="row">
+      <button type="submit" class="primary" id="save">Save</button>
+    </div>
+    <p class="note" id="saved"></p>
+  </form>
+
+  <section id="desktop-apps" class="hidden">
+    <h2>Desktop apps</h2>
+    <p class="note">Apps whose app.json declares <code>capabilities.desktop</code> can
+    put icons, windows and shortcuts on this computer. Each acts on its own
+    store only.</p>
+    <div id="installed"></div>
+    <div class="row">
+      <select id="candidates"><option value="">Looking for apps…</option></select>
+      <button id="install">Install</button>
+      <button id="check">Check for updates</button>
+    </div>
+  </section>
+
+  <section id="more" class="hidden">
+    <h2>Backups</h2>
+    <p class="note">A backup copies the data folder with the server stopped. Updates
+    make one first. The five newest are kept.</p>
+    <div class="row">
+      <button id="backup">Back up now</button>
+      <select id="backups"></select>
+      <button id="restore">Restore…</button>
+    </div>
+
+    <h2>Command line</h2>
+    <p class="note" id="cli-state"></p>
+    <div class="row"><button id="cli">Install the slop command</button></div>
+    <p class="note">Then: <code>slop --server desktop whoami</code></p>
+
+    <h2>Folders</h2>
+    <p class="note" id="folders"></p>
+    <div class="row"><button id="open-data">Open data folder</button></div>
+  </section>
+</main>
+<script src="settings.js"></script>
+</body>
+</html>

@@ -139,7 +139,7 @@ func ResolveWith(cfg *cliconfig.Config, server string) (*Client, error) {
 			tok = creds.Servers[k].Token
 		}
 	}
-	return &Client{Server: url, Token: tok, HTTP: &http.Client{Timeout: 10 * time.Minute}}, nil
+	return &Client{Server: url, Token: tok, HTTP: HTTPClient(10 * time.Minute)}, nil
 }
 
 // ServerURL is the server a command talks to (SLOP3-038): server (the
@@ -210,8 +210,19 @@ func FixOf(err error) string {
 	return f
 }
 
-// Post sends JSON to a path and decodes the JSON answer into out.
+// Post sends JSON to a path and decodes the JSON answer into out, with the
+// client's token as a bearer secret.
 func (c *Client) Post(path string, in, out any) error {
+	auth := ""
+	if c.Token != "" {
+		auth = "Bearer " + c.Token
+	}
+	return c.PostAuth(path, auth, in, out)
+}
+
+// PostAuth is Post with an explicit Authorization header ("" sends none):
+// the desktop sign-in's "Desktop <launch secret>" (SLOP-014).
+func (c *Client) PostAuth(path, auth string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -226,8 +237,8 @@ func (c *Client) Post(path string, in, out any) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Slop-Via", "cli")
-	if c.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.Token)
+	if auth != "" {
+		req.Header.Set("Authorization", auth)
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {

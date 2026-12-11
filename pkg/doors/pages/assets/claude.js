@@ -1,4 +1,4 @@
-/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:9906ebdcd06724b7778879ccabb853f31993ac82aaab6b191000b204c1803aaa */
+/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:fea55316f5285c7d9a167fc992ac7fe94ba9594a09dd0e75db4a7d801327ca71 */
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -495,7 +495,7 @@
       if (typeof t !== "string" || !t.trim() || bytes(t) > limits.MaxCommentBytes) throw fail("invalid", `a comment is 1-${limits.MaxCommentBytes} bytes`);
       return t;
     };
-    const call3 = async (method, args) => {
+    const call4 = async (method, args) => {
       await grant.consent("consent_required");
       try {
         return await rpc(method, args);
@@ -505,21 +505,21 @@
     };
     Object.assign(base, {
       async create(o) {
-        const t = await call3("comments.create", { anchor: o?.anchor ?? {}, text: text(o?.text) });
+        const t = await call4("comments.create", { anchor: o?.anchor ?? {}, text: text(o?.text) });
         return freeze({ threadId: t.id, commentId: String(t.comments?.[0]?.id ?? "") });
       },
       async reply(threadId, t) {
-        const c = await call3("comments.reply", { thread: threadId, text: text(t) });
+        const c = await call4("comments.reply", { thread: threadId, text: text(t) });
         return freeze({ commentId: String(c.id) });
       },
       async resolve(threadId, resolved) {
-        await call3("comments.resolve", { thread: threadId, resolved: resolved !== false });
+        await call4("comments.resolve", { thread: threadId, resolved: resolved !== false });
       },
       async delete(threadId) {
-        await call3("comments.resolve", { thread: threadId, resolved: true });
+        await call4("comments.resolve", { thread: threadId, resolved: true });
       },
       async sendToClaude(t) {
-        const r = await call3("comments.sendToClaude", { anchor: t?.anchor, thread: t?.threadId, text: text(t?.text) });
+        const r = await call4("comments.sendToClaude", { anchor: t?.anchor, thread: t?.threadId, text: text(t?.text) });
         return freeze({ threadId: r.thread, commentId: String(r.comment ?? "") });
       },
       canSendToClaude: async () => {
@@ -594,7 +594,7 @@
   });
   function slop(h) {
     const cfg = h.caps.slop ?? {};
-    const call3 = async (action, args, opts) => {
+    const call4 = async (action, args, opts) => {
       const via = opts?.via;
       if (via !== void 0 && via !== "agent") throw fail("invalid_argument", "slop.call: via is 'agent' or absent");
       for (let asked = 0; ; asked++) {
@@ -608,7 +608,7 @@
       }
     };
     const actions = new Proxy({}, {
-      get: (_t, name) => typeof name === "string" && name !== "then" ? (args) => call3(name, args) : void 0
+      get: (_t, name) => typeof name === "string" && name !== "then" ? (args) => call4(name, args) : void 0
     });
     const open = (alias) => freeze({
       doc: (path) => rpc("slop.read", { alias, op: "get", path }),
@@ -618,7 +618,7 @@
     });
     return freeze({
       actions,
-      call: call3,
+      call: call4,
       // open(alias) reads a store bound to this app; list({type, title?}) lists
       // the stores of a type the visitor can open (a "my boards" page), with
       // each one's title read from the document at `title` (e.g. board/meta).
@@ -1257,6 +1257,204 @@
     collection: (path) => collRef(path)
   });
 
+  // src/desktop.ts
+  async function call2(op) {
+    const r = await ask("desktop", { op });
+    if (r?.error) throw fail(String(r.error.code || "error"), String(r.error.message || "Slop Desktop refused"));
+    return r?.result;
+  }
+  var STATUSES = /* @__PURE__ */ new Set(["idle", "busy", "error", "attention"]);
+  function node(target, scope) {
+    const set = (props) => call2({ op: "set", ...target, props, ...scope }).then(() => void 0);
+    return freeze({
+      set,
+      status(s) {
+        if (!STATUSES.has(s)) return Promise.reject(fail("invalid_argument", `status is one of idle, busy, error, attention; got ${JSON.stringify(s)}`));
+        return set({ status: s });
+      },
+      enable: () => set({ enabled: true }),
+      disable: () => set({ enabled: false }),
+      flash: () => call2({ op: "flash", ...target, ...scope }).then(() => void 0)
+    });
+  }
+  function windowOf(id, scope) {
+    const act = (action) => (args) => call2({ op: "window", id, action, args: args ?? {}, ...scope }).then(() => void 0);
+    return freeze({
+      open: act("open"),
+      toggle: act("toggle"),
+      focus: act("focus"),
+      close: act("close"),
+      hide: act("hide"),
+      send: (data) => call2({ op: "window", id, action: "send", args: { data }, ...scope }).then(() => void 0),
+      set: (props) => call2({ op: "set", node: id.includes(":") ? id : `window:${id}`, props, ...scope }).then(() => void 0)
+    });
+  }
+  function tx(ops2) {
+    const n = (target) => {
+      const set = (props) => (ops2.push({ ...target, props }), api3);
+      const api3 = freeze({
+        set,
+        status: (s) => {
+          if (!STATUSES.has(s)) throw fail("invalid_argument", `status is one of idle, busy, error, attention; got ${JSON.stringify(s)}`);
+          return set({ status: s });
+        },
+        enable: () => set({ enabled: true }),
+        disable: () => set({ enabled: false })
+      });
+      return api3;
+    };
+    return freeze({
+      tray: (id) => n({ node: `tray:${id}` }),
+      window: (id) => n({ node: `window:${id}` }),
+      menu: (selector) => n({ menu: selector }),
+      dock: () => n({ node: "dock" })
+    });
+  }
+  var WINDOW_PROPS = {
+    page: (b, route) => b.page = route,
+    title: (b, t) => b.title = t,
+    size: (b, w, h) => b.size = [w, h],
+    position: (b, p) => b.position = p,
+    opacity: (b, o) => b.opacity = o,
+    alwaysOnTop: (b, on2 = true) => b.onTop = on2,
+    frameless: (b) => b.frame = false,
+    resizable: (b, on2 = true) => b.resizable = on2,
+    hideOn: (b, ...events) => b.hideOn = events
+  };
+  function createWindow(id, scope) {
+    const props = {};
+    const b = {};
+    for (const [name, f] of Object.entries(WINDOW_PROPS)) {
+      b[name] = (...a) => (f(props, ...a), b);
+    }
+    b.open = async (args) => {
+      const r = await call2({ op: "create", kind: "window", id, props, args: args ?? {}, ...scope });
+      return windowOf(String(r.id), scope);
+    };
+    return freeze(b);
+  }
+  function live(scope) {
+    return {
+      tray: (id) => node({ node: `tray:${id}` }, scope),
+      window: (id) => windowOf(id, scope),
+      menu: (selector) => node({ menu: selector }, scope),
+      dock: () => node({ node: "dock" }, scope),
+      async batch(fn) {
+        const ops2 = [];
+        fn(tx(ops2));
+        if (ops2.length) await call2({ op: "batch", ops: ops2, ...scope });
+      },
+      notify: (title, opts = {}) => call2({ op: "notify", title: String(title), body: opts.body, silent: opts.silent === true, ...scope }).then(() => void 0),
+      create: freeze({ window: (id) => createWindow(id, scope) })
+    };
+  }
+  async function desktop() {
+    let hello2;
+    try {
+      hello2 = await call2({ op: "hello" });
+    } catch {
+      return null;
+    }
+    return hello2?.installed ? makeDesktop(hello2) : null;
+  }
+  var TOOL_OPS = ["window.open", "window.focus", "window.close", "window.toggle", "window.create", "tray.set", "tray.status", "notify"];
+  function tools(ids, o) {
+    const allow = o.allow ?? ["window.open", "window.focus", "tray.status", "notify"];
+    for (const a of [...allow, ...o.confirm ?? []]) {
+      if (!TOOL_OPS.includes(a)) throw fail("invalid_argument", `asTools: ${a} is not offered to agents; these are: ${TOOL_OPS.join(", ")}`);
+    }
+    const confirm = new Set(o.confirm ?? []);
+    const agent2 = o.as ?? "agent";
+    const scope = (name) => ({ agent: agent2, confirm: confirm.has(name) });
+    const idOf2 = (kind, list) => ({ type: "string", enum: list, description: `the ${kind}'s id` });
+    const out = [];
+    const add = (name, description, properties, required, run) => {
+      if (!allow.includes(name)) return;
+      out.push({
+        name: "desktop_" + name.replace(".", "_"),
+        description,
+        inputSchema: { type: "object", properties, required, additionalProperties: false },
+        execute: async (input) => await call2({ ...run(input ?? {}), ...scope(name) }) ?? { ok: true }
+      });
+    };
+    for (const action of ["open", "focus", "close", "toggle"]) {
+      if (ids.window.length === 0) break;
+      add(
+        `window.${action}`,
+        `${action[0].toUpperCase()}${action.slice(1)} a window of this app: ${ids.window.join(", ")}.`,
+        { id: idOf2("window", ids.window), ...action === "open" ? { args: { type: "object" } } : {} },
+        ["id"],
+        (i) => ({ op: "window", id: String(i.id), action, args: i.args ?? {} })
+      );
+    }
+    add(
+      "window.create",
+      "Open a new window of this app at a route of its page; it closes when you are done or undone.",
+      { id: { type: "string", pattern: "^[A-Za-z][A-Za-z0-9_.-]{0,63}$" }, page: { type: "string", description: "a route, such as /note/42" }, title: { type: "string" } },
+      ["id", "page"],
+      (i) => ({ op: "create", kind: "window", id: String(i.id), props: { page: String(i.page), ...i.title ? { title: String(i.title) } : {} } })
+    );
+    if (ids.tray.length) {
+      add(
+        "tray.set",
+        `Change the label, tooltip or badge of this app's tray icon: ${ids.tray.join(", ")}.`,
+        { id: idOf2("tray", ids.tray), label: { type: ["string", "null"] }, tooltip: { type: ["string", "null"] }, badge: { type: ["number", "string", "null"] } },
+        ["id"],
+        (i) => ({ op: "set", node: `tray:${String(i.id)}`, props: Object.fromEntries(["label", "tooltip", "badge"].filter((k) => k in i).map((k) => [k, i[k]])) })
+      );
+      add(
+        "tray.status",
+        "Show a status on this app's tray icon.",
+        { id: idOf2("tray", ids.tray), status: { type: "string", enum: ["idle", "busy", "error", "attention"] } },
+        ["id", "status"],
+        (i) => ({ op: "set", node: `tray:${String(i.id)}`, props: { status: String(i.status) } })
+      );
+    }
+    add(
+      "notify",
+      "Show a desktop notification.",
+      { title: { type: "string" }, body: { type: "string" } },
+      ["title"],
+      (i) => ({ op: "notify", title: String(i.title), body: i.body === void 0 ? void 0 : String(i.body) })
+    );
+    return out;
+  }
+  function makeDesktop(hello2) {
+    const listeners2 = /* @__PURE__ */ new Set();
+    on("shell:desktop.message", (m) => listeners2.forEach((f) => f(m.data)));
+    return freeze({
+      features: freeze([...hello2.features ?? []]),
+      installed: async () => !!(await call2({ op: "hello" }).catch(() => null))?.installed,
+      plan: () => call2({ op: "plan" }),
+      live: freeze({
+        ...live({}),
+        state: (name) => freeze({
+          get: () => call2({ op: "state.get", name }),
+          set: (value) => call2({ op: "state.set", name, value }).then(() => void 0)
+        }),
+        async lease(o = {}) {
+          const r = await call2({ op: "lease", ttl: o.ttl ?? "60s", label: o.label ?? "" });
+          const scope = { lease: String(r.id) };
+          return freeze({ id: scope.lease, ...live(scope), release: () => call2({ op: "release", ...scope }).then(() => void 0) });
+        },
+        snapshot: () => call2({ op: "snapshot" }),
+        journal: freeze({
+          list: () => call2({ op: "journal" }),
+          undo: (o) => call2({ op: "undo", owner: String(o?.owner ?? "") }).then(() => void 0)
+        })
+      }),
+      /** asTools gives an agent (claude.use("agent")) tools over this app's
+       * desktop objects: allow picks operations, confirm asks the person first,
+       * as names the agent in the journal (agent:<as>). */
+      asTools: (o = {}) => tools(hello2.ids ?? { window: [], tray: [] }, o),
+      /** onMessage receives what desktop.js sends with rt.window(id).send(data). */
+      onMessage(f) {
+        listeners2.add(f);
+        return () => listeners2.delete(f);
+      }
+    });
+  }
+
   // src/room.ts
   var topicRe = /^[a-z][a-z0-9_.-]{0,47}$/;
   var roomRe = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
@@ -1519,7 +1717,7 @@
         answers.set(e.id, a);
         turnOf(e.id, e.created).answer = a;
       }
-      const tools = /* @__PURE__ */ new Map();
+      const tools2 = /* @__PURE__ */ new Map();
       const parts = [];
       for (const e of this.entities()) {
         const p = e.payload;
@@ -1535,11 +1733,11 @@
             });
           }
         } else if (e.kind === "ChatToolCall" || e.kind === "ChatToolResult" || e.kind === "ChatFrontendToolCall") {
-          const call3 = str(p.toolCallId) || e.id;
-          let t = tools.get(call3);
+          const call4 = str(p.toolCallId) || e.id;
+          let t = tools2.get(call4);
           if (!t) {
-            t = { part: { kind: "tool", id: call3, name: "", input: void 0, result: void 0, error: "", status: "", state: "", where: "server", mode: "", executor: null, startedAt: 0, finishedAt: 0 }, created: e.created };
-            tools.set(call3, t);
+            t = { part: { kind: "tool", id: call4, name: "", input: void 0, result: void 0, error: "", status: "", state: "", where: "server", mode: "", executor: null, startedAt: 0, finishedAt: 0 }, created: e.created };
+            tools2.set(call4, t);
             parts.push({ run: str(e.kind === "ChatFrontendToolCall" ? p.parentMessageId : p.messageId), created: e.created, part: t.part });
           }
           mergeTool(t.part, e.kind, p);
@@ -1641,11 +1839,11 @@
       case "ChatToolCallFinished":
         return __privateMethod(this, _Timeline_instances, toolCall_fn).call(this, name, p, ord);
       case "ChatToolResultReady": {
-        const call3 = str(p.toolCallId);
-        if (!call3) return false;
-        return __privateMethod(this, _Timeline_instances, put_fn).call(this, "ChatToolResult", call3 + ":result", {
+        const call4 = str(p.toolCallId);
+        if (!call4) return false;
+        return __privateMethod(this, _Timeline_instances, put_fn).call(this, "ChatToolResult", call4 + ":result", {
           messageId: p.messageId,
-          toolCallId: call3,
+          toolCallId: call4,
           toolName: p.toolName,
           result: p.result,
           status: p.status,
@@ -1653,18 +1851,18 @@
         }, ord);
       }
       case "ChatToolCallProgress": {
-        const call3 = str(p.toolCallId);
-        if (!call3) return false;
-        const cur = { ...__privateMethod(this, _Timeline_instances, get_fn).call(this, "ChatToolCall", call3) ?? {}, toolCallId: call3 };
+        const call4 = str(p.toolCallId);
+        if (!call4) return false;
+        const cur = { ...__privateMethod(this, _Timeline_instances, get_fn).call(this, "ChatToolCall", call4) ?? {}, toolCallId: call4 };
         if (!cur.messageId) cur.messageId = p.messageId;
         cur.state = p.state;
-        return __privateMethod(this, _Timeline_instances, put_fn).call(this, "ChatToolCall", call3, cur, ord);
+        return __privateMethod(this, _Timeline_instances, put_fn).call(this, "ChatToolCall", call4, cur, ord);
       }
       case "ChatFrontendToolCallRequested": {
-        const call3 = str(p.toolCallId);
-        if (!call3) return false;
-        return __privateMethod(this, _Timeline_instances, put_fn).call(this, "ChatFrontendToolCall", call3, {
-          toolCallId: call3,
+        const call4 = str(p.toolCallId);
+        if (!call4) return false;
+        return __privateMethod(this, _Timeline_instances, put_fn).call(this, "ChatFrontendToolCall", call4, {
+          toolCallId: call4,
           toolName: p.toolName,
           parentMessageId: p.messageId,
           mode: p.mode,
@@ -1675,13 +1873,13 @@
         }, ord);
       }
       case "ChatFrontendToolResultReceived": {
-        const call3 = str(p.toolCallId);
-        if (!call3) return false;
-        const cur = { ...__privateMethod(this, _Timeline_instances, get_fn).call(this, "ChatFrontendToolCall", call3) ?? {}, toolCallId: call3 };
+        const call4 = str(p.toolCallId);
+        if (!call4) return false;
+        const cur = { ...__privateMethod(this, _Timeline_instances, get_fn).call(this, "ChatFrontendToolCall", call4) ?? {}, toolCallId: call4 };
         if (p.toolName) cur.toolName = p.toolName;
         if (p.messageId) cur.parentMessageId = p.messageId;
         Object.assign(cur, { result: p.result, status: first(p.status, "success"), error: p.error, executor: p.executor, finishedAtMs: p.atMs });
-        return __privateMethod(this, _Timeline_instances, put_fn).call(this, "ChatFrontendToolCall", call3, cur, ord);
+        return __privateMethod(this, _Timeline_instances, put_fn).call(this, "ChatFrontendToolCall", call4, cur, ord);
       }
       default:
         return false;
@@ -1758,15 +1956,15 @@
   };
   // plugins/toolcall.go: toolCallFieldsFromCanonical + mergeToolCallFields
   toolCall_fn = function(name, p, ord) {
-    const call3 = str(p.toolCallId);
+    const call4 = str(p.toolCallId);
     const status = first(
       p.status,
       { ChatToolCallStarted: "pending", ChatToolArgumentsPatch: "streaming_args", ChatToolCallRequested: "pending", ChatToolExecutionStarted: "executing", ChatToolCallFinished: "completed" }[name]
     );
     const input = name === "ChatToolArgumentsPatch" ? str(p.arguments) : name === "ChatToolCallFinished" ? "" : str(p.input);
-    const e = { ...__privateMethod(this, _Timeline_instances, get_fn).call(this, "ChatToolCall", call3) ?? {} };
+    const e = { ...__privateMethod(this, _Timeline_instances, get_fn).call(this, "ChatToolCall", call4) ?? {} };
     if (p.messageId) e.messageId = p.messageId;
-    if (call3) e.toolCallId = call3;
+    if (call4) e.toolCallId = call4;
     if (p.toolName) e.toolName = p.toolName;
     if (input) e.input = status === "streaming_args" ? str(e.input) + input : input;
     e.executing = name === "ChatToolCallFinished" || name === "ChatToolArgumentsPatch" ? false : !!p.executing;
@@ -1781,7 +1979,7 @@
       e.finishedAtMs = p.atMs;
       e.state = "";
     }
-    return __privateMethod(this, _Timeline_instances, put_fn).call(this, "ChatToolCall", call3, e, ord);
+    return __privateMethod(this, _Timeline_instances, put_fn).call(this, "ChatToolCall", call4, e, ord);
   };
   function toAnswer(p, id) {
     const u = p.usage ?? {};
@@ -2195,7 +2393,7 @@
   var fetchVia = ((input, init) => request(String(input), init));
   var _grant, _tools2, _core, _chat, _closed2, _run, _listeners2, _Session_instances2, start_fn2, derive_fn2, abort_fn;
   var Session2 = class {
-    constructor(info, tools, fresh, grant) {
+    constructor(info, tools2, fresh, grant) {
       __privateAdd(this, _Session_instances2);
       __publicField(this, "id");
       __publicField(this, "key");
@@ -2214,7 +2412,7 @@
       this.fresh = fresh;
       this.key = info.labels?.key ?? "";
       this.info = info;
-      __privateSet(this, _tools2, tools.map((tool) => ({ ...tool, execute: async (input, ctx) => {
+      __privateSet(this, _tools2, tools2.map((tool) => ({ ...tool, execute: async (input, ctx) => {
         const value = await tool.execute(input, ctx);
         if (ctx.signal.aborted) throw fail("cancelled", "the tool was stopped");
         const result = await prepareToolResult(value);
@@ -2336,16 +2534,16 @@
   _listeners2 = new WeakMap();
   _Session_instances2 = new WeakSet();
   start_fn2 = async function(run, prompt, context, images) {
-    const live = () => !run.settled && !run.aborted;
+    const live2 = () => !run.settled && !run.aborted;
     try {
       await __privateGet(this, _grant).consent();
-      if (!live()) return;
+      if (!live2()) return;
       const chat = await Promise.race([__privateGet(this, _core), run.cancelled.then(() => null)]);
-      if (!chat || !live()) return;
+      if (!chat || !live2()) return;
       if (__privateGet(this, _tools2).length) await chat.tools(__privateGet(this, _tools2));
-      if (!live()) return;
+      if (!live2()) return;
       const prepared = await Promise.race([Promise.all(images.map(prepareImage)), run.cancelled.then(() => null)]);
-      if (!prepared || !live()) return;
+      if (!prepared || !live2()) return;
       run.stage = "posting";
       run.id = await chat.send(prompt, clean2({ context, images: prepared.length ? prepared : void 0 }));
       run.stage = "running";
@@ -2395,8 +2593,8 @@
       /** Resumes the session with this key, or creates it with these settings. */
       async open(key, o = {}) {
         if (typeof key !== "string" || !key || key.length > 200) throw fail("invalid_request", "a session key is a string of 1 to 200 characters");
-        const tools = o.tools ?? [];
-        for (const t of tools) if (!t || typeof t.name !== "string" || typeof t.execute !== "function") throw fail("invalid_request", "a tool is {name, description, inputSchema, execute}");
+        const tools2 = o.tools ?? [];
+        for (const t of tools2) if (!t || typeof t.name !== "string" || typeof t.execute !== "function") throw fail("invalid_request", "a tool is {name, description, inputSchema, execute}");
         const find = async () => (await api2("GET", "/sessions?label=" + encodeURIComponent("key:" + key))).sessions?.[0] ?? null;
         let info = await find();
         let fresh = false;
@@ -2412,7 +2610,7 @@
             if (e?.code !== "session_exists" || !(info = await find())) throw e;
           }
         }
-        return new Session2(info, tools, fresh, grant);
+        return new Session2(info, tools2, fresh, grant);
       },
       /** The person's sessions in this app. */
       async list() {
@@ -2464,16 +2662,16 @@
     session_expired: "session_expired",
     image_rejected: "image_rejected"
   };
-  async function call2(images, grant, input, o = {}) {
+  async function call3(images, grant, input, o = {}) {
     const prompt = checkInput(input);
-    const tools = o.tools ?? [];
-    if (tools.length > 16) throw fail("tools_unavailable", "at most 16 tools");
-    for (const t of tools) if (!t || typeof t.name !== "string" || typeof t.execute !== "function") throw fail("invalid_request", "a tool is {name, description, execute}");
+    const tools2 = o.tools ?? [];
+    if (tools2.length > 16) throw fail("tools_unavailable", "at most 16 tools");
+    for (const t of tools2) if (!t || typeof t.name !== "string" || typeof t.execute !== "function") throw fail("invalid_request", "a tool is {name, description, execute}");
     const list = o.images ? o.images instanceof Blob ? [o.images] : Array.from(o.images) : [];
     if (list.length && !images) throw fail("images_unavailable", "declare sample: {images: true} to send images");
     if (o.signal?.aborted) throw fail("cancelled", "the call was aborted");
     const tier = o.modelTier && o.modelTier !== "inherit" ? o.modelTier : "default";
-    const useCache = o.cache !== false && !tools.length && !list.length && !o.onText;
+    const useCache = o.cache !== false && !tools2.length && !list.length && !o.onText;
     const ttl = typeof o.cache === "object" && o.cache.gcTime ? o.cache.gcTime : 5 * 6e4;
     const key = canon({ prompt, tier, model: o.model ?? null, effort: o.effort ?? null });
     if (useCache && !(typeof o.cache === "object" && o.cache.refresh)) {
@@ -2486,7 +2684,7 @@
       modelTier: tier,
       model: o.model,
       effort: o.effort,
-      tools: tools.map((t) => ({ name: t.name, description: String(t.description ?? ""), inputSchema: t.inputSchema })),
+      tools: tools2.map((t) => ({ name: t.name, description: String(t.description ?? ""), inputSchema: t.inputSchema })),
       images: list.length ? await Promise.all(list.map(prepareImage)) : void 0
     };
     const ctrl = new AbortController();
@@ -2533,7 +2731,7 @@
               o.onText?.({ text: ev.text, delta: ev.delta });
               break;
             case "tool":
-              void runTool(callId, tools, ev, ctrl.signal);
+              void runTool(callId, tools2, ev, ctrl.signal);
               break;
             case "result": {
               const res = freeze({
@@ -2559,8 +2757,8 @@
       o.signal?.removeEventListener("abort", onAbort);
     }
   }
-  async function runTool(callId, tools, ev, signal) {
-    const t = tools.find((x) => x.name === ev.name);
+  async function runTool(callId, tools2, ev, signal) {
+    const t = tools2.find((x) => x.name === ev.name);
     let value, isError = false;
     try {
       if (!t) throw new Error("no tool " + ev.name);
@@ -2602,9 +2800,9 @@
   }
   function sample(h, grant) {
     const images = !!h.caps.sample?.images;
-    const fn = (input, o) => call2(images, grant, input, o);
+    const fn = (input, o) => call3(images, grant, input, o);
     return Object.freeze(Object.assign(fn, {
-      json: async (input, o) => parseJSON((await call2(images, grant, input, o)).text),
+      json: async (input, o) => parseJSON((await call3(images, grant, input, o)).text),
       limits: async () => {
         try {
           return freeze(await rpc("sample.limits"));
@@ -2744,6 +2942,8 @@
         return agent(grantFor(name));
       case "slop":
         return slop(h);
+      case "desktop":
+        return desktop();
     }
     return null;
   }

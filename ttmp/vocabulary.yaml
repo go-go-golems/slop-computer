@@ -73,6 +73,8 @@ topics:
       description: People, guests, sessions, delegates and claims
     - slug: images
       description: Image input, processing, storage and multimodal output
+    - slug: desktop
+      description: 'Desktop packaging: the local app shell, tray, process supervision'
 docTypes:
     - slug: design-doc
       description: Structured rationale and architecture notes

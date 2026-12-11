@@ -21,7 +21,19 @@ make build           # ./slop, server and CLI (cgo: SQLite)
 
 `slop.localhost:18300` is the main host (back office, sign-in, API),
 `apps.localhost:18300` the live host (apps in the shell),
-`site.localhost:18300` the static host.
+`site.localhost:18300` the static host. Open them in a Chromium-based
+browser: Safari does not resolve `*.localhost` names on macOS. The CLI
+connects them to 127.0.0.1 itself.
+
+**Slop Desktop** (`desktop/`) runs the same server as a desktop app, with a
+window, a tray menu, backups and a CLI login (`slop help desktop-app`):
+
+```sh
+make build && cd desktop && npm ci && npm start   # from source
+make desktop          # packages: dmg and zip per macOS architecture
+make desktop-test     # type check and unit tests
+make desktop-smoke    # drives the real app end to end
+```
 
 **Documentation is in the binary:** `slop help` (start with `slop help slop-overview`;
 `slop help --all` lists every page). The pages are `pkg/doc/`. Production: `slop help server-configuration`.
@@ -37,6 +49,7 @@ make build           # ./slop, server and CLI (cgo: SQLite)
 | `apps/upstream/` | Claude Blocks and Pinup: unmodified claude.ai artifacts with their build steps (`make blocks pinup`) |
 | `web/runtime` | the page runtime (`window.claude`), built into `pkg/doors/pages/assets/claude.js`; `conformance/` checks it in a browser (`make conformance`) |
 | `web/admin` | the back office, built into `pkg/doors/office/admin/` (`/admin`) and `apps/backoffice/` (`make admin`) |
+| `desktop/` | Slop Desktop: an Electron app that supervises `slop serve`, signs its window in and sets up the CLI (`desktop/README.md`) |
 | `pkg/doc/` | the help pages `slop help` shows: building, deploying, every capability, actors, verbs, operations |
 | `doc/` | the v3 design (`doc/design/slop-v3.md`) and the claude.ai artifact guides slop's runtime is checked against (`doc/claude-apis/`) |
 | `scripts/` | `deploy-apps.sh`: every app and example with its mounts (`make deploy-apps`) |

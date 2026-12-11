@@ -1,0 +1,14 @@
+{
+  "title": "Desktop Notes",
+  "page": "index.html",
+  "actor": "actor.js",
+  "capabilities": {
+    "db": { "rules": [{ "path": "notes", "read": "view", "write": "admin" }] },
+    "desktop": {
+      "entry": "desktop.js",
+      "include": ["desktop.js", "fragments/**", "templates/**", "icons/**"],
+      "features": ["tray", "windows", "shortcuts", "notifications", "drop", "files"],
+      "level": "admin"
+    }
+  }
+}
