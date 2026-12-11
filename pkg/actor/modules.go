@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,6 +44,12 @@ func (a *Actor) module(name string) goja.Value {
 		return a.logModule()
 	case "stores":
 		return a.storesModule()
+	case "desktop":
+		// Slop Desktop's store state (SLOP-015): documents under
+		// desktop/state/ that the desktop host follows.
+		if a.run.Manifest != nil && a.run.Manifest.Caps.Desktop != nil {
+			return a.desktopModule()
+		}
 	// Policy capabilities: use() runs before any visitor exists, so it is
 	// null only when the app does not declare the capability or the policy
 	// allows it for no audience; each call checks the turn's visitor.
@@ -968,3 +975,46 @@ func (a *Actor) secretsModule() goja.Value {
 // absent reports a missing optional argument: goja passes nil for an
 // argument the caller left out, which IsUndefined does not catch.
 func absent(v goja.Value) bool { return v == nil || goja.IsUndefined(v) || goja.IsNull(v) }
+
+// --- desktop: store state for Slop Desktop -------------------------------
+
+var desktopStateName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,63}$`)
+
+// desktopStateDoc holds an app's desktop state, one field per name.
+const desktopStateDoc = "desktop/state"
+
+// desktopModule is use('desktop'): state(name) reads and writes the field
+// name of the document desktop/state, which d.state(name) in the app's
+// desktop file follows (SLOP-015). It talks to no desktop.
+func (a *Actor) desktopModule() goja.Value {
+	o := a.vm.NewObject()
+	_ = o.Set("state", func(name string) goja.Value {
+		if !desktopStateName.MatchString(name) {
+			a.throw(fail("invalid_argument", "desktop.state(name): %q is not a state name (a letter, then letters, digits, _ . -)", name))
+		}
+		path := a.ownPath(desktopStateDoc)
+		st := a.vm.NewObject()
+		_ = st.Set("get", func() goja.Value {
+			doc, err := a.turn().t.GetDoc(path)
+			if err != nil {
+				return goja.Null()
+			}
+			if v, ok := doc.Body[name]; ok {
+				return a.toJS(v)
+			}
+			return goja.Null()
+		})
+		_ = st.Set("set", func(v goja.Value) goja.Value {
+			body := map[string]any{}
+			if doc, err := a.turn().t.GetDoc(path); err == nil && doc.Body != nil {
+				body = doc.Body
+			}
+			body[name] = a.fromJS(v)
+			ver, err := a.turn().t.SetDoc(path, body, 0)
+			a.check(err)
+			return a.vm.ToValue(ver)
+		})
+		return st
+	})
+	return o
+}

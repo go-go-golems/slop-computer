@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Desktop Notes</title>
+<style>
+  :root { --bg: #f7f6f2; --fg: #1c1e24; --dim: #6b6d74; --line: #d9d7d0; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1c1e24; --fg: #eeece6; --dim: #9a9ca3; --line: #3a3c43; } }
+  body { margin: 0; font: 14px/1.5 -apple-system, system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  textarea { width: 100%; box-sizing: border-box; font: inherit; color: inherit; background: transparent;
+             border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+  button { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; }
+  li { padding: 6px 0; border-bottom: 1px solid var(--line); list-style: none; white-space: pre-wrap; }
+  li.unread { font-weight: 600; }
+  ul { padding: 0; } .dim { color: var(--dim); font-size: 12px; }
+  body.quick main { padding: 10px; } body.quick #list, body.quick h1 { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Desktop Notes</h1>
+  <form id="add"><textarea id="text" rows="3" placeholder="A note…"></textarea>
+    <p><button>Add</button> <span class="dim" id="status"></span></p></form>
+  <ul id="list"></ul>
+</main>
+<script>
+(async () => {
+  const route = () => location.hash.replace(/^#/, '') || '/';
+  const quick = () => document.body.classList.toggle('quick', route() === '/quick');
+  addEventListener('hashchange', quick);
+  quick();
+  const slop = await claude.use('slop');
+  const db = await claude.use('db');
+  const desk = await claude.use('desktop'); // null outside Slop Desktop
+  document.getElementById('status').textContent = desk ? 'on the desktop' : '';
+  if (db) {
+    db.collection('notes').onSnapshot((snap) => {
+      const list = document.getElementById('list');
+      list.replaceChildren(...snap.docs
+        .sort((a, b) => (b.data().at ?? 0) - (a.data().at ?? 0))
+        .map((d) => Object.assign(document.createElement('li'), {
+          textContent: d.data().text, className: d.data().read ? '' : 'unread',
+        })));
+    });
+  }
+  document.getElementById('add').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const t = document.getElementById('text');
+    if (!t.value.trim()) return;
+    const lease = desk ? await desk.live.lease({ ttl: '30s', label: 'Saving a note' }) : null;
+    try {
+      lease?.tray('notes').status('busy');
+      await slop.call('add', { text: t.value });
+      t.value = '';
+    } finally {
+      await lease?.release();
+    }
+  });
+})();
+</script>
+</body>
+</html>

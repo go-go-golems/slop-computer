@@ -46,7 +46,7 @@ func Verbs(e *Env) []*verbs.Verb {
 		accessVerbs(actorEnv{k, a}, table), actorVerbs(actorEnv{k, a}), billingVerbs(billingEnv{k, cfg, service}),
 		confirmVerbs(confirmEnv{confirm, cfg}), dataVerbs(k), docsVerbs(k), evalVerbs(evalEnv{table, cfg, pool}),
 		filesVerbs(filesEnv{k, a}), mountVerbs(mountEnv{k, cfg, a}), peopleVerbs(people),
-		policyVerbs(policyEnv{k, cfg, a}), previewVerbs(previewEnv{k, cfg}), storeVerbs(k), appVerbs(appVerbsEnv{k, table, appverbs.NewCache(64), a}),
+		policyVerbs(policyEnv{k, cfg, a}), previewVerbs(previewEnv{k, cfg}), storeVerbs(k), appVerbs(appVerbsEnv{k, table, appverbs.NewCache(64), a}), appDesktopVerbs(appVerbsEnv{k, table, appverbs.NewCache(64), a}),
 	}
 	var vs []*verbs.Verb
 	for _, g := range groups {

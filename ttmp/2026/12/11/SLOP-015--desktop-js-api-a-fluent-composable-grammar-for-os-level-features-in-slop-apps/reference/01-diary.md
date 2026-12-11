@@ -414,3 +414,163 @@ builder, engine and testing kit (SLOP-015 phase 1)").
 
 - Value refs in props: `{"$state"}`, `{"$local"}`, `{"$param"}`,
   `{"$sig"}`, `{"$instance": λ}`, `{"$dynamic": λ}`.
+
+## Step 4: Phase 2 — the capability, the verb, the CLI, the actor module
+
+Phase 2 puts the desktop capability into slop itself: `capabilities.desktop`
+is parsed and validated on push, the `desktop` policy cell exists, a page
+view on a desktop server can be granted the capability, the verb
+`app.desktop` hands out the desktop files, `slop desktop plan` evaluates
+them in goja, and actors get `use('desktop')`. An example app,
+`apps/examples/desktop-notes`, exercises all of it. The IR goja computes
+for the example equals the IR Node computes, checked against one golden
+file from both sides.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 3.
+**Assistant interpretation:** Phase 2 of the plan.
+**Inferred user intent:** The server and CLI half of the capability.
+**Commit (code):** see the commit adding this entry ("desktop capability:
+manifest, policy, grant, app.desktop, slop desktop plan, use('desktop')
+(SLOP-015 phase 2)").
+
+### What I did
+
+- `pkg/rt/manifest.go`: `desktop` in `ContractCaps`; `Caps.Desktop`
+  (`entry`, `include`, `features`, `level`); `parseDesktop` with
+  defaults (`desktop.js`, `[entry]`, `interact`) and errors;
+  `DesktopFeatures`.
+- `pkg/policy/policy.go`: `desktop` in `PolicyCaps` (default off);
+  `pkg/commands/policy.go`: the row appears for apps that declare it.
+- `pkg/rt/views.go`: `View.Desktop`; `pkg/doors/pages/views.go`:
+  `openView` sets it from `s.Cfg.DesktopMode()`, and `grantedCaps`
+  grants `desktop` (with its features) when the server is in desktop
+  mode, the viewer's audience is admin, the policy cell is on and the
+  app declares it.
+- `pkg/commands/appdesktop.go`: the verb `app.desktop` (store, have),
+  reading the snapshot's files that `include` matches; non-UTF-8 files
+  in base64 (`encoding: "base64"`).
+- `pkg/desktopapi/desktopapi.go`: the embedded library, `Fetch`,
+  `FolderSource`, `Plan` (each code file through `tscompile.Compile`
+  with the `Actor` profile, a `goja_nodejs/require` loader over the
+  compiled files, the library's `SlopDesktop.plan`, a timeout, and
+  `*Error` for a thrown `DesktopError`).
+- `cmd/slop/cmds/desktop.go`: `slop desktop plan [store] [--folder]
+  [--platform] [--summary]`.
+- `pkg/actor/modules.go`: `use('desktop')` → `state(name).get/set`.
+- `apps/examples/desktop-notes/`: `app.json`, `actor.js` (add,
+  markAllRead, deleteAll; recounts unread into desktop state),
+  `desktop.js` (tray with badge and tooltip from state, template
+  submenu from a build lambda, a dynamic Recent submenu, a confirm
+  fragment, a quick window with an opacity slider, a global shortcut
+  from `p.shortcut`, a drop target on the tray), `index.html`,
+  `fragments/confirm.js`, `templates/`, `icons/`.
+- Tests: `pkg/host/desktop_test.go` (app.desktop, actor state, the grant
+  across four cases, manifest errors), `pkg/desktopapi/plan_test.go`
+  (golden parity, error shape, a loop interrupted),
+  `web/desktop-api/test/parity.test.ts` (writes and checks the golden).
+
+### Why
+
+- **One document for state** (`desktop/state`, one field per name)
+  instead of the design's `desktop/state/<name>`: see "What didn't work".
+  It also means the host follows exactly one document.
+- **Base64 for binary files**: the tray icon is a PNG in the app's tree,
+  and the installation's delegate cannot read the app's own store
+  (`files.cat`), so `app.desktop` carries it.
+- **Golden file checked from both sides** instead of running Node from Go
+  tests: the Go suite does not depend on Node, and any drift between
+  the evaluators fails one side or the other.
+
+### What worked
+
+- `./slop desktop plan --folder apps/examples/desktop-notes --summary`:
+
+  ```
+  desktop-notes@0: 17 nodes, 3 signals, 8 edges, 13 lambdas; features:
+    drop, shortcuts, tray, windows
+    tray       tray:notes            badge icon tooltip
+    menu       tray:notes/menu/3     dynamic label
+    item       tray:notes/menu/6     label  on: click
+    shortcut   shortcut:param-quickKey  accel global  on: press
+    drop       drop:capture          accept highlight targets  on: drop
+  ```
+
+- Errors from goja:
+
+  ```
+  error: tray has no method 'tooltp'. Did you mean 'tooltip'?
+    tray methods: attr, badge, icon, label, menu, on, status, tooltip, …
+    at desktop.js:3:10
+  error: window needs the feature "windows" in capabilities.desktop.features
+    app.json declares: tray
+    at desktop.js:2:11
+  ```
+
+- `go test ./pkg/desktopapi` → ok (goja IR equals Node's golden);
+  the four host tests → ok; `./pkg/host` in full → ok (139 s);
+  `./pkg/rt/... ./pkg/apps/... ./pkg/commands/... ./pkg/actor/...
+  ./pkg/doors/... ./pkg/policy/... ./pkg/doc/...` → ok.
+- `golangci-lint --new-from-rev=1eafe2ff` → 0 issues (after the fixes
+  below).
+
+### What didn't work
+
+- `slop desktop plan --folder apps/examples/desktop-notes` first said
+  `error: app.json: capabilities.db: rule "notes/**": bad segment "**"`;
+  db rule paths are collection paths (`"notes"`), not globs.
+- `TestActorDesktopState` failed:
+
+  ```
+  actor.call …: 400 map[error:map[code:invalid_argument
+    message:desktop/state/unread is not a document path]]
+  ```
+
+  A document path has an even number of segments (collection/doc), so
+  `desktop/state/<name>` names a collection. The state now lives in the
+  document `desktop/state`, a field per name.
+- Lint: `QF1001: could apply De Morgan's law` on the entry check, then
+  a gofmt finding after my fix; both corrected.
+- `go test ./cmd/...`: `TestAliasesAreBoundToTheirServer` and
+  `TestMigrateAliases` fail, the macOS-only failures recorded in
+  SLOP-014's diary (Step 4); unrelated.
+
+### What I learned
+
+- goja's reported location for a chained call can be one step early:
+  `.tooltp` on line 4 is reported at `desktop.js:3:10` (the `.icon`
+  call), because esbuild's source map for the transformed chain maps
+  coarsely. Node reports the exact line. The Go test checks only that
+  the location names `desktop.js:2:` for a one-line chain.
+
+### What was tricky to build
+
+- `require` paths: goja_nodejs's loader receives resolved paths such as
+  `fragments/confirm.js`; the loader cleans them and tries `.js`, `.ts`
+  and `/index.js`, and the entry is required as `./desktop.js`.
+
+### What warrants a second pair of eyes
+
+- `app.desktop` gives any viewer of a store the desktop files (as
+  `app.verbs` does for verbs). They are app code, not data; confirm
+  that is acceptable for apps with private stores.
+
+### What should be done in the future
+
+- Phase 3: the host.
+
+### Code review instructions
+
+- `pkg/rt/manifest.go` (`parseDesktop`), `pkg/doors/pages/views.go`
+  (`grantedCaps`), `pkg/commands/appdesktop.go`,
+  `pkg/desktopapi/desktopapi.go` (`Plan`), `pkg/actor/modules.go`
+  (`desktopModule`).
+- `go test -tags sqlite_fts5 ./pkg/desktopapi ./pkg/host -run
+  'Desktop|Plan' -count=1`; `./slop desktop plan --folder
+  apps/examples/desktop-notes --summary`.
+
+### Technical details
+
+- Grant rule: `v.Desktop && v.Role == "admin" && v.Policy["desktop"] &&
+  v.Caps.Desktop != nil` → `caps.desktop = {features: […]}`.

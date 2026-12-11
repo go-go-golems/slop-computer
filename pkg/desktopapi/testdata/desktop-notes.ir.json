@@ -1,0 +1,363 @@
+{
+  "version": 1,
+  "app": "desktop-notes",
+  "snapshot": 0,
+  "store": "desktop-notes",
+  "platform": "darwin",
+  "features": [
+    "drop",
+    "shortcuts",
+    "tray",
+    "windows"
+  ],
+  "nodes": [
+    {
+      "id": "state:unread",
+      "kind": "state",
+      "props": {
+        "initial": 0
+      }
+    },
+    {
+      "id": "param:quickOpacity",
+      "kind": "param.slider",
+      "props": {
+        "label": "Quick note opacity",
+        "min": 0.3,
+        "max": 1,
+        "step": 0.05,
+        "default": 0.95
+      }
+    },
+    {
+      "id": "param:quickKey",
+      "kind": "param.shortcut",
+      "props": {
+        "label": "Quick note",
+        "default": "CmdOrCtrl+Shift+Y"
+      }
+    },
+    {
+      "id": "tray:notes",
+      "kind": "tray",
+      "props": {
+        "icon": "icons/tray.png",
+        "tooltip": {
+          "$sig": "sig:1"
+        },
+        "badge": {
+          "$sig": "sig:2"
+        }
+      },
+      "children": [
+        "tray:notes/menu"
+      ]
+    },
+    {
+      "id": "tray:notes/menu",
+      "kind": "menu",
+      "props": {},
+      "children": [
+        "tray:notes/menu/0",
+        "tray:notes/menu/1",
+        "tray:notes/menu/2",
+        "tray:notes/menu/3",
+        "tray:notes/menu/4",
+        "tray:notes/menu/5",
+        "tray:notes/menu/6"
+      ],
+      "parent": "tray:notes"
+    },
+    {
+      "id": "tray:notes/menu/0",
+      "kind": "item",
+      "props": {
+        "label": "Open Notes"
+      },
+      "on": {
+        "click": [
+          "λ3"
+        ]
+      },
+      "parent": "tray:notes/menu"
+    },
+    {
+      "id": "tray:notes/menu/1",
+      "kind": "item",
+      "props": {
+        "label": "Quick note…"
+      },
+      "on": {
+        "click": [
+          "λ4"
+        ]
+      },
+      "parent": "tray:notes/menu"
+    },
+    {
+      "id": "tray:notes/menu/2",
+      "kind": "menu",
+      "props": {
+        "label": "New from template"
+      },
+      "children": [
+        "tray:notes/menu/2/0",
+        "tray:notes/menu/2/1"
+      ],
+      "parent": "tray:notes/menu"
+    },
+    {
+      "id": "tray:notes/menu/2/0",
+      "kind": "item",
+      "props": {
+        "label": "idea"
+      },
+      "on": {
+        "click": [
+          "λ5"
+        ]
+      },
+      "parent": "tray:notes/menu/2"
+    },
+    {
+      "id": "tray:notes/menu/2/1",
+      "kind": "item",
+      "props": {
+        "label": "meeting"
+      },
+      "on": {
+        "click": [
+          "λ6"
+        ]
+      },
+      "parent": "tray:notes/menu/2"
+    },
+    {
+      "id": "tray:notes/menu/3",
+      "kind": "menu",
+      "props": {
+        "label": "Recent",
+        "dynamic": {
+          "$dynamic": "λ7"
+        }
+      },
+      "parent": "tray:notes/menu"
+    },
+    {
+      "id": "tray:notes/menu/4",
+      "kind": "separator",
+      "props": {},
+      "parent": "tray:notes/menu"
+    },
+    {
+      "id": "tray:notes/menu/5",
+      "kind": "item",
+      "props": {
+        "label": "Mark all read",
+        "enabled": {
+          "$sig": "sig:3"
+        }
+      },
+      "on": {
+        "click": [
+          "λ9"
+        ]
+      },
+      "parent": "tray:notes/menu"
+    },
+    {
+      "id": "tray:notes/menu/6",
+      "kind": "item",
+      "props": {
+        "label": "Delete all notes"
+      },
+      "on": {
+        "click": [
+          "λ11"
+        ]
+      },
+      "wraps": {
+        "click": [
+          "λ10"
+        ]
+      },
+      "parent": "tray:notes/menu",
+      "fragments": [
+        "confirm"
+      ]
+    },
+    {
+      "id": "window:quick",
+      "kind": "window",
+      "props": {
+        "page": "/quick",
+        "title": "Quick note",
+        "size": [
+          420,
+          180
+        ],
+        "position": "center-top",
+        "onTop": true,
+        "opacity": {
+          "$param": "quickOpacity"
+        },
+        "hideOn": [
+          "blur"
+        ]
+      }
+    },
+    {
+      "id": "shortcut:param-quickKey",
+      "kind": "shortcut",
+      "props": {
+        "accel": {
+          "$param": "quickKey"
+        },
+        "global": true
+      },
+      "on": {
+        "press": [
+          "λ12"
+        ]
+      }
+    },
+    {
+      "id": "drop:capture",
+      "kind": "drop",
+      "props": {
+        "targets": [
+          "tray:notes"
+        ],
+        "accept": {
+          "types": [
+            "text/*"
+          ],
+          "maxFiles": 20,
+          "maxBytes": 50000000
+        },
+        "highlight": "Drop text to add a note"
+      },
+      "on": {
+        "drop": [
+          "λ13"
+        ]
+      }
+    }
+  ],
+  "signals": {
+    "sig:1": {
+      "$map": {
+        "of": {
+          "$state": "unread"
+        },
+        "fn": "λ1"
+      }
+    },
+    "sig:2": {
+      "$map": {
+        "of": {
+          "$state": "unread"
+        },
+        "fn": "λ2"
+      }
+    },
+    "sig:3": {
+      "$map": {
+        "of": {
+          "$state": "unread"
+        },
+        "fn": "λ8"
+      }
+    }
+  },
+  "effects": [],
+  "edges": [
+    [
+      "state:unread",
+      "sig:1"
+    ],
+    [
+      "state:unread",
+      "sig:2"
+    ],
+    [
+      "state:unread",
+      "sig:3"
+    ],
+    [
+      "sig:1",
+      "tray:notes"
+    ],
+    [
+      "sig:2",
+      "tray:notes"
+    ],
+    [
+      "sig:3",
+      "tray:notes/menu/5"
+    ],
+    [
+      "param:quickOpacity",
+      "window:quick"
+    ],
+    [
+      "param:quickKey",
+      "shortcut:param-quickKey"
+    ]
+  ],
+  "lambdas": {
+    "λ1": {
+      "phase": "runtime",
+      "use": "map"
+    },
+    "λ2": {
+      "phase": "runtime",
+      "use": "map"
+    },
+    "λ3": {
+      "phase": "runtime",
+      "use": "handler"
+    },
+    "λ4": {
+      "phase": "runtime",
+      "use": "handler"
+    },
+    "λ5": {
+      "phase": "runtime",
+      "use": "handler"
+    },
+    "λ6": {
+      "phase": "runtime",
+      "use": "handler"
+    },
+    "λ7": {
+      "phase": "runtime",
+      "use": "dynamic"
+    },
+    "λ8": {
+      "phase": "runtime",
+      "use": "map"
+    },
+    "λ9": {
+      "phase": "runtime",
+      "use": "handler"
+    },
+    "λ10": {
+      "phase": "runtime",
+      "use": "wrap"
+    },
+    "λ11": {
+      "phase": "runtime",
+      "use": "handler"
+    },
+    "λ12": {
+      "phase": "runtime",
+      "use": "handler"
+    },
+    "λ13": {
+      "phase": "runtime",
+      "use": "handler"
+    }
+  },
+  "diagnostics": []
+}
