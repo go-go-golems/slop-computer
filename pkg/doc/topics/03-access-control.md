@@ -164,8 +164,8 @@ and `auth pair` say so.
 **A delegate limits a secret, not a process.** A delegate limits what its
 secret can do through slop's API (stores, level, effects, expiry). It does
 not limit what a process running as the same operating-system user can do:
-such a process can read the person's own login (`~/.config/slop/`,
-`SLOP_CREDENTIALS`), her files and her SSH keys, and act as her. Isolating
+such a process can read the person's own login (`~/.config/slop/`, on
+macOS `~/Library/Application Support/slop/`, or `SLOP_CREDENTIALS`), her files and her SSH keys, and act as her. Isolating
 an agent from the person's machine is the person's job, outside slop: run
 the agent as another OS user, or in a container or VM, given only the
 delegate's secret (for example, a user `agent-t2` whose home holds just the

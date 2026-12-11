@@ -897,3 +897,145 @@ phase 5)"
 
 - `latest-mac.yml` lists the zip and dmg with sha512 and size; the
   updater downloads the zip.
+
+## Step 7: Bring the documentation up to what was built
+
+After the implementation, an audit found pages that were silent about
+Slop Desktop, one that stated a wrong fact about browsers, a
+platform-specific path documented as universal, no developer README for
+`desktop/`, a design guide whose main text still prescribed the
+superseded `net.fetch`, and a vault report that called the app unbuilt.
+This step fixed all of them. Pages for SLOP-015 (designed, not built)
+were deliberately not written.
+
+While updating the vault report I found that PR #13 carried five
+unrelated commits: I had branched from a local `main` with unpushed
+work in Step 3. I rebased the two report commits onto `origin/main`
+and force-pushed the PR branch.
+
+### Prompt Context
+
+**User prompt (verbatim):** "update the docs."
+Preceding question (verbatim): "which documentation needs to be
+written or updated?"; mid-step question (verbatim): "what's SLOP-015?"
+(answered: the Desktop JS API design ticket, design only).
+**Assistant interpretation:** Apply the "update now" list from the
+audit; leave SLOP-015's pages for when the code exists.
+**Inferred user intent:** Docs that match the shipped behavior.
+**Commit (code):** the commit that adds this entry; vault
+`cb7131a2` on `report/slop-014-desktop`.
+
+### What I did
+
+- `pkg/doc/topics/90-troubleshooting.md`: three CLI-error rows
+  (`lookup slop.localhost: no such host`, `http_421: unknown host
+  127.0.0.1:…`, `… has no local sign-in`) and a section "Local servers
+  and Slop Desktop" with eight rows, each message copied from the code
+  (`CheckDesktop`, `supervisor.ts`, the tray's state line).
+- `06-cli-configuration.md`: a subsection on `*.localhost` dialing and
+  the `desktop` remote; macOS paths.
+- `02-cli-reference-guide.md`: `desktop` in the `slop auth` row;
+  `$SLOP_CREDENTIALS` default per platform.
+- `tutorials/01-agent-quickstart.md`: on Slop Desktop the stored login
+  is the owner's admin login and an agent must not act with it; a
+  troubleshooting row; macOS path.
+- `01-slop-overview.md`, `62-desktop-app.md`, `41-using-app-verbs.md`,
+  `03-access-control.md`: links and macOS paths.
+- `doc/local-systemd.md`: the resolver sentence now names which clients
+  resolve `*.localhost` (Chromium yes, WebKit no, Firefox untested;
+  the CLI does it itself).
+- `README.md` (Slop Desktop in "Running it", `desktop/` in the table),
+  `AGENT.md` and `AGENTS.md` (project structure, commands).
+- New `desktop/README.md`: layout, setup (npm `allowScripts`, the
+  Electron download), running with a throwaway profile, tests,
+  packaging, every environment variable, the rules to keep.
+- SLOP-014 guide: status note at the top; fixed in place the generated
+  `slop.yaml`, the orphan rule, the port policy, how the main process
+  reaches named hosts, the secret leaving the environment, the
+  sign-in diagram, CLI renewal, the tray's "Open apps", per-architecture
+  packaging. Uploaded as "SLOP-014 Slop Desktop design guide (as
+  built)".
+- Vault report: intro, 4.3 and the plan corrected; new chapter 10
+  "What was built and what the tests showed"; two rules added to
+  "What generalizes"; related files.
+
+### Why
+
+- Every page that told a macOS user `~/.config/slop/` was wrong for
+  them: `os.UserConfigDir()` returns `~/Library/Application Support` on
+  macOS and ignores `$XDG_CONFIG_HOME` (`pkg/client/client.go:44`,
+  `pkg/cliconfig/cliconfig.go:100`).
+- The quickstart's rule that agents get their own delegate needed an
+  explicit Slop Desktop case, because the CLI there already holds the
+  owner's admin login.
+
+### What worked
+
+- `go test -tags sqlite_fts5 ./pkg/doc -count=1` → ok after every
+  round; `slop help troubleshooting`, `cli-configuration` and
+  `slop-overview` render the new sections.
+- Code blocks in the SLOP-014 guide: no line over 62 characters.
+- reMarkable: `OK: uploaded SLOP-014 Slop Desktop design guide (as
+  built).pdf -> /ai/2026/12/10/SLOP-014`.
+- PR #13 after the rebase: two commits, `MERGEABLE`.
+
+### What didn't work
+
+- PR #13 contained seven commits after my push:
+
+  ```
+  15399782 docs: publish Playback observability project report
+  3a3a7281 docs(garden): add display-frame-driven virtual clock pattern
+  f94eb084 docs(playbooks): add the extract-design-patterns …
+  3ce01078 docs(projects): deep-dive project report on the surf …
+  9e40c7be docs(projects): add CV and algorithm inventory report …
+  ca522ba4 Project report: slop v3 SLOP-014, Slop Desktop …
+  1c7b3f33 Slop Desktop report: what was built …
+  ```
+
+  `git rev-list --left-right --count origin/main...main` → `15 5`: the
+  local `main` I branched from in Step 3 held five commits that are on
+  neither `origin` nor the fork's `main`. Fix:
+  `git rebase --onto origin/main main report/slop-014-desktop`, then
+  `git push --force-with-lease=report/slop-014-desktop:1c7b3f33`. The
+  five commits are untouched on the local `main` (`9e40c7be`).
+- A table cell with `**Open Slop**` printed the asterisks in
+  `slop help`'s plain output; replaced with quotes.
+- I first wrote a Safari error message I had never observed; replaced
+  with a description of the symptom (only WKWebView was tested).
+
+### What I learned
+
+- Branch vault PRs from `origin/main`, not the local `main`, which may
+  carry unpushed work.
+
+### What was tricky to build
+
+- Keeping the SLOP-014 guide's teaching structure ("current" and
+  "proposed") while making it accurate: the status note redefines the
+  words, and each wrong passage was corrected where a reader meets it,
+  not only in section 13.
+
+### What warrants a second pair of eyes
+
+- The quickstart's new rule (agents never act with the desktop login)
+  is a policy statement; confirm it matches how agents should work on a
+  person's own machine.
+
+### What should be done in the future
+
+- When SLOP-015 is built: `capability-desktop` and the pages listed in
+  its plan.
+- The macOS-only alias tests (Step 4) fail for the same
+  `os.UserConfigDir` reason the docs were wrong.
+
+### Code review instructions
+
+- `git diff 93c236f9 -- pkg/doc doc README.md AGENT.md AGENTS.md
+  desktop/README.md`
+- `go run -tags sqlite_fts5 ./cmd/slop help troubleshooting`
+
+### Technical details
+
+- Vault PR: https://github.com/go-go-golems/go-go-parc/pull/13
+  (branch `report/slop-014-desktop`, `2caffbfc`, `cb7131a2`).

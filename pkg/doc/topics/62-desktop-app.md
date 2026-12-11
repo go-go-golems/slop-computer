@@ -158,3 +158,5 @@ Chromium-based browser (Chrome, Edge, Brave, Arc). Safari's engine
 
 - `slop help server-configuration`: every `slop.yaml` key, hosts, backups.
 - `slop help cli-configuration`: remotes, the default server, credentials.
+- `slop help troubleshooting`: "Local servers and Slop Desktop", the
+  messages above and what settles them.

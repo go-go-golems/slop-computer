@@ -43,3 +43,12 @@ Phase 5 (9ec2d5e5): electron-builder packaging per architecture, make desktop ta
 ### Related Files
 
 - /Users/manuel.odendahl/code/go-go-golems/slop-computer/desktop/electron-builder.yml — packaging
+
+## 2026-12-11
+
+Docs brought up to the build: troubleshooting, CLI configuration and reference, quickstart, overview, macOS config paths, local-systemd, README, AGENT(S).md, new desktop/README.md; guide corrected in place and re-uploaded (as built); vault report chapter 10 and PR #13 rebased onto origin/main
+
+### Related Files
+
+- /Users/manuel.odendahl/code/go-go-golems/slop-computer/desktop/README.md — developer README
+- /Users/manuel.odendahl/code/go-go-golems/slop-computer/pkg/doc/topics/90-troubleshooting.md — local servers and Slop Desktop

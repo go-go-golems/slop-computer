@@ -68,6 +68,9 @@ To see who you are acting as, run `slop whoami`. To see why something is
 allowed or refused, run `slop explain can <store> [level]` (add `--path` and
 `--op write` for a document, `--subject` for someone else).
 
+To run a server on your own computer, with a window and a tray menu
+instead of a terminal, use Slop Desktop (`slop help desktop-app`).
+
 One trap: **`slop docs` is not documentation.** It is the group of verbs for
 a store's *documents* (`docs.get`, `docs.set`, `docs.query`). Documentation is
 `slop help`.
@@ -108,3 +111,4 @@ same actor action, as you, with your level.
 - `slop help building-apps` — writing an app
 - `slop help using-app-verbs` — running an app's command-line verbs
 - `slop help troubleshooting` — every error code, what causes it, which page to read
+- `slop help desktop-app` — Slop Desktop: a server on your own computer
