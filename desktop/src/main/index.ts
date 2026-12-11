@@ -56,6 +56,7 @@ let updateTimer: NodeJS.Timeout | null = null;
 const testMode = process.env.SLOP_DESKTOP_TEST === '1';
 const testAnswers: TestAnswers = { approve: true, confirm: true, open: [], save: null, choose: 0, notifications: [], openedDefault: [] };
 let deskReady = false;
+let changedTimer: NodeJS.Timeout | null = null;
 
 // Files the system opens with Slop Desktop (Open With, a drop on the dock
 // icon) wait until the desktop apps run, then go to the app that takes
@@ -143,7 +144,14 @@ function startDesktop(): void {
     log: (t) => log.note(t),
     openInSlop,
     openSettings: () => openSettings(false),
-    changed: () => settingsWindow?.webContents.send('state', snapshot()),
+    changed: () => {
+      // live changes come in bursts; send the settings window one update
+      if (changedTimer) return;
+      changedTimer = setTimeout(() => {
+        changedTimer = null;
+        settingsWindow?.webContents.send('state', snapshot());
+      }, 150);
+    },
     test: testMode ? testAnswers : undefined,
   });
   const started = desk;
@@ -519,6 +527,11 @@ function registerIPC(): void {
     return snapshot();
   });
   handle('desktop:approve', async (store: unknown) => (await needDesk().host.approvePending(storeArg(store)), snapshot()));
+  handle('desktop:undo', (store: unknown, owner: unknown) => {
+    if (typeof owner !== 'string' || !owner) throw new Error('not an owner');
+    needDesk().host.live(storeArg(store), { op: 'undo', owner }, 'settings');
+    return snapshot();
+  });
   handle('desktop:check', async () => (await needDesk().host.checkUpdates(), snapshot()));
   handle('desktop:param', (store: unknown, id: unknown, value: unknown) => {
     if (typeof id !== 'string') throw new Error('not a parameter id');

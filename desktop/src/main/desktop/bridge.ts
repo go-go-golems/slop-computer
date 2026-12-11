@@ -24,6 +24,7 @@ const VIEW_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const STATE_NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
 const WINDOW_ACTIONS = new Set(['open', 'toggle', 'focus', 'close', 'hide', 'send']);
 const MAX_LEASE_MS = 3_600_000;
+const AGENT = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 interface ViewRec {
   store: string;
@@ -36,6 +37,22 @@ interface LeaseRec {
   store: string;
   label: string;
   timer: NodeJS.Timeout;
+}
+
+/** describe says what an agent asks to do, for the confirmation dialog. */
+function describe(op: Record<string, any>): string {
+  const who = op.agent ? `The agent (${op.agent})` : 'This app';
+  switch (op.op) {
+    case 'window':
+      return `${who} wants to ${op.action} the window "${op.id}".`;
+    case 'create':
+      return `${who} wants to open a window "${op.id}" at ${op.props?.page ?? '/'}.`;
+    case 'set':
+      return `${who} wants to change ${op.node ?? op.menu}: ${JSON.stringify(op.props)}.`;
+    case 'notify':
+      return `${who} wants to show a notification: ${String(op.title ?? '')}`;
+  }
+  return `${who} wants to change the desktop (${String(op.op)}).`;
 }
 
 export class LiveBridge {
@@ -66,12 +83,20 @@ export class LiveBridge {
       return null;
     }
     const inst = this.host.installations.get(store);
-    if (op.op === 'hello') return { installed: !!inst, features: inst?.features ?? [] };
+    if (op.op === 'hello') {
+      if (!inst) return { installed: false, features: [] };
+      const ids = (kind: string) =>
+        this.host.scene.nodes(store).filter((n) => n.kind === kind && !n.id.startsWith('live:')).map((n) => n.id.slice(kind.length + 1));
+      return { installed: true, features: inst.features, ids: { window: ids('window'), tray: ids('tray') } };
+    }
     if (!inst) throw new LiveError('not_installed', `${store} is not installed on this desktop`);
     const rec = this.views.get(view);
     if (rec && rec.store !== store) throw new LiveError('permission_denied', `view ${view} belongs to another store`);
     if (!rec) this.views.set(view, { store, sender, leases: new Set() });
-    const owner = this.owner(view, store, op.lease);
+    const owner = this.owner(view, store, op.lease, op.agent);
+    if (op.confirm === true && !(await this.host.confirm(store, describe(op)))) {
+      throw new LiveError('declined', 'the person declined');
+    }
     switch (op.op) {
       case 'set':
         return this.host.live(store, { op: 'set', node: this.target(store, op), props: this.props(op.props) }, owner);
@@ -113,7 +138,11 @@ export class LiveBridge {
     throw new LiveError('invalid_argument', `unknown desktop operation ${JSON.stringify(op.op)}`);
   }
 
-  private owner(view: string, store: string, lease: unknown): string {
+  private owner(view: string, store: string, lease: unknown, agent: unknown): string {
+    if (agent !== undefined && agent !== null) {
+      if (typeof agent !== 'string' || !AGENT.test(agent)) throw new LiveError('invalid_argument', 'an agent owner is 1-64 letters, digits, _ . : -');
+      return `agent:${agent}`;
+    }
     if (lease === undefined || lease === null) return `view:${view}`;
     const l = this.leases.get(String(lease));
     if (!l || l.view !== view || l.store !== store) throw new LiveError('not_found', `no lease ${String(lease)} of this page (it ended?)`);

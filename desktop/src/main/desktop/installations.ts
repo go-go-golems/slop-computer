@@ -7,7 +7,7 @@
 // the store for windows, and turning the app's desktop policy cell on.
 // Pure Node: tested against the real slop binary.
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { hosts, mainURL, writeAtomic } from '../settings.ts';
@@ -41,6 +41,8 @@ export interface Installation {
   features: string[]; // what the owner approved
   level: string;
   delegateId: string;
+  /** when the delegate was made; it lasts DELEGATE_DAYS, renewed after RENEW_DAYS */
+  delegateAt?: string;
   url: string; // the store's page on the live host, for windows
   installedAt: string;
   /** a newer snapshot that asks for more than was approved */
@@ -57,6 +59,8 @@ export interface InstallInfo {
 }
 
 const STORE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+export const DELEGATE_DAYS = 30;
+export const RENEW_DAYS = 20;
 
 export class Installations {
   readonly root: string;
@@ -184,9 +188,7 @@ export class Installations {
     if (!(await approve(info(src)))) throw new Error('not approved');
     const dir = this.dir(store);
     mkdirSync(dir, { recursive: true });
-    const secretFile = join(dir, 'delegate.secret');
-    const del = await this.cli(['delegate', 'new', `Slop Desktop: ${store}`, '--store', store, '--level', src.level,
-      '--days', '30', '--secretFile', secretFile]);
+    const del = await this.mintDelegate(store, src.level, join(dir, 'delegate.secret'));
     const live = hosts(this.port).live;
     const path = `/desktop/${store}`;
     try {
@@ -198,11 +200,31 @@ export class Installations {
     this.writeCode(src);
     const inst: Installation = {
       store, app: src.app, title: src.title || store, snapshot: src.snapshot, entry: src.entry,
-      features: src.features, level: src.level, delegateId: String(del?.id ?? ''),
+      features: src.features, level: src.level, delegateId: delegateIdOf(del), delegateAt: new Date().toISOString(),
       url: `http://${live}${path}`, installedAt: new Date().toISOString(),
     };
     this.put(inst);
     return inst;
+  }
+
+  private mintDelegate(store: string, level: string, secretFile: string): Promise<any> {
+    return this.cli(['delegate', 'new', `Slop Desktop: ${store}`, '--store', store, '--level', level,
+      '--days', String(DELEGATE_DAYS), '--secretFile', secretFile]);
+  }
+
+  /** renew replaces an installation's delegate once it is RENEW_DAYS old
+   * (or `force`): a new one first, then the old one is revoked. */
+  async renew(inst: Installation, now = Date.now(), force = false): Promise<Installation> {
+    const at = Date.parse(inst.delegateAt ?? inst.installedAt);
+    if (!force && now - at < RENEW_DAYS * 86_400_000) return inst;
+    const dir = this.dir(inst.store);
+    const fresh = join(dir, 'delegate.secret.new');
+    const del = await this.mintDelegate(inst.store, inst.level, fresh);
+    renameSync(fresh, join(dir, 'delegate.secret'));
+    if (inst.delegateId) await this.cli(['delegate', 'rm', inst.delegateId]).catch(() => {});
+    const next = { ...inst, delegateId: delegateIdOf(del), delegateAt: new Date(now).toISOString() };
+    this.put(next);
+    return next;
   }
 
   /** update fetches the store's current snapshot. Code with no more
@@ -230,6 +252,13 @@ export class Installations {
     rmSync(this.dir(store), { recursive: true, force: true });
     this.save(this.list().filter((i) => i.store !== store));
   }
+}
+
+/** delegateIdOf reads the id from `slop delegate new -o json` ({info: {id}}). */
+function delegateIdOf(out: any): string {
+  const id = out?.info?.id ?? out?.id;
+  if (typeof id !== 'string' || !id) throw new Error('slop delegate new did not say the delegate\'s id');
+  return id;
 }
 
 function info(src: DesktopSource): InstallInfo {

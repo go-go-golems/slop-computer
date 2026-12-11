@@ -998,3 +998,136 @@ files: open-file routing, dialogs, dock drops (SLOP-015 phase 6)").
   `open-file` block at the top of `index.ts`.
 - `cd desktop && node --test src/main/desktop/files.test.ts
   src/main/desktop/host.test.ts && npm run smoke`.
+
+## Step 8: Phase 7 — agent tools, undo by owner, the testing kit, docs; two bugs found on the way
+
+The last phase gives pages agent tools over the desktop (`asTools`),
+lets the owner undo any owner's live changes from the settings window,
+ships the testing kit to app authors (`slop desktop kit`), and documents
+the capability (`slop help capability-desktop` plus rows in six pages).
+Two bugs surfaced while testing delegate renewal: the delegate id was
+never read (so Remove never revoked the delegate), and a replaced app
+process's late exit was treated as a crash of its successor.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 3.
+**Assistant interpretation:** Phase 7 and the documentation.
+**Inferred user intent:** a finished feature: agents, authors' tests,
+help pages.
+**Commit (code):** see the commit adding this entry ("agent tools,
+undo by owner, the testing kit, delegate renewal, docs (SLOP-015
+phase 7)").
+
+### What I did
+
+- Runtime: `desk.asTools({allow, confirm, as})`: a closed list of
+  operations (`window.open/focus/close/toggle/create`, `tray.set`,
+  `tray.status`, `notify`), input schemas listing the plan's ids (the
+  bridge's `hello` now returns `ids: {window, tray}`), each call sent
+  with `agent` and `confirm`.
+- Bridge: owner `agent:<as>`; `confirm: true` asks through
+  `host.confirm` (a native dialog) and fails `declined` on no.
+- Host: `statuses()` lists `owners`; settings window shows them with
+  Undo (`desktop:undo` IPC); updates to the settings window are
+  debounced (150 ms) since live changes come in bursts.
+- Testing kit: `simulate` gained `save` (a pretend save target,
+  `dialog.write` recorded) and `file()`/`text()` helpers;
+  `web/desktop-api/build.mjs` also emits
+  `pkg/desktopapi/assets/desktop-testing.mjs` (ESM, stamped, in
+  `TestBuildOutputsFresh`); `desktopapi.Kit` embeds it; `slop desktop
+  kit [--out dir]` writes it. `test/kit.test.ts` runs the built kit on
+  the example app (5 tests).
+- Delegate renewal: `Installations.renew(inst, now, force)` after 20
+  days: mint into `delegate.secret.new`, rename, revoke the old one;
+  `DesktopHost.renew` at start and every update check, restarting a
+  running app process so it gets the new secret.
+- Consent dialog now says the desktop file runs as a program with the
+  owner's permissions.
+- Docs: `pkg/doc/topics/32-capability-desktop.md` (new); rows in
+  `page-runtime`, `app-manifest`, `building-apps`, `access-control`,
+  `actors`; a "Desktop apps" section and files in `desktop-app`. The
+  guide got section 16.4 (what the code does differently).
+
+### Why
+
+- **Agent changes do not end with the page**: an agent acting for the
+  person may outlive the page that gave it tools; the owner sees and
+  undoes them in Settings.
+- **The kit as a file, not a package**: nothing is published to npm;
+  the file is the same bundle the tests in this repository run.
+
+### What worked
+
+- `web/desktop-api` 27 pass, `web/runtime` 38 pass, desktop 19 pass,
+  `go test ./pkg/...` all ok, `golangci-lint --new-from-rev=1eafe2ff`
+  0 issues, `npm run smoke` ok.
+- `./slop desktop kit --out <dir>` →
+  `wrote …/desktop-testing.mjs`.
+
+### What didn't work
+
+- The renewal test first failed with `actual: false, expected: true`;
+  printing the error showed none: renewal worked, but `delegateId` was
+  `''` before and after, because `slop delegate new -o json` answers
+  `{info: {id}, secret, …}`, not `{id}`. Every installation so far had
+  an empty `delegateId`, so **Remove never revoked the delegate**. Now
+  read from `info.id` (`delegateIdOf`, which throws if absent).
+- Then `the old delegate is gone` failed: `slop delegate ls` lists
+  revoked delegates with `revokedAt`; the test checks that instead.
+- Then the test passed but node reported:
+
+  ```
+  Error: Test "install the example, follow the store, handle events"
+  … generated asynchronous activity after the test ended. This
+  activity created the error "Error: notes7 is not installed on this
+  desktop" … uncaughtException
+  ```
+
+  `start(store)` stops the running process and starts another; the old
+  process's `exit` arrived after `stopping` had been cleared for the new
+  one, so it counted as a crash: it removed the new process's scene and
+  scheduled a restart (which then ran after uninstall and threw
+  synchronously inside `void start().catch()`). Every handler now acts
+  only if its process is still the store's current one; `stop()` sets
+  the status itself (the `stopping` set is gone); `start()` returns a
+  rejected promise instead of throwing; a restart checks the
+  installation still exists. This also affected the real app on every
+  update or restart.
+- `make runtime` still fails at `pnpm check` (Step 6); built with
+  `pnpm build` again after `asTools`.
+
+### What I learned
+
+- `slop delegate new` output nests the row under `info`; `delegate ls`
+  keeps revoked rows.
+
+### What was tricky to build
+
+- The lifecycle fix: messages from a process outlive the decision to
+  replace it. Comparing `this.procs.get(store) === proc` in each handler
+  is the one check that covers stop, restart, update and crash.
+
+### What warrants a second pair of eyes
+
+- `asTools` lets the page choose the agent's owner name and whether to
+  confirm; the page is the app's own code, so this is the app's policy,
+  not a security boundary.
+- Renewal restarts a running app process (a brief gap in its tray).
+
+### What should be done in the future
+
+- `make runtime`: fix `pnpm check` (add `@types/node`, or exclude
+  `test/`).
+- A packaged-app smoke run (`SMOKE_APP`) to check the utility process
+  from `app.asar` and the bundle's file types.
+- The quick window shows the shell's top bar.
+
+### Code review instructions
+
+- `web/runtime/src/desktop.ts` (`tools`), `desktop/src/main/desktop/
+  bridge.ts` (agent owner, confirm), `host.ts` (`start`/`stop`
+  lifecycle, `renew`), `installations.ts` (`renew`, `delegateIdOf`),
+  `pkg/doc/topics/32-capability-desktop.md`.
+- `cd web/desktop-api && npm test`; `cd desktop && npm test && npm run
+  smoke`; `./slop help capability-desktop`.

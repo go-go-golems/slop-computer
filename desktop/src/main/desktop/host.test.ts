@@ -129,7 +129,9 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     // the page's bridge: views and leases own their changes
     const bridge = new LiveBridge(host);
     const b = (view: string, op: Record<string, unknown>, sender = 1) => bridge.handle({ store: 'notes7', view, op }, sender);
-    assert.deepEqual(await b('v1', { op: 'hello' }), { result: { installed: true, features: ['drop', 'files', 'notifications', 'shortcuts', 'tray', 'windows'] } });
+    assert.deepEqual(await b('v1', { op: 'hello' }), {
+      result: { installed: true, features: ['drop', 'files', 'notifications', 'shortcuts', 'tray', 'windows'], ids: { window: ['quick'], tray: ['notes'] } },
+    });
     assert.deepEqual(await bridge.handle({ store: 'other', view: 'v9', op: { op: 'hello' } }, 1), { result: { installed: false, features: [] } });
     assert.deepEqual(await b('v1', { op: 'set', menu: '#markRead', props: { label: 'Read all' } }), { result: null });
     assert.equal(host.scene.effective('notes7', 'tray:notes/menu/5').label, 'Read all');
@@ -156,6 +158,22 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     const journal = ((await b('v3', { op: 'journal' }, 3)) as any).result as any[];
     assert.ok(journal.some((e) => e.owner === `lease:${lease}` && e.prop === 'status'));
     assert.ok(existsSync(join(installations.dir('notes7'), 'journal.jsonl')));
+
+    // an agent's tool calls: confirmed when the page asked, owned by agent:<as>, undone by owner
+    ui.length = 0;
+    confirmAnswer = false;
+    assert.deepEqual(await b('v4', { op: 'window', id: 'quick', action: 'open', agent: 'helper', confirm: true }, 4),
+      { error: { code: 'declined', message: 'the person declined' } });
+    assert.equal(ui.shift(), 'confirm The agent (helper) wants to open the window "quick".');
+    confirmAnswer = true;
+    await b('v4', { op: 'set', node: 'tray:notes', props: { status: 'attention' }, agent: 'helper', confirm: true }, 4);
+    assert.equal(host.scene.effective('notes7', 'tray:notes').status, 'attention');
+    assert.ok(host.statuses()[0].owners!.includes('agent:helper'));
+    bridge.closeSender(4); // the page closed; the agent's change stays until undone
+    assert.equal(host.scene.effective('notes7', 'tray:notes').status, 'attention');
+    await b('v5', { op: 'undo', owner: 'agent:helper' }, 5);
+    assert.equal(host.scene.effective('notes7', 'tray:notes').status, undefined);
+    assert.match(JSON.stringify(await b('v5', { op: 'set', node: 'tray:notes', props: {}, agent: 'no spaces' }, 5)), /an agent owner is/);
     bridge.stop();
     slop('call', 'notes7', 'markAllRead', '{}');
 
@@ -188,6 +206,18 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     assert.equal(ui.shift(), 'choose hello.md notes7,notes8');
     await until('a note in notes8', () => JSON.parse(slop('docs', 'query', 'notes8', 'notes')).length === 1);
     await host.uninstall('notes8');
+
+    // the delegate is renewed when old: a new secret, the old delegate revoked
+    const oldSecret = installations.secret('notes7');
+    const old = installations.get('notes7')!;
+    assert.equal(await host.renew(old, Date.now()), false, 'a fresh delegate stays');
+    assert.match(old.delegateId, /^dlg_/);
+    assert.equal(await host.renew(old, Date.now() + 21 * 86_400_000), true);
+    assert.notEqual(installations.secret('notes7'), oldSecret);
+    assert.notEqual(installations.get('notes7')!.delegateId, old.delegateId);
+    const was = JSON.parse(slop('delegate', 'ls')).find((d: any) => d.id === old.delegateId);
+    assert.ok(was?.revokedAt, `the old delegate is revoked: ${JSON.stringify(was)}`);
+    await host.start('notes7');
 
     // a crash of the app process is noticed, and the host restarts it
     (host as any).procs.get('notes7').ch.kill();

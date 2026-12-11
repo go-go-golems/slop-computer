@@ -36,6 +36,7 @@ export interface InstStatus {
   pending?: { snapshot: number; features: string[]; level: string };
   params: ParamView[];
   log: string[];
+  owners?: string[];
 }
 
 export interface InstallInfo {
@@ -80,6 +81,7 @@ export interface DesktopAPI {
   desktopRestart(store: string): Promise<Snapshot>;
   desktopApprove(store: string): Promise<Snapshot>;
   desktopCheck(): Promise<Snapshot>;
+  desktopUndo(store: string, owner: string): Promise<Snapshot>;
   desktopParam(store: string, id: string, value: unknown): Promise<Snapshot>;
 }
 

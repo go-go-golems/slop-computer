@@ -516,6 +516,7 @@ use them. These are the **policy cells**:
 | `platform` | `slop.platform` | off |
 | `stores` | `capabilities.db.stores` | off |
 | `agents` | `capabilities.agents` (people in the page pair agents through the actor; a `store` cell changes nothing, since only a person pairs) | off |
+| `desktop` | `capabilities.desktop` (only on a Slop Desktop server, only for its owner; Slop Desktop turns the `@admin` cell on when the owner installs the app) | off |
 
 Columns are `guest`, `member`, `subscriber`, `admin`, and `store` (the app's
 own actor in alarms and reactors). A cell is **effective** when it, or the

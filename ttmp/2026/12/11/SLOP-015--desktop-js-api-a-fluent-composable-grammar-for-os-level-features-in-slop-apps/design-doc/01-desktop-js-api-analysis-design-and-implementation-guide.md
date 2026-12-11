@@ -1693,6 +1693,36 @@ them in these places, for the stated reasons:
 | `.page('/quick')` as a path | a fragment route, `…#/quick` | mounts do not route sub-paths; the shell forwards the fragment to the frame |
 | `d.menuBar` always visible | shown while the app's window has focus | one application menu per process |
 
+### 16.4 Changes made while implementing
+
+The code (phases 1 to 7, diary steps 3 to 8) differs from the sections
+above in these places; the code is right.
+
+- **The app process imports the desktop file from disk** (section 8.1
+  said a `vm` context). Slop Desktop writes the snapshot's files to
+  `installations/<store>/code/<app>@<n>/` with a `package.json` of
+  `{"type":"module"}`, and the app process `import()`s the entry. The
+  process is already separate; Node's loader resolves relative imports
+  and gives file names in stack traces.
+- **Store state is one document**, `desktop/state`, a field per name
+  (sections 6.8 and 8.4 said `desktop/state/<name>`): a document path
+  has an even number of segments, so `desktop/state/<name>` names a
+  collection. The follower starts from that document's own `rev`.
+- **Live node methods return promises** (section 9.3 showed `set()`
+  returning the node for chaining): each call can fail with a code;
+  `live.batch` makes several changes at once.
+- **Agent tools take `as`** (`asTools({allow, confirm, as})`), the name
+  in `agent:<as>`, since tools are made before the session exists.
+  Operations in `confirm` ask in a native dialog of the main process,
+  not the shell's.
+- **Delegates are renewed** after 20 of their 30 days (a new one, then
+  the old one revoked); the guide did not say how they stay valid.
+- **The testing kit ships as a file**: `slop desktop kit` writes
+  `desktop-testing.mjs` (`plan`, `simulate`, `file`, `text`) into an app
+  folder; there is no npm package.
+- **Agents' changes outlive the page** that made the tools; they end by
+  `journal.undo`, the Undo button in Settings, or quitting Slop Desktop.
+
 ## 17. References
 
 ### 17.1 Files

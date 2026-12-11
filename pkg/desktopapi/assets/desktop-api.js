@@ -1,4 +1,4 @@
-/* built from web/desktop-api by make desktop-api: do not edit. source sha256:cb04e6c765b7cd6c702723e80eda6fd69de9fef405b833cf7aef9a08ea727be7 */
+/* built from web/desktop-api by make desktop-api: do not edit. source sha256:13b16d58a328da294f2a206c21ba0e9055e1ef98c25d4bab937702fe06b81128 */
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;

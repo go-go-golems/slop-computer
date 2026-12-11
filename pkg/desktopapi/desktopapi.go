@@ -37,6 +37,12 @@ import (
 //go:embed assets/desktop-api.js
 var library string
 
+// Kit is the testing kit for app authors: an ES module with plan,
+// simulate, file and text (`slop desktop kit` writes it into an app).
+//
+//go:embed assets/desktop-testing.mjs
+var Kit string
+
 // File is one file of an app's desktop code.
 type File struct {
 	Path     string `json:"path"`

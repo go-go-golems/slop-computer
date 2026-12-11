@@ -38,6 +38,8 @@ Slop Desktop keeps its files in its own folder (macOS:
 | `backups/` | Copies of `data/`, the five newest; updates make one first |
 | `slop.pid` | The running server's PID |
 | `cli-login.json` | When the CLI login expires (no secret) |
+| `installations.json` | The desktop apps installed (below) |
+| `installations/<store>/` | Per desktop app: its delegate's secret, parameters, journal, window positions, and the code of the snapshot it runs |
 
 The first run asks for a name, an email and the model backend, picks the
 first free port from 18300, and starts the server. **The port then stays**:
@@ -62,6 +64,24 @@ then the app with electron-builder; unsigned without a Developer ID),
 `make desktop-test` (type check and unit tests) and `make desktop-smoke`
 (drives the real app). Automatic updates come from the repository's GitHub
 releases and only work in a signed app.
+
+## Desktop apps
+
+An app that declares `capabilities.desktop` ships a desktop file: a tray
+icon, menus, windows, global shortcuts, notifications and file handling
+for this computer (`slop help capability-desktop`). **Settings → Desktop
+apps** lists the stores whose app has one; **Install** shows what the
+file gets and asks first. Each installed app runs in its own process
+with a delegate for its store only, renewed before it expires; its
+windows open the store's page at `http://apps.localhost:<port>/desktop/<store>`.
+The section shows each app's state, log, parameters and live changes
+(with **Undo**), and offers **Restart**, **Remove** and **Review
+update…** for a new version that asks for more.
+
+Files opened with Slop Desktop (Open With, or dropped on its dock icon)
+go to the desktop app that associates their type; with several, it asks
+which. Slop Desktop opens `md`, `txt`, `json`, `csv`, `pdf`, `png`,
+`jpg`, `eml` and `ics`, and is never their default program.
 
 ## Desktop mode
 
@@ -156,6 +176,7 @@ Chromium-based browser (Chrome, Edge, Brave, Arc). Safari's engine
 
 ## See also
 
+- `slop help capability-desktop`: desktop files: the grammar, installing, testing.
 - `slop help server-configuration`: every `slop.yaml` key, hosts, backups.
 - `slop help cli-configuration`: remotes, the default server, credentials.
 - `slop help troubleshooting`: "Local servers and Slop Desktop", the

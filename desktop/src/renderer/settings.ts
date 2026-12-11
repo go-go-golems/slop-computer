@@ -93,6 +93,14 @@ function instCard(i: InstStatus): HTMLElement {
     card.append(el('p', { className: 'note', textContent: `Version ${i.pending.snapshot} asks for more: ${more.join(', ') || `${i.pending.level} access`}.` }));
   }
   for (const p of i.params) card.append(paramRow(i.store, p));
+  // Live changes by pages, leases and agents, each with an undo.
+  const owners = (i.owners ?? []).filter((o) => !o.startsWith('host:'));
+  if (owners.length) {
+    card.append(el('p', { className: 'note', textContent: 'Changed live by:' }));
+    for (const o of owners) {
+      card.append(el('div', { className: 'row' }, el('code', { textContent: o }), button('Undo', () => desktop.desktopUndo(i.store, o))));
+    }
+  }
   const buttons = el('div', { className: 'row' });
   if (i.pending) buttons.append(button('Review update…', () => desktop.desktopApprove(i.store)));
   buttons.append(

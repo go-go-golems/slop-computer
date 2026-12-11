@@ -1,4 +1,4 @@
-/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:e3e5cbd0d4237d95d3c829fc979338fc8adb73a5a5a3bc9432306fa3daf074ee */
+/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:8365432bd5d695ee811c038b8c19dd18465056f705076d025da9abb420a9c6c6 */
 // window.claude: claude.use(name) resolves a capability's namespace, or null.
 // claude.use<Actions>("slop") types the actor's actions by the app's contract.
 declare module "slop:page/limits" {
@@ -850,8 +850,18 @@ declare module "slop:page/desktop" {
     /** Slop Desktop's live API for this page's store (claude.use("desktop")). */
     export type Desktop = ReturnType<typeof makeDesktop>;
     export function desktop(): Promise<Desktop | null>;
+    interface AgentTool {
+        name: string;
+        description: string;
+        inputSchema: Record<string, unknown>;
+        execute: (input: Record<string, unknown>) => Promise<unknown>;
+    }
     function makeDesktop(hello: {
         features?: string[];
+        ids?: {
+            window: string[];
+            tray: string[];
+        };
     }): {
         features: string[];
         installed: () => Promise<boolean>;
@@ -952,6 +962,14 @@ declare module "slop:page/desktop" {
                 window: (id: string) => Record<string, unknown>;
             };
         };
+        /** asTools gives an agent (claude.use("agent")) tools over this app's
+         * desktop objects: allow picks operations, confirm asks the person first,
+         * as names the agent in the journal (agent:<as>). */
+        asTools: (o?: {
+            allow?: string[];
+            confirm?: string[];
+            as?: string;
+        }) => AgentTool[];
         /** onMessage receives what desktop.js sends with rt.window(id).send(data). */
         onMessage(f: (data: unknown) => void): () => boolean;
     };

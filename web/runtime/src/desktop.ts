@@ -124,7 +124,62 @@ export async function desktop(): Promise<Desktop | null> {
   return hello?.installed ? makeDesktop(hello) : null;
 }
 
-function makeDesktop(hello: { features?: string[] }) {
+/** The operations an agent may get as tools (a closed list). */
+const TOOL_OPS = ["window.open", "window.focus", "window.close", "window.toggle", "window.create", "tray.set", "tray.status", "notify"] as const;
+type ToolOp = (typeof TOOL_OPS)[number];
+
+interface AgentTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  execute: (input: Record<string, unknown>) => Promise<unknown>;
+}
+
+/** tools builds agent tools for the allowed operations; ids are the plan's
+ * windows and trays when the page asked (hello). Each call is owned by
+ * agent:<as>, so the journal attributes it and journal.undo removes it. */
+function tools(ids: { window: string[]; tray: string[] }, o: { allow?: string[]; confirm?: string[]; as?: string }): AgentTool[] {
+  const allow = (o.allow ?? ["window.open", "window.focus", "tray.status", "notify"]) as string[];
+  for (const a of [...allow, ...(o.confirm ?? [])]) {
+    if (!(TOOL_OPS as readonly string[]).includes(a)) throw fail("invalid_argument", `asTools: ${a} is not offered to agents; these are: ${TOOL_OPS.join(", ")}`);
+  }
+  const confirm = new Set(o.confirm ?? []);
+  const agent = o.as ?? "agent";
+  const scope = (name: ToolOp) => ({ agent, confirm: confirm.has(name) });
+  const idOf = (kind: "window" | "tray", list: string[]) => ({ type: "string", enum: list, description: `the ${kind}'s id` });
+  const out: AgentTool[] = [];
+  const add = (name: ToolOp, description: string, properties: Record<string, unknown>, required: string[], run: (i: any) => Op) => {
+    if (!allow.includes(name)) return;
+    out.push({
+      name: "desktop_" + name.replace(".", "_"),
+      description,
+      inputSchema: { type: "object", properties, required, additionalProperties: false },
+      execute: async (input) => (await call({ ...run(input ?? {}), ...scope(name) })) ?? { ok: true },
+    });
+  };
+  for (const action of ["open", "focus", "close", "toggle"] as const) {
+    if (ids.window.length === 0) break;
+    add(`window.${action}`, `${action[0].toUpperCase()}${action.slice(1)} a window of this app: ${ids.window.join(", ")}.`,
+      { id: idOf("window", ids.window), ...(action === "open" ? { args: { type: "object" } } : {}) }, ["id"],
+      (i) => ({ op: "window", id: String(i.id), action, args: i.args ?? {} }));
+  }
+  add("window.create", "Open a new window of this app at a route of its page; it closes when you are done or undone.",
+    { id: { type: "string", pattern: "^[A-Za-z][A-Za-z0-9_.-]{0,63}$" }, page: { type: "string", description: "a route, such as /note/42" }, title: { type: "string" } },
+    ["id", "page"], (i) => ({ op: "create", kind: "window", id: String(i.id), props: { page: String(i.page), ...(i.title ? { title: String(i.title) } : {}) } }));
+  if (ids.tray.length) {
+    add("tray.set", `Change the label, tooltip or badge of this app's tray icon: ${ids.tray.join(", ")}.`,
+      { id: idOf("tray", ids.tray), label: { type: ["string", "null"] }, tooltip: { type: ["string", "null"] }, badge: { type: ["number", "string", "null"] } }, ["id"],
+      (i) => ({ op: "set", node: `tray:${String(i.id)}`, props: Object.fromEntries(["label", "tooltip", "badge"].filter((k) => k in i).map((k) => [k, i[k]])) }));
+    add("tray.status", "Show a status on this app's tray icon.",
+      { id: idOf("tray", ids.tray), status: { type: "string", enum: ["idle", "busy", "error", "attention"] } }, ["id", "status"],
+      (i) => ({ op: "set", node: `tray:${String(i.id)}`, props: { status: i.status === "idle" ? null : String(i.status) } }));
+  }
+  add("notify", "Show a desktop notification.", { title: { type: "string" }, body: { type: "string" } }, ["title"],
+    (i) => ({ op: "notify", title: String(i.title), body: i.body === undefined ? undefined : String(i.body) }));
+  return out;
+}
+
+function makeDesktop(hello: { features?: string[]; ids?: { window: string[]; tray: string[] } }) {
   const listeners = new Set<(data: unknown) => void>();
   on("shell:desktop.message", (m: any) => listeners.forEach((f) => f(m.data)));
   return freeze({
@@ -149,6 +204,10 @@ function makeDesktop(hello: { features?: string[] }) {
         undo: (o: { owner: string }) => call({ op: "undo", owner: String(o?.owner ?? "") }).then(() => undefined),
       }),
     }),
+    /** asTools gives an agent (claude.use("agent")) tools over this app's
+     * desktop objects: allow picks operations, confirm asks the person first,
+     * as names the agent in the journal (agent:<as>). */
+    asTools: (o: { allow?: string[]; confirm?: string[]; as?: string } = {}) => tools(hello.ids ?? { window: [], tray: [] }, o),
     /** onMessage receives what desktop.js sends with rt.window(id).send(data). */
     onMessage(f: (data: unknown) => void) {
       listeners.add(f);

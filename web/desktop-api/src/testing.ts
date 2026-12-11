@@ -19,8 +19,25 @@ export interface SimOptions extends StartValues {
   docs?: Record<string, unknown>;
   /** rt.confirm's answer (default true) */
   confirm?: boolean;
-  /** what rt.dialog.open returns */
+  /** what rt.dialog.open returns (see file()) */
   picked?: unknown[];
+  /** the file name rt.dialog.save pretends the person chose; its write()
+   * is recorded as dialog.write. Without it, the person cancels. */
+  save?: string;
+}
+
+/** file makes a picked, opened or dropped file for simulate(). */
+export function file(name: string, text: string, type = 'text/plain') {
+  const bytes = new TextEncoder().encode(text);
+  return Object.freeze({
+    kind: 'file' as const, name, size: bytes.length, type,
+    read: async (enc?: 'utf8') => (enc ? text : bytes),
+  });
+}
+
+/** text makes dropped text for simulate(). */
+export function text(t: string) {
+  return Object.freeze({ kind: 'text' as const, text: t, type: 'text/plain' });
 }
 
 export interface Sim {
@@ -95,7 +112,7 @@ export function simulate(p: Plan | ((d: any, p: any) => void), opts: SimOptions 
       },
       save: async (o: unknown) => {
         calls.push({ fn: 'dialog.save', args: [o] });
-        return null;
+        return opts.save ? { name: opts.save, write: async (data: unknown) => void calls.push({ fn: 'dialog.write', args: [data] }) } : null;
       },
     },
     openSettings: record('openSettings'),

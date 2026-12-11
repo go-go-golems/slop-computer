@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('desktop', {
   desktopRestart: (store: string) => ipcRenderer.invoke('desktop:restart', store),
   desktopApprove: (store: string) => ipcRenderer.invoke('desktop:approve', store),
   desktopCheck: () => ipcRenderer.invoke('desktop:check'),
+  desktopUndo: (store: string, owner: string) => ipcRenderer.invoke('desktop:undo', store, owner),
   desktopParam: (store: string, id: string, value: unknown) => ipcRenderer.invoke('desktop:param', store, id, value),
   onState: (f: (s: unknown) => void) => {
     ipcRenderer.on('state', (_e, s) => f(s));

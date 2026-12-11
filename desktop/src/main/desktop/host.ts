@@ -58,6 +58,8 @@ export interface InstStatus {
   pending?: Installation['pending'];
   params: ParamView[];
   log: string[];
+  /** who has live changes on this app's desktop objects now */
+  owners?: string[];
 }
 
 export interface HostOptions {
@@ -76,7 +78,6 @@ export class DesktopHost {
   private o: HostOptions;
   private procs = new Map<string, AppProcess>();
   private stat = new Map<string, InstStatus>();
-  private stopping = new Set<string>();
   private restarts = new Map<string, number[]>();
 
   constructor(o: HostOptions) {
@@ -142,24 +143,48 @@ export class DesktopHost {
   }
 
   statuses(): InstStatus[] {
-    return this.installations.list().map((i) => this.stat.get(i.store) ?? {
-      store: i.store, app: i.app, title: i.title, snapshot: i.snapshot, features: i.features, level: i.level,
-      state: 'stopped' as const, params: [], log: [], pending: i.pending,
-    });
+    return this.installations.list().map((i) => ({
+      ...(this.stat.get(i.store) ?? {
+        store: i.store, app: i.app, title: i.title, snapshot: i.snapshot, features: i.features, level: i.level,
+        state: 'stopped' as const, params: [], log: [], pending: i.pending,
+      }),
+      owners: this.scene.owners(i.store),
+    }));
   }
 
   // --- lifecycle --------------------------------------------------------------------
 
   async startAll(): Promise<void> {
-    await Promise.all(this.installations.list().map((i) => this.start(i.store).catch(() => {})));
+    await Promise.all(this.installations.list().map(async (i) => {
+      await this.renew(i);
+      await this.start(i.store).catch(() => {});
+    }));
+  }
+
+  /** renew keeps an installation's delegate from expiring; a running app
+   * process gets the new secret by a restart. */
+  async renew(i: Installation, now = Date.now(), force = false): Promise<boolean> {
+    try {
+      const next = await this.installations.renew(i, now, force);
+      if (next.delegateId === i.delegateId) return false;
+      this.log('info', `${i.store}: renewed its delegate`);
+      return true;
+    } catch (e) {
+      this.log('warn', `${i.store}: renewing its delegate: ${(e as Error).message}`);
+      return false;
+    }
   }
 
   /** start runs an installation's app process and resolves when its plan is
    * shown, or rejects with the reason it failed. */
   start(store: string): Promise<void> {
-    const inst = this.inst(store);
+    let inst: Installation;
+    try {
+      inst = this.inst(store);
+    } catch (e) {
+      return Promise.reject(e);
+    }
     this.stop(store);
-    this.stopping.delete(store);
     this.status(store, { state: 'starting', error: undefined });
     return new Promise((resolve, reject) => {
       let settled = false;
@@ -169,8 +194,12 @@ export class DesktopHost {
         if (err) reject(err);
         else resolve();
       };
-      const proc = new AppProcess(this.o.spawn, {
+      // A process that was stopped or replaced may still send messages (and
+      // its exit): only the store's current process acts.
+      const live = () => this.procs.get(store) === proc;
+      const proc: AppProcess = new AppProcess(this.o.spawn, {
         plan: (ir, props) => {
+          if (!live()) return;
           this.scene.apply(store, ir.nodes, props);
           this.status(store, { state: 'running', params: this.paramViews(store, ir.nodes, props) });
           this.note(store, `running ${inst.app}@${inst.snapshot}: ${ir.nodes.length} nodes`);
@@ -178,15 +207,17 @@ export class DesktopHost {
           settle();
         },
         patch: (ops) => {
+          if (!live()) return;
           this.scene.patch(store, ops);
           if (ops.some((o) => o.node.startsWith('param:'))) this.o.ui.changed();
         },
-        live: (op) => this.fromApp(store, op),
+        live: (op) => live() && this.fromApp(store, op),
         param: (id, value) => {
+          if (!live()) return;
           this.installations.saveParam(store, id, value);
           this.refreshParam(store, id, value);
         },
-        request: (op, args) => this.request(store, op, args),
+        request: (op, args) => (live() ? this.request(store, op, args) : Promise.reject(new Error('the app process was stopped'))),
         log: (level, text) => {
           this.note(store, `${level}: ${text}`);
           this.log(level, `${store}: ${text}`);
@@ -199,13 +230,12 @@ export class DesktopHost {
           proc.stop();
         },
         exit: (code) => {
-          this.scene.remove(store);
-          if (this.procs.get(store) === proc) this.procs.delete(store);
-          if (this.stopping.has(store)) {
-            this.status(store, { state: 'stopped' });
-            settle(new Error('stopped'));
+          if (!live()) {
+            settle(new Error('stopped')); // stop() already cleaned up
             return;
           }
+          this.procs.delete(store);
+          this.scene.remove(store);
           const failedAlready = this.stat.get(store)?.state === 'failed';
           if (!failedAlready) this.status(store, { state: 'failed', error: `the app process exited (code ${code})` });
           settle(new Error(`the app process exited (code ${code})`));
@@ -230,16 +260,18 @@ export class DesktopHost {
       return;
     }
     this.restarts.set(store, [...recent, now]);
-    setTimeout(() => void this.start(store).catch(() => {}), 1000).unref?.();
+    setTimeout(() => {
+      if (this.installations.get(store) && !this.procs.has(store)) void this.start(store).catch(() => {});
+    }, 1000).unref?.();
   }
 
   stop(store: string): void {
     const p = this.procs.get(store);
     if (!p) return;
-    this.stopping.add(store);
     this.procs.delete(store);
     p.stop();
     this.scene.remove(store);
+    if (this.stat.has(store)) this.status(store, { state: 'stopped' });
   }
 
   stopAll(): void {
@@ -264,8 +296,9 @@ export class DesktopHost {
    * marks the others pending until the owner approves. */
   async checkUpdates(): Promise<void> {
     for (const i of this.installations.list()) {
+      if ((await this.renew(i)) && this.procs.has(i.store)) await this.start(i.store).catch(() => {});
       try {
-        const { changed } = await this.installations.update(i);
+        const { changed } = await this.installations.update(this.installations.get(i.store) ?? i);
         if (changed) await this.start(i.store).catch(() => {});
         else this.o.ui.changed();
       } catch (e) {
@@ -333,15 +366,18 @@ export class DesktopHost {
     switch (op.op) {
       case 'set':
         this.scene.set(store, String(op.node), op.props ?? {}, owner);
+        this.o.ui.changed();
         return null;
       case 'batch':
         this.scene.batch(store, op.ops ?? [], owner);
+        this.o.ui.changed();
         return null;
       case 'flash':
         this.scene.act(store, String(op.node), 'flash');
         return null;
       case 'release':
         this.scene.release(owner);
+        this.o.ui.changed();
         return null;
       case 'snapshot':
         return this.scene.snapshot(store);
@@ -349,6 +385,7 @@ export class DesktopHost {
         return this.scene.journal(store);
       case 'undo':
         this.scene.release(String(op.owner ?? owner), store);
+        this.o.ui.changed();
         return null;
       case 'plan':
         return this.scene.nodes(store);
@@ -362,6 +399,11 @@ export class DesktopHost {
   /** window acts on a window of an installation (a page or an agent). */
   window(store: string, id: string, action: string, args: Record<string, unknown> = {}): Promise<unknown> {
     return this.o.ui.window(this.inst(store), id, action, args);
+  }
+
+  /** confirm asks the person (an agent's operation the page marked). */
+  confirm(store: string, message: string): Promise<boolean> {
+    return this.o.ui.confirm(this.inst(store), message);
   }
 
   /** create makes a window owned by owner (live.create.window). */

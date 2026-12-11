@@ -25,3 +25,13 @@ Phases 1-4: builder library (web/desktop-api), capabilities.desktop + app.deskto
 - /Users/manuel.odendahl/code/go-go-golems/slop-computer/desktop/src/appproc/main.ts — the app process
 - /Users/manuel.odendahl/code/go-go-golems/slop-computer/desktop/src/main/desktop/host.ts — the desktop host
 - /Users/manuel.odendahl/code/go-go-golems/slop-computer/pkg/desktopapi/desktopapi.go — goja evaluation for slop desktop plan
+
+## 2026-12-11
+
+Phases 5-7: page capability and shell bridge with leases, file routing and dialogs, agent tools, undo by owner, testing kit (slop desktop kit), delegate renewal, capability-desktop help page; fixed delegate id parsing and stale process exits
+
+### Related Files
+
+- /Users/manuel.odendahl/code/go-go-golems/slop-computer/desktop/src/main/desktop/bridge.ts — the live bridge
+- /Users/manuel.odendahl/code/go-go-golems/slop-computer/pkg/doc/topics/32-capability-desktop.md — the help page
+- /Users/manuel.odendahl/code/go-go-golems/slop-computer/web/runtime/src/desktop.ts — claude.use('desktop')

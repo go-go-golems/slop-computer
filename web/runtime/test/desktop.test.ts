@@ -89,3 +89,19 @@ test("ops, leases, batches, errors and messages", async () => {
   on.message({ origin: PARENT, source: parent, data: { slop: 1, type: "desktop.message", data: { hi: 1 } } });
   assert.deepEqual(got, [{ hi: 1 }]);
 });
+
+test("asTools: tools from the plan's ids, owned by the agent, confirm marked", async () => {
+  answer = (op) => (op.op === "hello" ? { result: { installed: true, features: ["tray", "windows"], ids: { window: ["quick"], tray: ["notes"] } } } : { result: null });
+  const desk: any = await desktop();
+  const tools = desk.asTools({ allow: ["window.open", "tray.status", "notify"], confirm: ["window.open"], as: "helper" });
+  assert.deepEqual(tools.map((t: any) => t.name), ["desktop_window_open", "desktop_tray_status", "desktop_notify"]);
+  assert.deepEqual(tools[0].inputSchema.properties.id.enum, ["quick"]);
+  sent.length = 0;
+  await tools[0].execute({ id: "quick" });
+  await tools[1].execute({ id: "notes", status: "busy" });
+  assert.deepEqual(sent, [
+    { op: "window", id: "quick", action: "open", args: {}, agent: "helper", confirm: true },
+    { op: "set", node: "tray:notes", props: { status: "busy" }, agent: "helper", confirm: false },
+  ]);
+  assert.throws(() => desk.asTools({ allow: ["shortcut.register"] }), /not offered to agents/);
+});

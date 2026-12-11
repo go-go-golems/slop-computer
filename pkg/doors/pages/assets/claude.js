@@ -1,4 +1,4 @@
-/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:e3e5cbd0d4237d95d3c829fc979338fc8adb73a5a5a3bc9432306fa3daf074ee */
+/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:8365432bd5d695ee811c038b8c19dd18465056f705076d025da9abb420a9c6c6 */
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -1359,6 +1359,68 @@
     }
     return hello2?.installed ? makeDesktop(hello2) : null;
   }
+  var TOOL_OPS = ["window.open", "window.focus", "window.close", "window.toggle", "window.create", "tray.set", "tray.status", "notify"];
+  function tools(ids, o) {
+    const allow = o.allow ?? ["window.open", "window.focus", "tray.status", "notify"];
+    for (const a of [...allow, ...o.confirm ?? []]) {
+      if (!TOOL_OPS.includes(a)) throw fail("invalid_argument", `asTools: ${a} is not offered to agents; these are: ${TOOL_OPS.join(", ")}`);
+    }
+    const confirm = new Set(o.confirm ?? []);
+    const agent2 = o.as ?? "agent";
+    const scope = (name) => ({ agent: agent2, confirm: confirm.has(name) });
+    const idOf2 = (kind, list) => ({ type: "string", enum: list, description: `the ${kind}'s id` });
+    const out = [];
+    const add = (name, description, properties, required, run) => {
+      if (!allow.includes(name)) return;
+      out.push({
+        name: "desktop_" + name.replace(".", "_"),
+        description,
+        inputSchema: { type: "object", properties, required, additionalProperties: false },
+        execute: async (input) => await call2({ ...run(input ?? {}), ...scope(name) }) ?? { ok: true }
+      });
+    };
+    for (const action of ["open", "focus", "close", "toggle"]) {
+      if (ids.window.length === 0) break;
+      add(
+        `window.${action}`,
+        `${action[0].toUpperCase()}${action.slice(1)} a window of this app: ${ids.window.join(", ")}.`,
+        { id: idOf2("window", ids.window), ...action === "open" ? { args: { type: "object" } } : {} },
+        ["id"],
+        (i) => ({ op: "window", id: String(i.id), action, args: i.args ?? {} })
+      );
+    }
+    add(
+      "window.create",
+      "Open a new window of this app at a route of its page; it closes when you are done or undone.",
+      { id: { type: "string", pattern: "^[A-Za-z][A-Za-z0-9_.-]{0,63}$" }, page: { type: "string", description: "a route, such as /note/42" }, title: { type: "string" } },
+      ["id", "page"],
+      (i) => ({ op: "create", kind: "window", id: String(i.id), props: { page: String(i.page), ...i.title ? { title: String(i.title) } : {} } })
+    );
+    if (ids.tray.length) {
+      add(
+        "tray.set",
+        `Change the label, tooltip or badge of this app's tray icon: ${ids.tray.join(", ")}.`,
+        { id: idOf2("tray", ids.tray), label: { type: ["string", "null"] }, tooltip: { type: ["string", "null"] }, badge: { type: ["number", "string", "null"] } },
+        ["id"],
+        (i) => ({ op: "set", node: `tray:${String(i.id)}`, props: Object.fromEntries(["label", "tooltip", "badge"].filter((k) => k in i).map((k) => [k, i[k]])) })
+      );
+      add(
+        "tray.status",
+        "Show a status on this app's tray icon.",
+        { id: idOf2("tray", ids.tray), status: { type: "string", enum: ["idle", "busy", "error", "attention"] } },
+        ["id", "status"],
+        (i) => ({ op: "set", node: `tray:${String(i.id)}`, props: { status: i.status === "idle" ? null : String(i.status) } })
+      );
+    }
+    add(
+      "notify",
+      "Show a desktop notification.",
+      { title: { type: "string" }, body: { type: "string" } },
+      ["title"],
+      (i) => ({ op: "notify", title: String(i.title), body: i.body === void 0 ? void 0 : String(i.body) })
+    );
+    return out;
+  }
   function makeDesktop(hello2) {
     const listeners2 = /* @__PURE__ */ new Set();
     on("shell:desktop.message", (m) => listeners2.forEach((f) => f(m.data)));
@@ -1383,6 +1445,10 @@
           undo: (o) => call2({ op: "undo", owner: String(o?.owner ?? "") }).then(() => void 0)
         })
       }),
+      /** asTools gives an agent (claude.use("agent")) tools over this app's
+       * desktop objects: allow picks operations, confirm asks the person first,
+       * as names the agent in the journal (agent:<as>). */
+      asTools: (o = {}) => tools(hello2.ids ?? { window: [], tray: [] }, o),
       /** onMessage receives what desktop.js sends with rt.window(id).send(data). */
       onMessage(f) {
         listeners2.add(f);
@@ -1653,7 +1719,7 @@
         answers.set(e.id, a);
         turnOf(e.id, e.created).answer = a;
       }
-      const tools = /* @__PURE__ */ new Map();
+      const tools2 = /* @__PURE__ */ new Map();
       const parts = [];
       for (const e of this.entities()) {
         const p = e.payload;
@@ -1670,10 +1736,10 @@
           }
         } else if (e.kind === "ChatToolCall" || e.kind === "ChatToolResult" || e.kind === "ChatFrontendToolCall") {
           const call4 = str(p.toolCallId) || e.id;
-          let t = tools.get(call4);
+          let t = tools2.get(call4);
           if (!t) {
             t = { part: { kind: "tool", id: call4, name: "", input: void 0, result: void 0, error: "", status: "", state: "", where: "server", mode: "", executor: null, startedAt: 0, finishedAt: 0 }, created: e.created };
-            tools.set(call4, t);
+            tools2.set(call4, t);
             parts.push({ run: str(e.kind === "ChatFrontendToolCall" ? p.parentMessageId : p.messageId), created: e.created, part: t.part });
           }
           mergeTool(t.part, e.kind, p);
@@ -2329,7 +2395,7 @@
   var fetchVia = ((input, init) => request(String(input), init));
   var _grant, _tools2, _core, _chat, _closed2, _run, _listeners2, _Session_instances2, start_fn2, derive_fn2, abort_fn;
   var Session2 = class {
-    constructor(info, tools, fresh, grant) {
+    constructor(info, tools2, fresh, grant) {
       __privateAdd(this, _Session_instances2);
       __publicField(this, "id");
       __publicField(this, "key");
@@ -2348,7 +2414,7 @@
       this.fresh = fresh;
       this.key = info.labels?.key ?? "";
       this.info = info;
-      __privateSet(this, _tools2, tools.map((tool) => ({ ...tool, execute: async (input, ctx) => {
+      __privateSet(this, _tools2, tools2.map((tool) => ({ ...tool, execute: async (input, ctx) => {
         const value = await tool.execute(input, ctx);
         if (ctx.signal.aborted) throw fail("cancelled", "the tool was stopped");
         const result = await prepareToolResult(value);
@@ -2529,8 +2595,8 @@
       /** Resumes the session with this key, or creates it with these settings. */
       async open(key, o = {}) {
         if (typeof key !== "string" || !key || key.length > 200) throw fail("invalid_request", "a session key is a string of 1 to 200 characters");
-        const tools = o.tools ?? [];
-        for (const t of tools) if (!t || typeof t.name !== "string" || typeof t.execute !== "function") throw fail("invalid_request", "a tool is {name, description, inputSchema, execute}");
+        const tools2 = o.tools ?? [];
+        for (const t of tools2) if (!t || typeof t.name !== "string" || typeof t.execute !== "function") throw fail("invalid_request", "a tool is {name, description, inputSchema, execute}");
         const find = async () => (await api2("GET", "/sessions?label=" + encodeURIComponent("key:" + key))).sessions?.[0] ?? null;
         let info = await find();
         let fresh = false;
@@ -2546,7 +2612,7 @@
             if (e?.code !== "session_exists" || !(info = await find())) throw e;
           }
         }
-        return new Session2(info, tools, fresh, grant);
+        return new Session2(info, tools2, fresh, grant);
       },
       /** The person's sessions in this app. */
       async list() {
@@ -2600,14 +2666,14 @@
   };
   async function call3(images, grant, input, o = {}) {
     const prompt = checkInput(input);
-    const tools = o.tools ?? [];
-    if (tools.length > 16) throw fail("tools_unavailable", "at most 16 tools");
-    for (const t of tools) if (!t || typeof t.name !== "string" || typeof t.execute !== "function") throw fail("invalid_request", "a tool is {name, description, execute}");
+    const tools2 = o.tools ?? [];
+    if (tools2.length > 16) throw fail("tools_unavailable", "at most 16 tools");
+    for (const t of tools2) if (!t || typeof t.name !== "string" || typeof t.execute !== "function") throw fail("invalid_request", "a tool is {name, description, execute}");
     const list = o.images ? o.images instanceof Blob ? [o.images] : Array.from(o.images) : [];
     if (list.length && !images) throw fail("images_unavailable", "declare sample: {images: true} to send images");
     if (o.signal?.aborted) throw fail("cancelled", "the call was aborted");
     const tier = o.modelTier && o.modelTier !== "inherit" ? o.modelTier : "default";
-    const useCache = o.cache !== false && !tools.length && !list.length && !o.onText;
+    const useCache = o.cache !== false && !tools2.length && !list.length && !o.onText;
     const ttl = typeof o.cache === "object" && o.cache.gcTime ? o.cache.gcTime : 5 * 6e4;
     const key = canon({ prompt, tier, model: o.model ?? null, effort: o.effort ?? null });
     if (useCache && !(typeof o.cache === "object" && o.cache.refresh)) {
@@ -2620,7 +2686,7 @@
       modelTier: tier,
       model: o.model,
       effort: o.effort,
-      tools: tools.map((t) => ({ name: t.name, description: String(t.description ?? ""), inputSchema: t.inputSchema })),
+      tools: tools2.map((t) => ({ name: t.name, description: String(t.description ?? ""), inputSchema: t.inputSchema })),
       images: list.length ? await Promise.all(list.map(prepareImage)) : void 0
     };
     const ctrl = new AbortController();
@@ -2667,7 +2733,7 @@
               o.onText?.({ text: ev.text, delta: ev.delta });
               break;
             case "tool":
-              void runTool(callId, tools, ev, ctrl.signal);
+              void runTool(callId, tools2, ev, ctrl.signal);
               break;
             case "result": {
               const res = freeze({
@@ -2693,8 +2759,8 @@
       o.signal?.removeEventListener("abort", onAbort);
     }
   }
-  async function runTool(callId, tools, ev, signal) {
-    const t = tools.find((x) => x.name === ev.name);
+  async function runTool(callId, tools2, ev, signal) {
+    const t = tools2.find((x) => x.name === ev.name);
     let value, isError = false;
     try {
       if (!t) throw new Error("no tool " + ev.name);

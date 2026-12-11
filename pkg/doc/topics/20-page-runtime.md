@@ -142,6 +142,7 @@ viewer. "Granted when" is what the server checks when it opens the view.
 | `artifact` | The page republishes itself as a new app version | the viewed store is the app's own store and the viewer is a platform admin | `capability-artifact` |
 | `sample` | One model call | the viewer has an id and the `sample` policy cell is on for their audience; each call also needs LLM access | `capability-sample` |
 | `agent` | Server-held agent sessions | as `sample` | `capability-agent` |
+| `desktop` | Change the tray, menus and windows of the app's desktop file live, on Slop Desktop | the server is Slop Desktop's, the viewer is its owner (an admin), the `desktop` policy cell is on, and the store is installed on that desktop | `capability-desktop` |
 | `slop` | slop's own API: call the actor, read bound stores, the visitor | always, on every app view, declared or not | `capability-slop` |
 | `comments` | Comment threads | never in this version: `use("comments")` is `null` | `capability-comments` |
 | `mcp` | The viewer's connectors | never: `null` | — |
@@ -274,7 +275,7 @@ over.
 | `sample` | Same call shape, but slop's configured model backend answers, not Claude. Needs the policy cell and the person's LLM access; metered against a monthly budget (`quota_exceeded`). |
 | `comments`, `mcp` | Not served: `null`. |
 | `permissions` | Same calls; every granted capability reads `granted`. |
-| `slop`, `agent` | slop only. |
+| `slop`, `agent`, `desktop` | slop only. |
 
 ## Troubleshooting
 

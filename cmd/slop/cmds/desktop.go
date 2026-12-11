@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -61,6 +63,23 @@ func desktopCmd() *cobra.Command {
 	plan.Flags().StringVar(&platform, "platform", hostPlatform(), "darwin, win32 or linux")
 	plan.Flags().BoolVar(&summary, "summary", false, "one line per node instead of the IR")
 	d.AddCommand(plan)
+
+	var out string
+	kit := &cobra.Command{
+		Use:   "kit",
+		Short: "Write the testing kit (desktop-testing.mjs: plan, simulate, file, text) into an app folder, to test its desktop file with node --test",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			p := filepath.Join(out, "desktop-testing.mjs")
+			if err := os.WriteFile(p, []byte(desktopapi.Kit), 0o644); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "wrote %s\n  import { simulate, file, text } from './desktop-testing.mjs';\n  slop help capability-desktop: \"Testing a desktop file\"\n", p)
+			return nil
+		},
+	}
+	kit.Flags().StringVar(&out, "out", ".", "the folder to write it into (the app folder)")
+	d.AddCommand(kit)
 	return d
 }
 

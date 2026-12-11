@@ -91,7 +91,8 @@ export function createDesktop(o: DesktopOptions) {
         `${info.store} runs ${info.app} (version ${info.snapshot}). Its desktop file would get:`,
         ...info.features.map((f) => `• ${FEATURE_TEXT[f] ?? f}`),
         '',
-        `It acts on ${info.store} with ${info.level} access, and nothing else.`,
+        `It reaches slop only for ${info.store}, with ${info.level} access.`,
+        'The desktop file runs on this computer as a program, with your permissions, like an app you download: install apps whose code you trust.',
       ].join('\n'),
     });
     return r.response === 0;
