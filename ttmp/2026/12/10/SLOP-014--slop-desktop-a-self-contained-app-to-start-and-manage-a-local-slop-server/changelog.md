@@ -25,3 +25,13 @@ Phase 1 (b574c57d): CLI dials *.localhost on loopback; TestAuthLoginLocal now pa
 
 - /Users/manuel.odendahl/code/go-go-golems/slop-computer/cmd/slop/cmds/auth_desktop.go — slop auth desktop
 - /Users/manuel.odendahl/code/go-go-golems/slop-computer/pkg/doors/auth/desktop.go — desktop sign-in routes
+
+## 2026-12-11
+
+Phases 3-4 (be610c1c, cb786b09): desktop/ Electron app with supervisor, signed-in window, tray, settings/first run, backups, CLI install, updater; 11 unit tests and a Playwright smoke test against the real app
+
+### Related Files
+
+- /Users/manuel.odendahl/code/go-go-golems/slop-computer/desktop/src/main/index.ts — Electron main process
+- /Users/manuel.odendahl/code/go-go-golems/slop-computer/desktop/src/main/supervisor.ts — server supervision
+- /Users/manuel.odendahl/code/go-go-golems/slop-computer/desktop/test/smoke.mjs — end-to-end smoke test

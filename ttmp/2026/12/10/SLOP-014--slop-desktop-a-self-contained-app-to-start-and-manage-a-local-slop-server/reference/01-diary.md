@@ -594,3 +594,181 @@ sign-in and slop auth desktop (SLOP-014 phase 2)"
 - `slop auth desktop` stdout: `{"expiresAt":…, "remote":"desktop",
   "scopes":["read","write","admin"], "server":"http://slop.localhost:<port>",
   "tokenId":"dlg_…"}`.
+
+## Step 5: Phases 3 and 4 — the Electron app
+
+I built `desktop/` in two layers. The bottom layer is plain Node
+(settings, requests, supervisor, sign-in, logs, backups, CLI install),
+tested with `node --test` and, for the supervisor, against the real
+`slop` binary. The top layer is the Electron main process, the tray,
+the settings and log pages and the updater, tested end to end by a
+Playwright script that drives the real app through first run,
+sign-in on both hosts, the CLI login, quit, relaunch and re-sign-in.
+
+Two things changed from the design while building. The main process
+talks to the server with Node's `http.request` to 127.0.0.1 and an
+explicit `Host` header, not Electron's `net.fetch`: it is testable
+without Electron, and it does not depend on the unverified assumption
+that `net.fetch` resolves `*.localhost`. And the tray's "Open apps"
+opens in the slop window instead of the default browser, because Safari
+cannot resolve the names.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 4 ("implement, …"); then
+"continue" after an interruption.
+**Assistant interpretation:** Keep implementing the phases.
+**Inferred user intent:** A working desktop app.
+**Commit (code):** be610c1c — "desktop: supervisor, settings, sign-in
+and backup modules with tests (SLOP-014 phase 3)"; cb786b09 —
+"desktop: the Electron app: window, tray, settings, first run,
+backups, CLI install, updater (SLOP-014 phases 3-4)"
+
+### What I did
+
+- Pinned dependencies to the newest releases published before
+  2026-11-26 (`npm view <pkg> time --json`): electron 45.5.0,
+  electron-builder 26.18.1, esbuild 0.28.2, typescript 7.0.2,
+  playwright-core 1.65.1, electron-updater 6.8.12, @types/node 26.6.10.
+- npm 11.19 blocks dependency install scripts unless listed in
+  `allowScripts`: `npm install-scripts approve esbuild`,
+  `npm install-scripts deny electron-winstaller`. Electron 45 has no
+  install script; it downloads its binary on first `require`, so I ran
+  `node node_modules/electron/install.js` once (exit 0, complete
+  `Electron.app` with `Contents/Frameworks`).
+- TypeScript sources run under Node's type stripping (`.ts` import
+  extensions, `verbatimModuleSyntax`, `erasableSyntaxOnly`), so unit
+  tests need no build; esbuild bundles `dist/main.cjs`,
+  `dist/preload.cjs` and `dist/renderer/*.js`.
+- Modules: `settings.ts`, `net.ts`, `supervisor.ts`, `auth.ts`,
+  `logs.ts`, `backup.ts`, `cli.ts`, `updater.ts`, `index.ts`;
+  `preload/settings.ts`; `renderer/{settings,logs}.{html,ts}`, `api.ts`,
+  `style.css`, `logs.css`; `scripts/make-icons.py` (PNG icons with only
+  the standard library); `test/smoke.mjs`.
+- Tests: `node --test "src/**/*.test.ts"` → 11 pass (3 against the
+  real binary). `node test/smoke.mjs` → ok. `npx tsc -p tsconfig.json`
+  → clean.
+
+### Why
+
+- Supervisor in plain Node: its states, the orphan rule and the
+  external rule are what can go wrong in practice, and they can be
+  tested against the real binary in about two seconds.
+- Orphans: if the app crashes, its child server lives on and the next
+  launch sees `/healthz` answering. Treating that as "external" would
+  leave the person with a server they cannot stop and a window they
+  cannot sign in (the launch secret died with the old app). The rule:
+  a PID in *our* pidfile that is alive and answers on *our* port was
+  started by us; stop it and start fresh. Any other server is external
+  and never touched.
+- First-run port: the first free port from 18300 (or
+  `$SLOP_DESKTOP_PORT`, for tests). The design said to skip only
+  non-slop programs; skipping any occupied port is simpler and avoids
+  attaching a first run to a developer's `make run-local` server.
+
+### What worked
+
+- Supervisor test states: `['starting', 'running', 'stopping',
+  'stopped']`; the pidfile is gone after stop; an orphan with our
+  pidfile is replaced (new PID); a raw TCP listener gives `failed`
+  ("in use by another program"); a slop with a foreign pidfile gives
+  `external` and survives `stop()`.
+- Smoke output:
+
+  ```
+  - first run shows the welcome form
+  - the slop window opened on http://slop.localhost:18485/
+  - signed in as the owner, an admin
+  - the live host signed in too (http://apps.localhost:18485/)
+  - 2 windows open
+  - CLI login dlg_cf0d43096e09cb4c27c0cded stored, remote desktop
+    named, LLM access granted
+  - quitting stopped the server
+  - a second launch opens signed in, keeping the CLI login
+  - an ended session is signed in again from /auth/login
+  smoke: ok
+  ```
+
+- Screenshot of the slop window: the back office, "Smoke Tester ·
+  admin", with the activity log showing "signed up as admin", the
+  delegate "Slop Desktop CLI on <host>" created via http, and "llm
+  Smoke Tester on" via `cli:dlg_…`.
+
+### What didn't work
+
+- The third supervisor test timed out at 120 s. Cause: my blocker was
+  `net.createServer()` with no connection handler. Such a server never
+  reads its sockets, so it never sees the probe's client close, and
+  `blocker.close()` waits forever. I first suspected a socket leak in
+  `healthy()`; a reproduction showed `open connections 1` for both
+  the default agent and `agent: false`, and `open connections 0` once
+  the blocker called `socket.resume()`. Fixed in the test, with a
+  comment.
+- `tsc` (TS 7): `supervisor.test.ts(34,37): error TS2769 ... 'string |
+  undefined' is not assignable to parameter of type 'string'` for
+  `assert.equal(..., st.message)`; now `st.message ?? ''`.
+- `logs.ts` first used constructor parameter properties, which Node's
+  type stripping (and `erasableSyntaxOnly`) reject; rewritten with
+  fields.
+- The first screenshot of the welcome window looked clipped and offset.
+  Measuring showed `innerWidth 1152`, window bounds
+  `{x:1152, y:70, width:1152, height:2163}` on a 3456×2234 display:
+  a tiling window manager resizes new windows to a third of the
+  screen. The page itself is a centered 560 px column; Playwright's
+  screenshot was cropped. Not an app bug.
+- The re-sign-in check failed twice: `page.evaluate: Execution context
+  was destroyed` (the back office noticed the missing cookie and went
+  to `/auth/login` itself, starting a second sign-in), then `TypeError:
+  Failed to fetch`, persistently. The second was not a race: `/agents`
+  sends `Content-Security-Policy: default-src 'none'; …`
+  (`pkg/doors/auth/agents.go:281`), so `fetch` is blocked on that page.
+  The test now returns to `/` and retries the session check across
+  navigations.
+
+### What I learned
+
+- The live host's `/_site/me` answers `{"kind":"user","role":…}` for a
+  signed-in person; it is the right assertion for the live sign-in (a
+  fresh server has nothing mounted at `/`, so the page itself is
+  slop's 404).
+- The handoff path needed no special handling in the app beyond
+  `did-navigate` to `/auth/login`: the back office goes there itself
+  when its session ends.
+
+### What was tricky to build
+
+- Quit ordering. `before-quit` must wait for the server to stop, but
+  `app.quit()` from inside the handler re-enters it. A `quitting` flag
+  lets the second pass through; the updater sets it too before
+  `quitAndInstall()`.
+
+### What warrants a second pair of eyes
+
+- `handle()` in `index.ts` accepts IPC only from `file://` pages under
+  `dist/renderer`. The slop window has no preload, so its pages have no
+  `ipcRenderer` at all; the check is defence in depth.
+- `withServerStopped` restarts the server after a backup or restore;
+  a restore swaps the data directory while the server is down, and the
+  old data is moved aside, never deleted.
+
+### What should be done in the future
+
+- Phase 5: packaging (`electron-builder.yml`, `make desktop`, universal
+  binary), then signing and notarization, which need a Developer ID.
+- Windows: `child.kill('SIGTERM')` is a hard kill there.
+
+### Code review instructions
+
+- Start with `desktop/src/main/supervisor.ts`, then `index.ts`
+  (`startServer`, `afterRunning`, `createSlopWindow`, `registerIPC`).
+- `make build && cd desktop && npm ci && node --test "src/**/*.test.ts"
+  && npm run smoke`
+
+### Technical details
+
+- Files in the profile (`~/Library/Application Support/Slop Desktop`):
+  `desktop.json`, `slop.yaml`, `data/`, `logs/slop.log`, `backups/`,
+  `slop.pid`, `cli-login.json`.
+- Test environment variables: `SLOP_DESKTOP_USER_DATA`,
+  `SLOP_DESKTOP_PORT`, `SLOP_DESKTOP_NO_UPDATES`, `SLOP_BINARY`,
+  `SLOP_CREDENTIALS`, `SLOP_CONFIG`.
