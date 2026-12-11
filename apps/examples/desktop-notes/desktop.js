@@ -24,10 +24,10 @@ export default (d, p) => {
           sm.item(t.stem).on('click', (ev, rt) => rt.actor.call('add', { text: t.text() }));
         }
       })
-      .submenu('Recent', (sm) => sm.dynamic(async (rt) => {
+      .submenu('Recent', (sm) => sm.dynamic(async (rt, menu) => {
         const docs = await rt.docs.query('notes', { orderBy: 'at', desc: true, limit: 5 });
         for (const doc of docs) {
-          sm.item(String(doc.body.text).split('\n')[0].slice(0, 40) || '(empty)')
+          menu.item(String(doc.body.text).split('\n')[0].slice(0, 40) || '(empty)')
             .on('click', (ev, rt2) => rt2.open(`/note/${doc.id}`));
         }
       }))

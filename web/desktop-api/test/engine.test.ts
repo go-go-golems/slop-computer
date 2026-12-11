@@ -126,9 +126,9 @@ test('timers tick, effects react, store state set by the app is persisted', asyn
 test('instance lambdas and dynamic submenus run at runtime', async () => {
   const sim = simulate((d: any) => {
     d.window('editor').page((ctx: any) => `/edit/${ctx.args.id}`);
-    d.tray('t').icon('i.png').menu((m: any) => m.submenu('Recent', (sm: any) => sm.dynamic(async (rt: any) => {
+    d.tray('t').icon('i.png').menu((m: any) => m.submenu('Recent', (sm: any) => sm.dynamic(async (rt: any, menu: any) => {
       const rows = await rt.docs.query('recent');
-      for (const r of rows) sm.item(r.title).on('click', (ev: any, rt2: any) => rt2.open(`/n/${r.id}`));
+      for (const r of rows) menu.item(r.title).on('click', (ev: any, rt2: any) => rt2.open(`/n/${r.id}`));
     })));
   }, { docs: { recent: [{ id: 'a', title: 'Alpha' }, { id: 'b', title: 'Beta' }] } });
   const page = sim.engine.plan.ir.nodes.find((n) => n.id === 'window:editor')!.props.page as { $instance: string };
@@ -139,6 +139,44 @@ test('instance lambdas and dynamic submenus run at runtime', async () => {
   assert.deepEqual(sim.called('open')[0].args, ['/n/b']);
   const again = await sim.engine.dynamic('tray:t/menu/0');
   assert.equal(again.length, 2, 'a second run replaces the items');
+});
+
+// The review of PR #68, finding 4: two dynamic menus whose runs interleave
+// across awaits each get their own items.
+test('two dynamic menus filling at once keep their own items', async () => {
+  const gates: Record<string, () => void> = {};
+  const wait = (k: string) => new Promise<void>((r) => (gates[k] = r));
+  const sim = simulate((d: any) => {
+    d.tray('t').icon('i.png').menu((m: any) => {
+      m.submenu('A', (sm: any) => sm.dynamic(async (_rt: any, menu: any) => {
+        menu.item('a1');
+        await wait('a');
+        menu.item('a2');
+      }));
+      m.submenu('B', (sm: any) => sm.dynamic(async (_rt: any, menu: any) => {
+        await wait('b');
+        menu.item('b1');
+      }));
+    });
+  });
+  const a = sim.engine.dynamic('tray:t/menu/0');
+  const b = sim.engine.dynamic('tray:t/menu/1');
+  await new Promise((r) => setTimeout(r, 0));
+  gates.b();
+  await new Promise((r) => setTimeout(r, 0));
+  gates.a();
+  const [ia, ib] = await Promise.all([a, b]);
+  assert.deepEqual(ia.map((i) => [i.id, i.props.label]), [['tray:t/menu/0/0', 'a1'], ['tray:t/menu/0/1', 'a2']]);
+  assert.deepEqual(ib.map((i) => [i.id, i.props.label]), [['tray:t/menu/1/0', 'b1']]);
+});
+
+test('the submenu builder used inside a dynamic run fails with a hint', async () => {
+  const sim = simulate((d: any) => {
+    d.tray('t').icon('i.png').menu((m: any) => m.submenu('R', (sm: any) => sm.dynamic(async () => {
+      sm.item('x');
+    })));
+  });
+  await assert.rejects(sim.engine.dynamic('tray:t/menu/0'), (e: any) => e.code === 'plan_built' && /dynamic\(async \(rt, menu\)/.test(e.hint));
 });
 
 test('a computed value of the wrong type is refused and logged', () => {

@@ -1,4 +1,4 @@
-/* built from web/desktop-api by make desktop-api: do not edit. source sha256:7c0efb41a4ca1065a6bb6c320a5b3e13954a4ffad1ff4c019f561ff64e63ddd5 */
+/* built from web/desktop-api by make desktop-api: do not edit. source sha256:eba0ecefde9f15659d463dad0972a940604fb32b527d71cc74bb9d15d3f4238a */
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -372,7 +372,7 @@
     if (ctx.phase === "build" || ctx.phase === "dynamic") return;
     throw new DesktopError("plan_built", `${what}: the plan is already built`, {
       at,
-      hint: "builder methods work inside desktop.js's default export, or inside a dynamic submenu"
+      hint: "builder methods work inside desktop.js's default export; in a dynamic submenu, use the menu it is given: dynamic(async (rt, menu) => menu.item(\u2026))"
     });
   }
   var SIGNAL = /* @__PURE__ */ Symbol("slop.signal");
@@ -502,10 +502,10 @@
     }
     return out;
   }
-  function wrap(rec, ctx) {
-    if (rec.proxy) return rec.proxy;
+  function wrap(rec, ctx, cache = true) {
+    if (cache && rec.proxy) return rec.proxy;
     const what = rec.kind === "root" ? "d" : rec.kind === "params" ? "p" : `${rec.kind} '${rec.id}'`;
-    rec.proxy = new Proxy(rec, {
+    const proxy = new Proxy(rec, {
       get(r, name) {
         if (name === Symbol.toPrimitive) {
           return () => {
@@ -547,7 +547,8 @@
         });
       }
     });
-    return rec.proxy;
+    if (cache) rec.proxy = proxy;
+    return proxy;
   }
   function create(ctx, kind, id, at, parent) {
     var _a, _b;

@@ -1,4 +1,4 @@
-/* built from web/desktop-api by make desktop-api: do not edit. source sha256:7c0efb41a4ca1065a6bb6c320a5b3e13954a4ffad1ff4c019f561ff64e63ddd5 */
+/* built from web/desktop-api by make desktop-api: do not edit. source sha256:eba0ecefde9f15659d463dad0972a940604fb32b527d71cc74bb9d15d3f4238a */
 // src/errors.ts
 var DesktopError = class extends Error {
   code;
@@ -359,7 +359,7 @@ function assertBuilding(ctx, what, at) {
   if (ctx.phase === "build" || ctx.phase === "dynamic") return;
   throw new DesktopError("plan_built", `${what}: the plan is already built`, {
     at,
-    hint: "builder methods work inside desktop.js's default export, or inside a dynamic submenu"
+    hint: "builder methods work inside desktop.js's default export; in a dynamic submenu, use the menu it is given: dynamic(async (rt, menu) => menu.item(\u2026))"
   });
 }
 var SIGNAL = /* @__PURE__ */ Symbol("slop.signal");
@@ -488,10 +488,10 @@ function methodsFor(ctx, rec) {
   }
   return out;
 }
-function wrap(rec, ctx) {
-  if (rec.proxy) return rec.proxy;
+function wrap(rec, ctx, cache = true) {
+  if (cache && rec.proxy) return rec.proxy;
   const what = rec.kind === "root" ? "d" : rec.kind === "params" ? "p" : `${rec.kind} '${rec.id}'`;
-  rec.proxy = new Proxy(rec, {
+  const proxy = new Proxy(rec, {
     get(r, name) {
       if (name === Symbol.toPrimitive) {
         return () => {
@@ -533,7 +533,8 @@ function wrap(rec, ctx) {
       });
     }
   });
-  return rec.proxy;
+  if (cache) rec.proxy = proxy;
+  return proxy;
 }
 function create(ctx, kind, id, at, parent) {
   const existing = ctx.byId.get(id);
@@ -1155,23 +1156,27 @@ async function runDynamic(ctx, menuId, rt) {
   const menu = ctx.byId.get(menuId);
   const ref = menu?.props.dynamic;
   if (!menu || !ref) throw new DesktopError("not_found", `${menuId} has no dynamic items`);
+  const runs = ctx.dynamicRuns ??= /* @__PURE__ */ new Map();
+  const run = (runs.get(menuId) ?? Promise.resolve()).then(() => runOnce(ctx, menu, ref, rt));
+  runs.set(menuId, run.catch(() => void 0));
+  return run;
+}
+async function runOnce(ctx, menu, ref, rt) {
   for (const ch of menu.children.filter((c) => c.dynamic)) {
     ctx.byId.delete(ch.id);
     for (const ids of Object.values(ch.on)) ids.forEach((l) => (ctx.fns.delete(l), ctx.lambdas.delete(l)));
   }
   menu.children = menu.children.filter((c) => !c.dynamic);
   const made = [];
-  const prev = { phase: ctx.phase, out: ctx.dynamicOut, prefix: ctx.dynamicPrefix };
-  ctx.phase = "dynamic";
-  ctx.dynamicOut = made;
-  ctx.dynamicPrefix = `${menuId}/`;
+  const scope = Object.create(ctx);
+  scope.phase = "dynamic";
+  scope.dynamicOut = made;
+  scope.dynamicPrefix = `${menu.id}/`;
+  scope.current = void 0;
   try {
-    const p = ctx.fns.get(ref.$dynamic)(rt);
-    await p;
+    await ctx.fns.get(ref.$dynamic)(rt, wrap(menu, scope, false));
   } finally {
-    ctx.phase = prev.phase;
-    ctx.dynamicOut = prev.out;
-    ctx.dynamicPrefix = prev.prefix;
+    scope.phase = "runtime";
   }
   return made.filter((r) => r.parent === menu || r.parent && made.includes(r.parent)).map(nodeJSON);
 }

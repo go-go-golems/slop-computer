@@ -148,7 +148,7 @@ where a value is expected, is an error (`async_build_lambda`).
 | --- | --- | --- | --- | --- |
 | tray | `d.tray(id)` | `icon(path)`, `tooltip`, `label`, `badge`, `status`, `visible`, `menu(m => …)` | `click` | `tray` |
 | menu item | `m.item(label)` | `enabled`, `checked`, `visible`, `id(ref)` | `click` | (its menu's) |
-| menu | `m.submenu(label, sm => …)`, `m.separator()`, `m.radio(signal, options)`, `m.dynamic(async (rt) => …)` | | | |
+| menu | `m.submenu(label, sm => …)`, `m.separator()`, `m.radio(signal, options)`, `m.dynamic(async (rt, menu) => …)` | | | |
 | menu bar | `d.menuBar(mb => mb.menu(label, m => …))` | | | `menu` |
 | window | `d.window(id)` | `page(route)`, `title`, `size(w, h)`, `position`, `opacity`, `alwaysOnTop()`, `frameless()`, `resizable`, `hideOn('blur', 'escape')`, `remember('bounds')`, `singleInstance()` | `open`, `closed`, `focus`, `blur`, `message` | `windows` |
 | shortcut | `d.shortcut(accel or p.shortcut)` | `global()`, `fallback(accel)`, `onConflict(fn)` | `press`, `conflict` | `shortcuts` |
@@ -165,8 +165,12 @@ Notes on the kinds:
   prints them.
 - **`status`** is `busy`, `error`, `attention` or `null`; the tray shows
   a mark next to its title.
-- **`m.dynamic(async (rt) => …)`** builds a submenu's items when it is
-  about to open (and once a minute), from `rt.docs.query` for example.
+- **`m.dynamic(async (rt, menu) => …)`** builds a submenu's items when it
+  is about to open (and once a minute), from `rt.docs.query` for example.
+  Add the items to `menu`, the builder of this run: each run has its own,
+  so two dynamic menus filling at once never mix their items. The `sm`
+  of the enclosing `submenu` is a build-time builder; calling it here
+  fails with `plan_built`.
 - **Windows** open the app's own page at a route:
   `http://apps.localhost:<port>/desktop/<store>#/quick`. The page reads
   `location.hash`. `page` and `title` may be functions of the arguments

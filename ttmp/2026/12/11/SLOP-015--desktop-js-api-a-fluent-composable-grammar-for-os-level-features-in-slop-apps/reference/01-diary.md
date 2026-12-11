@@ -1478,3 +1478,44 @@ it (SLOP-015 16.5.4).
   `rev`; with per-value documents and no values yet, that would have been
   0 (replaying the store's whole log once). `log.show` without `after`
   returns the newest commits, so `limit: 1` is the head.
+
+## Step 14: The PR #68 review, part 4: dynamic menus get their own builder scope
+
+A dynamic submenu's lambda used to add items through the enclosing
+`sm`, a builder bound to the plan's one context; `runDynamic` switched
+that context's phase, output list and id prefix for the run and switched
+them back afterwards. Two menus filling at once (an `await` in each)
+therefore wrote into each other's output (finding 4). Each run now has
+its own scope (SLOP-015 16.5.5).
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 11.
+**Commit (code):** see the commit adding this entry.
+
+### What I did
+
+- `builder.ts` `runDynamic`: a scope `Object.create(ctx)` per run (own
+  `phase`, `dynamicOut`, `dynamicPrefix`; the plan's tables shared), a
+  menu builder bound to it (`wrap(menu, scope, false)`, not cached on the
+  record) passed as the lambda's second argument; the scope's phase
+  becomes `runtime` when the run ends, so a kept builder stops working;
+  runs of one menu are chained so they do not overlap.
+- `plan_built`'s hint names `dynamic(async (rt, menu) => menu.item(…))`.
+- `desktop-notes/desktop.js` Recent menu, `capability-desktop` help.
+- Tests: two menus whose runs interleave keep their own items and ids;
+  using `sm` inside the run fails with `plan_built` and the hint.
+
+### What worked
+
+- desktop-api 31 pass; runtime 38 pass; `go test ./pkg/...` ok;
+  `golangci-lint --new-from-rev` 0 issues; desktop 21 pass; smoke ok.
+
+### What warrants a second pair of eyes
+
+- Breaking change for desktop files that call `sm.item` inside
+  `dynamic`: only the example did; it fails loudly with the fix in the
+  hint.
+- The Go module cache symlink (`~/go/pkg/mod` → an unmounted
+  `/Volumes/SSD`) is untouched; every Go command here ran with a
+  scratchpad `GOMODCACHE`.

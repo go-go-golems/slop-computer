@@ -76,8 +76,10 @@ export interface Ctx {
   active: Fragment[]; // fragments in use for every node of their kinds
   diagnostics: string[];
   counters: Record<string, number>;
-  dynamicOut?: Rec[]; // children created by a running dynamic submenu
+  dynamicOut?: Rec[]; // children created by a running dynamic submenu (its scope)
   dynamicPrefix?: string;
+  /** the last run of each dynamic menu: runs of one menu wait for each other */
+  dynamicRuns?: Map<string, Promise<unknown>>;
   current?: string; // the fragment whose method is running
   engine?: SignalHost;
 }
@@ -116,7 +118,7 @@ function assertBuilding(ctx: Ctx, what: string, at?: string) {
   if (ctx.phase === 'build' || ctx.phase === 'dynamic') return;
   throw new DesktopError('plan_built', `${what}: the plan is already built`, {
     at,
-    hint: 'builder methods work inside desktop.js\'s default export, or inside a dynamic submenu',
+    hint: 'builder methods work inside desktop.js\'s default export; in a dynamic submenu, use the menu it is given: dynamic(async (rt, menu) => menu.item(…))',
   });
 }
 
@@ -275,10 +277,10 @@ function methodsFor(ctx: Ctx, rec: Rec): Record<string, Method> {
   return out;
 }
 
-export function wrap(rec: Rec, ctx: Ctx): any {
-  if (rec.proxy) return rec.proxy;
+export function wrap(rec: Rec, ctx: Ctx, cache = true): any {
+  if (cache && rec.proxy) return rec.proxy;
   const what = rec.kind === 'root' ? 'd' : rec.kind === 'params' ? 'p' : `${rec.kind} '${rec.id}'`;
-  rec.proxy = new Proxy(rec, {
+  const proxy = new Proxy(rec, {
     get(r, name) {
       if (name === Symbol.toPrimitive) {
         return () => {
@@ -320,7 +322,8 @@ export function wrap(rec: Rec, ctx: Ctx): any {
       });
     },
   });
-  return rec.proxy;
+  if (cache) rec.proxy = proxy;
+  return proxy;
 }
 
 function create(ctx: Ctx, kind: string, id: string, at: string | undefined, parent?: Rec): Rec {
@@ -1009,11 +1012,23 @@ export function plan(entry: unknown, opts: PlanOptions = {}): Plan {
   return { ir, fns: ctx.fns, ctx };
 }
 
-/** runDynamic runs a dynamic submenu's lambda and returns the items it made. */
+/** runDynamic runs a dynamic submenu's lambda and returns the items it
+ * made. Each run has its own scope (SLOP-015 16.5.5): a context that shares
+ * the plan's tables but has its own phase, output and id prefix, and a
+ * builder for the menu bound to it, passed as the lambda's second
+ * argument. Runs of different menus can interleave across awaits without
+ * touching each other; runs of one menu wait for the one before. */
 export async function runDynamic(ctx: Ctx, menuId: string, rt: unknown): Promise<IRNode[]> {
   const menu = ctx.byId.get(menuId);
   const ref = menu?.props.dynamic as { $dynamic: string } | undefined;
   if (!menu || !ref) throw new DesktopError('not_found', `${menuId} has no dynamic items`);
+  const runs = (ctx.dynamicRuns ??= new Map());
+  const run = (runs.get(menuId) ?? Promise.resolve()).then(() => runOnce(ctx, menu, ref, rt));
+  runs.set(menuId, run.catch(() => undefined));
+  return run;
+}
+
+async function runOnce(ctx: Ctx, menu: Rec, ref: { $dynamic: string }, rt: unknown): Promise<IRNode[]> {
   // forget the items the previous run made
   for (const ch of menu.children.filter((c) => c.dynamic)) {
     ctx.byId.delete(ch.id);
@@ -1021,19 +1036,16 @@ export async function runDynamic(ctx: Ctx, menuId: string, rt: unknown): Promise
   }
   menu.children = menu.children.filter((c) => !c.dynamic);
   const made: Rec[] = [];
-  const prev = { phase: ctx.phase, out: ctx.dynamicOut, prefix: ctx.dynamicPrefix };
-  ctx.phase = 'dynamic';
-  ctx.dynamicOut = made;
-  ctx.dynamicPrefix = `${menuId}/`;
+  const scope = Object.create(ctx) as Ctx;
+  scope.phase = 'dynamic';
+  scope.dynamicOut = made;
+  scope.dynamicPrefix = `${menu.id}/`;
+  scope.current = undefined;
   try {
-    const p = (ctx.fns.get(ref.$dynamic) as Function)(rt);
-    // builder calls made before the first await count; so do calls the
-    // promise's continuations make before it settles
-    await p;
+    await (ctx.fns.get(ref.$dynamic) as Function)(rt, wrap(menu, scope, false));
   } finally {
-    ctx.phase = prev.phase;
-    ctx.dynamicOut = prev.out;
-    ctx.dynamicPrefix = prev.prefix;
+    // the run's builders stop working when it ends
+    scope.phase = 'runtime';
   }
   return made.filter((r) => r.parent === menu || (r.parent && made.includes(r.parent))).map(nodeJSON);
 }
