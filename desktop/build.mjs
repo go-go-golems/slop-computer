@@ -34,7 +34,7 @@ await build({
   format: 'iife',
   target: 'chrome130',
 });
-for (const f of ['settings.html', 'logs.html', 'style.css']) {
+for (const f of ['settings.html', 'logs.html', 'style.css', 'logs.css']) {
   cpSync(`src/renderer/${f}`, `dist/renderer/${f}`);
 }
 cpSync('resources/icons', 'dist/icons', { recursive: true });

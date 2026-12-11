@@ -1,0 +1,453 @@
+// Slop Desktop's main process: it supervises the slop server, opens the
+// slop window signed in as the owner, keeps the tray menu current, serves
+// the settings and log windows over IPC, and installs updates after a
+// backup. The pieces that do not need Electron live in the modules it
+// imports and are tested on their own.
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  type IpcMainInvokeEvent,
+  ipcMain,
+  Menu,
+  nativeImage,
+  shell,
+  Tray,
+} from 'electron';
+
+import { cliLogin, grantLLM, handoffURL, needsCLILogin } from './auth.ts';
+import { backupNow, list as listBackups, restore } from './backup.ts';
+import { cliState, cliTarget, installCLI } from './cli.ts';
+import { LogFile } from './logs.ts';
+import { choosePort } from './net.ts';
+import { DEFAULT_PORT, isSlopURL, load, mainURL, type Paths, paths, save, type Settings, validate } from './settings.ts';
+import { type Status, Supervisor } from './supervisor.ts';
+import { startUpdater } from './updater.ts';
+
+// Tests and a second profile set their own userData directory.
+if (process.env.SLOP_DESKTOP_USER_DATA) app.setPath('userData', process.env.SLOP_DESKTOP_USER_DATA);
+
+const root = app.getPath('userData');
+let settings: Settings | null = load(join(root, 'desktop.json'));
+let P: Paths = paths(root, settings?.dataDir);
+const log = new LogFile(P.log);
+
+// The slop binary: inside the bundle when packaged, else the repository's
+// own build (make build) or $SLOP_BINARY.
+const binary = app.isPackaged
+  ? join(process.resourcesPath, 'bin', process.platform === 'win32' ? 'slop.exe' : 'slop')
+  : process.env.SLOP_BINARY || resolve(__dirname, '..', '..', 'slop');
+
+const sup = new Supervisor({ binary }, log);
+let tray: Tray | null = null;
+let slopWindow: BrowserWindow | null = null;
+let settingsWindow: BrowserWindow | null = null;
+let logsWindow: BrowserWindow | null = null;
+let quitting = false;
+let lastError = '';
+
+const iconDir = join(__dirname, 'icons');
+const rendererDir = join(__dirname, 'renderer');
+
+// ---- server ---------------------------------------------------------
+
+async function startServer(): Promise<Status> {
+  if (!settings) return sup.current;
+  P = paths(root, settings.dataDir);
+  if (!existsSync(binary)) {
+    lastError = `the slop binary is missing at ${binary}`;
+    log.note(lastError);
+    return sup.current;
+  }
+  const st = await sup.start(settings, P);
+  if (st.state === 'running') await afterRunning();
+  return st;
+}
+
+// afterRunning keeps the CLI login fresh and grants the owner LLM access
+// once. Failures are logged and shown, but do not stop the server.
+async function afterRunning(): Promise<void> {
+  if (!settings) return;
+  const secret = sup.launchSecret;
+  try {
+    if (needsCLILogin(P.cliLogin, settings.port)) {
+      const l = await cliLogin(binary, settings.port, secret, P.cliLogin);
+      log.note(`CLI login ${l.tokenId} for ${l.server} (remote ${l.remote})`);
+    }
+    if (settings.llm !== 'off' && !settings.llmGranted) {
+      await grantLLM(binary, settings.port, settings.owner.email);
+      settings = { ...settings, llmGranted: true };
+      save(P.settings, settings);
+      log.note(`LLM access on for ${settings.owner.email}`);
+    }
+    lastError = '';
+  } catch (err) {
+    lastError = (err as Error).message;
+    log.note(lastError);
+  }
+}
+
+sup.on('state', (st: Status) => {
+  updateTray(st);
+  for (const w of [settingsWindow, logsWindow]) w?.webContents.send('state', snapshot());
+});
+
+// ---- the slop window ------------------------------------------------
+
+async function openSlop(returnPath = '/'): Promise<void> {
+  if (!settings) return openSettings(true);
+  const st = sup.current;
+  if (st.state !== 'running' && st.state !== 'external') {
+    const started = await startServer();
+    if (started.state !== 'running' && started.state !== 'external') return openSettings(false);
+  }
+  if (!slopWindow || slopWindow.isDestroyed()) slopWindow = createSlopWindow();
+  await loadSignedIn(slopWindow, returnPath);
+  slopWindow.show();
+  slopWindow.focus();
+}
+
+// openApps shows the live host (apps.localhost) in the slop window; it
+// signs in through the main host's handoff on its own.
+async function openApps(): Promise<void> {
+  await openSlop('/');
+  if (slopWindow && settings) await slopWindow.loadURL(`http://apps.localhost:${settings.port}/`);
+}
+
+function createSlopWindow(): BrowserWindow {
+  const port = settings!.port;
+  const w = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    title: 'Slop',
+    show: false,
+    webPreferences: {
+      // No preload: pages from slop, including other people's apps,
+      // get no access to this app.
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (isSlopURL(url, port)) return { action: 'allow' };
+    void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  w.webContents.on('will-navigate', (e, url) => {
+    if (!isSlopURL(url, port)) {
+      e.preventDefault();
+      void shell.openExternal(url);
+    }
+  });
+  // A session that expired lands on /auth/login: sign in again.
+  w.webContents.on('did-navigate', (_e, url) => {
+    const u = new URL(url);
+    if (u.host === `slop.localhost:${port}` && u.pathname === '/auth/login' && sup.launchSecret) {
+      void loadSignedIn(w, u.searchParams.get('return') || '/');
+    }
+  });
+  w.on('closed', () => {
+    if (slopWindow === w) slopWindow = null;
+  });
+  return w;
+}
+
+async function loadSignedIn(w: BrowserWindow, returnPath: string): Promise<void> {
+  const port = settings!.port;
+  if (sup.launchSecret) {
+    try {
+      await w.loadURL(await handoffURL(port, sup.launchSecret, returnPath));
+      return;
+    } catch (err) {
+      log.note(`sign-in link: ${(err as Error).message}`);
+    }
+  }
+  // An external server: sign in the way it offers.
+  await w.loadURL(mainURL(port) + returnPath);
+}
+
+// ---- settings and log windows ---------------------------------------
+
+function localWindow(file: string, opts: { width: number; height: number; title: string }, query: Record<string, string> = {}) {
+  const w = new BrowserWindow({
+    ...opts,
+    show: false,
+    webPreferences: {
+      preload: join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  w.webContents.on('will-navigate', (e) => e.preventDefault());
+  void w.loadFile(join(rendererDir, file), { query });
+  w.once('ready-to-show', () => w.show());
+  return w;
+}
+
+function openSettings(firstRun = false): void {
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.show();
+    settingsWindow.focus();
+    return;
+  }
+  settingsWindow = localWindow(
+    'settings.html',
+    { width: 620, height: 760, title: firstRun ? 'Welcome to Slop Desktop' : 'Slop Desktop Settings' },
+    firstRun ? { firstRun: '1' } : {},
+  );
+  settingsWindow.on('closed', () => (settingsWindow = null));
+}
+
+function openLogs(): void {
+  if (logsWindow && !logsWindow.isDestroyed()) {
+    logsWindow.show();
+    return;
+  }
+  logsWindow = localWindow('logs.html', { width: 900, height: 600, title: 'Slop server log' });
+  logsWindow.on('closed', () => (logsWindow = null));
+}
+
+// ---- tray -----------------------------------------------------------
+
+function trayImage(running: boolean) {
+  const img = nativeImage.createFromPath(join(iconDir, running ? 'trayTemplate.png' : 'trayStoppedTemplate.png'));
+  img.setTemplateImage(true);
+  return img;
+}
+
+const stateLine: Record<Status['state'], string> = {
+  stopped: 'Slop is stopped',
+  starting: 'Slop is starting…',
+  running: 'Slop is running',
+  stopping: 'Slop is stopping…',
+  failed: 'Slop failed to start',
+  external: 'Attached to a server started elsewhere',
+};
+
+function updateTray(st: Status = sup.current): void {
+  if (!tray) return;
+  tray.setImage(trayImage(st.state === 'running' || st.state === 'external'));
+  const port = settings?.port ?? DEFAULT_PORT;
+  const ours = st.state !== 'external';
+  const up = st.state === 'running' || st.state === 'external';
+  const busy = st.state === 'starting' || st.state === 'stopping';
+  tray.setToolTip(`${stateLine[st.state]} (port ${port})`);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: `${stateLine[st.state]} (port ${port})`, enabled: false },
+      ...(st.state === 'failed' && st.message ? [{ label: st.message.split('\n')[0].slice(0, 80), enabled: false }] : []),
+      ...(lastError ? [{ label: lastError.slice(0, 80), enabled: false }] : []),
+      { type: 'separator' },
+      { label: 'Open Slop', enabled: !!settings && !busy, click: () => void openSlop('/') },
+      // In the slop window, not the default browser: Safari's engine
+      // cannot resolve *.localhost names.
+      { label: `Open apps (apps.localhost:${port})`, enabled: up, click: () => void openApps() },
+      { type: 'separator' },
+      { label: 'Restart server', enabled: ours && !busy && !!settings, click: () => void restartServer() },
+      up && ours
+        ? { label: 'Stop server', enabled: !busy, click: () => void sup.stop() }
+        : { label: 'Start server', enabled: !busy && !!settings && ours, click: () => void startServer() },
+      { label: 'Show log', click: openLogs },
+      { label: 'Open data folder', click: () => void shell.openPath(P.data) },
+      { label: 'Back up now', enabled: ours && !busy && !!settings, click: () => void backupWithDialog() },
+      { type: 'separator' },
+      { label: 'Settings…', click: () => openSettings(!settings) },
+      { label: 'Install "slop" command…', enabled: cliState(binary) !== 'installed', click: () => void installCLIWithDialog() },
+      { type: 'separator' },
+      { label: 'Quit Slop Desktop', click: () => app.quit() },
+    ]),
+  );
+}
+
+async function restartServer(): Promise<Status> {
+  if (!settings) return sup.current;
+  P = paths(root, settings.dataDir);
+  const st = await sup.restart(settings, P);
+  if (st.state === 'running') await afterRunning();
+  return st;
+}
+
+// withServerStopped runs f with our server stopped, and starts it again
+// if it was running. Backups need the databases at rest (WAL mode).
+async function withServerStopped<T>(f: () => T): Promise<T> {
+  if (sup.current.state === 'external') throw new Error('the server was started elsewhere; stop it there first');
+  const was = sup.current.state === 'running';
+  await sup.stop();
+  try {
+    return f();
+  } finally {
+    if (was) await startServer();
+  }
+}
+
+async function backupWithDialog(): Promise<void> {
+  try {
+    const b = await withServerStopped(() => backupNow(P.data, P.backups, 'manual'));
+    log.note(`backup ${b.name}`);
+    await dialog.showMessageBox({ message: 'Backup made', detail: b.path });
+  } catch (err) {
+    dialog.showErrorBox('Backup failed', (err as Error).message);
+  }
+}
+
+async function installCLIWithDialog(): Promise<void> {
+  try {
+    const msg = await installCLI(binary);
+    await dialog.showMessageBox({
+      message: 'The slop command is installed',
+      detail: `${msg}\n\nTry: slop --server desktop whoami`,
+    });
+  } catch (err) {
+    dialog.showErrorBox('Could not install the slop command', (err as Error).message);
+  }
+  updateTray();
+}
+
+// ---- IPC for the settings and log windows ---------------------------
+
+function snapshot() {
+  return {
+    status: sup.current,
+    settings,
+    firstRun: !settings,
+    lastError,
+    version: app.getVersion(),
+    binary,
+    paths: { root, data: P.data, log: P.log, backups: P.backups },
+    cli: { target: cliTarget(), state: cliState(binary) },
+    backups: listBackups(P.backups).map((b) => b.name),
+  };
+}
+
+// Only this app's own pages (file:// in dist/renderer) may call.
+function handle(channel: string, f: (...args: any[]) => unknown): void {
+  ipcMain.handle(channel, (e: IpcMainInvokeEvent, ...args: any[]) => {
+    const url = e.senderFrame?.url ?? '';
+    if (!url.startsWith('file://') || !decodeURIComponent(new URL(url).pathname).startsWith(rendererDir)) {
+      throw new Error(`refused IPC ${channel} from ${url}`);
+    }
+    return f(...args);
+  });
+}
+
+function registerIPC(): void {
+  handle('state', () => snapshot());
+  handle('settings:save', async (input: unknown) => {
+    const next = validate(input);
+    const first = !settings;
+    // The first run picks the first free port from 18300 (or from
+    // $SLOP_DESKTOP_PORT, for tests); after that the port stays.
+    if (first && next.port === DEFAULT_PORT) next.port = await choosePort(Number(process.env.SLOP_DESKTOP_PORT) || DEFAULT_PORT);
+    const prev = settings;
+    const restart =
+      !prev ||
+      prev.port !== next.port ||
+      prev.llm !== next.llm ||
+      prev.piAgentDir !== next.piAgentDir ||
+      prev.dataDir !== next.dataDir ||
+      prev.owner.email !== next.owner.email ||
+      prev.owner.name !== next.owner.name;
+    if (prev && prev.owner.email !== next.owner.email) next.llmGranted = false;
+    else next.llmGranted = prev?.llmGranted ?? false;
+    settings = next;
+    P = paths(root, next.dataDir);
+    save(P.settings, next);
+    app.setLoginItemSettings({ openAtLogin: next.openAtLogin });
+    if (first) {
+      const st = await startServer();
+      if (st.state === 'running') void openSlop('/');
+    } else if (restart && sup.current.state !== 'external') {
+      await restartServer();
+    }
+    updateTray();
+    return snapshot();
+  });
+  handle('server:start', async () => (await startServer(), snapshot()));
+  handle('server:stop', async () => (await sup.stop(), snapshot()));
+  handle('server:restart', async () => (await restartServer(), snapshot()));
+  handle('slop:open', () => openSlop('/'));
+  handle('backup:now', async () => {
+    const b = await withServerStopped(() => backupNow(P.data, P.backups, 'manual'));
+    log.note(`backup ${b.name}`);
+    return snapshot();
+  });
+  handle('backup:restore', async (name: string) => {
+    const r = await dialog.showMessageBox({
+      type: 'warning',
+      buttons: ['Restore', 'Cancel'],
+      cancelId: 1,
+      message: `Restore the backup ${name}?`,
+      detail: 'The server stops, the current data folder is moved aside (not deleted), and the backup takes its place.',
+    });
+    if (r.response !== 0) return snapshot();
+    const aside = await withServerStopped(() => restore(name, P.data, P.backups));
+    log.note(`restored ${name}; the previous data is in ${aside}`);
+    return snapshot();
+  });
+  handle('cli:install', async () => {
+    const msg = await installCLI(binary);
+    updateTray();
+    return msg;
+  });
+  handle('log:read', () => {
+    try {
+      const text = readFileSync(P.log, 'utf8');
+      return text.slice(-200_000);
+    } catch {
+      return '';
+    }
+  });
+  handle('open:data', () => shell.openPath(P.data));
+  handle('open:log', () => shell.showItemInFolder(P.log));
+  handle('open:logs', () => openLogs());
+}
+
+// ---- lifecycle ------------------------------------------------------
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => void openSlop('/'));
+
+  app.whenReady().then(async () => {
+    registerIPC();
+    tray = new Tray(trayImage(false));
+    updateTray();
+    if (!settings) {
+      openSettings(true);
+    } else {
+      await openSlop('/');
+    }
+    startUpdater({
+      log,
+      beforeInstall: async (version) => {
+        // The new slop migrates system.db forward and cannot go back:
+        // the backup is the way back.
+        quitting = true;
+        await sup.stop();
+        if (settings && existsSync(P.data)) backupNow(P.data, P.backups, `pre-${version}`);
+      },
+    });
+  });
+
+  // A tray app: closing every window keeps the server running.
+  app.on('window-all-closed', () => {});
+  app.on('activate', () => void openSlop('/'));
+
+  app.on('before-quit', (e) => {
+    if (quitting || !['running', 'starting'].includes(sup.current.state)) return;
+    e.preventDefault();
+    quitting = true;
+    void sup.stop().finally(() => app.quit());
+  });
+}
+
