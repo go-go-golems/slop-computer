@@ -120,7 +120,11 @@
   setInterval(tick, 250);
 
   if (db) {
-    db.doc('desktop/state').onSnapshot((s) => { state = s.exists ? s.data() : {}; tick(); });
+    // desktop state: one document per value (desktop/state/values/<name>)
+    db.collection('desktop/state/values').onSnapshot((snap) => {
+      state = Object.fromEntries(snap.docs.map((d) => [d.id, d.data().value]));
+      tick();
+    });
     db.collection('sessions').onSnapshot((snap) => {
       const list = snap.docs.map((d) => d.data()).filter((x) => x.day === today()).sort((a, b) => b.at - a.at);
       $('count').firstChild.textContent = String(list.length);

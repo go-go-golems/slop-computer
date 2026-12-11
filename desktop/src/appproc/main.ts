@@ -4,7 +4,8 @@
 // talks to the main process over its parent port: it sends the plan and
 // prop patches, and receives events (clicks, presses, drops), parameter
 // changes and requests. Its rt reaches the server with the installation's
-// delegate, and follows the store's desktop/state document with log.wait.
+// delegate, and follows the store's state values (desktop/state/values/*)
+// with log.wait.
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
@@ -136,8 +137,12 @@ function textFiles(dir: string, out: Record<string, string> = {}): Record<string
   return out;
 }
 
-/** follow long-polls the store's commits and hands desktop/state changes
- * to the engine. */
+/** STATE is the collection of state values: one document per name,
+ * {value}; setting a value replaces its document (SLOP-015 16.5.4). */
+const STATE = 'desktop/state/values';
+
+/** follow long-polls the store's commits and hands state value changes to
+ * the engine. */
 async function follow(rev: number) {
   while (!stopped) {
     try {
@@ -145,7 +150,7 @@ async function follow(rev: number) {
       let touched = false;
       for (const c of commits) {
         rev = Math.max(rev, c.rev);
-        if ((c.changes ?? []).some((ch: any) => ch.kind === 'doc' && ch.key === 'desktop/state')) touched = true;
+        if ((c.changes ?? []).some((ch: any) => ch.kind === 'doc' && String(ch.key).startsWith(`${STATE}/`))) touched = true;
       }
       if (touched) await loadState();
     } catch (e) {
@@ -156,13 +161,19 @@ async function follow(rev: number) {
   }
 }
 
-/** loadState reads desktop/state, hands its fields to the engine, and
- * returns them with the document's revision (0 when it does not exist). */
-async function loadState(): Promise<{ body: Record<string, unknown>; rev: number }> {
-  const d = await verb('docs.get', { store: start.store, path: 'desktop/state' }).catch(() => null);
-  const body = (d?.body ?? {}) as Record<string, unknown>;
-  if (engine) for (const [k, v] of Object.entries(body)) engine.setBase(`state:${k}`, v);
-  return { body, rev: Number(d?.rev ?? 0) };
+/** loadState reads every state value and hands them to the engine. */
+async function loadState(): Promise<Record<string, unknown>> {
+  const docs = ((await verb('docs.query', { store: start.store, coll: STATE }).catch(() => [])) ?? []) as any[];
+  const values: Record<string, unknown> = {};
+  for (const d of docs) values[String(d.path).split('/').pop()!] = d.body?.value ?? null;
+  if (engine) for (const [k, v] of Object.entries(values)) engine.setBase(`state:${k}`, v);
+  return values;
+}
+
+/** headRev is the store's newest commit: following starts there. */
+async function headRev(): Promise<number> {
+  const commits = ((await verb('log.show', { store: start.store, limit: 1 }).catch(() => [])) ?? []) as any[];
+  return commits.reduce((n, c) => Math.max(n, Number(c.rev) || 0), 0);
 }
 
 async function begin(m: StartMsg) {
@@ -176,16 +187,17 @@ async function begin(m: StartMsg) {
   engine = new Engine(p, {
     rt: makeRt(),
     patch: (ops) => post({ t: 'patch', ops }),
-    persistState: (name, value) => verb('docs.update', { store: m.store, path: 'desktop/state', data: { [name]: value } }),
+    persistState: (name, value) => verb('docs.set', { store: m.store, path: `${STATE}/${name}`, data: { value } }),
     saveParam: (id, value) => post({ t: 'param', id, value }),
     log: (level, text) => log(level, text),
   });
-  // Follow from the state document's own revision: no later commit has
-  // touched it, so catching up only pages past other commits.
+  // The head is read before the values: a commit between the two is seen
+  // again by the follower, never missed.
+  const rev = await headRev();
   const state = await loadState();
-  const props = engine.start({ params: m.params, state: state.body });
+  const props = engine.start({ params: m.params, state });
   post({ t: 'plan', ir: p.ir, props });
-  void follow(state.rev);
+  void follow(rev);
 }
 
 async function handle(m: any) {

@@ -1434,3 +1434,47 @@ and a daily CLI-login check.
   (`mount.rehost`), `desktop/src/main/desktop/installations.ts`,
   `host.ts` (`reconcile`), `index.ts` (`renewCLILogin`,
   `moveMountsAfterPortChange`).
+
+## Step 13: The PR #68 review, part 3: one document per state value
+
+Store state was one document, `desktop/state`, with a field per name.
+The actor replaced a field; Slop Desktop and the app process used
+`docs.update`, which merges nested objects (`rt.Merge`), so the same
+`set` meant two things (finding 1). Each value is now its own document,
+`desktop/state/values/<name>` with `{value}`, and every writer replaces
+it (SLOP-015 16.5.4).
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 11.
+**Commit (code):** see the commit adding this entry.
+
+### What I did
+
+- `pkg/actor/modules.go`: `use('desktop').state(name)` reads and
+  `SetDoc`s `desktop/state/values/<name>`.
+- App process: `loadState` queries the collection; the follower reacts
+  to changes whose key starts with `desktop/state/values/`;
+  `persistState` uses `docs.set`; following starts at the store's head
+  (`log.show {limit: 1}`, read before the values) instead of a
+  document's own revision, which no longer exists when there is no state
+  yet.
+- `host.ts` `stateGet`/`stateSet` (a page's `live.state`): `docs.get`
+  and `docs.set` of the value document.
+- Focus page: follows the collection; the screenshot script seeds values
+  with `docs set` (batch).
+- Help: `capability-desktop` (store state section, `rt.state`, the
+  signals table, troubleshooting) and `actors`.
+- Tests: `TestActorDesktopState` reads the value documents; host test:
+  `{a: 1, b: 2}` then `{a: 3}` reads back `{a: 3}`.
+
+### What worked
+
+- `go test ./pkg/host -run Desktop` ok; host test ok (6.9 s); smoke ok.
+
+### What was tricky
+
+- Where to start following: the old code used the state document's own
+  `rev`; with per-value documents and no values yet, that would have been
+  0 (replaying the store's whole log once). `log.show` without `after`
+  returns the newest commits, so `limit: 1` is the head.

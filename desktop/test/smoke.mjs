@@ -153,7 +153,7 @@ ins = await until('the tray badge and an enabled Mark all read', async () => {
   const i = await inspect();
   return i.trays[0].title === '1' && i.trays[0].menu[5] === 'Mark all read' ? i : null;
 });
-step(`an actor call set desktop/state; the tray shows '${ins.trays[0].title}'`);
+step(`an actor call set a state value; the tray shows '${ins.trays[0].title}'`);
 
 await dt((t) => t.dispatch('notes', 'shortcut:param-quickKey', 'press'));
 const quick = await until('the quick window', async () => app.windows().find((w) => w.url().includes('/desktop/notes#/quick')));

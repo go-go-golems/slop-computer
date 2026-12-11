@@ -14,5 +14,5 @@
 - [x] Review of PR #68: one rule for unset values, checkProp (16.5.1) <!-- t:9rsi -->
 - [x] Review of PR #68: create opens, Notes level admin, delete test (16.5.2) <!-- t:shik -->
 - [x] Review of PR #68: installation reconcile with root delegates and derived URLs (16.5.3) <!-- t:d6y5 -->
-- [ ] Review of PR #68: one document per state value (16.5.4) <!-- t:dhde -->
+- [x] Review of PR #68: one document per state value (16.5.4) <!-- t:dhde -->
 - [ ] Review of PR #68: dynamic menus get their own builder (16.5.5) <!-- t:tocy -->

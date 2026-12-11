@@ -91,8 +91,9 @@ func TestAppDesktopVerb(t *testing.T) {
 	}
 }
 
-// SLOP-015: use('desktop') in the actor writes the field <name> of the
-// document desktop/state, which desktop.js's d.state(name) follows.
+// SLOP-015: use('desktop') in the actor replaces the document
+// desktop/state/values/<name> ({value}), which d.state(name) follows; an
+// object value is replaced, not merged (review of PR #68, finding 1).
 func TestActorDesktopState(t *testing.T) {
 	h := newHarness(t)
 	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
@@ -102,13 +103,13 @@ func TestActorDesktopState(t *testing.T) {
 	if r["unread"].(float64) != 1 {
 		t.Fatalf("add = %v", r)
 	}
-	doc := h.call(admin, "docs.get", map[string]any{"store": "desktop-notes", "path": "desktop/state"}).(map[string]any)
-	if body := doc["body"].(map[string]any); body["unread"].(float64) != 1 {
-		t.Fatalf("desktop/state = %v", doc)
+	doc := h.call(admin, "docs.get", map[string]any{"store": "desktop-notes", "path": "desktop/state/values/unread"}).(map[string]any)
+	if body := doc["body"].(map[string]any); body["value"].(float64) != 1 {
+		t.Fatalf("desktop/state/values/unread = %v", doc)
 	}
 	h.call(admin, "actor.call", map[string]any{"store": "desktop-notes", "action": "markAllRead"})
-	doc = h.call(admin, "docs.get", map[string]any{"store": "desktop-notes", "path": "desktop/state"}).(map[string]any)
-	if body := doc["body"].(map[string]any); body["unread"].(float64) != 0 {
+	doc = h.call(admin, "docs.get", map[string]any{"store": "desktop-notes", "path": "desktop/state/values/unread"}).(map[string]any)
+	if body := doc["body"].(map[string]any); body["value"].(float64) != 0 {
 		t.Fatalf("after markAllRead = %v", doc)
 	}
 }

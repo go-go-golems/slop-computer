@@ -539,7 +539,7 @@ files.
 | `fetch` | `await fetch(url, {method, headers, body})` → `{status, ok, headers, text(), json(), base64()}`; 30 s, 10 MiB | origins listed in `app.json` `slop.fetch`, policy `fetch` |
 | `secrets` | `secrets.get(name)` | names in `slop.secrets`, policy `secrets`, `slop secret set` |
 | `platform` | Create stores, set mounts and grants as the visitor | operations in `slop.platform`, policy `platform` |
-| `desktop` | `state(name).get()`, `.set(v)`: the field `name` of the document `desktop/state`, which the app's desktop file follows on Slop Desktop (`slop help capability-desktop`) | `desktop` in `app.json` capabilities |
+| `desktop` | `state(name).get()`, `.set(v)`: the document `desktop/state/values/<name>` (`{value}`, replaced by set), which the app's desktop file follows on Slop Desktop (`slop help capability-desktop`) | `desktop` in `app.json` capabilities |
 | `agents` | `pair({name, level, effects, hours, budget, claims})`, `ls()`, `revoke(id)`: agents the person in the page pairs for themselves (below) | `agents` in `app.json` capabilities, policy `agents` |
 | `system`, `workshop` | Platform administration as the visitor | `slop.modules` in `app.json` and `slop app trust <app> <module>` by an admin |
 

@@ -149,7 +149,10 @@ json('docs set', {
   batch: sessions.map(([label, minutes, t]) => ({ path: `sessions/s${t.toString(36)}`, data: { label, minutes, at: t, day: new Date(t).toISOString().slice(0, 10) } })),
 });
 cli('call', 'focus', 'start', JSON.stringify({ minutes: 25, label: 'Write the SLOP-015 report' }));
-json('docs update', { store: 'focus', path: 'desktop/state', data: { startedAt: Date.now() - 591_000, endsAt: Date.now() + 909_000 } });
+json('docs set', { store: 'focus', batch: [
+  { path: 'desktop/state/values/startedAt', data: { value: Date.now() - 591_000 } },
+  { path: 'desktop/state/values/endsAt', data: { value: Date.now() + 909_000 } },
+] });
 
 // A draft of the notes app with a typo in its desktop file.
 const draft = join(tmp, 'notes-draft');

@@ -23,7 +23,7 @@ export interface EngineHost {
   patch(ops: PropPatch[]): void;
   /** the host's part of rt: actor, docs, open, window, notify, … */
   rt?: Record<string, unknown>;
-  /** store state changed by the app's own code: persist it (desktop/state/<name>) */
+  /** store state changed by the app's own code: persist it (desktop/state/values/<name>) */
   persistState?(name: string, value: unknown): unknown;
   /** a parameter changed by the app's own code: save it */
   saveParam?(id: string, value: unknown): void;

@@ -437,21 +437,22 @@ export class DesktopHost {
     return this.scene.create(store, kind, id, props, owner);
   }
 
-  /** stateGet and stateSet read and write desktop/state with the
-   * installation's delegate. */
+  /** stateGet and stateSet read and write a state value (its document
+   * desktop/state/values/<name>) with the installation's delegate. */
   async stateGet(store: string, name: string): Promise<unknown> {
     this.inst(store);
-    const d = await callVerb(this.o.port, this.installations.secret(store), 'docs.get', { store, path: 'desktop/state' }).catch((e) => {
+    const d = await callVerb(this.o.port, this.installations.secret(store), 'docs.get', { store, path: `desktop/state/values/${name}` }).catch((e) => {
       if (e.code === 'not_found') return null;
       throw e;
     });
-    return (d?.body ?? {})[name] ?? null;
+    return d?.body?.value ?? null;
   }
 
   async stateSet(store: string, name: string, value: unknown): Promise<void> {
     this.inst(store);
-    await callVerb(this.o.port, this.installations.secret(store), 'docs.update', { store, path: 'desktop/state', data: { [name]: value } });
+    await callVerb(this.o.port, this.installations.secret(store), 'docs.set', { store, path: `desktop/state/values/${name}`, data: { value } });
   }
+
 
   /** openFiles routes files the system opened with Slop Desktop (or that
    * were dropped on its dock icon) to the installations that take them. */

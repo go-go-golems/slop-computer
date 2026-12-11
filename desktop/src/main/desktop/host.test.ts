@@ -97,7 +97,7 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     assert.equal(host.statuses()[0].state, 'running');
     assert.deepEqual(host.statuses()[0].params.map((x) => [x.id, x.value]), [['quickOpacity', 0.95], ['quickKey', 'CmdOrCtrl+Shift+Y']]);
 
-    // an actor call changes desktop/state; the follower brings it to the tray
+    // an actor call changes a state value; the follower brings it to the tray
     slop('call', 'notes7', 'add', '{"text":"hello"}');
     await until('the badge', () => host.scene.effective('notes7', 'tray:notes').badge === 1);
     assert.equal(host.scene.effective('notes7', 'tray:notes').tooltip, 'Notes: 1 unread');
@@ -173,6 +173,10 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     await b('v3', { op: 'state.set', name: 'unread', value: 4 }, 3);
     await until('the state set by a page', () => host.scene.effective('notes7', 'tray:notes').badge === 4);
     assert.deepEqual(await b('v3', { op: 'state.get', name: 'unread' }, 3), { result: 4 });
+    // an object value is replaced, not merged (review of PR #68, finding 1)
+    await b('v3', { op: 'state.set', name: 'filter', value: { a: 1, b: 2 } }, 3);
+    await b('v3', { op: 'state.set', name: 'filter', value: { a: 3 } }, 3);
+    assert.deepEqual(await b('v3', { op: 'state.get', name: 'filter' }, 3), { result: { a: 3 } });
     const journal = ((await b('v3', { op: 'journal' }, 3)) as any).result as any[];
     assert.ok(journal.some((e) => e.owner === `lease:${lease}` && e.prop === 'status'));
     assert.ok(existsSync(join(installations.dir('notes7'), 'journal.jsonl')));

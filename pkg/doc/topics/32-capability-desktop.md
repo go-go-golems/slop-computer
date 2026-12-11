@@ -44,7 +44,7 @@ The complete example is `apps/examples/desktop-notes` in the repository.
  Slop Desktop (the owner's computer)
    installation of a store ── app process: runs desktop.js
      plan (nodes, signals) ──► the desktop: tray, menus, windows, keys
-     follows desktop/state  ◄── the actor writes it
+     follows desktop/state/values/*  ◄── the actor writes it
      rt.actor.call(…) ──────► slop, as the installation's delegate
 ```
 
@@ -198,7 +198,7 @@ d.window('note').page((args) => `/note/${args.id}`) // per opening
 
 | Signal | Made by | Changes when |
 | --- | --- | --- |
-| store state | `d.state(name, initial)` | the field `name` of the document `desktop/state` changes (the actor, a page, `rt.state(name).set`) |
+| store state | `d.state(name, initial)` | the document `desktop/state/values/<name>` changes (the actor, a page, `rt.state(name).set`) |
 | local | `d.local(name, initial)` | a lambda sets it; lives in the app process only |
 | parameter | `p.slider(…)`, `p.toggle(…)`, … | the owner changes it in Settings |
 | derived | `sig.map(fn)`, `d.derive([a, b], fn)` | its inputs change |
@@ -252,7 +252,7 @@ kept per installation and checked (a slider clamps).
 | `rt.confirm(message)` | asks the person; `true` or `false` |
 | `rt.dialog.open({ext, multiple, title})` | files the person picks, as picked files (feature `files`) |
 | `rt.dialog.save({name, title})` | `{name, write(data)}` for the path the person chose, or `null` |
-| `rt.state(name).get()`, `.set(v)` | store state (writes `desktop/state`) |
+| `rt.state(name).get()`, `.set(v)` | store state (replaces `desktop/state/values/<name>`) |
 | `rt.params.get(id)`, `.set(id, v)` | parameters |
 | `rt.timer.every(interval, fn)` | a timer for this run; `fn` returning `false` stops it |
 | `rt.live.tray(id).set(props)`, `.status(s)`, `.flash()` | a live change owned by the desktop file |
@@ -325,10 +325,13 @@ function recount() {
 ```
 
 `use('desktop')` exists when the app declares the capability. It talks
-to no desktop: `state(name).set(v)` writes the field `name` of the store
-document `desktop/state` (`get()` reads it), and every installation of
-the store follows that document within a second. `slop docs get <store>
-desktop/state` shows it.
+to no desktop: `state(name).set(v)` replaces the store document
+`desktop/state/values/<name>` with `{value: v}` (`get()` reads it), and
+every installation of the store follows those documents within a second.
+Every writer (the actor, a page's `live.state`, `rt.state` in the desktop
+file) replaces the whole value: setting `{a: 3}` after `{a: 1, b: 2}`
+leaves `{a: 3}`. `slop docs query <store> desktop/state/values` shows
+them.
 
 ## Pages: claude.use("desktop")
 
@@ -469,7 +472,7 @@ payload)`, `setState`, `setParam`, `tick(ms)` (virtual timers),
 | --- | --- | --- |
 | `claude.use('desktop')` is `null` | not in Slop Desktop, not the owner, policy cell off, or the store is not installed | install the store in Settings → Desktop apps; `slop policy ls <app>` |
 | The app shows "failed" in Settings | the desktop file threw while planning | the error and its line are in Settings; reproduce with `slop desktop plan --folder .` |
-| The tray does not follow the actor | the actor writes another document | `desktop.state(name).set(v)` in the actor; `slop docs get <store> desktop/state` |
+| The tray does not follow the actor | the actor writes another document | `desktop.state(name).set(v)` in the actor; `slop docs query <store> desktop/state/values` |
 | A global shortcut does nothing | another program holds it | `.fallback(accel)`, `.onConflict(fn)`, or a `p.shortcut` parameter the owner can change |
 | Opening a file with Slop Desktop opens it elsewhere | no installed app associates its type, or the type is not one Slop Desktop opens | `d.files.associate({ext: ['md']})`; the plan warns about other types |
 | An update does not apply | it adds features or changes the level | Settings → Desktop apps → Review update… |
