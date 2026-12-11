@@ -1,4 +1,4 @@
-.PHONY: lint fmt-check test test-ci build run-local runtime runtime-test admin conformance blocks blocks-push pinup pinup-push deploy-apps bench sandbox sandbox-test desktop-bin desktop desktop-test desktop-smoke
+.PHONY: lint fmt-check test test-ci build run-local runtime runtime-test admin conformance blocks blocks-push pinup pinup-push deploy-apps bench sandbox sandbox-test desktop-bin desktop desktop-test desktop-smoke desktop-api
 
 SLOP ?= slop
 
@@ -54,6 +54,12 @@ admin:
 # index.html,sandbox.js}, beside its app.json and actor.js.
 bench:
 	cd web/bench && npm ci --no-audit --no-fund && node build.mjs
+
+# The desktop JS API (SLOP-015): web/desktop-api (the builder, the engine
+# and the testing kit) → pkg/desktopapi/assets/desktop-api.js, which
+# `slop desktop plan` runs in goja. Slop Desktop bundles the sources itself.
+desktop-api:
+	cd web/desktop-api && npm ci --no-audit --no-fund && npx tsc -p tsconfig.json && node --test "test/*.test.ts" && node build.mjs
 
 # slop's eval sandbox (SLOP3-027 G3b): web/sandbox (QuickJS in a worker, and
 # the page's side) → apps/grove/sandbox/{worker.js,host.js}.

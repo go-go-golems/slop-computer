@@ -259,3 +259,158 @@ of contents, and the ticket was committed.
 
 - Destination: `/ai/2026/12/11/SLOP-015/SLOP-015 Desktop JS API design
   guide`.
+
+## Step 3: Phase 1 — the builder library and the engine
+
+The user asked to implement the design. Phase 1 is the part everything
+else uses: `web/desktop-api/`, a dependency-free TypeScript library with
+the grammar (`kinds.ts`), the builder with its diagnosing proxies
+(`builder.ts`), the runtime engine (`engine.ts`) and the testing kit
+(`testing.ts`). It runs in Node (tests, and later the app process) and,
+bundled by esbuild into `pkg/desktopapi/assets/desktop-api.js`, in goja
+for the CLI. 21 tests pass and the bundle is under the source-stamp
+check.
+
+### Prompt Context
+
+**User prompt (verbatim):** "Ok, implement SLOP-015, btw commit at
+appropriate intervals and keep a detailed diary as you work
+    (using the diary format from the skill)."
+
+Mid-step message (verbatim): "also, write a vault report in
+~/code/go-go-golems/go-go-parc about the desktop work so far, and push to
+manuel-tulip and open a PR. Write a detailed project report for the
+obsidian vault in ~/code/tulip/playback-vault (instead of go-go-parc) as a
+deep dive technical analysis blog post using a textbook writing style (no
+analogies, see skill). Commit and push the playback-vault when done.
+
+But not in playback-vault, but really in go-go-parc this time since it's
+go-go-golems work"
+
+**Assistant interpretation:** Implement phases 1–7 of design-doc/01 with
+commits and diary entries per phase; at the end, write a go-go-parc
+report on the desktop work (SLOP-015 included), branch from
+`origin/main`, push to the `manuel-tulip` fork, open a PR.
+**Inferred user intent:** A working desktop capability and a durable
+write-up of it.
+**Commit (code):** see the commit adding this entry ("desktop-api:
+builder, engine and testing kit (SLOP-015 phase 1)").
+
+### What I did
+
+- Checked the mechanisms phase 1 and 2 rely on: `web/build-stamp.mjs`
+  and `TestBuildOutputsFresh` (`pkg/host/buildstamp_test.go:57`);
+  `tscompile.Compile` uses esbuild's TS loader for every file, so `.js`
+  works with the `Actor` profile (CommonJS); app verbs load files with
+  `goja_nodejs/require` and a custom loader; Electron 45's Node is
+  24.22.3 with `process.features.typescript === 'strip'`, so the app
+  process can `import()` desktop files from disk, `.ts` included.
+- `src/errors.ts`: `DesktopError` (code, at, hint, choices), `where()`
+  (first stack frame outside the library), Damerau-Levenshtein
+  `suggest`, `unknownName`.
+- `src/kinds.ts`: prop types, accelerator normalization and reserved
+  keys, durations, `KINDS` (tray, menu, item, separator, menubar,
+  window, shortcut, drop, files, dock, timer, state, local, param.*),
+  `FEATURES`, `RENDERED`.
+- `src/builder.ts`: records, the proxy (`wrap`), forwarding of
+  child-creating methods (`item`, `separator`, `submenu`, `radio`,
+  `dynamic`) to the menu, signals (`state`, `local`, params, `map`,
+  `when`, `derive`, `runtime`), fragments (`fragment`, `use`, `extend`,
+  attributes as setters, `attr`, `wrap`), `plan()` with validation,
+  edges and cycle check, `runDynamic`.
+- `src/engine.ts`: values, rank-ordered propagation, batched patches,
+  async `d.runtime` with dynamic dependency tracking and `every`,
+  effects, timers, handlers through wrappers, instance lambdas, dynamic
+  submenus, parameter checks, the `rt` additions (`params`, `state`,
+  `timer.every`).
+- `src/testing.ts` (`simulate`), `src/index.ts`, `src/goja.ts`
+  (`globalThis.SlopDesktop.plan(entry, optsJSON)` → IR JSON).
+- `build.mjs` (stamped IIFE, target es2017), `package.json` (esbuild
+  approved in `allowScripts`), `tsconfig.json`, `Makefile` target
+  `desktop-api`, an entry in `TestBuildOutputsFresh`.
+- Tests: `test/builder.test.ts` (12), `test/engine.test.ts` (9),
+  `test/fixtures.ts` (the guide's Notes example).
+
+### Why
+
+- **Derived signals get ids in a `signals` table** instead of inline
+  `$map` values in props (the guide's 7.5 showed them inline). A
+  derived signal used by two props would otherwise be duplicated and
+  computed twice; with ids the IR is an explicit DAG
+  (`edges: [["state:unread","sig:1"],["sig:1","tray:notes"]]`).
+- **`radio` is sugar** over items with a `checked` signal and a click
+  that sets it, so the IR needs no `radio` kind (consistent with D5:
+  the host sees one closed grammar).
+- **Rank order** for propagation: base signals 0, derived signals by
+  creation order (a derived signal can only read signals that existed
+  when it was made), props after, effects last. `d.runtime` reads may
+  point forward; the loop then simply processes them next.
+
+### What worked
+
+- `node --test test/*.test.ts` → `pass 21, fail 0`; `npx tsc -p
+  tsconfig.json` → exit 0.
+- Diagnostics as designed, for example:
+
+  ```
+  tray has no method 'tooltp'. Did you mean 'tooltip'?
+    tray methods: attr, badge, icon, label, menu, on, status, tooltip,
+    use, visible, wrap
+    at …/test/builder.test.ts:79:46
+  ```
+
+- `node build.mjs` → `pkg/desktopapi/assets/desktop-api.js` (47,595
+  bytes); `go test ./pkg/host -run TestBuildOutputsFresh` → ok.
+
+### What didn't work
+
+- First run of the builder tests: 3 failures, all locations wrong:
+
+  ```
+  actual: 'node:async_hooks:226:14',
+  expected: /builder\.test\.ts:\d+:\d+$/,
+  ```
+
+  `where()` skipped frames matching `/desktop-api/`, which also matches
+  the test file's own path (`web/desktop-api/test/…`), and did not skip
+  `node:` frames. Fixed: the library pattern is `/desktop-api\/src\//`
+  (and the bundle name), every `node:` frame is skipped, and
+  `Error.stackTraceLimit` is raised to 50 while capturing (proxy →
+  method → value() chains can exceed V8's default of 10).
+- `engine.test.ts` imported the example from `builder.test.ts`, which
+  registered the builder tests twice (33 results); moved to
+  `test/fixtures.ts`.
+
+### What I learned
+
+- `methodsFor` initially spread the common methods (`on`, `use`, `attr`,
+  `wrap`) after the kind's own, so `d.use` was replaced by the node-level
+  `use`. Kind methods now win, and the root has no common methods.
+
+### What was tricky to build
+
+- Dynamic submenus need builder calls at runtime. `runDynamic` switches
+  the context to a `dynamic` phase, collects the items created into a
+  separate list (never the plan's nodes), prefixes their lambda ids with
+  the menu id, and drops the previous run's items and lambdas.
+
+### What warrants a second pair of eyes
+
+- Dependency tracking for an async `d.runtime` only sees `get()` calls
+  made before its first `await` (tracking is synchronous). This is
+  documented behavior; a reviewer may prefer an explicit `deps` option.
+
+### What should be done in the future
+
+- Phase 2: the Go side.
+
+### Code review instructions
+
+- `web/desktop-api/src/builder.ts` (`wrap`, `value`, `plan`), then
+  `engine.ts` (`start`, `propagate`, `evalRuntime`, `dispatch`).
+- `make desktop-api` (npm ci, tsc, tests, build).
+
+### Technical details
+
+- Value refs in props: `{"$state"}`, `{"$local"}`, `{"$param"}`,
+  `{"$sig"}`, `{"$instance": λ}`, `{"$dynamic": λ}`.
