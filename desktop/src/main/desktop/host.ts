@@ -4,7 +4,11 @@
 // (clicks, presses, drops) between them. Native work goes through HostUI
 // and the adapters, which the Electron main process provides; tests inject
 // fakes. Pure Node.
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { IRNode } from '../../../../web/desktop-api/src/index.ts';
+import { callVerb } from './api.ts';
 import { AppProcess, type Spawn } from './appprocess.ts';
 import { type InstallInfo, type Installation, Installations } from './installations.ts';
 import { type Adapter, LiveError, Scene } from './scene.ts';
@@ -78,6 +82,25 @@ export class DesktopHost {
       instance: (inst, lambda, args) => this.proc(inst).instance(lambda, args),
       dynamic: (inst, menu) => this.proc(inst).dynamic(menu),
     });
+    this.scene.onJournal = (inst, e) => this.persistJournal(inst, e);
+  }
+
+  /** persistJournal appends to installations/<store>/journal.jsonl and
+   * keeps its last 1,000 entries. */
+  private journalLines = new Map<string, number>();
+  private persistJournal(store: string, e: unknown) {
+    try {
+      const file = join(this.installations.dir(store), 'journal.jsonl');
+      appendFileSync(file, JSON.stringify(e) + '\n');
+      const n = (this.journalLines.get(store) ?? 0) + 1;
+      this.journalLines.set(store, n);
+      if (n % 500 === 0) {
+        const lines = readFileSync(file, 'utf8').split('\n').filter(Boolean);
+        if (lines.length > 1000) writeFileSync(file, lines.slice(-1000).join('\n') + '\n');
+      }
+    } catch {
+      /* the installation was removed meanwhile */
+    }
   }
 
   private proc(store: string): AppProcess {
@@ -320,7 +343,7 @@ export class DesktopHost {
       case 'journal':
         return this.scene.journal(store);
       case 'undo':
-        this.scene.release(String(op.owner ?? owner));
+        this.scene.release(String(op.owner ?? owner), store);
         return null;
       case 'plan':
         return this.scene.nodes(store);
@@ -329,6 +352,34 @@ export class DesktopHost {
         return null;
     }
     throw new LiveError('invalid_argument', `unknown live operation ${String(op.op)}`);
+  }
+
+  /** window acts on a window of an installation (a page or an agent). */
+  window(store: string, id: string, action: string, args: Record<string, unknown> = {}): Promise<unknown> {
+    return this.o.ui.window(this.inst(store), id, action, args);
+  }
+
+  /** create makes a window owned by owner (live.create.window). */
+  create(store: string, kind: string, id: string, props: Record<string, unknown>, owner: string): string {
+    const inst = this.inst(store);
+    if (!inst.features.includes('windows')) throw new LiveError('permission_denied', `${inst.app} does not declare the feature "windows"`);
+    return this.scene.create(store, kind, id, props, owner);
+  }
+
+  /** stateGet and stateSet read and write desktop/state with the
+   * installation's delegate. */
+  async stateGet(store: string, name: string): Promise<unknown> {
+    this.inst(store);
+    const d = await callVerb(this.o.port, this.installations.secret(store), 'docs.get', { store, path: 'desktop/state' }).catch((e) => {
+      if (e.code === 'not_found') return null;
+      throw e;
+    });
+    return (d?.body ?? {})[name] ?? null;
+  }
+
+  async stateSet(store: string, name: string, value: unknown): Promise<void> {
+    this.inst(store);
+    await callVerb(this.o.port, this.installations.secret(store), 'docs.update', { store, path: 'desktop/state', data: { [name]: value } });
   }
 
   private fromApp(store: string, op: Record<string, any>) {

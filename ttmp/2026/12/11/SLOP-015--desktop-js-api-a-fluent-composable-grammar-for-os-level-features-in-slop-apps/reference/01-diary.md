@@ -743,3 +743,145 @@ desktop apps: installations, app processes, scene, Electron adapters
   `src/appproc/main.ts`, `installations.ts`, `adapters/electron.ts`.
 - `cd desktop && node --test src/main/desktop/*.test.ts`; `npm run
   smoke` (needs `make build`).
+
+## Step 6: Phase 5 — pages on the desktop: runtime capability, shell bridge, live layer
+
+A page of an installed app can now change what the desktop shows.
+`claude.use('desktop')` in the page asks the shell, the shell hands the
+call to `window.slopDesktop` (a preload that exists only at the top of
+the live origin), the main process checks the sender and the operation,
+and the bridge applies it to the scene with the page's view (or one of
+its leases) as the owner. When the view closes, or its window closes,
+crashes or navigates away, everything it changed is undone. The smoke
+test does exactly that from the real page in the quick window.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 3.
+**Assistant interpretation:** Phase 5 of the plan.
+**Inferred user intent:** pages and the desktop file act on the same
+desktop, safely.
+**Commit (code):** see the commit adding this entry ("pages on Slop
+Desktop: claude.use('desktop'), the shell bridge, leases and runtime
+windows (SLOP-015 phase 5)").
+
+### What I did
+
+- `web/runtime/src/desktop.ts`: `claude.use('desktop')`: null unless the
+  shell answers `hello` with `installed: true`; `live.tray/window/menu/
+  dock` (set, status, enable, disable, flash), `live.window(id)` actions,
+  `live.batch(fn)` (one op), `live.lease({ttl, label})` (ops carry the
+  lease), `live.create.window(id)…open()`, `live.state(name)`,
+  `live.snapshot()`, `live.journal.list/undo`, `plan()`, `onMessage`.
+  Typed in `types.ts` (so `page.d.ts` has it); `make runtime` output
+  rebuilt (`claude.js`, `page.d.ts`).
+- `pkg/doors/pages/assets/shell.js`: `case "desktop"` forwards
+  `{store: view.target, app, view, op}` to `window.slopDesktop.send`;
+  `close(v)` tells it the view closed; window messages go to the frame
+  as `desktop.message`.
+- `desktop/src/preload/shell.ts` (`dist/shell-preload.cjs`): exposes
+  `slopDesktop` when `location.origin` equals `--slop-live-origin`
+  (an `additionalArguments` flag). The slop window and desktop apps'
+  windows get this preload.
+- `desktop/src/main/desktop/bridge.ts`: `LiveBridge`: ops set, flash,
+  batch, window, create, notify, lease, release, state.get/set,
+  snapshot, journal, plan, undo, closed; owner `view:<id>` or
+  `lease:<id>` (a lease belongs to the view that took it); `#ref`
+  selectors find items by `.id(ref)`; leases end on release, TTL (1 s
+  to 1 h) or their view; `closeSender` for a window that went away.
+- `electron.ts`: `registerBridgeIPC`: only the top frame whose origin is
+  the live origin may call; watches each calling `webContents` for
+  `destroyed`, `render-process-gone` and main-frame navigation.
+- `scene.ts`: `create` (runtime windows `live:<owner>/<id>`, checked
+  against the window kind) and `release(owner, inst?)` destroying them;
+  `host.ts`: `window`, `create`, `stateGet/stateSet` (the installation's
+  delegate), journal persisted to `journal.jsonl` (last 1,000).
+- Example: "Mark all read" got `.id('markRead')` (golden IR
+  regenerated from Node with `UPDATE_GOLDEN=1`; goja still equal).
+- Tests: `web/runtime/test/desktop.test.ts` (scripted shell),
+  bridge section in `host.test.ts`, smoke test step.
+
+### Why
+
+- **The view as owner, leases under it**: a page that crashes cannot
+  leave the tray saying "busy" forever; its view closes, the window's
+  `webContents` goes away, and both paths release.
+- **Two checks of the sender** (preload's origin test, then
+  `senderFrame.parent === null && senderFrame.origin === live` in the
+  main process): the preload alone would trust the renderer.
+- **Live node methods return promises instead of chaining** (the guide
+  showed `set()` returning the node): each call is a round trip that can
+  fail with a code (`not_found`, `invalid_argument`); a chain would hide
+  those errors. `live.batch` is the way to make several changes at once.
+
+### What worked
+
+- `host.test.ts` bridge section (real server): `hello`, `#markRead`
+  label override, a lease setting `busy`, a lease refused to another
+  view, a created window destroyed with its view, a 1 s lease ending,
+  `state.set` reaching the tray badge through `log.wait`, the journal
+  attributing `lease:<id>`, `journal.jsonl` on disk.
+- `npm run smoke`:
+
+  ```
+  - a parameter changed the open window's opacity to 0.6
+  - the page took a lease and showed busy on the tray; closing its
+    window undid it
+  smoke: ok
+  ```
+
+- `web/runtime`: `pnpm test` → 37 pass (2 new); `go test ./pkg/doors/...
+  ./pkg/apptypes/...` ok; `./pkg/host` ok (142 s, incl.
+  `TestBuildOutputsFresh`); desktop `npm test` 16 pass.
+
+### What didn't work
+
+- `make runtime` fails at `pnpm check`, before my change too (checked
+  with `git stash`):
+
+  ```
+  test/vectors.test.ts(4,22): error TS2307: Cannot find module
+    'node:test' or its corresponding type declarations.
+  test/consent.test.ts(10,40): error TS7006: Parameter 'f' implicitly
+    has an 'any' type.
+  ```
+
+  `tsconfig.json` includes `test/` and the package has no
+  `@types/node`. I checked `src` alone (`tsc --noEmit` with an include
+  of `src` only: clean) and built with `pnpm build`. Not fixed here.
+
+### What I learned
+
+- Messages the shell posts without an `id` reach the runtime as
+  `shell:<type>` events (`transport.ts`), which is how
+  `desktop.message` gets to `onMessage` without new plumbing.
+
+### What was tricky to build
+
+- Undo across installations: `scene.release(owner)` walked every
+  installation; a page's `journal.undo({owner})` now passes its store so
+  it cannot release another app's owners.
+
+### What warrants a second pair of eyes
+
+- `registerBridgeIPC`'s sender check (`e.senderFrame.origin`, top frame
+  only) and that no app content runs at the top of the live origin:
+  actor HTML there is served with `Content-Security-Policy: sandbox`
+  (opaque origin).
+- The slop window's preload argument fixes the live origin at window
+  creation; after a port change the bridge is absent there until the
+  window is recreated (fails closed).
+
+### What should be done in the future
+
+- Phase 6: file associations and open-file routing; dock drop.
+- Fix `web/runtime`'s `pnpm check` (add `@types/node`, or exclude
+  `test/`).
+
+### Code review instructions
+
+- `desktop/src/main/desktop/bridge.ts`, `registerBridgeIPC` in
+  `electron.ts`, `desktop/src/preload/shell.ts`, the `desktop` case in
+  `shell.js`, `web/runtime/src/desktop.ts`.
+- `cd desktop && node --test src/main/desktop/host.test.ts && npm run
+  smoke`; `cd web/runtime && pnpm test`.

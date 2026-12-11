@@ -178,6 +178,29 @@ ins = await until('the new opacity', async () => {
 });
 step('a parameter changed the open window\'s opacity to 0.6');
 
+// The page itself: claude.use('desktop') through the shell and the preload.
+await until('the page to see Slop Desktop', async () => {
+  try {
+    return (await appFrame.evaluate(() => document.getElementById('status').textContent)) === 'on the desktop';
+  } catch {
+    return false;
+  }
+});
+await appFrame.evaluate(async () => {
+  const d = await claude.use('desktop');
+  const l = await d.live.lease({ ttl: '60s', label: 'smoke' });
+  await l.tray('notes').status('busy');
+});
+ins = await inspect();
+assert.match(ins.trays[0].title, /⋯/);
+assert.equal(ins.bridge.leases.length, 1);
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('#/quick'))?.close());
+ins = await until('the lease to go with its window', async () => {
+  const i = await inspect();
+  return i.trays[0].title === '1' && i.bridge.leases.length === 0 ? i : null;
+});
+step('the page took a lease and showed busy on the tray; closing its window undid it');
+
 await dt((t) => t.live('notes', { op: 'set', node: 'tray:notes', props: { status: 'busy' } }, 'view:smoke'));
 ins = await inspect();
 assert.match(ins.trays[0].title, /⋯/);

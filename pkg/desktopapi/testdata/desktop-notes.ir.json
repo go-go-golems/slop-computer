@@ -154,6 +154,7 @@
       "kind": "item",
       "props": {
         "label": "Mark all read",
+        "ref": "markRead",
         "enabled": {
           "$sig": "sig:3"
         }

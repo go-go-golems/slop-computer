@@ -4,9 +4,10 @@
 // drops it when the server stops or moves to another port.
 import { writeFileSync } from 'node:fs';
 
-import { type BrowserWindow, dialog, Notification, utilityProcess } from 'electron';
+import { type BrowserWindow, dialog, ipcMain, Notification, utilityProcess } from 'electron';
 
 import { type Spawn } from './appprocess.ts';
+import { LiveBridge } from './bridge.ts';
 import { electronAdapters, fileItem } from './adapters/electron.ts';
 import { DesktopHost, type HostUI } from './host.ts';
 import { type InstallInfo, Installations } from './installations.ts';
@@ -28,6 +29,8 @@ export interface DesktopOptions {
   binary: string;
   port: number;
   appproc: string; // dist/appproc.cjs
+  preload: string; // dist/shell-preload.cjs
+  liveOrigin: string; // http://apps.localhost:<port>
   log(text: string): void;
   /** opens a URL of the live host in the slop window, signed in */
   openInSlop(url: string): Promise<void>;
@@ -62,6 +65,8 @@ export function createDesktop(o: DesktopOptions) {
   const saveTargets = new Set<string>();
   const ad = electronAdapters({
     port: o.port,
+    preload: o.preload,
+    preloadArgs: [`--slop-live-origin=${o.liveOrigin}`],
     log: (level, text) => o.log(`desktop ${level}: ${text}`),
     info: (store) => {
       const i = installations.get(store);
@@ -150,16 +155,25 @@ export function createDesktop(o: DesktopOptions) {
     log: (level, text) => o.log(`desktop ${level}: ${text}`),
   });
 
+  const bridge = new LiveBridge(host);
+
   return {
     host,
+    bridge,
     installations,
     port: o.port,
     /** windows of Slop Desktop itself take the application menu back */
     focusOther: (w: BrowserWindow | null) => {
       if (w) ad.setFocused(null);
     },
-    inspect: () => ({ ...ad.inspect(), statuses: host.statuses(), scene: Object.fromEntries(host.scene.installed().map((s) => [s, host.scene.snapshot(s)])) }),
+    inspect: () => ({
+      ...ad.inspect(),
+      statuses: host.statuses(),
+      bridge: bridge.status(),
+      scene: Object.fromEntries(host.scene.installed().map((s) => [s, host.scene.snapshot(s)])),
+    }),
     stop: () => {
+      bridge.stop();
       host.stopAll();
       ad.setFocused(null);
     },
@@ -167,3 +181,37 @@ export function createDesktop(o: DesktopOptions) {
 }
 
 export type Desktop = ReturnType<typeof createDesktop>;
+
+/** registerBridgeIPC answers window.slopDesktop.send from the shell: only
+ * the top frame of the live origin may call. A window that closes,
+ * crashes or navigates away closes the views that called from it. */
+export function registerBridgeIPC(get: () => LiveBridge | null, liveOrigin: () => string | null): void {
+  const watched = new Set<number>();
+  ipcMain.handle('slop-desktop:send', async (e, msg) => {
+    const f = e.senderFrame;
+    const origin = liveOrigin();
+    if (!f || f.parent || !origin || f.origin !== origin) {
+      return { error: { code: 'permission_denied', message: 'only slop\'s shell on the live host may call Slop Desktop' } };
+    }
+    const b = get();
+    if (!b) {
+      return msg?.op?.op === 'hello'
+        ? { result: { installed: false } }
+        : { error: { code: 'unavailable', message: 'desktop apps run while the server runs' } };
+    }
+    const wc = e.sender;
+    if (!watched.has(wc.id)) {
+      const id = wc.id;
+      watched.add(id);
+      wc.on('destroyed', () => {
+        watched.delete(id);
+        get()?.closeSender(id);
+      });
+      wc.on('render-process-gone', () => get()?.closeSender(id));
+      wc.on('did-start-navigation', (d: any) => {
+        if (d?.isMainFrame && !d?.isSameDocument) get()?.closeSender(id);
+      });
+    }
+    return b.handle(msg, wc.id);
+  });
+}

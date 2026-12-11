@@ -47,7 +47,7 @@ export interface Override {
 export interface JournalEntry {
   at: string;
   owner: string;
-  op: 'set' | 'release';
+  op: 'set' | 'release' | 'create';
   node?: string;
   prop?: string;
   value?: unknown;
@@ -61,7 +61,11 @@ interface InstScene {
   handles: Map<string, unknown>;
   journal: JournalEntry[];
   env: AdapterEnv;
+  /** nodes made at run time (live.create), by owner; never in the plan */
+  created: Map<string, string>;
 }
+
+const LOCAL_ID = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
 
 export class LiveError extends Error {
   code: string;
@@ -127,6 +131,7 @@ export class Scene {
       handles: new Map(),
       journal: prev?.journal ?? [],
       env: this.env(inst),
+      created: new Map(),
     };
     const roots = nodes.filter((n) => !n.parent && this.adapters[n.kind]).map((n) => n.id);
     if (prev) {
@@ -285,10 +290,53 @@ export class Scene {
     this.adapters[s.nodes.get(root)!.kind].act?.(s.env, id, h, action);
   }
 
-  /** release removes every override an owner made, in every installation. */
-  release(owner: string): void {
+  /** create makes a window that exists only while its owner does
+   * (live.create.window); it returns the node's id. */
+  create(inst: string, kind: string, localId: string, props: Record<string, unknown>, owner: string): string {
+    const s = this.insts.get(inst);
+    if (!s) throw new LiveError('not_installed', `${inst} is not installed on this desktop`);
+    if (kind !== 'window') throw new LiveError('invalid_argument', `live.create makes windows, not ${kind}`);
+    if (!LOCAL_ID.test(localId)) throw new LiveError('invalid_argument', `${JSON.stringify(localId)} is not an id (a letter, then letters, digits, _ . -)`);
+    if (typeof props.page !== 'string') throw new LiveError('invalid_argument', 'a window needs page(route)');
+    for (const [prop, v] of Object.entries(props)) {
+      const type = KINDS.window.props[prop];
+      if (!type) throw new LiveError('invalid_argument', `window has no prop '${prop}'`);
+      const why = type.check(v);
+      if (why) throw new LiveError('invalid_argument', `window.${prop}: ${JSON.stringify(v)} is ${why}`);
+    }
+    const id = `live:${owner}/${localId}`;
+    if (s.handles.has(id)) this.destroyCreated(s, id);
+    s.nodes.set(id, { id, kind, props: { ...props } });
+    s.base.set(id, { ...props });
+    s.created.set(id, owner);
+    const h = this.adapters[kind]?.create(s.env, id);
+    if (h !== undefined && h !== null) s.handles.set(id, h);
+    this.log(s, inst, { at: new Date().toISOString(), owner, op: 'create', node: id });
+    return id;
+  }
+
+  private destroyCreated(s: InstScene, id: string) {
+    const h = s.handles.get(id);
+    const n = s.nodes.get(id);
+    if (h !== undefined && n) this.adapters[n.kind]?.destroy(s.env, id, h);
+    s.handles.delete(id);
+    s.nodes.delete(id);
+    s.base.delete(id);
+    s.over.delete(id);
+    s.created.delete(id);
+  }
+
+  /** release removes every override an owner made, and the windows it
+   * created, in one installation or in every one. */
+  release(owner: string, only?: string): void {
     for (const [inst, s] of this.insts) {
+      if (only !== undefined && inst !== only) continue;
       let any = false;
+      for (const [id, o] of [...s.created]) {
+        if (o !== owner) continue;
+        this.destroyCreated(s, id);
+        any = true;
+      }
       for (const [id, m] of s.over) {
         const props: string[] = [];
         for (const [prop, stack] of m) {

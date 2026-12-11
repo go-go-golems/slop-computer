@@ -21,10 +21,10 @@ import {
 import { cliLogin, grantLLM, handoffURL, needsCLILogin } from './auth.ts';
 import { backupNow, list as listBackups, restore } from './backup.ts';
 import { cliState, cliTarget, installCLI } from './cli.ts';
-import { createDesktop, type Desktop, type TestAnswers } from './desktop/electron.ts';
+import { createDesktop, type Desktop, registerBridgeIPC, type TestAnswers } from './desktop/electron.ts';
 import { LogFile } from './logs.ts';
 import { choosePort } from './net.ts';
-import { DEFAULT_PORT, isSlopURL, load, mainURL, type Paths, paths, save, type Settings, validate } from './settings.ts';
+import { DEFAULT_PORT, hosts, isSlopURL, load, mainURL, type Paths, paths, save, type Settings, validate } from './settings.ts';
 import { type Status, Supervisor } from './supervisor.ts';
 import { startUpdater } from './updater.ts';
 
@@ -110,6 +110,8 @@ function startDesktop(): void {
     binary,
     port: settings.port,
     appproc: join(__dirname, 'appproc.cjs'),
+    preload: join(__dirname, 'shell-preload.cjs'),
+    liveOrigin: liveOrigin(settings.port),
     log: (t) => log.note(t),
     openInSlop,
     openSettings: () => openSettings(false),
@@ -119,6 +121,8 @@ function startDesktop(): void {
   void desk.host.startAll();
   updateTimer = setInterval(() => void desk?.host.checkUpdates(), testMode ? 3000 : 120_000);
 }
+
+const liveOrigin = (port: number) => `http://${hosts(port).live}`;
 
 function stopDesktop(): void {
   if (updateTimer) clearInterval(updateTimer);
@@ -173,8 +177,11 @@ function createSlopWindow(): BrowserWindow {
     title: 'Slop',
     show: false,
     webPreferences: {
-      // No preload: pages from slop, including other people's apps,
-      // get no access to this app.
+      // The shell preload exposes Slop Desktop's live bridge only at the
+      // top of the live origin, where only slop's shell runs; pages from
+      // slop (apps, other people's apps) get no access to this app.
+      preload: join(__dirname, 'shell-preload.cjs'),
+      additionalArguments: [`--slop-live-origin=${liveOrigin(port)}`],
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -469,6 +476,7 @@ function registerIPC(): void {
   handle('open:data', () => shell.openPath(P.data));
   handle('open:log', () => shell.showItemInFolder(P.log));
   handle('open:logs', () => openLogs());
+  registerBridgeIPC(() => desk?.bridge ?? null, () => (desk ? liveOrigin(desk.port) : null));
   handle('desktop:candidates', () => (desk ? desk.installations.candidates() : []));
   handle('desktop:install', async (store: unknown) => (await needDesk().host.install(storeArg(store)), snapshot()));
   handle('desktop:uninstall', async (store: unknown) => (await needDesk().host.uninstall(storeArg(store)), snapshot()));

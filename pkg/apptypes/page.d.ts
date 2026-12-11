@@ -1,4 +1,4 @@
-/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:9906ebdcd06724b7778879ccabb853f31993ac82aaab6b191000b204c1803aaa */
+/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:e3e5cbd0d4237d95d3c829fc979338fc8adb73a5a5a3bc9432306fa3daf074ee */
 // window.claude: claude.use(name) resolves a capability's namespace, or null.
 // claude.use<Actions>("slop") types the actor's actions by the app's contract.
 declare module "slop:page/limits" {
@@ -817,6 +817,145 @@ declare module "slop:page/db" {
     }
     export const db: Db;
 }
+declare module "slop:page/desktop" {
+    type Op = Record<string, unknown>;
+    type Props = Record<string, unknown>;
+    /** tx collects the operations of a batch; nothing is sent until it ends. */
+    function tx(ops: Op[]): {
+        tray: (id: string) => {
+            set: (props: Props) => /*elided*/ any;
+            status: (s: string) => /*elided*/ any;
+            enable: () => /*elided*/ any;
+            disable: () => /*elided*/ any;
+        };
+        window: (id: string) => {
+            set: (props: Props) => /*elided*/ any;
+            status: (s: string) => /*elided*/ any;
+            enable: () => /*elided*/ any;
+            disable: () => /*elided*/ any;
+        };
+        menu: (selector: string) => {
+            set: (props: Props) => /*elided*/ any;
+            status: (s: string) => /*elided*/ any;
+            enable: () => /*elided*/ any;
+            disable: () => /*elided*/ any;
+        };
+        dock: () => {
+            set: (props: Props) => /*elided*/ any;
+            status: (s: string) => /*elided*/ any;
+            enable: () => /*elided*/ any;
+            disable: () => /*elided*/ any;
+        };
+    };
+    /** Slop Desktop's live API for this page's store (claude.use("desktop")). */
+    export type Desktop = ReturnType<typeof makeDesktop>;
+    export function desktop(): Promise<Desktop | null>;
+    function makeDesktop(hello: {
+        features?: string[];
+    }): {
+        features: string[];
+        installed: () => Promise<boolean>;
+        plan: () => Promise<any>;
+        live: {
+            state: (name: string) => {
+                get: () => Promise<any>;
+                set: (value: unknown) => Promise<undefined>;
+            };
+            lease(o?: {
+                ttl?: string;
+                label?: string;
+            }): Promise<{
+                release: () => Promise<undefined>;
+                tray: (id: string) => {
+                    set: (props: Props) => Promise<undefined>;
+                    status(s: string): Promise<undefined>;
+                    enable: () => Promise<undefined>;
+                    disable: () => Promise<undefined>;
+                    flash: () => Promise<undefined>;
+                };
+                window: (id: string) => {
+                    open: (args?: Record<string, unknown>) => Promise<undefined>;
+                    toggle: (args?: Record<string, unknown>) => Promise<undefined>;
+                    focus: (args?: Record<string, unknown>) => Promise<undefined>;
+                    close: (args?: Record<string, unknown>) => Promise<undefined>;
+                    hide: (args?: Record<string, unknown>) => Promise<undefined>;
+                    send: (data: unknown) => Promise<undefined>;
+                    set: (props: Props) => Promise<undefined>;
+                };
+                menu: (selector: string) => {
+                    set: (props: Props) => Promise<undefined>;
+                    status(s: string): Promise<undefined>;
+                    enable: () => Promise<undefined>;
+                    disable: () => Promise<undefined>;
+                    flash: () => Promise<undefined>;
+                };
+                dock: () => {
+                    set: (props: Props) => Promise<undefined>;
+                    status(s: string): Promise<undefined>;
+                    enable: () => Promise<undefined>;
+                    disable: () => Promise<undefined>;
+                    flash: () => Promise<undefined>;
+                };
+                batch(fn: (t: ReturnType<typeof tx>) => void): Promise<void>;
+                notify: (title: string, opts?: {
+                    body?: string;
+                    silent?: boolean;
+                }) => Promise<undefined>;
+                create: {
+                    window: (id: string) => Record<string, unknown>;
+                };
+                id: string;
+            }>;
+            snapshot: () => Promise<any>;
+            journal: {
+                list: () => Promise<any>;
+                undo: (o: {
+                    owner: string;
+                }) => Promise<undefined>;
+            };
+            tray: (id: string) => {
+                set: (props: Props) => Promise<undefined>;
+                status(s: string): Promise<undefined>;
+                enable: () => Promise<undefined>;
+                disable: () => Promise<undefined>;
+                flash: () => Promise<undefined>;
+            };
+            window: (id: string) => {
+                open: (args?: Record<string, unknown>) => Promise<undefined>;
+                toggle: (args?: Record<string, unknown>) => Promise<undefined>;
+                focus: (args?: Record<string, unknown>) => Promise<undefined>;
+                close: (args?: Record<string, unknown>) => Promise<undefined>;
+                hide: (args?: Record<string, unknown>) => Promise<undefined>;
+                send: (data: unknown) => Promise<undefined>;
+                set: (props: Props) => Promise<undefined>;
+            };
+            menu: (selector: string) => {
+                set: (props: Props) => Promise<undefined>;
+                status(s: string): Promise<undefined>;
+                enable: () => Promise<undefined>;
+                disable: () => Promise<undefined>;
+                flash: () => Promise<undefined>;
+            };
+            dock: () => {
+                set: (props: Props) => Promise<undefined>;
+                status(s: string): Promise<undefined>;
+                enable: () => Promise<undefined>;
+                disable: () => Promise<undefined>;
+                flash: () => Promise<undefined>;
+            };
+            batch(fn: (t: ReturnType<typeof tx>) => void): Promise<void>;
+            notify: (title: string, opts?: {
+                body?: string;
+                silent?: boolean;
+            }) => Promise<undefined>;
+            create: {
+                window: (id: string) => Record<string, unknown>;
+            };
+        };
+        /** onMessage receives what desktop.js sends with rt.window(id).send(data). */
+        onMessage(f: (data: unknown) => void): () => boolean;
+    };
+}
 declare module "slop:page/room" {
     import { type Body } from "slop:page/util";
     type WirePeer = {
@@ -942,6 +1081,7 @@ declare module "slop:page/types" {
     import type { artifact, assets, Comments, downloads, files, slop, User } from "slop:page/caps";
     import type { permissions } from "slop:page/consent";
     import type { Db } from "slop:page/db";
+    import type { Desktop } from "slop:page/desktop";
     import type { Lobby } from "slop:page/room";
     import type { sample } from "slop:page/sample";
     /** What claude.use(name) resolves to, when this view may use it. */
@@ -961,6 +1101,8 @@ declare module "slop:page/types" {
         /** Agent sessions on the server; agent.open(key) resumes or creates one. */
         agent: ReturnType<typeof agent>;
         slop: ReturnType<typeof slop>;
+        /** Slop Desktop's live API (SLOP-015): null outside Slop Desktop, or when this store is not installed there. */
+        desktop: Desktop;
         permissions: typeof permissions;
     }
     /** A value as it arrives after crossing the wire as JSON: a Date is a string, functions and undefined are gone. */

@@ -15,6 +15,7 @@ import { choosePort } from '../net.ts';
 import { defaults, mainURL, paths } from '../settings.ts';
 import { Supervisor } from '../supervisor.ts';
 import { nodeSpawn } from './appprocess.ts';
+import { LiveBridge } from './bridge.ts';
 import { DesktopHost, type HostUI } from './host.ts';
 import { Installations } from './installations.ts';
 import type { Adapter } from './scene.ts';
@@ -47,7 +48,7 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
 
   const calls: string[] = [];
   const fake: Adapter = {
-    create: (env, id) => (calls.push(`create ${id}`), { id }),
+    create: (_env, id) => (calls.push(`create ${id}`), { id }),
     update: (_env, id, _h, changed) => void calls.push(`update ${id} ${changed.join(',')}`),
     child: (_env, root, _h, child, changed) => void calls.push(`child ${root} ${child} ${changed.join(',')}`),
     destroy: (_env, id) => void calls.push(`destroy ${id}`),
@@ -119,6 +120,39 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     host.live('notes7', { op: 'release' }, 'view:v1');
     assert.equal(host.scene.effective('notes7', 'tray:notes').status, undefined);
     assert.throws(() => host.live('notes7', { op: 'set', node: 'tray:nope', props: {} }, 'v'), /no tray:nope/);
+
+    // the page's bridge: views and leases own their changes
+    const bridge = new LiveBridge(host);
+    const b = (view: string, op: Record<string, unknown>, sender = 1) => bridge.handle({ store: 'notes7', view, op }, sender);
+    assert.deepEqual(await b('v1', { op: 'hello' }), { result: { installed: true, features: ['drop', 'notifications', 'shortcuts', 'tray', 'windows'] } });
+    assert.deepEqual(await bridge.handle({ store: 'other', view: 'v9', op: { op: 'hello' } }, 1), { result: { installed: false, features: [] } });
+    assert.deepEqual(await b('v1', { op: 'set', menu: '#markRead', props: { label: 'Read all' } }), { result: null });
+    assert.equal(host.scene.effective('notes7', 'tray:notes/menu/5').label, 'Read all');
+    const lease = ((await b('v1', { op: 'lease', ttl: '30s', label: 'Importing' })) as any).result.id;
+    await b('v1', { op: 'set', node: 'tray:notes', props: { status: 'busy' }, lease });
+    assert.equal(host.scene.effective('notes7', 'tray:notes').status, 'busy');
+    assert.deepEqual(await b('v2', { op: 'set', node: 'tray:notes', props: { status: 'error' }, lease }, 2),
+      { error: { code: 'not_found', message: `no lease ${lease} of this page (it ended?)` } });
+    assert.match(JSON.stringify(await b('v1', { op: 'set', menu: '#nope', props: {} })), /no menu item with .id\('nope'\)/);
+    const created = ((await b('v2', { op: 'create', kind: 'window', id: 'preview', props: { page: '/note/1', size: [400, 300] } }, 2)) as any).result.id;
+    assert.equal(created, 'live:view:v2/preview');
+    assert.ok(calls.includes('create live:view:v2/preview'));
+    bridge.closeSender(1); // the window of v1 closed: its change and its lease's go
+    assert.equal(host.scene.effective('notes7', 'tray:notes/menu/5').label, 'Mark all read');
+    assert.equal(host.scene.effective('notes7', 'tray:notes').status, undefined);
+    await b('v2', { op: 'closed' }, 2);
+    assert.ok(calls.includes('destroy live:view:v2/preview'), 'the created window went with its view');
+    const short = ((await b('v3', { op: 'lease', ttl: '1s' }, 3)) as any).result.id;
+    await b('v3', { op: 'set', node: 'tray:notes', props: { label: 'soon gone' }, lease: short }, 3);
+    await until('the lease to end', () => host.scene.effective('notes7', 'tray:notes').label === undefined, 5000);
+    await b('v3', { op: 'state.set', name: 'unread', value: 4 }, 3);
+    await until('the state set by a page', () => host.scene.effective('notes7', 'tray:notes').badge === 4);
+    assert.deepEqual(await b('v3', { op: 'state.get', name: 'unread' }, 3), { result: 4 });
+    const journal = ((await b('v3', { op: 'journal' }, 3)) as any).result as any[];
+    assert.ok(journal.some((e) => e.owner === `lease:${lease}` && e.prop === 'status'));
+    assert.ok(existsSync(join(installations.dir('notes7'), 'journal.jsonl')));
+    bridge.stop();
+    slop('call', 'notes7', 'markAllRead', '{}');
 
     // a crash of the app process is noticed, and the host restarts it
     (host as any).procs.get('notes7').ch.kill();

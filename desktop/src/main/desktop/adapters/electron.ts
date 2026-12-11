@@ -34,6 +34,7 @@ export interface ElectronAdapterOptions {
   port: number;
   /** the preload for windows of installations (the shell bridge) */
   preload?: string;
+  preloadArgs?: string[];
   log(level: string, text: string): void;
 }
 
@@ -326,7 +327,10 @@ export function electronAdapters(o: ElectronAdapterOptions) {
       width, height, title: winTitle, show: false, frame: p.frame !== false, resizable: p.resizable !== false,
       alwaysOnTop: p.onTop === true, opacity: typeof p.opacity === 'number' ? p.opacity : 1,
       ...(remembered ?? {}),
-      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, ...(o.preload ? { preload: o.preload } : {}) },
+      webPreferences: {
+        contextIsolation: true, sandbox: true, nodeIntegration: false,
+        ...(o.preload ? { preload: o.preload, additionalArguments: o.preloadArgs ?? [] } : {}),
+      },
     });
     h.win = w;
     if (!remembered) place(w, p.position);

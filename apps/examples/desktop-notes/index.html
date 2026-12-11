@@ -51,7 +51,7 @@
     if (!t.value.trim()) return;
     const lease = desk ? await desk.live.lease({ ttl: '30s', label: 'Saving a note' }) : null;
     try {
-      lease?.tray('notes').status('busy');
+      await lease?.tray('notes').status('busy');
       await slop.call('add', { text: t.value });
       t.value = '';
     } finally {

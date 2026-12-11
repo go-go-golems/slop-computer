@@ -4,6 +4,7 @@
 import { artifact, assets, comments, downloads, files, slop, user } from "./caps.ts";
 import { grantFor, initPermissions, permissions } from "./consent.ts";
 import { db } from "./db.ts";
+import { desktop } from "./desktop.ts";
 import { lobby } from "./room.ts";
 import { agent } from "./agent.ts";
 import { sample } from "./sample.ts";
@@ -49,6 +50,8 @@ async function resolve(name: string): Promise<unknown> {
       return agent(grantFor(name));
     case "slop":
       return slop(h);
+    case "desktop":
+      return desktop();
   }
   return null;
 }

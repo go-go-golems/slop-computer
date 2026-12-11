@@ -30,6 +30,15 @@ await build({
 });
 await build({
   ...common,
+  entryPoints: ['src/preload/shell.ts'],
+  outfile: 'dist/shell-preload.cjs',
+  platform: 'node',
+  format: 'cjs',
+  target: 'node22',
+  external: ['electron'],
+});
+await build({
+  ...common,
   entryPoints: ['src/preload/settings.ts'],
   outfile: 'dist/preload.cjs',
   platform: 'node',

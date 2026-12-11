@@ -32,6 +32,7 @@ export default (d, p) => {
       }))
       .separator()
       .item('Mark all read')
+        .id('markRead')
         .enabled(unread.map((n) => n > 0))
         .on('click', (ev, rt) => rt.actor.call('markAllRead', {}))
       .item('Delete all notes')
