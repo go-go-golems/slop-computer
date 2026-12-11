@@ -1,0 +1,369 @@
+// The desktop host (SLOP-015): installations, one app process each, and
+// the scene that shows their plans. It routes the app processes' messages
+// (plans, patches, live changes, requests) and the native side's events
+// (clicks, presses, drops) between them. Native work goes through HostUI
+// and the adapters, which the Electron main process provides; tests inject
+// fakes. Pure Node.
+import type { IRNode } from '../../../../web/desktop-api/src/index.ts';
+import { AppProcess, type Spawn } from './appprocess.ts';
+import { type InstallInfo, type Installation, Installations } from './installations.ts';
+import { type Adapter, LiveError, Scene } from './scene.ts';
+
+export interface PickedFile {
+  name: string;
+  path: string;
+  size: number;
+  type: string;
+}
+
+export interface HostUI {
+  approve(info: InstallInfo, more?: boolean): Promise<boolean>;
+  open(inst: Installation, route: string): Promise<void>;
+  window(inst: Installation, id: string, action: string, args: Record<string, unknown>): Promise<unknown>;
+  confirm(inst: Installation, message: string): Promise<boolean>;
+  dialogOpen(inst: Installation, opts: Record<string, unknown>): Promise<PickedFile[]>;
+  dialogSave(inst: Installation, opts: Record<string, unknown>): Promise<{ path: string } | null>;
+  write(path: string, data: unknown): Promise<void>;
+  upload(inst: Installation, file: { name: string; path?: string }): Promise<string>;
+  notify(inst: Installation, title: string, opts: Record<string, unknown>): void;
+  openSettings(): void;
+  changed(): void;
+}
+
+export interface ParamView {
+  id: string;
+  kind: string;
+  props: Record<string, unknown>;
+  value: unknown;
+}
+
+export interface InstStatus {
+  store: string;
+  app: string;
+  title: string;
+  snapshot: number;
+  features: string[];
+  level: string;
+  state: 'starting' | 'running' | 'failed' | 'stopped';
+  error?: string;
+  pending?: Installation['pending'];
+  params: ParamView[];
+  log: string[];
+}
+
+export interface HostOptions {
+  installations: Installations;
+  spawn: Spawn;
+  adapters: Record<string, Adapter>;
+  ui: HostUI;
+  platform: string;
+  port: number;
+  log?(level: string, text: string): void;
+}
+
+export class DesktopHost {
+  readonly scene: Scene;
+  readonly installations: Installations;
+  private o: HostOptions;
+  private procs = new Map<string, AppProcess>();
+  private stat = new Map<string, InstStatus>();
+  private stopping = new Set<string>();
+  private restarts = new Map<string, number[]>();
+
+  constructor(o: HostOptions) {
+    this.o = o;
+    this.installations = o.installations;
+    this.scene = new Scene(o.adapters, {
+      dispatch: (inst, id, event, payload) => this.dispatch(inst, id, event, payload),
+      instance: (inst, lambda, args) => this.proc(inst).instance(lambda, args),
+      dynamic: (inst, menu) => this.proc(inst).dynamic(menu),
+    });
+  }
+
+  private proc(store: string): AppProcess {
+    const p = this.procs.get(store);
+    if (!p || p.exited) throw new Error(`${store} is not running on the desktop`);
+    return p;
+  }
+
+  private log(level: string, text: string) {
+    this.o.log?.(level, text);
+  }
+
+  private inst(store: string): Installation {
+    const i = this.installations.get(store);
+    if (!i) throw new LiveError('not_installed', `${store} is not installed on this desktop`);
+    return i;
+  }
+
+  private status(store: string, patch: Partial<InstStatus>) {
+    const i = this.installations.get(store);
+    const prev = this.stat.get(store);
+    const next: InstStatus = {
+      store, app: i?.app ?? '', title: i?.title ?? store, snapshot: i?.snapshot ?? 0, features: i?.features ?? [],
+      level: i?.level ?? '', state: 'stopped', params: [], log: [], ...prev, ...patch, pending: i?.pending,
+    };
+    this.stat.set(store, next);
+    this.o.ui.changed();
+  }
+
+  private note(store: string, line: string) {
+    const s = this.stat.get(store);
+    if (!s) return;
+    s.log = [...s.log, `${new Date().toISOString().slice(11, 19)} ${line}`].slice(-50);
+  }
+
+  statuses(): InstStatus[] {
+    return this.installations.list().map((i) => this.stat.get(i.store) ?? {
+      store: i.store, app: i.app, title: i.title, snapshot: i.snapshot, features: i.features, level: i.level,
+      state: 'stopped' as const, params: [], log: [], pending: i.pending,
+    });
+  }
+
+  // --- lifecycle --------------------------------------------------------------------
+
+  async startAll(): Promise<void> {
+    await Promise.all(this.installations.list().map((i) => this.start(i.store).catch(() => {})));
+  }
+
+  /** start runs an installation's app process and resolves when its plan is
+   * shown, or rejects with the reason it failed. */
+  start(store: string): Promise<void> {
+    const inst = this.inst(store);
+    this.stop(store);
+    this.stopping.delete(store);
+    this.status(store, { state: 'starting', error: undefined });
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const settle = (err?: Error) => {
+        if (settled) return;
+        settled = true;
+        if (err) reject(err);
+        else resolve();
+      };
+      const proc = new AppProcess(this.o.spawn, {
+        plan: (ir, props) => {
+          this.scene.apply(store, ir.nodes, props);
+          this.status(store, { state: 'running', params: this.paramViews(store, ir.nodes, props) });
+          this.note(store, `running ${inst.app}@${inst.snapshot}: ${ir.nodes.length} nodes`);
+          for (const d of ir.diagnostics) this.note(store, `warning: ${d}`);
+          settle();
+        },
+        patch: (ops) => {
+          this.scene.patch(store, ops);
+          if (ops.some((o) => o.node.startsWith('param:'))) this.o.ui.changed();
+        },
+        live: (op) => this.fromApp(store, op),
+        param: (id, value) => {
+          this.installations.saveParam(store, id, value);
+          this.refreshParam(store, id, value);
+        },
+        request: (op, args) => this.request(store, op, args),
+        log: (level, text) => {
+          this.note(store, `${level}: ${text}`);
+          this.log(level, `${store}: ${text}`);
+        },
+        failed: (e) => {
+          const msg = [e.message, e.hint, e.at ? `at ${e.at}` : ''].filter(Boolean).join('\n');
+          this.status(store, { state: 'failed', error: msg });
+          this.note(store, `failed: ${msg}`);
+          settle(new Error(msg));
+          proc.stop();
+        },
+        exit: (code) => {
+          this.scene.remove(store);
+          if (this.procs.get(store) === proc) this.procs.delete(store);
+          if (this.stopping.has(store)) {
+            this.status(store, { state: 'stopped' });
+            settle(new Error('stopped'));
+            return;
+          }
+          const failedAlready = this.stat.get(store)?.state === 'failed';
+          if (!failedAlready) this.status(store, { state: 'failed', error: `the app process exited (code ${code})` });
+          settle(new Error(`the app process exited (code ${code})`));
+          if (!failedAlready) this.maybeRestart(store);
+        },
+      });
+      this.procs.set(store, proc);
+      void proc.start({
+        store, app: inst.app, snapshot: inst.snapshot, entry: inst.entry, codeDir: this.installations.codeDir(inst),
+        features: inst.features, port: this.o.port, token: this.installations.secret(store),
+        params: this.installations.params(store), platform: this.o.platform,
+      });
+      setTimeout(() => settle(new Error(`${store} did not show its plan within 30 s`)), 30_000).unref?.();
+    });
+  }
+
+  private maybeRestart(store: string) {
+    const now = Date.now();
+    const recent = (this.restarts.get(store) ?? []).filter((t) => now - t < 60_000);
+    if (recent.length >= 3) {
+      this.note(store, 'crashed 3 times in a minute; not restarting');
+      return;
+    }
+    this.restarts.set(store, [...recent, now]);
+    setTimeout(() => void this.start(store).catch(() => {}), 1000).unref?.();
+  }
+
+  stop(store: string): void {
+    const p = this.procs.get(store);
+    if (!p) return;
+    this.stopping.add(store);
+    this.procs.delete(store);
+    p.stop();
+    this.scene.remove(store);
+  }
+
+  stopAll(): void {
+    for (const s of [...this.procs.keys()]) this.stop(s);
+  }
+
+  async install(store: string): Promise<Installation> {
+    const inst = await this.installations.install(store, (info) => this.o.ui.approve(info));
+    await this.start(store);
+    return inst;
+  }
+
+  async uninstall(store: string): Promise<void> {
+    this.stop(store);
+    this.scene.release(`host:${store}`);
+    await this.installations.uninstall(store);
+    this.stat.delete(store);
+    this.o.ui.changed();
+  }
+
+  /** checkUpdates applies new snapshots that ask for nothing more, and
+   * marks the others pending until the owner approves. */
+  async checkUpdates(): Promise<void> {
+    for (const i of this.installations.list()) {
+      try {
+        const { changed } = await this.installations.update(i);
+        if (changed) await this.start(i.store).catch(() => {});
+        else this.o.ui.changed();
+      } catch (e) {
+        this.log('warn', `${i.store}: checking for a new version: ${(e as Error).message}`);
+      }
+    }
+  }
+
+  /** approvePending installs a pending snapshot after the owner agrees. */
+  async approvePending(store: string): Promise<void> {
+    const inst = this.inst(store);
+    if (!inst.pending) return;
+    const src = await this.installations.source(store);
+    if (!(await this.o.ui.approve({ store, app: src.app, title: src.title || store, snapshot: src.snapshot, features: src.features, level: src.level }, true))) return;
+    this.installations.writeCode(src);
+    this.installations.put({ ...inst, snapshot: src.snapshot, entry: src.entry, features: src.features, level: src.level, pending: undefined });
+    await this.start(store);
+  }
+
+  // --- parameters -----------------------------------------------------------------------
+
+  private paramViews(store: string, nodes: IRNode[], props: Record<string, Record<string, unknown>>): ParamView[] {
+    const saved = this.installations.params(store);
+    return nodes
+      .filter((n) => n.kind.startsWith('param.'))
+      .map((n) => {
+        const id = n.id.slice('param:'.length);
+        return { id, kind: n.kind.slice('param.'.length), props: props[n.id] ?? n.props, value: id in saved ? saved[id] : (n.props as any).default };
+      });
+  }
+
+  private refreshParam(store: string, id: string, value: unknown) {
+    const s = this.stat.get(store);
+    const p = s?.params.find((x) => x.id === id);
+    if (p) p.value = value;
+    this.o.ui.changed();
+  }
+
+  setParam(store: string, id: string, value: unknown): void {
+    this.inst(store);
+    this.proc(store).param(id, value);
+    this.installations.saveParam(store, id, value);
+    this.refreshParam(store, id, value);
+  }
+
+  // --- events, live changes, requests ---------------------------------------------------
+
+  async dispatch(store: string, id: string, event: string, payload: Record<string, unknown> = {}): Promise<unknown> {
+    try {
+      return await this.proc(store).event(id, event, payload);
+    } catch (e) {
+      const msg = `${id} ${event}: ${(e as Error).message}`;
+      this.note(store, `error: ${msg}`);
+      this.log('error', `${store}: ${msg}`);
+      const inst = this.installations.get(store);
+      if (inst) this.o.ui.notify(inst, `${event} failed`, { body: (e as Error).message });
+      throw e;
+    }
+  }
+
+  /** live applies a live operation for an owner (a page view, a lease, an
+   * agent session); pages and agents reach it through the shell bridge. */
+  live(store: string, op: Record<string, any>, owner: string): unknown {
+    this.inst(store);
+    switch (op.op) {
+      case 'set':
+        this.scene.set(store, String(op.node), op.props ?? {}, owner);
+        return null;
+      case 'batch':
+        this.scene.batch(store, op.ops ?? [], owner);
+        return null;
+      case 'flash':
+        this.scene.act(store, String(op.node), 'flash');
+        return null;
+      case 'release':
+        this.scene.release(owner);
+        return null;
+      case 'snapshot':
+        return this.scene.snapshot(store);
+      case 'journal':
+        return this.scene.journal(store);
+      case 'undo':
+        this.scene.release(String(op.owner ?? owner));
+        return null;
+      case 'plan':
+        return this.scene.nodes(store);
+      case 'notify':
+        this.o.ui.notify(this.inst(store), String(op.title ?? ''), op);
+        return null;
+    }
+    throw new LiveError('invalid_argument', `unknown live operation ${String(op.op)}`);
+  }
+
+  private fromApp(store: string, op: Record<string, any>) {
+    try {
+      if (op.op === 'openSettings') return this.o.ui.openSettings();
+      this.live(store, op, `host:${store}`);
+    } catch (e) {
+      this.note(store, `error: ${(e as Error).message}`);
+    }
+  }
+
+  private async request(store: string, op: string, args: Record<string, any>): Promise<unknown> {
+    const inst = this.inst(store);
+    switch (op) {
+      case 'open':
+        return this.o.ui.open(inst, String(args.route ?? '/'));
+      case 'window':
+        return this.o.ui.window(inst, String(args.id), String(args.action), args.args ?? {});
+      case 'confirm':
+        return this.o.ui.confirm(inst, String(args.message ?? ''));
+      case 'dialog.open':
+        this.needFeature(inst, 'files');
+        return this.o.ui.dialogOpen(inst, args);
+      case 'dialog.save':
+        this.needFeature(inst, 'files');
+        return this.o.ui.dialogSave(inst, args);
+      case 'dialog.write':
+        return this.o.ui.write(String(args.path), args.data);
+      case 'assets.upload':
+        return this.o.ui.upload(inst, args as { name: string; path?: string });
+    }
+    throw new LiveError('invalid_argument', `unknown request ${op}`);
+  }
+
+  private needFeature(inst: Installation, f: string) {
+    if (!inst.features.includes(f)) throw new LiveError('permission_denied', `${inst.app} does not declare the feature "${f}"`);
+  }
+}

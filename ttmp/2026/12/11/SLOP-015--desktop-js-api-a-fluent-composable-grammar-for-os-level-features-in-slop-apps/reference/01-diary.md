@@ -574,3 +574,172 @@ manifest, policy, grant, app.desktop, slop desktop plan, use('desktop')
 
 - Grant rule: `v.Desktop && v.Role == "admin" && v.Policy["desktop"] &&
   v.Caps.Desktop != nil` → `caps.desktop = {features: […]}`.
+
+## Step 5: Phases 3 and 4 — installations, the app process, the scene, the Electron adapters
+
+Slop Desktop now runs desktop apps. The owner installs a store from the
+settings window (a consent dialog lists what the desktop file gets);
+Slop Desktop mints a delegate for that store, mounts it at
+`/desktop/<store>` on the live host, turns the app's desktop policy
+cell on and writes the snapshot's desktop files to disk. Each
+installation runs in its own app process (an Electron utility process),
+which plans the desktop file, runs the engine and follows the store's
+`desktop/state` document with `log.wait`. The main process holds a
+scene (plan values plus live overrides, per owner, with a journal) and
+Electron adapters that turn it into a tray, menus, windows, global
+shortcuts and the dock badge. The smoke test drives all of it in the
+real app.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 3.
+**Assistant interpretation:** Phases 3 and 4 of the plan, together:
+the host is only testable end to end with adapters.
+**Inferred user intent:** desktop apps that actually run.
+**Commit (code):** see the commit adding this entry ("Slop Desktop runs
+desktop apps: installations, app processes, scene, Electron adapters
+(SLOP-015 phases 3-4)").
+
+### What I did
+
+- `desktop/src/main/desktop/api.ts`: verb calls with a token over
+  `net.ts` (`POST /api/v1/<verb>`, Host header).
+- `installations.ts`: `installations.json` plus a folder per store
+  (`delegate.secret`, `params.json`, `code/<app>@<n>/`,
+  `windows.json`); install (consent, `slop delegate new … --store
+  --level --days 30 --secretFile`, `slop mount set`, `slop policy set
+  <app> desktop @admin on`, write code), update (applies a snapshot that
+  asks for no more; otherwise `pending`), uninstall (delegate rm, mount
+  rm, folder), candidates. The owner's CLI login does the owner's work.
+- `src/appproc/main.ts`: the app process. Imports the desktop file with
+  `import()`, plans it, runs `Engine`; its `rt` (actor.call,
+  docs.get/query, open, window, notify, confirm, dialog, live) goes to
+  the server with the delegate or to the main process as requests;
+  follows `desktop/state`.
+- `appprocess.ts`: the channel (utility process or `fork`), request
+  numbering both ways, timeouts.
+- `scene.ts`: plan values, live overrides as per-prop stacks of
+  `{owner, value}`, all-or-nothing batches checked against `KINDS`,
+  release by owner, journal; `apply` keeps a root's native object when
+  its structure is unchanged and rebuilds it otherwise.
+- `host.ts`: `DesktopHost`: lifecycle (start resolves when the plan is
+  shown; restart up to 3 times a minute after a crash), install,
+  update/approve, params, dispatch, `live(op, owner)`, requests.
+- `adapters/electron.ts`: tray (title = label, badge, status mark;
+  context menu; dynamic submenus refreshed on close and every minute;
+  drop-files/drop-text to `drop` nodes), menu bar (composed into the
+  application menu while a window of the app has focus), windows
+  (opened lazily at `<url>#<route>`, instance lambdas for page and
+  title, position presets, hideOn, remembered bounds), shortcuts (global
+  with fallback and a `conflict` event; local ones as hidden menu
+  accelerators), dock (badge is the sum across apps), introspection.
+- `electron.ts`: utility process spawn, `HostUI` (consent and confirm
+  dialogs, open/save dialogs, notifications; writes only to a path the
+  person chose), and test answers.
+- `index.ts`: one host per running server (`startDesktop` after the
+  server is up, `stopDesktop` when it stops), IPC for the settings
+  window, "Desktop apps…" in the tray menu, Slop Desktop's own windows
+  take the application menu back, `globalThis.slopDesktopTest` under
+  `SLOP_DESKTOP_TEST=1`.
+- Settings window: a "Desktop apps" section (state, error, pending
+  update, parameter controls by kind, restart, remove, install picker,
+  check for updates).
+- `build.mjs` bundles `dist/appproc.cjs`.
+- Tests: `scene.test.ts` (4: create/patch routing, owners and release,
+  whole-batch checks, re-apply keep/rebuild/drop), `host.test.ts` (the
+  real binary: install, follow, click, confirm refused, dynamic menu,
+  params, live set/release, crash restart, uninstall), smoke test
+  section (below).
+
+### Why
+
+- **`import()` of files on disk instead of a `vm` context** (the
+  guide's phase 3 said `vm`): Node's module loader resolves the app's
+  relative imports, gives real stack traces with file names for
+  diagnostics, and needs no loader of our own. The app process is
+  already its own OS process, so a `vm` context adds no isolation. A
+  `package.json` with `"type":"module"` is written next to the code.
+- **The owner's CLI login for install**, the delegate for everything
+  else: installing needs owner rights (delegate, mount, policy); the
+  running app gets only its store at the declared level.
+- **Overrides as per-prop stacks by owner**: releasing one owner (a
+  page closing, a lease ending) restores whatever is under it, another
+  owner's override or the plan, without remembering "previous" values.
+
+### What worked
+
+- `make desktop-test` → 16 pass (incl. `host.test.ts`, 2.7 s against
+  the real server); `web/desktop-api` → 22 pass.
+- `npm run smoke` (real Electron, real binary):
+
+  ```
+  - installed desktop-notes: a tray icon, a global shortcut (registered:
+    true), menu ["Open Notes","Quick note…",{"New from template":
+    ["idea","meeting"]},{"Recent":[]},"—","Mark all read (off)",
+    "Delete all notes"]
+  - an actor call set desktop/state; the tray shows '1'
+  - the shortcut opened the quick window
+    (http://apps.localhost:18450/desktop/notes#/quick), opacity 0.95,
+    route /quick in the app
+  - a parameter changed the open window's opacity to 0.6
+  - a live change showed busy on the tray; releasing it restored the plan
+  - Mark all read (a menu click in the app process) cleared the badge
+  - the installation started again on launch; removing it took the tray
+    and shortcut away
+  smoke: ok
+  ```
+
+### What didn't work
+
+- `tsc`: `src/renderer/settings.ts(121,7): error TS2590: Expression
+  produces a union type that is too complex to represent.` from a
+  generic `el<K>(tag, props: Partial<HTMLElementTagNameMap[K]>)`;
+  props are now `Record<string, unknown>`.
+- One smoke run failed with `AssertionError [ERR_ASSERTION]: Expected
+  values to be strictly equal` (the message was cut by my grep); three
+  reruns passed. The likely race: the engine flushes patches per
+  microtask, so the badge and the menu item's `enabled` can arrive in
+  separate patches; the test now waits for both.
+- `log.wait` cannot report the head revision (a large `after` only
+  times out), so the follower starts at the `desktop/state` document's
+  own `rev`.
+
+### What I learned
+
+- Electron forwards the `utilityProcess` message as `e.data` on
+  `process.parentPort`; `child_process.fork` gives the message itself.
+  The app process handles both, so one file runs in tests and the app.
+- Tray titles are the only way to read a tray's state back on macOS
+  (`getTitle`); there is no tooltip getter, so introspection reports
+  titles and menu labels.
+
+### What was tricky to build
+
+- Keeping native objects across a new plan: a root keeps its handle
+  only if its kind, events, signal-bound props and children's shape are
+  unchanged (`signature`); otherwise it is destroyed and created again.
+  Overrides of nodes the new plan lacks are dropped and journaled.
+- Menu item updates: enabled/checked/visible change the existing
+  `MenuItem`; any other change (a label) rebuilds the context menu.
+
+### What warrants a second pair of eyes
+
+- `HostUI.write` only writes to a path the save dialog returned, once.
+- The consent dialog is skipped in test mode (`SLOP_DESKTOP_TEST=1`);
+  that environment variable comes from whoever starts the app.
+- A packaged app forks `appproc.cjs` from inside `app.asar`; not yet
+  checked with `SMOKE_APP`.
+
+### What should be done in the future
+
+- Phase 5: the page capability, the shell bridge (preload on the live
+  origin), leases, and runtime-created windows.
+- The quick window shows the shell's top bar; a window may want the
+  app's page alone.
+
+### Code review instructions
+
+- Start with `desktop/src/main/desktop/host.ts`, then `scene.ts`,
+  `src/appproc/main.ts`, `installations.ts`, `adapters/electron.ts`.
+- `cd desktop && node --test src/main/desktop/*.test.ts`; `npm run
+  smoke` (needs `make build`).

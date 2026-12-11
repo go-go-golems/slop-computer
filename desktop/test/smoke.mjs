@@ -21,6 +21,9 @@ const env = {
   SLOP_BINARY: process.env.SLOP_BINARY || resolve(here, '..', 'slop'),
   SLOP_CREDENTIALS: join(tmp, 'credentials.json'),
   SLOP_CONFIG: join(tmp, 'config.yaml'),
+  // Desktop apps: dialogs answer from the test, and globalThis.slopDesktopTest
+  // in the main process lets the test drive and inspect them.
+  SLOP_DESKTOP_TEST: '1',
 };
 const step = (s) => console.log(`- ${s}`);
 // SMOKE_APP=<path to the packaged app's executable> tests a package
@@ -117,6 +120,76 @@ const evalOut = execFileSync(cli, ['--server', 'desktop', 'eval', '-e', 'return 
 assert.match(evalOut, /42/, evalOut);
 step(`slop --server desktop eval -e 'return 6 * 7' → ${evalOut.trim().split('\n').pop()}`);
 
+// ---- desktop apps (SLOP-015) ------------------------------------------
+const dt = (f, ...args) => app.evaluate((_e, [src, a]) => new Function('t', 'a', `return (${src})(t, ...a)`)(globalThis.slopDesktopTest, a), [f.toString(), args]);
+const until = async (what, f, ms = 20_000) => {
+  let last;
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 150))) {
+    last = await f();
+    if (last) return last;
+  }
+  throw new Error(`timed out waiting for ${what}`);
+};
+const cliJSON = (...args) => JSON.parse(execFileSync(cli, ['--server', 'desktop', ...args, '-o', 'json'], { env, encoding: 'utf8' }) || 'null');
+cliJSON('store', 'new', 'notes');
+cliJSON('push', resolve(here, '..', 'apps', 'examples', 'desktop-notes'), '--store', 'notes');
+await until('the desktop host', () => dt((t) => t.ready()));
+assert.equal(await dt((t) => t.install('notes')), 'notes');
+const inspect = () => dt((t) => t.inspect());
+let ins = await inspect();
+assert.equal(ins.statuses[0].state, 'running', JSON.stringify(ins.statuses));
+assert.deepEqual(ins.trays.map((x) => [x.key, x.shown]), [['notes tray:notes', true]]);
+assert.equal(ins.shortcuts[0].accel, 'CmdOrCtrl+Shift+Y');
+const menu = ins.trays[0].menu;
+assert.deepEqual([menu[0], menu[1], menu.at(-2), menu.at(-1)], ['Open Notes', 'Quick note…', 'Mark all read (off)', 'Delete all notes']);
+assert.deepEqual(menu[2], { 'New from template': ['idea', 'meeting'] });
+step(`installed desktop-notes: a tray icon, a global shortcut (registered: ${ins.shortcuts[0].registered}), menu ${JSON.stringify(menu)}`);
+
+cliJSON('call', 'notes', 'add', '{"text":"from the smoke test"}');
+// The badge and the menu item's enabled state may come in separate patches.
+ins = await until('the tray badge and an enabled Mark all read', async () => {
+  const i = await inspect();
+  return i.trays[0].title === '1' && i.trays[0].menu.at(-2) === 'Mark all read' ? i : null;
+});
+step(`an actor call set desktop/state; the tray shows '${ins.trays[0].title}'`);
+
+await dt((t) => t.dispatch('notes', 'shortcut:param-quickKey', 'press'));
+const quick = await until('the quick window', async () => app.windows().find((w) => w.url().includes('/desktop/notes#/quick')));
+await quick.waitForLoadState('load');
+ins = await until('the window to show', async () => ((await inspect()).windows.find((w) => w.visible) ? inspect() : null));
+const qw = ins.windows.find((w) => w.visible);
+assert.ok(Math.abs(qw.opacity - 0.95) < 0.01, `opacity ${qw.opacity}`);
+const appFrame = await until('the app frame', async () => quick.frames().find((f) => /sbx\.localhost/.test(f.url())));
+const isQuick = await until('the quick route', async () => {
+  try {
+    return await appFrame.evaluate(() => document.body.classList.contains('quick'));
+  } catch {
+    return false;
+  }
+});
+assert.equal(isQuick, true);
+step(`the shortcut opened the quick window (${quick.url()}), opacity ${qw.opacity.toFixed(2)}, route /quick in the app`);
+await shot(quick, '4-quick-window');
+
+await dt((t) => t.setParam('notes', 'quickOpacity', 0.6));
+ins = await until('the new opacity', async () => {
+  const i = await inspect();
+  return Math.abs((i.windows.find((w) => w.open)?.opacity ?? 0) - 0.6) < 0.01 ? i : null;
+});
+step('a parameter changed the open window\'s opacity to 0.6');
+
+await dt((t) => t.live('notes', { op: 'set', node: 'tray:notes', props: { status: 'busy' } }, 'view:smoke'));
+ins = await inspect();
+assert.match(ins.trays[0].title, /⋯/);
+await dt((t) => t.live('notes', { op: 'release' }, 'view:smoke'));
+ins = await inspect();
+assert.equal(ins.trays[0].title, '1');
+step('a live change showed busy on the tray; releasing it restored the plan');
+
+await dt((t) => t.dispatch('notes', 'tray:notes/menu/5', 'click'));
+ins = await until('the badge to clear', async () => ((await inspect()).trays[0].title === '' ? inspect() : null));
+step('Mark all read (a menu click in the app process) cleared the badge');
+
 await app.close();
 assert.equal(existsSync(join(ud, 'slop.pid')), false, 'quitting stopped the server');
 const free = await fetch(`http://127.0.0.1:${port}/healthz`).then(() => false, () => true);
@@ -131,6 +204,16 @@ assert.equal(sess2.signedIn, true);
 const login2 = JSON.parse(readFileSync(join(ud, 'cli-login.json'), 'utf8'));
 assert.equal(login2.tokenId, login.tokenId, 'a fresh CLI login is kept, not renewed');
 step('a second launch opens signed in, keeping the CLI login');
+
+const ins2 = await until('desktop-notes to start again', async () => {
+  const i = await app.evaluate(() => globalThis.slopDesktopTest.inspect());
+  return i?.statuses?.[0]?.state === 'running' && i.trays.length === 1 ? i : null;
+});
+assert.equal(ins2.trays[0].key, 'notes tray:notes');
+await app.evaluate(() => globalThis.slopDesktopTest.uninstall('notes'));
+const ins3 = await app.evaluate(() => globalThis.slopDesktopTest.inspect());
+assert.deepEqual([ins3.trays.length, ins3.shortcuts.length, ins3.statuses.length], [0, 0, 0]);
+step('the installation started again on launch; removing it took the tray and shortcut away');
 
 // A session that ended lands on /auth/login; the app signs in again.
 await app.evaluate(({ session }) => session.defaultSession.clearStorageData({ storages: ['cookies'] }));

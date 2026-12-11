@@ -1,5 +1,5 @@
 // The settings window, and on the first run the welcome form.
-import { desktop, type Settings, type Snapshot } from './api.ts';
+import { desktop, type InstStatus, type ParamView, type Settings, type Snapshot } from './api.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const firstRun = new URLSearchParams(location.search).get('firstRun') === '1';
@@ -56,6 +56,119 @@ function render(s: Snapshot): void {
   $('folders').textContent = `Data: ${s.paths.data}\nLog: ${s.paths.log}`;
 
   if (!filled) fill(s.settings);
+  renderDesktop(s.desktop);
+}
+
+// ---- desktop apps (SLOP-015) -----------------------------------------
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  Object.assign(e, props);
+  e.append(...kids);
+  return e;
+}
+
+let candidatesLoaded = false;
+
+function renderDesktop(list: InstStatus[] | null): void {
+  $('desktop-apps').classList.toggle('hidden', list === null);
+  if (list === null) return;
+  // Leave a control alone while the person is using it.
+  if ($('installed').contains(document.activeElement) && (document.activeElement as HTMLElement).dataset.param) return;
+  $('installed').replaceChildren(
+    ...(list.length ? list.map(instCard) : [el('p', { className: 'note', textContent: 'No desktop apps installed.' })]),
+  );
+  if (!candidatesLoaded) void loadCandidates();
+}
+
+function instCard(i: InstStatus): HTMLElement {
+  const dotClass = { running: 'running', starting: 'starting', failed: 'failed', stopped: 'stopped' }[i.state];
+  const card = el('div', { className: 'inst' },
+    el('h3', {}, el('span', { className: `dot ${dotClass}` }), `${i.title}`),
+    el('div', { className: 'meta', textContent: `${i.store} · ${i.app}@${i.snapshot} · ${i.features.join(', ')} · ${i.state}` }),
+  );
+  if (i.error) card.append(el('pre', { className: 'msg', textContent: i.error }));
+  if (i.pending) {
+    const more = i.pending.features.filter((f) => !i.features.includes(f));
+    card.append(el('p', { className: 'note', textContent: `Version ${i.pending.snapshot} asks for more: ${more.join(', ') || `${i.pending.level} access`}.` }));
+  }
+  for (const p of i.params) card.append(paramRow(i.store, p));
+  const buttons = el('div', { className: 'row' });
+  if (i.pending) buttons.append(button('Review update…', () => desktop.desktopApprove(i.store)));
+  buttons.append(
+    button('Restart', () => desktop.desktopRestart(i.store)),
+    button('Remove', () => (confirm(`Remove ${i.title} from this computer? Its store stays.`) ? desktop.desktopUninstall(i.store) : Promise.resolve(null))),
+  );
+  card.append(buttons);
+  if (i.log.length) card.append(el('pre', { textContent: i.log.slice(-8).join('\n') }));
+  return card;
+}
+
+function button(text: string, f: () => Promise<unknown>): HTMLButtonElement {
+  const b = el('button', { type: 'button', textContent: text });
+  b.addEventListener('click', () => void act(f));
+  return b;
+}
+
+function paramRow(store: string, p: ParamView): HTMLElement {
+  const label = el('label', { textContent: String(p.props.label ?? p.id) });
+  const shown = el('span', { className: 'note' });
+  let input: HTMLInputElement | HTMLSelectElement;
+  const send = (v: unknown) => void act(() => desktop.desktopParam(store, p.id, v));
+  switch (p.kind) {
+    case 'slider': {
+      const r = el('input', { type: 'range', min: String(p.props.min), max: String(p.props.max), step: String(p.props.step ?? 'any'), value: String(p.value) });
+      shown.textContent = String(p.value);
+      r.addEventListener('input', () => (shown.textContent = r.value));
+      r.addEventListener('change', () => send(Number(r.value)));
+      input = r;
+      break;
+    }
+    case 'toggle': {
+      const c = el('input', { type: 'checkbox', checked: p.value === true });
+      c.addEventListener('change', () => send(c.checked));
+      input = c;
+      break;
+    }
+    case 'choice': {
+      const sel = el('select');
+      for (const o of p.props.options as { value: string; label: string }[]) sel.append(new Option(o.label, o.value, false, o.value === p.value));
+      sel.addEventListener('change', () => send(sel.value));
+      input = sel;
+      break;
+    }
+    case 'color': {
+      const c = el('input', { type: 'color', value: String(p.value) });
+      c.addEventListener('change', () => send(c.value));
+      input = c;
+      break;
+    }
+    default: {
+      const t = el('input', { type: 'text', value: String(p.value ?? '') });
+      t.addEventListener('change', () => send(t.value));
+      input = t;
+    }
+  }
+  input.dataset.param = p.id;
+  input.id = `param-${store}-${p.id}`;
+  label.htmlFor = input.id;
+  return el('div', { className: 'param' }, label, input, shown);
+}
+
+async function loadCandidates(): Promise<void> {
+  candidatesLoaded = true;
+  const sel = $('candidates') as HTMLSelectElement;
+  try {
+    const list = await desktop.desktopCandidates();
+    sel.replaceChildren(
+      ...(list.length
+        ? list.map((c) => new Option(`${c.title} (${c.store}): ${c.features.join(', ')}`, c.store))
+        : [new Option('No other store runs an app with a desktop file', '')]),
+    );
+  } catch (err) {
+    sel.replaceChildren(new Option(String((err as Error).message).slice(0, 80), ''));
+  }
+  ($('install') as HTMLButtonElement).disabled = !sel.value;
 }
 
 function fill(set: Settings | null): void {
@@ -129,6 +242,16 @@ $('cli').addEventListener('click', () =>
   }),
 );
 $('open-data').addEventListener('click', () => void desktop.openData());
+$('install').addEventListener('click', () => {
+  const store = ($('candidates') as HTMLSelectElement).value;
+  if (!store) return;
+  void act(async () => {
+    const r = await desktop.desktopInstall(store);
+    candidatesLoaded = false;
+    return r;
+  }, 'Installed.');
+});
+$('check').addEventListener('click', () => void act(() => desktop.desktopCheck(), 'Checked.'));
 
 desktop.onState(render);
 void desktop.state().then(render);

@@ -17,6 +17,36 @@ export interface Settings {
   llmGranted: boolean;
 }
 
+export interface ParamView {
+  id: string;
+  kind: 'slider' | 'toggle' | 'choice' | 'text' | 'color' | 'shortcut';
+  props: Record<string, any>;
+  value: unknown;
+}
+
+export interface InstStatus {
+  store: string;
+  app: string;
+  title: string;
+  snapshot: number;
+  features: string[];
+  level: string;
+  state: 'starting' | 'running' | 'failed' | 'stopped';
+  error?: string;
+  pending?: { snapshot: number; features: string[]; level: string };
+  params: ParamView[];
+  log: string[];
+}
+
+export interface InstallInfo {
+  store: string;
+  app: string;
+  title: string;
+  snapshot: number;
+  features: string[];
+  level: string;
+}
+
 export interface Snapshot {
   status: Status;
   settings: Settings | null;
@@ -27,6 +57,7 @@ export interface Snapshot {
   paths: { root: string; data: string; log: string; backups: string };
   cli: { target: string; state: 'installed' | 'missing' | 'foreign' };
   backups: string[];
+  desktop: InstStatus[] | null; // null while the server is not running
 }
 
 export interface DesktopAPI {
@@ -43,6 +74,13 @@ export interface DesktopAPI {
   openData(): Promise<void>;
   openLogs(): Promise<void>;
   onState(f: (s: Snapshot) => void): void;
+  desktopCandidates(): Promise<InstallInfo[]>;
+  desktopInstall(store: string): Promise<Snapshot>;
+  desktopUninstall(store: string): Promise<Snapshot>;
+  desktopRestart(store: string): Promise<Snapshot>;
+  desktopApprove(store: string): Promise<Snapshot>;
+  desktopCheck(): Promise<Snapshot>;
+  desktopParam(store: string, id: string, value: unknown): Promise<Snapshot>;
 }
 
 export const desktop = (window as unknown as { desktop: DesktopAPI }).desktop;

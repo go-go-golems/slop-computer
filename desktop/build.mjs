@@ -17,6 +17,17 @@ await build({
   target: 'node22',
   external: ['electron', 'electron-updater'],
 });
+// The app process of a desktop app (SLOP-015): Electron forks it as a
+// utility process. It imports the app's desktop file at run time.
+await build({
+  ...common,
+  entryPoints: ['src/appproc/main.ts'],
+  outfile: 'dist/appproc.cjs',
+  platform: 'node',
+  format: 'cjs',
+  target: 'node22',
+  external: ['electron'],
+});
 await build({
   ...common,
   entryPoints: ['src/preload/settings.ts'],

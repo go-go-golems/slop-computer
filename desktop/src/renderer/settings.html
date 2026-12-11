@@ -65,6 +65,19 @@
     <p class="note" id="saved"></p>
   </form>
 
+  <section id="desktop-apps" class="hidden">
+    <h2>Desktop apps</h2>
+    <p class="note">Apps whose app.json declares <code>capabilities.desktop</code> can
+    put icons, windows and shortcuts on this computer. Each acts on its own
+    store only.</p>
+    <div id="installed"></div>
+    <div class="row">
+      <select id="candidates"><option value="">Looking for apps…</option></select>
+      <button id="install">Install</button>
+      <button id="check">Check for updates</button>
+    </div>
+  </section>
+
   <section id="more" class="hidden">
     <h2>Backups</h2>
     <p class="note">A backup copies the data folder with the server stopped. Updates

@@ -21,6 +21,7 @@ import {
 import { cliLogin, grantLLM, handoffURL, needsCLILogin } from './auth.ts';
 import { backupNow, list as listBackups, restore } from './backup.ts';
 import { cliState, cliTarget, installCLI } from './cli.ts';
+import { createDesktop, type Desktop, type TestAnswers } from './desktop/electron.ts';
 import { LogFile } from './logs.ts';
 import { choosePort } from './net.ts';
 import { DEFAULT_PORT, isSlopURL, load, mainURL, type Paths, paths, save, type Settings, validate } from './settings.ts';
@@ -48,6 +49,13 @@ let settingsWindow: BrowserWindow | null = null;
 let logsWindow: BrowserWindow | null = null;
 let quitting = false;
 let lastError = '';
+
+// Desktop apps (SLOP-015): one host per running server.
+let desk: Desktop | null = null;
+let updateTimer: NodeJS.Timeout | null = null;
+const testMode = process.env.SLOP_DESKTOP_TEST === '1';
+const testAnswers: TestAnswers = { approve: true, confirm: true, open: [], save: null, notifications: [] };
+const STORE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 
 const iconDir = join(__dirname, 'icons');
 const rendererDir = join(__dirname, 'renderer');
@@ -88,9 +96,39 @@ async function afterRunning(): Promise<void> {
     lastError = (err as Error).message;
     log.note(lastError);
   }
+  startDesktop();
+}
+
+// startDesktop runs the installed desktop apps against the server; a new
+// port means new installations (their delegates live in that server).
+function startDesktop(): void {
+  if (!settings) return;
+  if (desk && desk.port === settings.port) return;
+  stopDesktop();
+  desk = createDesktop({
+    root,
+    binary,
+    port: settings.port,
+    appproc: join(__dirname, 'appproc.cjs'),
+    log: (t) => log.note(t),
+    openInSlop,
+    openSettings: () => openSettings(false),
+    changed: () => settingsWindow?.webContents.send('state', snapshot()),
+    test: testMode ? testAnswers : undefined,
+  });
+  void desk.host.startAll();
+  updateTimer = setInterval(() => void desk?.host.checkUpdates(), testMode ? 3000 : 120_000);
+}
+
+function stopDesktop(): void {
+  if (updateTimer) clearInterval(updateTimer);
+  updateTimer = null;
+  desk?.stop();
+  desk = null;
 }
 
 sup.on('state', (st: Status) => {
+  if (st.state === 'stopping' || st.state === 'stopped' || st.state === 'failed') stopDesktop();
   updateTray(st);
   for (const w of [settingsWindow, logsWindow]) w?.webContents.send('state', snapshot());
 });
@@ -115,6 +153,16 @@ async function openSlop(returnPath = '/'): Promise<void> {
 async function openApps(): Promise<void> {
   await openSlop('/');
   if (slopWindow && settings) await slopWindow.loadURL(`http://apps.localhost:${settings.port}/`);
+}
+
+// openInSlop shows a page of the live host (a desktop app's page) in the
+// slop window, which is signed in.
+async function openInSlop(url: string): Promise<void> {
+  if (!slopWindow || slopWindow.isDestroyed()) await openSlop('/');
+  if (!slopWindow) return;
+  await slopWindow.loadURL(url);
+  slopWindow.show();
+  slopWindow.focus();
 }
 
 function createSlopWindow(): BrowserWindow {
@@ -258,6 +306,7 @@ function updateTray(st: Status = sup.current): void {
         : { label: 'Start server', enabled: !busy && !!settings && ours, click: () => void startServer() },
       { label: 'Show log', click: openLogs },
       { label: 'Open data folder', click: () => void shell.openPath(P.data) },
+      { label: 'Desktop apps…', enabled: !!desk, click: () => openSettings(false) },
       { label: 'Back up now', enabled: ours && !busy && !!settings, click: () => void backupWithDialog() },
       { type: 'separator' },
       { label: 'Settings…', click: () => openSettings(!settings) },
@@ -325,7 +374,18 @@ function snapshot() {
     paths: { root, data: P.data, log: P.log, backups: P.backups },
     cli: { target: cliTarget(), state: cliState(binary) },
     backups: listBackups(P.backups).map((b) => b.name),
+    desktop: desk ? desk.host.statuses() : null,
   };
+}
+
+function needDesk(): Desktop {
+  if (!desk) throw new Error('desktop apps run while the server runs');
+  return desk;
+}
+
+function storeArg(v: unknown): string {
+  if (typeof v !== 'string' || !STORE_ID.test(v)) throw new Error('not a store id');
+  return v;
 }
 
 // Only this app's own pages (file:// in dist/renderer) may call.
@@ -409,6 +469,36 @@ function registerIPC(): void {
   handle('open:data', () => shell.openPath(P.data));
   handle('open:log', () => shell.showItemInFolder(P.log));
   handle('open:logs', () => openLogs());
+  handle('desktop:candidates', () => (desk ? desk.installations.candidates() : []));
+  handle('desktop:install', async (store: unknown) => (await needDesk().host.install(storeArg(store)), snapshot()));
+  handle('desktop:uninstall', async (store: unknown) => (await needDesk().host.uninstall(storeArg(store)), snapshot()));
+  handle('desktop:restart', async (store: unknown) => {
+    await needDesk().host.start(storeArg(store)).catch(() => {});
+    return snapshot();
+  });
+  handle('desktop:approve', async (store: unknown) => (await needDesk().host.approvePending(storeArg(store)), snapshot()));
+  handle('desktop:check', async () => (await needDesk().host.checkUpdates(), snapshot()));
+  handle('desktop:param', (store: unknown, id: unknown, value: unknown) => {
+    if (typeof id !== 'string') throw new Error('not a parameter id');
+    needDesk().host.setParam(storeArg(store), id, value);
+    return snapshot();
+  });
+}
+
+// Test introspection (SLOP_DESKTOP_TEST=1): the smoke test drives desktop
+// apps through this from the main process (Playwright's app.evaluate).
+if (testMode) {
+  (globalThis as any).slopDesktopTest = {
+    answers: testAnswers,
+    ready: () => !!desk,
+    inspect: () => desk?.inspect() ?? null,
+    install: (store: string) => needDesk().host.install(store).then((i) => i.store),
+    dispatch: (store: string, id: string, event: string, payload?: Record<string, unknown>) =>
+      needDesk().host.dispatch(store, id, event, payload),
+    live: (store: string, op: Record<string, unknown>, owner: string) => needDesk().host.live(store, op, owner),
+    setParam: (store: string, id: string, value: unknown) => needDesk().host.setParam(store, id, value),
+    uninstall: (store: string) => needDesk().host.uninstall(store),
+  };
 }
 
 // ---- lifecycle ------------------------------------------------------
@@ -441,9 +531,15 @@ if (!app.requestSingleInstanceLock()) {
 
   // A tray app: closing every window keeps the server running.
   app.on('window-all-closed', () => {});
+  // Slop Desktop's own windows take the application menu back from a
+  // desktop app's menu bar.
+  app.on('browser-window-focus', (_e, w) => {
+    if (w === slopWindow || w === settingsWindow || w === logsWindow) desk?.focusOther(w);
+  });
   app.on('activate', () => void openSlop('/'));
 
   app.on('before-quit', (e) => {
+    stopDesktop();
     if (quitting || !['running', 'starting'].includes(sup.current.state)) return;
     e.preventDefault();
     quitting = true;

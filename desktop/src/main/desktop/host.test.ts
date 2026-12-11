@@ -1,0 +1,134 @@
+// The desktop host against the real slop binary: install the example app
+// (apps/examples/desktop-notes), run its desktop file in a real app process
+// (Node), and check the scene follows the store and handles events. The
+// adapters are fakes that record what would be shown.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { test } from 'node:test';
+
+import { cliLogin } from '../auth.ts';
+import { LogFile } from '../logs.ts';
+import { choosePort } from '../net.ts';
+import { defaults, mainURL, paths } from '../settings.ts';
+import { Supervisor } from '../supervisor.ts';
+import { nodeSpawn } from './appprocess.ts';
+import { DesktopHost, type HostUI } from './host.ts';
+import { Installations } from './installations.ts';
+import type { Adapter } from './scene.ts';
+
+const repo = resolve(import.meta.dirname, '../../../..');
+const binary = process.env.SLOP_BINARY || join(repo, 'slop');
+const skip = existsSync(binary) ? false : `no slop binary at ${binary} (make build)`;
+
+async function until(what: string, f: () => boolean, ms = 20_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (f()) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.fail(`timed out waiting for ${what}`);
+}
+
+test('install the example, follow the store, handle events', { skip, timeout: 180_000 }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'slop-host-'));
+  process.env.SLOP_CREDENTIALS = join(root, 'creds.json');
+  process.env.SLOP_CONFIG = join(root, 'config.yaml');
+  const p = paths(root);
+  const s = { ...defaults(await choosePort(18520, 40)), llm: 'fake' as const };
+  const sup = new Supervisor({ binary, readyTimeoutMs: 60_000 }, new LogFile(p.log));
+  assert.equal((await sup.start(s, p)).state, 'running');
+  await cliLogin(binary, s.port, sup.launchSecret, p.cliLogin);
+  const slop = (...args: string[]) => execFileSync(binary, ['--server', mainURL(s.port), ...args, '-o', 'json'], { encoding: 'utf8' });
+  slop('store', 'new', 'notes7');
+  slop('push', join(repo, 'apps/examples/desktop-notes'), '--store', 'notes7');
+
+  const calls: string[] = [];
+  const fake: Adapter = {
+    create: (env, id) => (calls.push(`create ${id}`), { id }),
+    update: (_env, id, _h, changed) => void calls.push(`update ${id} ${changed.join(',')}`),
+    child: (_env, root, _h, child, changed) => void calls.push(`child ${root} ${child} ${changed.join(',')}`),
+    destroy: (_env, id) => void calls.push(`destroy ${id}`),
+  };
+  const ui: string[] = [];
+  let confirmAnswer = false;
+  const hostUI: HostUI = {
+    approve: async (info) => (ui.push(`approve ${info.store} ${info.features.join(',')} ${info.level}`), true),
+    open: async (_i, route) => void ui.push(`open ${route}`),
+    window: async (_i, id, action) => void ui.push(`window ${id} ${action}`),
+    confirm: async (_i, m) => (ui.push(`confirm ${m}`), confirmAnswer),
+    dialogOpen: async () => [],
+    dialogSave: async () => null,
+    write: async () => {},
+    upload: async () => 'asset',
+    notify: (_i, title) => void ui.push(`notify ${title}`),
+    openSettings: () => {},
+    changed: () => {},
+  };
+  const installations = new Installations(root, binary, s.port);
+  const host = new DesktopHost({
+    installations, ui: hostUI, platform: 'darwin', port: s.port,
+    spawn: nodeSpawn(join(repo, 'desktop/src/appproc/main.ts')),
+    adapters: { tray: fake, window: fake, shortcut: fake, drop: fake },
+  });
+  try {
+    const inst = await host.install('notes7');
+    assert.deepEqual(ui.shift(), 'approve notes7 drop,notifications,shortcuts,tray,windows interact');
+    assert.equal(inst.url, `http://apps.localhost:${s.port}/desktop/notes7`);
+    assert.ok(installations.secret('notes7').length > 20, 'the delegate secret is stored');
+    assert.ok(existsSync(join(installations.codeDir(inst), 'icons/tray.png')), 'binary files are written');
+    assert.ok(calls.includes('create tray:notes') && calls.includes('create window:quick'));
+    assert.equal(host.scene.effective('notes7', 'tray:notes').badge, null);
+    assert.equal(host.statuses()[0].state, 'running');
+    assert.deepEqual(host.statuses()[0].params.map((x) => [x.id, x.value]), [['quickOpacity', 0.95], ['quickKey', 'CmdOrCtrl+Shift+Y']]);
+
+    // an actor call changes desktop/state; the follower brings it to the tray
+    slop('call', 'notes7', 'add', '{"text":"hello"}');
+    await until('the badge', () => host.scene.effective('notes7', 'tray:notes').badge === 1);
+    assert.equal(host.scene.effective('notes7', 'tray:notes').tooltip, 'Notes: 1 unread');
+    assert.equal(host.scene.effective('notes7', 'tray:notes/menu/5').enabled, true);
+
+    // a click runs the handler in the app process, which calls the actor
+    await host.dispatch('notes7', 'tray:notes/menu/5', 'click');
+    await until('the badge to clear', () => host.scene.effective('notes7', 'tray:notes').badge === null);
+
+    // requests come back to the UI; a refused confirm stops the click
+    await host.dispatch('notes7', 'tray:notes/menu/0', 'click');
+    assert.equal(ui.shift(), 'open /');
+    await host.dispatch('notes7', 'shortcut:param-quickKey', 'press');
+    assert.equal(ui.shift(), 'window quick toggle');
+    slop('call', 'notes7', 'add', '{"text":"keep me"}');
+    await host.dispatch('notes7', 'tray:notes/menu/6', 'click');
+    assert.equal(ui.shift(), 'confirm Delete every note?');
+    assert.equal(JSON.parse(slop('docs', 'query', 'notes7', 'notes')).length, 2, 'nothing was deleted');
+
+    // the dynamic submenu lists recent notes
+    const recent = await host.scene.nodes('notes7') && (await (host as any).proc('notes7').dynamic('tray:notes/menu/3'));
+    assert.deepEqual(recent.map((n: any) => n.props.label).sort(), ['hello', 'keep me']);
+
+    // a parameter reaches the window, and is saved
+    host.setParam('notes7', 'quickOpacity', 0.5);
+    await until('the opacity', () => host.scene.effective('notes7', 'window:quick').opacity === 0.5);
+    assert.equal(installations.params('notes7').quickOpacity, 0.5);
+
+    // a page's live change, then its release
+    host.live('notes7', { op: 'set', node: 'tray:notes', props: { status: 'busy' } }, 'view:v1');
+    assert.equal(host.scene.effective('notes7', 'tray:notes').status, 'busy');
+    host.live('notes7', { op: 'release' }, 'view:v1');
+    assert.equal(host.scene.effective('notes7', 'tray:notes').status, undefined);
+    assert.throws(() => host.live('notes7', { op: 'set', node: 'tray:nope', props: {} }, 'v'), /no tray:nope/);
+
+    // a crash of the app process is noticed, and the host restarts it
+    (host as any).procs.get('notes7').ch.kill();
+    await until('the restart', () => host.statuses()[0].state === 'running' && !(host as any).procs.get('notes7')?.exited, 20_000);
+
+    await host.uninstall('notes7');
+    assert.equal(installations.list().length, 0);
+    assert.ok(!existsSync(installations.dir('notes7')));
+  } finally {
+    host.stopAll();
+    await sup.stop();
+  }
+});

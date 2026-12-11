@@ -15,3 +15,13 @@ Researched capabilities (manifest, grant, runtime use), the shell's ask path, ap
 ## 2026-12-11
 
 Uploaded the guide to reMarkable: /ai/2026/12/11/SLOP-015
+
+## 2026-12-11
+
+Phases 1-4: builder library (web/desktop-api), capabilities.desktop + app.desktop + slop desktop plan + use('desktop'), installations and app processes, scene with live overrides, Electron adapters; smoke test runs desktop-notes in the real app
+
+### Related Files
+
+- /Users/manuel.odendahl/code/go-go-golems/slop-computer/desktop/src/appproc/main.ts — the app process
+- /Users/manuel.odendahl/code/go-go-golems/slop-computer/desktop/src/main/desktop/host.ts — the desktop host
+- /Users/manuel.odendahl/code/go-go-golems/slop-computer/pkg/desktopapi/desktopapi.go — goja evaluation for slop desktop plan
