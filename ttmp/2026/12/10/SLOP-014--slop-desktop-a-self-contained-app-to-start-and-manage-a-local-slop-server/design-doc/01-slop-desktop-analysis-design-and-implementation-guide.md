@@ -1262,3 +1262,102 @@ Not done:
 - Windows: no clean stop (Node's SIGTERM is a hard kill there).
 - The tray menu and the backup/restore dialogs are not covered by the
   automated smoke test; backup and restore logic is unit-tested.
+
+## 14. The review of PR #68 (2026-12-11)
+
+PR #68 (go-go-golems/slop-computer#68) carries SLOP-014 and SLOP-015 together.
+Its automated review found nine problems; all nine were checked against
+the code and all are real. Three concern Slop Desktop itself and are
+decided here; the others are decided in the SLOP-015 guide (section
+16.5), which also owns the reconciler that ties several of them together.
+
+| Finding | Where | Decision |
+|---|---|---|
+| A spawn error (`EACCES`) leaves `stop()` waiting forever | `supervisor.ts` | 14.1 |
+| The owner's CLI login is renewed only when the server starts | `index.ts` | 14.2 |
+| Installation delegates expire with the CLI login | `installations.ts` | 14.3 |
+| A port change leaves mounts on the old host | `installations.ts`, slop core | 14.4 |
+
+### 14.1 A spawn failure is an exit
+
+When the operating system cannot start the binary (not executable,
+wrong architecture), Node emits `error` on the child and, for a process
+that never started, no `exit`. The supervisor only logged the error, so
+the readiness timeout called `stop()`, which waits for an `exit` that
+never comes.
+
+The child's lifecycle now has one ending, `ended(code, signal, err)`,
+reached by `exit` or by an `error` from a child without a PID. It clears
+`child`, resolves whatever waits for the exit, and sets `failed` with
+the error's message when the server was starting. `stop()` on a child
+that has ended returns at once.
+
+Test: a file that exists but is not executable as the binary; `start()`
+resolves `failed` with a message naming the error, and `stop()` returns.
+
+### 14.2 The CLI login is renewed while the server runs
+
+`afterRunning()` renews the login when it expires within 14 days, but it
+ran only after a start. A tray app that stays open for months (the
+login lasts 90 days) loses it. A daily timer, started with the server
+and stopped with it, makes the same check.
+
+### 14.3 Desktop apps get root delegates
+
+SLOP-015's installations minted their delegates with the owner's CLI
+login (`slop delegate new …`). A delegate made by a delegate is its
+child and never outlives it, so every desktop app depended on the CLI
+login: its expiry cut theirs, and `slop auth logout` (or a revoked login)
+would have stopped every desktop app on the computer.
+
+Desktop mode gets two routes, authenticated like the others by the
+launch secret (`Authorization: Desktop <secret>`):
+
+```
+POST /auth/desktop/delegate  {name, store, level, days}
+  → {id, secret, expiresAt}     a root delegate of the owner: one store,
+                                level at most `level`, effects write,
+                                no admin power, cannot delegate
+POST /auth/desktop/revoke    {id}
+  → {revoked: [...]}            only a delegate of the owner
+```
+
+The route acts as the owner through a session that exists for the call
+only (`ownerPrincipal`, as the device approval does), so `Mint` sees a
+signed-in person and makes a root. The launch secret is already what
+signs the Slop window in as the owner; minting a narrower credential
+with it gives the holder nothing it did not have.
+
+Slop Desktop's installations use these routes for every delegate they
+make, renew or revoke. The CLI login is used only for what needs a
+verb as the owner (reading desktop files, mounts, policy).
+
+### 14.4 A port change moves the mounts
+
+slop stores a mount under its exact host (`registry/mounts.go`:
+`WHERE host = ?`), and Slop Desktop's hosts carry the port
+(`apps.localhost:18470`). Changing the port therefore orphaned every
+mount the owner had made, not only those of desktop apps. Three ways out
+were considered:
+
+- refuse port changes: the setting exists because a port can be taken;
+- match `*.localhost` hosts without their port in slop's router: a
+  change to request routing for one deployment shape;
+- move the mounts: explicit, logged, undoable mount by mount.
+
+The decision is the third. A new verb moves every mount of one host to
+another:
+
+```
+mount.rehost {from, to}      platform admin; to is a configured host
+  → {moved: [paths], kept: [paths]}
+```
+
+It moves the rows in one transaction, keeping aliases and API policy,
+and logs each move like `mount.set`. A path already mounted at `to` is
+kept there and reported in `kept`. Slop Desktop calls it for the live and
+static hosts after the server restarts on a new port, and recreates the
+Slop window, whose preload names the live origin it trusts. Sessions and
+handoffs are per host and are not moved: the windows sign in again on
+their own. The settings window's warning about the port says that
+mounts move and browser storage does not.

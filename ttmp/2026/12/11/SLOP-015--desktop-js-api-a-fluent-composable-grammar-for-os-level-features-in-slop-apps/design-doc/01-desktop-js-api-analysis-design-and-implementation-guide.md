@@ -1723,6 +1723,158 @@ above in these places; the code is right.
 - **Agents' changes outlive the page** that made the tools; they end by
   `journal.undo`, the Undo button in Settings, or quitting Slop Desktop.
 
+### 16.5 The review of PR #68
+
+PR #68 (go-go-golems/slop-computer#68) carries SLOP-014 and SLOP-015.
+Its automated review made nine findings; each was checked against the
+code and all are real. Three are local fixes. The other six are symptoms
+of four design problems, and the fixes below address the problems, in
+this order: unset values, the local fixes, installation state,
+store state, dynamic-menu scopes. The SLOP-014 guide (section 14)
+decides the parts that belong to Slop Desktop and slop's core: the
+supervisor, CLI login renewal, root delegates and moving mounts.
+
+| # | Finding | Problem | Section |
+|---|---|---|---|
+| 3 | `status('idle')` is refused; the tray stays busy | unset values are defined in three places | 16.5.1 |
+| 5 | the agent's `window.create` never opens the window | local (create without open) | 16.5.2 |
+| 9 | Notes' "Delete all" needs admin; the installation has interact | local (example), plus a test gap | 16.5.2 |
+| 2 | approving a level change keeps the old delegate | installation state drifts | 16.5.3 |
+| 6 | a port change leaves URLs and mounts on the old port | installation state drifts | 16.5.3 |
+| 8 | delegates die with the CLI login | installation state drifts | 16.5.3 |
+| 1 | store state deep-merges objects | two writers, two semantics | 16.5.4 |
+| 4 | concurrent dynamic menus corrupt each other | shared build state across `await` | 16.5.5 |
+| 7 | a spawn error hangs the supervisor | (SLOP-014 14.1) | |
+
+#### 16.5.1 One rule for unset values
+
+The tray kind declared `status` as one of `idle`, `busy`, `error`,
+`attention`. The page runtime sent `null` for `idle`. The engine
+(`engine.ts`) and the scene (`scene.ts`) each kept a list of props that
+may be `null` (badge, label, tooltip), which did not include `status`.
+So `status('idle')` from a page failed validation and the tray stayed
+busy.
+
+Nullability becomes part of a prop's type. `KINDS` marks the props whose
+`null` means "unset" (`badge`, `label`, `tooltip`, `status`), and one
+function decides every value at every layer:
+
+```ts
+checkProp(kind, prop, value): string | null   // why it is wrong, or null
+```
+
+The builder, the engine, the scene and the bridge call it; no layer
+keeps its own list. `'idle'` is the one spelling of "no status" in the
+API: the page runtime sends it as it is, and adapters show nothing for
+`idle` and for `null`. A table test feeds every value the runtime and
+agent tools can send through the scene.
+
+#### 16.5.2 Local fixes
+
+- **Creating a window opens it.** The bridge's `create` operation takes
+  `open` (default true) and `args`; `live.create.window(id)….open(args)`
+  is one round trip, and the agent's `window.create` tool, which sent
+  only `create`, now shows the window it reports.
+- **Notes asks for the level its menu needs.** "Delete all" calls an
+  actor action that requires `admin`, and the installation's delegate
+  was capped at the default `interact`. The example declares
+  `"level": "admin"`. The tests missed it because every click on that
+  item answered the confirmation with no; the host test now also answers
+  yes and checks that the notes are gone.
+
+#### 16.5.3 Installations reconcile
+
+An installation owns things outside its own record: a delegate (with a
+level, an expiry and a parent), a mount on the live host, the app's
+policy cell, and the URL its windows load. Each was set in one code path
+and changed in another, so a level change kept the old delegate, a port
+change left the URL and the mount on the old port, and delegates made by
+the CLI login expired with it.
+
+One idempotent step replaces those paths. `reconcile(inst)` derives what
+should exist from the installation, the current port and settings, looks
+at what does exist, and repairs the difference:
+
+```
+reconcile(inst):
+  url    = http://apps.localhost:<current port>/desktop/<store>   (derived, never stored)
+  who    = whoami with the installation's secret
+  if who fails, or who.chain has a parent (made by the CLI login),
+     or who.limits.maxLevel != inst.level,
+     or who.limits.expiresAt < now + 10 days:
+       mint a root delegate (SLOP-014 14.3), swap the secret file,
+       revoke the old delegate
+  if what (mounts, policy) may have changed:            (install, approve, port change)
+       mount.set <live host> /desktop/<store> <store>
+       policy.set <app> desktop @admin on
+```
+
+It runs before every start (`startAll`, `install`, after approving an
+update), on the update timer (the delegate check only, one HTTP call per
+installation), and after a port change. The delegate's actual state
+comes from the delegate itself (`whoami`), so a revoked or expired
+credential is noticed too. Renewal, which was a separate rule (20 days
+after minting), becomes one case of the same check.
+
+Mounts orphaned by a port change are moved by `mount.rehost` (SLOP-014
+14.4) for all of the owner's mounts; the reconciler then only has to
+make sure its own mount exists.
+
+#### 16.5.4 One document per state value
+
+The actor's `use('desktop').state(name).set(v)` replaced a field of the
+document `desktop/state`. Slop Desktop's `stateSet` and the app
+process's `persistState` used `docs.update`, whose contract is to merge
+nested objects recursively (`rt.Merge`). The same call therefore meant
+different things depending on who made it, and setting `{a: 3}` after
+`{a: 1, b: 2}` left `b`.
+
+Each state value becomes its own document,
+`desktop/state/values/<name>` with the body `{value}`. Setting a value
+replaces that document (`docs.set`, `SetDoc`), so every writer has the
+same semantics and writers of different names never touch each other.
+The app process loads the collection at start and reloads a value when a
+commit touches `desktop/state/values/<name>`. A field-replace mode for
+`docs.update` was the alternative; it would change slop's documents
+contract for one caller.
+
+#### 16.5.5 Dynamic menus get their own builder
+
+`runDynamic` set fields of the shared build context (`phase`,
+`dynamicOut`, `dynamicPrefix`) and restored them when the callback's
+promise settled. A dynamic menu is async by design, so two menus
+building at the same time wrote into each other's output.
+
+Each run gets a scope of its own, and the callback receives a builder
+bound to it:
+
+```js
+sm.dynamic(async (rt, menu) => {
+  const docs = await rt.docs.query('notes', { orderBy: 'at', desc: true, limit: 5 });
+  for (const doc of docs) menu.item(doc.body.text).on('click', …);
+});
+```
+
+Builder calls through `menu`, and through the items it makes, go to that
+run's output whatever else runs meanwhile. Calls on any other builder
+after the plan is built, including the submenu `sm` the callback closes
+over, throw `plan_built` with a hint to use the menu passed to
+`dynamic`. This is an API change: the example and the help page change
+with it.
+
+#### 16.5.6 Tests that would have caught them
+
+| Finding | Test |
+|---|---|
+| 3 | the scene accepts every value the runtime and the agent tools send (table) |
+| 5 | the agent tool's operation opens a window (runtime test); the bridge's `create` opens (host test) |
+| 9 | "Delete all" with the confirmation answered yes deletes the notes (host test) |
+| 2 | approving an update that raises the level gives the app process a delegate at that level (host test, `whoami`) |
+| 6 | after a port change the installation's URL and mount use the new port (host test with two ports) |
+| 8 | an installation delegate is a root (`whoami` chain of one) |
+| 1 | setting an object value replaces it (actor and Slop Desktop sides) |
+| 4 | two dynamic menus built at once each get their own items (builder test) |
+
 ## 17. References
 
 ### 17.1 Files
