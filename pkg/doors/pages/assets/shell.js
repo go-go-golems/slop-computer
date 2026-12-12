@@ -138,6 +138,8 @@
 
   function close(v) {
     fetch(`/_site/views/${v.view}`, { method: "DELETE", credentials: "same-origin", keepalive: true }).catch(() => {});
+    // Slop Desktop undoes what the view changed on the desktop (SLOP-015).
+    if (desk) desk.send({ store: v.target, app: v.app, view: v.view, op: { op: "closed" } }).catch(() => {});
   }
 
   // ask shows a dialog: true for ok, false for the other button, null when
@@ -212,6 +214,12 @@
   }
   shareEl.onclick = share;
 
+  // Slop Desktop's bridge (SLOP-015): its preload exposes it only at the
+  // top of the live origin, where only this shell runs. Elsewhere it is
+  // missing and the page's use("desktop") is null.
+  const desk = window.slopDesktop || null;
+  if (desk) desk.onMessage((data) => post({ type: "desktop.message", data }));
+
   const what = { sample: "Claude (sample): it sends text you see to a model, as you", comments: "comments: it writes threads as you" };
 
   addEventListener("message", async (e) => {
@@ -246,6 +254,15 @@
         const yes = await ask(`Allow ${c.body.title || boot.title} to do this?`, c.body.summary, "Allow");
         const ok = !!yes && (await call("POST", `/_site/confirm/${id}`)).status === 200;
         post({ id: m.id, approved: ok });
+        return;
+      }
+      case "desktop": { // claude.use("desktop"): the page changes what Slop Desktop shows
+        const op = m.op && typeof m.op === "object" ? m.op : {};
+        if (!desk || !view || !view.caps || !view.caps.desktop) {
+          return post({ id: m.id, ...(op.op === "hello" ? { result: { installed: false } } : { error: { code: "unavailable", message: "not in Slop Desktop" } }) });
+        }
+        const r = await desk.send({ store: view.target, app: view.app, view: view.view, op });
+        post({ id: m.id, ...r });
         return;
       }
       case "compose": post({ id: m.id, opened: false }); return; // no comments on the site yet

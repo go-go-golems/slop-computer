@@ -55,7 +55,7 @@ slop server hosts --server local
 slop whoami --server local
 ```
 
-Default hosts are `slop.localhost:18300` (main), `apps.localhost:18300` (live), `site.localhost:18300` (static), and `*.sbx.localhost:18300` (sandbox). Browsers must resolve `*.localhost` to loopback. Configuration precedence is `--server`, `SLOP_SERVER`, the directory's config, then the stored default; `slop remote ls` and `slop config show` reveal the selection. Logins and data are separate from other remotes. Use `--server local` on all mutations to avoid publishing to the wrong server.
+Default hosts are `slop.localhost:18300` (main), `apps.localhost:18300` (live), `site.localhost:18300` (static), and `*.sbx.localhost:18300` (sandbox). The browser must send `*.localhost` names to the loopback address: Chromium-based browsers (Chrome, Edge, Brave, Arc) do, and Safari's engine does not on macOS (Firefox was not tested). The `slop` CLI connects these names to 127.0.0.1 itself, so it does not depend on the system's resolver; other tools may (`curl` handles them; Go, Node and Python programs on macOS do not). Configuration precedence is `--server`, `SLOP_SERVER`, the directory's config, then the stored default; `slop remote ls` and `slop config show` reveal the selection. Logins and data are separate from other remotes. Use `--server local` on all mutations to avoid publishing to the wrong server.
 
 For JigCAD, in the Jig repository:
 

@@ -3,6 +3,7 @@ package rt
 import (
 	"encoding/json"
 	"fmt"
+	"path"
 	"regexp"
 	"sort"
 	"strings"
@@ -36,12 +37,29 @@ type Caps struct {
 	Stores     Level            // db: stores, how far the app asks to reach _stores/<id>/… (SLOP3-008)
 	Files      string           // files: project, "_stores" or one of the store's aliases (SLOP3-008)
 	Permission []string         // slop: management API permissions
+	Desktop    *Desktop         // desktop: Slop Desktop's desktop file (SLOP-015)
 }
+
+// Desktop is the desktop capability (SLOP-015): the file Slop Desktop runs
+// for a store of the app (entry), the files it may import or read while it
+// builds its plan (include), the desktop features it may use, and the
+// highest level the installation's credential holds on its store.
+type Desktop struct {
+	Entry    string   `json:"entry"`
+	Include  []string `json:"include"`
+	Features []string `json:"features"`
+	Level    string   `json:"level"`
+}
+
+// DesktopFeatures are the features an app may declare (web/desktop-api's
+// FEATURES).
+var DesktopFeatures = []string{"tray", "menu", "windows", "shortcuts", "notifications", "files", "drop", "dock", "timers"}
 
 // ContractCaps are the capability names a manifest may declare. permissions
 // is built in and never declared.
 var ContractCaps = map[string]bool{"artifact": true, "assets": true, "comments": true, "db": true, "downloads": true,
-	"files": true, "mcp": true, "room": true, "sample": true, "user": true, "slop": true, "agent": true, "agents": true}
+	"files": true, "mcp": true, "room": true, "sample": true, "user": true, "slop": true, "agent": true, "agents": true,
+	"desktop": true}
 
 var topicRe = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,47}$`)
 
@@ -161,6 +179,12 @@ func ParseManifest(raw []byte, slopPermissions map[string]string) (Caps, error) 
 			}
 			c.Permission = append([]string(nil), s.Permissions...)
 			sort.Strings(c.Permission)
+		case "desktop":
+			d, err := parseDesktop(cfg)
+			if err != nil {
+				return c, fmt.Errorf("capabilities.desktop: %v", err)
+			}
+			c.Desktop = d
 		}
 	}
 	return c, nil
@@ -190,4 +214,60 @@ var SlopPermissions = map[string]string{
 	"threads:read":   "read comment threads",
 	"threads:write":  "comment, reply and resolve threads",
 	"events:read":    "follow live changes",
+}
+
+// parseDesktop reads capabilities.desktop: {entry, include, features, level}.
+func parseDesktop(raw json.RawMessage) (*Desktop, error) {
+	var d Desktop
+	if err := unmarshalCfg(raw, &d); err != nil {
+		return nil, err
+	}
+	if d.Entry == "" {
+		d.Entry = "desktop.js"
+	}
+	ext := path.Ext(d.Entry)
+	if !relPath(d.Entry) || (ext != ".js" && ext != ".mjs" && ext != ".ts") {
+		return nil, fmt.Errorf("entry: %q is not a .js, .mjs or .ts file in the tree", d.Entry)
+	}
+	if len(d.Include) == 0 {
+		d.Include = []string{d.Entry}
+	}
+	if len(d.Include) > 16 {
+		return nil, fmt.Errorf("include: at most 16 globs")
+	}
+	for _, g := range d.Include {
+		if g == "" || strings.HasPrefix(g, "/") || strings.Contains(g, "..") {
+			return nil, fmt.Errorf("include: %q is not a relative glob in the tree", g)
+		}
+	}
+	seen := map[string]bool{}
+	features := []string{}
+	for _, f := range d.Features {
+		known := false
+		for _, k := range DesktopFeatures {
+			known = known || k == f
+		}
+		if !known {
+			return nil, fmt.Errorf("features: unknown %q (the features are %s)", f, strings.Join(DesktopFeatures, ", "))
+		}
+		if !seen[f] {
+			seen[f] = true
+			features = append(features, f)
+		}
+	}
+	sort.Strings(features)
+	d.Features = features
+	switch d.Level {
+	case "":
+		d.Level = "interact"
+	case "view", "interact", "admin":
+	default:
+		return nil, fmt.Errorf("level: %q is not view, interact or admin", d.Level)
+	}
+	return &d, nil
+}
+
+// relPath reports a clean relative path inside the tree.
+func relPath(p string) bool {
+	return p != "" && !strings.HasPrefix(p, "/") && !strings.Contains(p, "..") && !strings.Contains(p, "\\")
 }

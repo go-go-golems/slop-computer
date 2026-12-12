@@ -25,7 +25,7 @@ import (
 
 func authCmd() *cobra.Command {
 	auth := &cobra.Command{Use: "auth", Short: "Log in to a slop server and manage the stored login (a delegate)"}
-	auth.AddCommand(authLoginCmd(), authPairCmd(), authStatusCmd(), authLogoutCmd())
+	auth.AddCommand(authLoginCmd(), authPairCmd(), authStatusCmd(), authLogoutCmd(), authDesktopCmd())
 	return auth
 }
 
@@ -122,7 +122,7 @@ func authLoginCmd() *cobra.Command {
 // at once instead of polling until it expires.
 func approveLocally(server, code, email string, scopes []string, days int) error {
 	jar, _ := cookiejar.New(nil)
-	hc := &http.Client{Jar: jar, Timeout: time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	hc := &http.Client{Jar: jar, Transport: client.Transport(), Timeout: time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	name := email
 	if i := strings.Index(email, "@"); i > 0 {
 		name = email[:i]

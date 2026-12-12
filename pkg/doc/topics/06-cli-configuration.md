@@ -28,8 +28,9 @@ each bound to one server. This page covers the files, the order in which they
 apply, and the commands that edit them.
 
 Logins do not move: `slop auth login` stores one token per server URL in
-`~/.config/slop/credentials.json`, as before. Configuration files never hold
-a token.
+`credentials.json` in your configuration directory (`~/.config/slop/` on
+Linux, or under `$XDG_CONFIG_HOME`; `~/Library/Application Support/slop/` on
+macOS), as before. Configuration files never hold a token.
 
 ## Remotes
 
@@ -46,6 +47,24 @@ slop remote ls                          # each remote, its file, the default, th
 `slop remote ls` shows who is logged in on each remote (email, scopes,
 expiry) and never the token. Logins for servers no remote names are listed
 too, without a name.
+
+### Local servers and Slop Desktop
+
+A server on your own machine answers on names under `localhost`
+(`slop.localhost:18300`, `apps.localhost:18300`). The CLI connects every
+such name to 127.0.0.1 itself and keeps the name in the request's `Host`
+header, which is what the server routes by. It does not ask the system's
+resolver, which on macOS does not know these names. Always use the name:
+`--server http://127.0.0.1:18300` fails with `421 unknown host`, because
+127.0.0.1 is not one of the server's hosts.
+
+Slop Desktop sets the CLI up for the server it runs. It stores a login with
+`slop auth desktop` and names the server as the remote `desktop`, so
+`slop --server desktop whoami` works with no `slop auth login`. It renews
+that login before it expires (an admin login lasts at most 90 days). It
+makes `desktop` the default only when you have no default yet;
+`slop remote default desktop` changes it. If the app's port changes, the
+app moves the remote with it. See `slop help desktop-app`.
 
 ## Which server a command talks to
 
@@ -69,7 +88,7 @@ error, so verbs from one server never receive another server's token.
 
 | File | Where | Written by | In git |
 | --- | --- | --- | --- |
-| your file | `~/.config/slop/config.yaml` (`$SLOP_CONFIG` replaces the path) | `slop remote …`, `slop alias …` | n/a |
+| your file | `config.yaml` next to `credentials.json` (`~/.config/slop/`; macOS `~/Library/Application Support/slop/`; `$SLOP_CONFIG` replaces the path) | `slop remote …`, `slop alias …`, Slop Desktop (the `desktop` remote) | n/a |
 | project file | `.slop.yml` in any directory from the git root down to the current one | people | yes |
 | local project file | `.slop.local.yml` beside it | people | no: add it to `.gitignore` |
 

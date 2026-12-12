@@ -89,6 +89,9 @@ same codes as `err.code` on a rejected promise, except as noted below.
 | `invalid_argument: -o "csv": the formats are yaml, json and table` | Unknown output format | `-o yaml`, `-o json` or `-o table` |
 | `no server: run slop auth login …` | No `--server`, no `$SLOP_SERVER`, no default login | `slop help agent-quickstart` |
 | `dial tcp …: connection refused` | The server is not running or the URL is wrong | `slop whoami --server …` |
+| `dial tcp: lookup slop.localhost: no such host` | A `slop` older than the one that connects `*.localhost` names to 127.0.0.1 itself, on macOS (the macOS resolver does not know these names). Other tools fail the same way | Use a current `slop`. For another tool, connect to 127.0.0.1 and name the host: `curl -H 'Host: slop.localhost:18300' http://127.0.0.1:18300/readyz` |
+| `http_421: unknown host 127.0.0.1:18300` | The server routes by host name, and 127.0.0.1 is not one of its hosts | Use the name: `--server http://slop.localhost:18300`, or a remote |
+| `… has no local sign-in: --local needs a server run with slop serve --local` | `slop auth login --local` against a server without the local sign-in, such as Slop Desktop's | On Slop Desktop the CLI is already logged in: `slop --server desktop …` (`slop help desktop-app`) |
 
 ## Failures without an error
 
@@ -107,9 +110,26 @@ what you expected.
 | An option above a limit has no effect | Session options over a limit are lowered silently (`maxTokens`) | Stay within the limits on the page | `capability-agent` |
 | A setting in `slop.yaml` has no effect | Unknown keys are ignored | Check the key against the page | `server-configuration` |
 
+## Local servers and Slop Desktop
+
+A server on your own computer answers on names under `localhost`; Slop
+Desktop runs one for you (`slop help desktop-app`).
+
+| Symptom | Usual cause | Settle it with | Read |
+| --- | --- | --- | --- |
+| Safari cannot open `slop.localhost` or `apps.localhost` (the server cannot be found) | Safari's engine (WebKit) does not resolve `*.localhost` names on macOS | The Slop Desktop window, or a Chromium-based browser (Chrome, Edge, Brave, Arc) | `desktop-app` |
+| The sign-in page says "Open Slop Desktop to sign in" | A desktop server signs in only through the app, which holds its launch secret | "Open Slop" in the tray | `desktop-app` |
+| `slop serve` stops with `desktop mode needs a launch secret of at least 32 bytes in $SLOP_DESKTOP_SECRET` | Slop Desktop's `slop.yaml` run by hand | Start it from Slop Desktop, or set `SLOP_DESKTOP_SECRET` to 32 or more random bytes | `desktop-app` |
+| `desktop mode and local: true cannot be combined` | `--local` together with a `desktop:` block | Drop `--local` | `desktop-app` |
+| Slop Desktop: "port 18300 is in use by another program" | Another program holds the port the app chose on its first run | Stop that program, or choose another port in Settings | `desktop-app` |
+| Slop Desktop's tray: "Attached to a server started elsewhere" | A slop server the app did not start answers on its port (for example `slop serve` in a terminal) | Stop that server, then "Start server" in the tray | `desktop-app` |
+| Apps lost what they kept in the browser (`localStorage`) | The port, the host names or `secret.key` changed: each is part of every app's origin | Change the port back, or restore the data folder with its `secret.key` | `desktop-app`, `server-configuration` |
+| Slop Desktop failed to start, no other message | The server exited during start | "Show log" in the tray (`logs/slop.log` in the app's folder) | `desktop-app` |
+
 ## See Also
 
 - `slop help slop-overview` — the words used in errors (level, grant, policy)
 - `slop help cli-reference-guide` — exit status, error shape, HTTP statuses
 - `slop help access-control` — reading an `explain can` trace
 - `slop help app-manifest` — every manifest validation error
+- `slop help desktop-app` — Slop Desktop: its files, sign-in and CLI login

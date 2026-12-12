@@ -99,6 +99,32 @@ func mountVerbs(e mountEnv) []*verbs.Verb {
 				}
 				return MountRmOut{Removed: in.Host + in.Path}, err
 			}}.Verb(),
+		verbs.Def[MountRehostIn, MountRehostOut]{Name: "mount.rehost", Doc: "Move every mount of one host to another, keeping stores, aliases and API policies (a local server's hosts carry its port: after a port change, move the old port's mounts). A path already mounted at the new host stays.",
+			Effect: access.EffectWrite, Action: authz.PlatformAdmin,
+			Run: func(req verbs.Req, in MountRehostIn) (MountRehostOut, error) {
+				ctx, p := req.Context, req.Principal
+				if in.From == "" || in.To == "" || strings.EqualFold(in.From, in.To) {
+					return MountRehostOut{}, verbs.Errf("invalid_argument", "give two different hosts: --from <old host> --to <host>")
+				}
+				if k := e.Cfg.HostKind(in.To); k != "live" && k != "static" {
+					return MountRehostOut{}, verbs.Errf("invalid_argument", "%s is not a live or static host of this server (slop server hosts lists them)", in.To)
+				}
+				moved, kept, err := e.K.Registry.RehostMounts(ctx, p.ID(), p.ViaLabel(), in.From, in.To)
+				if err != nil {
+					return MountRehostOut{}, err
+				}
+				out := MountRehostOut{Moved: []string{}, Kept: []string{}}
+				for i := range moved {
+					old := moved[i]
+					old.Host = in.From
+					e.restartServed(ctx, &old, &moved[i])
+					out.Moved = append(out.Moved, moved[i].Path)
+				}
+				for _, m := range kept {
+					out.Kept = append(out.Kept, m.Path)
+				}
+				return out, nil
+			}}.Verb(),
 		verbs.Def[MountUndoIn, MountUndoOut]{Name: "mount.undo", Doc: "Restore a mount to its value before its last change.", Effect: access.EffectWrite, Action: authz.PlatformAdmin,
 			Run: func(req verbs.Req, in MountUndoIn) (MountUndoOut, error) {
 				ctx := req.Context
@@ -410,6 +436,19 @@ type ServerHostsOut struct {
 // MountRmOut is mount.rm's result.
 type MountRmOut struct {
 	Removed string `json:"removed"`
+}
+
+// MountRehostIn is mount.rehost's input.
+type MountRehostIn struct {
+	From string `json:"from" jsonschema_description:"the host the mounts are on now (an old port)"`
+	To   string `json:"to" jsonschema_description:"a live or static host of this server"`
+}
+
+// MountRehostOut lists the paths moved, and those kept because the new
+// host already mounts them.
+type MountRehostOut struct {
+	Moved []string `json:"moved"`
+	Kept  []string `json:"kept"`
 }
 
 // MountUndoOut is mount.undo's result.

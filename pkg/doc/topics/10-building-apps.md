@@ -147,6 +147,7 @@ visitor's audience (`slop policy set <app> <cap> @member on`).
 | `files` | Reading another store's tree as a project | `slop help capability-files` |
 | `sample` | One model call per request (**policy** `sample`, plus LLM access) | `slop help capability-sample` |
 | `agent` | A server-held conversation with tools the page runs (**policy** `sample`) | `slop help capability-agent` |
+| `desktop` | A tray icon, menus, windows, global shortcuts and file handling on Slop Desktop, from a desktop file (**policy** `desktop`, set when the owner installs it) | `slop help capability-desktop` |
 | `artifact` | Replacing the app's own page (`publish(html)`); admins, in the app store only | `slop help capability-artifact` |
 | `comments` | Accepted for claude.ai pages; never granted on slop | `slop help capability-comments` |
 | `slop` | Always present: actor actions, the visitor, sign-in, other stores | `slop help capability-slop` |

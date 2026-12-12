@@ -7,6 +7,7 @@ import type { agent } from "./agent.ts";
 import type { artifact, assets, Comments, downloads, files, slop, User } from "./caps.ts";
 import type { permissions } from "./consent.ts";
 import type { Db } from "./db.ts";
+import type { Desktop } from "./desktop.ts";
 import type { Lobby } from "./room.ts";
 import type { sample } from "./sample.ts";
 
@@ -27,6 +28,8 @@ export interface Capabilities {
   /** Agent sessions on the server; agent.open(key) resumes or creates one. */
   agent: ReturnType<typeof agent>;
   slop: ReturnType<typeof slop>;
+  /** Slop Desktop's live API (SLOP-015): null outside Slop Desktop, or when this store is not installed there. */
+  desktop: Desktop;
   permissions: typeof permissions;
 }
 

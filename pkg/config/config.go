@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -58,6 +59,49 @@ type Config struct {
 	Pi            Pi     `yaml:"pi"`
 	Actors        Actors `yaml:"actors"`
 	Eval          Eval   `yaml:"eval"`
+	// Desktop is Slop Desktop's mode (SLOP-014): set by the desktop app's
+	// generated slop.yaml, never by hand on a reachable server.
+	Desktop Desktop `yaml:"desktop"`
+	// DesktopSecret is the launch secret of desktop mode, from
+	// $SLOP_DESKTOP_SECRET (slop serve); never read from a file.
+	DesktopSecret string `yaml:"-"`
+}
+
+// DesktopSecretEnv is the variable the desktop app passes its launch
+// secret in (an argument would be visible to other users in ps).
+const DesktopSecretEnv = "SLOP_DESKTOP_SECRET"
+
+// MinDesktopSecret is the shortest launch secret accepted, in bytes.
+const MinDesktopSecret = 32
+
+// Desktop is the desktop mode (SLOP-014): one owner, signed in by the app
+// that started the server, which proves it holds the launch secret. The
+// owner is an admin. Without OwnerEmail the mode is off.
+type Desktop struct {
+	OwnerEmail string `yaml:"owner_email"`
+	OwnerName  string `yaml:"owner_name"`
+}
+
+// DesktopMode reports whether the server runs for Slop Desktop.
+func (c *Config) DesktopMode() bool { return c != nil && c.Desktop.OwnerEmail != "" }
+
+// CheckDesktop refuses a desktop mode that cannot be safe: without a
+// launch secret of at least MinDesktopSecret bytes, an owner email without
+// @, or together with the local sign-in (which signs anyone in without a
+// secret).
+func (c *Config) CheckDesktop() error {
+	if !c.DesktopMode() {
+		return nil
+	}
+	switch {
+	case !strings.Contains(c.Desktop.OwnerEmail, "@"):
+		return fmt.Errorf("desktop.owner_email is %q: use an email address", c.Desktop.OwnerEmail)
+	case c.Local:
+		return errors.New("desktop mode and local: true cannot be combined: the local sign-in needs no secret")
+	case len(c.DesktopSecret) < MinDesktopSecret:
+		return fmt.Errorf("desktop mode needs a launch secret of at least %d bytes in $%s", MinDesktopSecret, DesktopSecretEnv)
+	}
+	return nil
 }
 
 // Actors configures the actors' JavaScript runtime.

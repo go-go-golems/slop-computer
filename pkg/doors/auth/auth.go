@@ -20,6 +20,7 @@ func (s *Door) Routes(m *http.ServeMux) {
 	s.deviceRoutes(m)
 	s.agentsRoutes(m)
 	s.confirmRoutes(m)
+	s.desktopRoutes(m)
 	m.HandleFunc("GET /auth/login", s.loginPage)
 	m.HandleFunc("POST /auth/local", s.localSignIn)
 	m.HandleFunc("POST /auth/logout", s.logout)
@@ -46,6 +47,7 @@ button{margin-top:16px;padding:7px 14px;border:1px solid #1a1a1a;background:#1a1
 {{if .Local}}<label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required autofocus>
 <label for="name">Name</label><input id="name" name="name" autocomplete="name"><input type="hidden" name="return" value="{{.Return}}">
 <button>Sign in</button><p class="dim">Local sign-in (development).</p>
+{{else if .Desktop}}<p>This is the server of Slop Desktop. Open Slop Desktop to sign in.</p>
 {{else}}<p>This server signs in with its OIDC provider.</p>{{end}}
 {{if .Problem}}<p class="err">{{.Problem}}</p>{{end}}</form>`))
 
@@ -56,7 +58,7 @@ func (s *Door) loginPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = loginTmpl.Execute(w, map[string]any{"Local": s.Cfg.Local, "Return": ret, "Problem": r.URL.Query().Get("problem")})
+	_ = loginTmpl.Execute(w, map[string]any{"Local": s.Cfg.Local, "Desktop": s.Cfg.DesktopMode(), "Return": ret, "Problem": r.URL.Query().Get("problem")})
 }
 
 func (s *Door) localSignIn(w http.ResponseWriter, r *http.Request) {

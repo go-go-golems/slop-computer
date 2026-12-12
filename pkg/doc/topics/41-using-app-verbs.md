@@ -153,9 +153,10 @@ $XDG_CONFIG_HOME/slop/verbs/
     stores/s-e3owvugb                     # the app@snapshot that store ran last: "pinboard@1"
 ```
 
-Clearing the cache is safe: `rm -rf ~/.config/slop/verbs` (or the one
-server's directory). The next `slop on` fetches again. Your aliases are in
-`~/.config/slop/config.yaml`, not in the cache; a pinned alias whose copy
+Clearing the cache is safe: `rm -rf ~/.config/slop/verbs` (on macOS
+`~/Library/Application Support/slop/verbs`), or the one server's directory.
+The next `slop on` fetches again. Your aliases are in `config.yaml` beside
+it, not in the cache; a pinned alias whose copy
 was deleted says so, and `slop alias update <name>` installs it again.
 
 ## Adding an alias

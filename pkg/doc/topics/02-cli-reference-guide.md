@@ -304,7 +304,7 @@ call verbs underneath and follow the same output and error rules.
 | Command | What it does | Read |
 | --- | --- | --- |
 | `slop serve` | Runs a server (`--local` sign-in form, `--llm fake`, `--data`, `--listen`, `--config slop.yaml`, `--pidfile` for the server's own PID once it listens) | `server-configuration` |
-| `slop auth login / pair / status / logout` | Device login (`--local <email>` approves it through a local server's sign-in), exchanging a pairing code, stored logins, revoke | `agent-quickstart`, `access-control` |
+| `slop auth login / pair / status / logout / desktop` | Device login (`--local <email>` approves it through a local server's sign-in), exchanging a pairing code, stored logins, revoke; `desktop` is Slop Desktop's login, approved with the launch secret in `$SLOP_DESKTOP_SECRET` (the app runs it) | `agent-quickstart`, `access-control`, `desktop-app` |
 | `slop push <dir>` | Replace a store's tree with a folder and snapshot it onto a ref (default `main`); only missing bytes are sent | `store-data`, `deploying-apps` |
 | `slop pull <store> <dir>` | Write a store's tree (default `--at main`) into a folder | `store-data` |
 | `slop dev <dir>` | Push a folder to an app's `draft` on every change and run it in your dev instance | `deploying-apps` |
@@ -331,7 +331,7 @@ the server which app the store after it runs, and learns the alias then.
 | `-o, --output yaml\|json\|table` | Output format |
 | `--long-help` | With `--help`, every flag including hidden ones |
 | `$SLOP_SERVER` | The server, when `--server` is not given |
-| `$SLOP_CREDENTIALS` | The credentials file (default `$XDG_CONFIG_HOME/slop/credentials.json`, that is `~/.config/slop/credentials.json`) |
+| `$SLOP_CREDENTIALS` | The credentials file (default `slop/credentials.json` in the configuration directory: `$XDG_CONFIG_HOME` or `~/.config` on Linux, `~/Library/Application Support` on macOS) |
 | `$SLOP_TOKEN` | A token secret that replaces the stored one |
 | `$XDG_CONFIG_HOME` | The CLI's config directory: the default credentials file and the cache of app verbs and aliases (`slop/verbs/`) |
 

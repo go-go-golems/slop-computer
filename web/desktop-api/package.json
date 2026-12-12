@@ -1,0 +1,19 @@
+{
+  "name": "slop-desktop-api",
+  "private": true,
+  "type": "module",
+  "description": "The desktop JS API (SLOP-015): builder, engine and testing kit; built for goja into pkg/desktopapi/assets/desktop-api.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc -p tsconfig.json",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "26.6.10",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}

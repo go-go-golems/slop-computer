@@ -126,6 +126,14 @@ func grantedCaps(v *rt.View) map[string]any {
 			if v.User != "" && v.Policy["sample"] {
 				out[name] = map[string]any{}
 			}
+		case "desktop":
+			// Only on a Slop Desktop server, only for its owner (an admin;
+			// the owner is the only admin there), and only where the app's
+			// policy allows it. The shell adds whether this store is
+			// installed on the desktop (SLOP-015).
+			if v.Desktop && v.Role == string(access.AudAdmin) && v.Policy["desktop"] && v.Caps.Desktop != nil {
+				out[name] = map[string]any{"features": v.Caps.Desktop.Features}
+			}
 		case "user":
 			scopes := []string{}
 			for sc := range v.Caps.Scopes {
@@ -194,7 +202,7 @@ func (s *Door) openView(ctx context.Context, p access.Principal, storeID, parent
 		return nil, rtErr("not_granted", "a view is opened for a person's session or delegate, which it resumes on every call")
 	}
 	v := &rt.View{Target: storeID, App: run.App, Version: int(run.N), User: p.ID(), Cred: ref, Name: name,
-		Role: string(d.Audience), Level: d.Level, Caps: caps, Policy: pol, Kind: "viewer",
+		Role: string(d.Audience), Level: d.Level, Caps: caps, Policy: pol, Kind: "viewer", Desktop: s.Cfg.DesktopMode(),
 		Space: s.db.Space(ctx, storeID, caps, pol["stores"])}
 	v.Epoch.Store(epoch)
 	v = s.rt.views.Open(v)

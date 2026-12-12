@@ -123,6 +123,7 @@ followed by the list of valid names.
 | `files` | `project` (required) | Read another store's tree as a project. `slop help capability-files`. |
 | `sample` | `images`: bool | Model calls. Needs the policy cell `sample` and the person's LLM access. `slop help capability-sample`. |
 | `agent` | none | Server-held agent sessions (slop's extension). Governed by the `sample` policy cell. `slop help capability-agent`. |
+| `desktop` | `entry`, `include`, `features`, `level` | A desktop file Slop Desktop runs for an installed store: tray, menus, windows, shortcuts, files (slop's extension). Policy cell `desktop`, which Slop Desktop turns on when the owner installs the app. `slop help capability-desktop`. |
 | `agents` | none | The actor's `use('agents')`: the person in the page pairs an agent for themselves (slop's extension). Needs the policy cell `agents`. `slop help actors`. |
 | `artifact` | none | `publish(html)` of the app's own entry page; only in the app's own store, only for platform admins. `slop help capability-artifact`. |
 | `comments` | `composer_only`: bool | Accepted for claude.ai compatibility; slop never grants it (`use('comments')` is `null`). `slop help capability-comments`. |

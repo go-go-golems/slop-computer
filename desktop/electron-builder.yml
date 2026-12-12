@@ -1,0 +1,51 @@
+# Slop Desktop's packages (SLOP-014). `make desktop` builds the slop
+# binaries into resources/bin/<arch>/ first; each package carries the one
+# for its own architecture at Contents/Resources/bin/slop.
+appId: dev.go-go-golems.slop-desktop
+productName: Slop Desktop
+copyright: go-go-golems
+directories:
+  output: release
+  buildResources: resources
+files:
+  - dist/**
+  - package.json
+extraResources:
+  - from: resources/bin/${arch}/slop
+    to: bin/slop
+asar: true
+# The file types Slop Desktop opens (SLOP-015): fixed here, because the
+# system reads them from the bundle. Desktop apps route them with
+# d.files.associate({ext}). Rank Alternate: offered in Open With, never
+# the default, so a file no app takes opens in its usual program. Keep in
+# sync with FILE_TYPES in web/desktop-api/src/kinds.ts.
+fileAssociations:
+  - ext: [md, txt, json, csv, pdf, png, jpg, eml, ics]
+    name: Document
+    role: Viewer
+    rank: Alternate
+mac:
+  target:
+    - target: dmg
+    - target: zip   # electron-updater installs from the zip
+  category: public.app-category.developer-tools
+  icon: resources/icons/icon.png
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: resources/entitlements.mac.plist
+  entitlementsInherit: resources/entitlements.mac.plist
+  # slop is signed with the app (eval workers re-execute it).
+  binaries:
+    - Contents/Resources/bin/slop
+  # Notarization runs when APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and
+  # APPLE_TEAM_ID are set (CI); a local build without a Developer ID is
+  # unsigned (CSC_IDENTITY_AUTO_DISCOVERY=false).
+  notarize: false
+linux:
+  target: AppImage
+  category: Development
+  icon: resources/icons/icon.png
+publish:
+  provider: github
+  owner: go-go-golems
+  repo: slop-computer

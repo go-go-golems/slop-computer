@@ -7,7 +7,9 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/spf13/cobra"
@@ -49,6 +51,13 @@ func serveCmd() *cobra.Command {
 			if cfg.Test && cfg.LLM == "" {
 				cfg.LLM = "fake"
 			}
+			if cfg.DesktopMode() {
+				// The launch secret is read once and removed from the
+				// environment, so that the processes the server starts
+				// (eval workers) never inherit it (SLOP-014).
+				cfg.DesktopSecret = os.Getenv(config.DesktopSecretEnv)
+				_ = os.Unsetenv(config.DesktopSecretEnv)
+			}
 			cfg.Defaults()
 			return runServer(cmd.Context(), cfg, pidfile)
 		},
@@ -72,6 +81,12 @@ func serveCmd() *cobra.Command {
 func runServer(parent context.Context, cfg *config.Config, pidfile string) error {
 	if parent == nil {
 		parent = context.Background()
+	}
+	if err := cfg.CheckDesktop(); err != nil {
+		return err
+	}
+	if cfg.DesktopMode() && !slices.ContainsFunc(cfg.AdminEmails, func(e string) bool { return strings.EqualFold(e, cfg.Desktop.OwnerEmail) }) {
+		cfg.AdminEmails = append(cfg.AdminEmails, cfg.Desktop.OwnerEmail)
 	}
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()

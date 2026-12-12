@@ -1,0 +1,13 @@
+{
+  "title": "Focus",
+  "page": "index.html",
+  "actor": "actor.js",
+  "capabilities": {
+    "db": { "rules": [{ "path": "sessions", "read": "view", "write": "admin" }] },
+    "desktop": {
+      "entry": "desktop.js",
+      "include": ["desktop.js", "icons/**"],
+      "features": ["tray", "shortcuts", "notifications", "timers", "dock"]
+    }
+  }
+}

@@ -51,8 +51,11 @@ type View struct {
 	Role   string          `json:"-"` // the viewer's role: admin, member (visitor later); policy beyond levels
 	Level  Level           `json:"-"`
 	Caps   Caps            `json:"-"`
-	Policy map[string]bool `json:"-"`           // the app policy cells for this viewer's audience, at open
-	Perms  []string        `json:"permissions"` // approved slop permissions
+	Policy map[string]bool `json:"-"` // the app policy cells for this viewer's audience, at open
+	// Desktop is set when the server runs for Slop Desktop (desktop mode):
+	// only then may a page get the desktop capability (SLOP-015).
+	Desktop bool     `json:"-"`
+	Perms   []string `json:"permissions"` // approved slop permissions
 	// Space is the view's path space (SLOP3-008): its aliases and how far
 	// _stores reaches. Decided at open, like Level; a change reopens it.
 	Space   *Space    `json:"-"`

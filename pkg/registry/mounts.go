@@ -195,6 +195,65 @@ func (d *Registry) UndoMount(ctx context.Context, actor, via, host, path string)
 	return restored, err
 }
 
+// RehostMounts moves every mount of host from to host to, keeping each
+// mount's store, aliases and API policy (SLOP-014 14.4: a local server's
+// hosts carry its port, so a port change leaves its mounts behind). A
+// path already mounted at to stays as it is and is reported in kept.
+// Each move is logged as a removal at from and a mount at to.
+func (d *Registry) RehostMounts(ctx context.Context, actor, via, from, to string) ([]Mount, []Mount, error) {
+	var moved, kept []Mount
+	err := d.Tx(ctx, func(tx *sql.Tx) error {
+		ms, err := mountsOn(ctx, tx, from)
+		if err != nil {
+			return err
+		}
+		now := d.NowMs()
+		for _, m := range ms {
+			var n int
+			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM mounts WHERE host = ? AND path = ?`, to, m.Path).Scan(&n); err != nil {
+				return err
+			}
+			if n > 0 {
+				kept = append(kept, m)
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE mounts SET host = ?, changed_by = ?, changed_at = ? WHERE host = ? AND path = ?`,
+				to, sysdb.NullStr(actor), now, from, m.Path); err != nil {
+				return err
+			}
+			old := m
+			m.Host, m.ChangedBy, m.ChangedAt = to, actor, now
+			if err := d.logMount(ctx, tx, actor, via, from, m.Path, &old, nil); err != nil {
+				return err
+			}
+			if err := d.logMount(ctx, tx, actor, via, to, m.Path, nil, &m); err != nil {
+				return err
+			}
+			moved = append(moved, m)
+		}
+		return nil
+	})
+	return moved, kept, err
+}
+
+// mountsOn reads the mounts of one host inside a transaction.
+func mountsOn(ctx context.Context, tx *sql.Tx, host string) ([]Mount, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT `+mountCols+` FROM mounts WHERE host = ? ORDER BY path`, host)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var ms []Mount
+	for rows.Next() {
+		m, err := scanMount(rows)
+		if err != nil {
+			return nil, err
+		}
+		ms = append(ms, m)
+	}
+	return ms, rows.Err()
+}
+
 func (d *Registry) logMount(ctx context.Context, tx *sql.Tx, actor, via, host, path string, before, after *Mount) error {
 	if _, err := tx.ExecContext(ctx, `INSERT INTO mount_log (host, path, before, after, by, at) VALUES (?, ?, ?, ?, ?, ?)`,
 		host, path, sysdb.NullStr(mountJSON(before)), sysdb.NullStr(mountJSON(after)), sysdb.NullStr(actor), d.NowMs()); err != nil {

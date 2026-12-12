@@ -35,6 +35,14 @@ words store, level or grant are new.
 
 ## 1. Log in: a person approves your delegate
 
+**On a computer that runs Slop Desktop**, the person's own server is the
+remote `desktop` (`slop remote ls` shows it), and the CLI already holds the
+person's login for it. That login is theirs, an admin, made for their own
+use: do not act with it. Ask them for a delegate of your own on that server,
+the same way as below (a pairing code, or a device login with
+`--server desktop`), and keep it in your own `SLOP_CREDENTIALS` file. See
+`slop help desktop-app`.
+
 **A person gave you a short code** (eight letters and digits, such as
 `K7QM-2PXD`)? That is a pairing code, not a device login: run
 `slop auth pair K7QM-2PXD --server https://slop.example.com` once, within ten
@@ -122,7 +130,7 @@ server in this order:
 | Variable | Effect |
 | --- | --- |
 | `SLOP_SERVER` | The server origin, e.g. `https://slop.example.com`. |
-| `SLOP_CREDENTIALS` | The credentials file (default `~/.config/slop/credentials.json`, or under `$XDG_CONFIG_HOME` when that is set). Point it at your own file to keep your logins apart from anyone else's on the machine. |
+| `SLOP_CREDENTIALS` | The credentials file (default `~/.config/slop/credentials.json`, or under `$XDG_CONFIG_HOME` when that is set; on macOS `~/Library/Application Support/slop/credentials.json`). Point it at your own file to keep your logins apart from anyone else's on the machine. |
 | `SLOP_TOKEN` | A delegate's secret (`slp_…`) used instead of the stored one. Useful for a delegate made with `slop delegate new`. |
 
 If none of these gives a server, every command answers
@@ -398,6 +406,7 @@ slop log show notes --limit 3 -o table
 | `auth login` prints the code and nothing happens | Nobody has approved it yet | Give the person the URL and code; keep the command running; rerun after 10 minutes |
 | `the login expired; run it again` | The code was not approved in time | Run `slop auth login` again and relay the new code |
 | `no server: run slop auth login …` | No `--server`, no `$SLOP_SERVER`, no default login in the credentials file | Log in, or set `SLOP_SERVER` and `SLOP_CREDENTIALS` |
+| `lookup slop.localhost: no such host` | A `slop` older than the one that connects `*.localhost` names itself, on macOS | Use a current `slop`; see `slop help troubleshooting` |
 | `unauthenticated: sign in, or send Authorization: Bearer <token>` | The delegate expired, was revoked (`auth logout`, `delegate rm`, or a delegate it was made from was), or its person was disabled | Log in again; disabling a person revokes all their delegates for good |
 | `permission_denied: this token lacks the write scope` | The delegate was approved with `read` only | Log in again and ask for `write` |
 | `permission_denied: … needs a token with the admin scope` | You are an admin but the delegate has no `admin` scope | Log in again with the admin scope (1–90 days) |
