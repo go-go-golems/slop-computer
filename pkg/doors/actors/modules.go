@@ -48,7 +48,7 @@ type modFunc struct {
 func (s *Door) Install(m *actor.Manager) {
 	m.Grant = func(ctx context.Context, app, module string) (actor.Grant, bool) {
 		g, ok := s.People.ModuleTrust(ctx, app, module)
-		return actor.Grant{Config: json.RawMessage(g.Config), Current: g.Current}, ok
+		return actor.Grant{Delegate: g.Delegate, Config: json.RawMessage(g.Config), Current: g.Current}, ok
 	}
 	m.Provide("room", s.roomModule)
 	m.Provide("agents", s.agentsModule)

@@ -106,6 +106,10 @@ func (c *Config) CheckDesktop() error {
 
 // Actors configures the actors' JavaScript runtime.
 type Actors struct {
+	HostFS struct {
+		Root string `yaml:"root"`
+		Path string `yaml:"path"`
+	} `yaml:"hostfs"`
 	// Runtime is engine, the only one (a go-go-goja engine runtime;
 	// SLOP3-016 design doc 02). direct, the bare goja runtime kept for one
 	// release as the way back, was removed in SLOP3-021.

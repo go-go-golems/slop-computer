@@ -74,13 +74,15 @@ type Module struct {
 
 // Setup is what a module's Load gets.
 type Setup struct {
-	Actor  *Actor
-	Config any // *T for the module's Config T, the grant's or the zero value
+	Delegate string
+	Actor    *Actor
+	Config   any // *T for the module's Config T, the grant's or the zero value
 }
 
 // Grant is an app's grant of a module, as its trust delegate says.
 type Grant struct {
-	Config json.RawMessage
+	Delegate string
+	Config   json.RawMessage
 	// Current is false once the admin who made the grant is no longer an
 	// admin (SLOP3-007): a privilege lapses, a restriction does not.
 	Current bool
@@ -243,7 +245,7 @@ func (a *Actor) catalogModule(mod Module) goja.Value {
 		// fail closed rather than fall back to the unrestricted default.
 		a.throw(fail("unavailable", "%v; an admin must grant it again (app.trust)", err))
 	}
-	v := mod.Load(Setup{Actor: a, Config: cfg})
+	v := mod.Load(Setup{Actor: a, Config: cfg, Delegate: g.Delegate})
 	if v == nil {
 		v = goja.Null()
 	}
