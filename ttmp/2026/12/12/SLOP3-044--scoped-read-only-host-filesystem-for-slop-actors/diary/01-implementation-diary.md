@@ -80,3 +80,9 @@ Read root_linux.go and TestHostFS, then trace the loader via catalog.go and modu
 ### Technical details
 
 Each call opens the directory below the pinned descriptor. A single OS-page getdents buffer bounds the number of metadata handles used serially. The SHA-256 prefix scopes a position to a delegate and relative directory.
+
+## Validation and publication checkpoint
+
+a77620a7 · go build -tags sqlite_fts5 ./... passed. go test -tags sqlite_fts5 ./... passed except pkg/cliconfig. TestNoWalkOutsideAWorkTree at cliconfig_test.go:79 reported default "here" from [/tmp/TestNoWalkOutsideAWorkTree1024466111/002/.slop.yml /tmp/TestNoWalkOutsideAWorkTree1024466111/002/sub/.slop.yml], want only the current directory's file. The sandbox places a .git directory in /tmp. TMPDIR=/var/tmp go test -tags sqlite_fts5 ./pkg/cliconfig passed. No product change was needed. TestTrustEndsWithItsAdmin covers demotion at the shared catalog interceptor. Cancellation discards a bounded page, it does not preempt an active kernel read.
+
+Vault report prepared in Projects/2026/12/12/PROJECT REPORT - SLOP3-044 - Granting one Slop actor a directory without granting file reads.md.

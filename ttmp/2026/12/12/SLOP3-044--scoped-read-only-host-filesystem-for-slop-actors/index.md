@@ -1,7 +1,7 @@
 ---
 Title: Scoped read-only host filesystem for Slop actors
 Ticket: SLOP3-044
-Status: active
+Status: complete
 Topics:
     - security
     - goja
@@ -20,7 +20,7 @@ RelatedFiles:
       Note: Module installation
 ExternalSources: []
 Summary: Expose metadata from an owner-approved Linux root to one reviewed Slop store version.
-LastUpdated: 2026-12-12T18:14:52.209176362-05:00
+LastUpdated: 2026-12-12T18:26:42.035588614-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
