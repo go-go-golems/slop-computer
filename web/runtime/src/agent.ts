@@ -56,6 +56,8 @@ type SendOptions = {
   context?: string;
   /** Images sent with this message, prepared as bounded JPEGs in the browser. */
   images?: Blob | Blob[] | FileList;
+  /** Ordered parts for this send, including provider reasoning and tool calls. */
+  onAnswer?: (answer: Answer) => void;
   onText?: (u: { text: string; delta: string }) => void;
   signal?: AbortSignal;
 };
@@ -97,6 +99,7 @@ type Run = {
   cancelled: Promise<void>; // resolves on abort: the preparation's waits race it
   cancel: () => void; // resolves cancelled
   text: string;
+  onAnswer?: SendOptions["onAnswer"];
   onText?: SendOptions["onText"];
   resolve: (r: Result) => void;
   reject: (e: unknown) => void;
@@ -182,7 +185,7 @@ class Session {
     const promise = new Promise<Result>((a, b) => ((resolve = a), (reject = b)));
     const run: Run = {
       id: "", stage: "preparing", aborted: false, settled: false, cancelled: new Promise((r) => (onCancel = r)), cancel: () => onCancel(),
-      text: "", onText: o.onText, resolve, reject,
+      text: "", onAnswer: o.onAnswer, onText: o.onText, resolve, reject,
     };
     const onAbort = () => this.#abort(run);
     const settle = () => {
@@ -233,6 +236,9 @@ class Session {
     if (!run || !run.id || !this.#chat) return;
     const a: Answer | null = this.#chat.timeline.answer(run.id);
     if (!a) return;
+    // A reasoning or tool update can leave the combined text unchanged.
+    // Rendering exceptions must not prevent a terminal answer from settling.
+    try { run.onAnswer?.(a); } catch (err) { console.error(err); }
     if (a.text !== run.text) {
       const before = run.text;
       run.text = a.text;

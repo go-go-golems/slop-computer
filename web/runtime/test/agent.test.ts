@@ -95,10 +95,14 @@ test("open creates the session with its key and settings when none exists", asyn
 
 test("a message: the page runs its tool, posts the result, and gets the answer of all segments", async () => {
   const texts: string[] = [];
-  const answer = s.send("compute", { context: "Files: a.js", onText: ({ text }) => texts.push(text) });
+  const snapshots: string[][] = [];
+  const answer = s.send("compute", {
+    onAnswer: a => snapshots.push(a.parts.map(p => p.kind + ":" + p.id)),
+    context: "Files: a.js", onText: ({ text }) => texts.push(text) });
   await waitFor(() => reqs.some((r) => r.url.endsWith("/messages")));
   assert.deepEqual(reqs.find((r) => r.url.endsWith("/messages"))!.body, { prompt: "compute", context: "Files: a.js" });
   push("ChatRunStarted", { messageId: "r1" });
+  push("ChatReasoningPatch", { messageId: "thought", parentMessageId: "r1", text: "checking" });
   push("ChatTextSegmentStarted", { messageId: "r1:text:a" });
   push("ChatTextPatch", { messageId: "r1:text:a", mode: "CHAT_STREAM_PATCH_MODE_APPEND", text: "Let me ", offset: "0" });
   push("ChatTextPatch", { messageId: "r1:text:a", mode: "CHAT_STREAM_PATCH_MODE_APPEND", text: "check.", offset: "7" });
@@ -117,6 +121,8 @@ test("a message: the page runs its tool, posts the result, and gets the answer o
   assert.equal(r.text, "Let me check.\n\neval returned: 42");
   assert.equal(r.truncated, false);
   assert.equal(texts.at(-1), r.text);
+  assert.ok(snapshots.some(parts => parts.length === 1 && parts[0] === "thinking:thought"));
+  assert.deepEqual(snapshots.at(-1), ["thinking:thought", "text:r1:text:a", "tool:call-elsewhere", "tool:call1", "text:r1:text:b"]);
 });
 
 test("a failed run rejects with its code and the text so far; a second send waits for none", async () => {

@@ -1,4 +1,4 @@
-/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:fea55316f5285c7d9a167fc992ac7fe94ba9594a09dd0e75db4a7d801327ca71 */
+/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:3b7cae974bb3dd404044979eb21164367dabd1f46f67cc735164884b23c9f8e5 */
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -2472,6 +2472,7 @@
         cancelled: new Promise((r) => onCancel = r),
         cancel: () => onCancel(),
         text: "",
+        onAnswer: o.onAnswer,
         onText: o.onText,
         resolve: resolve2,
         reject
@@ -2563,6 +2564,11 @@
     if (!run || !run.id || !__privateGet(this, _chat)) return;
     const a = __privateGet(this, _chat).timeline.answer(run.id);
     if (!a) return;
+    try {
+      run.onAnswer?.(a);
+    } catch (err) {
+      console.error(err);
+    }
     if (a.text !== run.text) {
       const before = run.text;
       run.text = a.text;

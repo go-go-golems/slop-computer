@@ -1,4 +1,4 @@
-/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:fea55316f5285c7d9a167fc992ac7fe94ba9594a09dd0e75db4a7d801327ca71 */
+/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:3b7cae974bb3dd404044979eb21164367dabd1f46f67cc735164884b23c9f8e5 */
 // window.claude: claude.use(name) resolves a capability's namespace, or null.
 // claude.use<Actions>("slop") types the actor's actions by the app's contract.
 declare module "slop:page/limits" {
@@ -324,6 +324,7 @@ declare module "slop:page/images" {
 }
 declare module "slop:page/agent" {
     import type { Grant } from "slop:page/consent";
+    import { type Answer } from "slop:page/chatapp/index";
     const TOOL_IMAGES: unique symbol;
     type ImageResult = {
         [TOOL_IMAGES]: true;
@@ -359,6 +360,8 @@ declare module "slop:page/agent" {
         context?: string;
         /** Images sent with this message, prepared as bounded JPEGs in the browser. */
         images?: Blob | Blob[] | FileList;
+        /** Ordered parts for this send, including provider reasoning and tool calls. */
+        onAnswer?: (answer: Answer) => void;
         onText?: (u: {
             text: string;
             delta: string;

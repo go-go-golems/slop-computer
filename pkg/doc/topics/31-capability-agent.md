@@ -115,6 +115,7 @@ Sends one message and resolves when the run ends.
 | --- | --- |
 | `context` | Text added after the message, for this message only: the live state of the page, or the earlier conversation of a `fresh` session. At most 65,536 bytes. |
 | `images` | A Blob, array of Blobs, or FileList: at most four, at most 8 MiB combined after preparation. |
+| `onAnswer` | Receives the current answer on timeline updates, including reconnects. Render `answer.parts` in order, keyed by kind and id. Text and provider thinking use `part.text`. Tools use `part.name`, `input`, `status` and `result`. This callback never executes tools. |
 | `onText` | `({text, delta}) => void`, the answer so far (assign `text`) |
 | `signal` | An `AbortSignal`: stops the run; `send` rejects `cancelled` |
 
