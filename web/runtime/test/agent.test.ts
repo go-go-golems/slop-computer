@@ -39,6 +39,15 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
     queueMicrotask(streamOpened);
     return new Response(rs, { status: 200, headers: { "Content-Type": "text/event-stream" } });
   }
+  if (method === "GET" && url === "/_rt/agent/sessions/replay") {
+    return json({ snapshot: { entities: [
+      {kind:"ChatMessage", id:"r-user", createdOrdinal:"1", payload:{role:"user",text:"hello"}},
+      {kind:"ChatRun", id:"r", createdOrdinal:"2", payload:{status:"finished"}},
+      {kind:"ChatMessage", id:"think", createdOrdinal:"3", payload:{role:"thinking",parentMessageId:"r",text:"working"}},
+      {kind:"ChatFrontendToolCall", id:"c", createdOrdinal:"4", payload:{parentMessageId:"r", toolCallId:"c", toolName:"eval", result:42}},
+      {kind:"ChatMessage", id:"r:text:a", createdOrdinal:"5", payload:{role:"assistant",parentMessageId:"r",text:"done"}},
+    ]}});
+  }
   if (url.startsWith("/_rt/agent/sessions?label=")) return json({ sessions: [] });
   if (url === "/_rt/agent/sessions" && method === "POST") {
     const id = body.labels.key === "t1" ? "s1" : "s-" + body.labels.key;
@@ -328,4 +337,14 @@ test("aborting image preparation never posts the message", async () => {
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(posted('s-image-abort', '/messages').length, 0);
   session.close();
+});
+
+test("reading a transcript restores ordered parts with no tool registration or stream", async () => {
+  const before = reqs.length;
+  const turns = await a.transcript("replay");
+  assert.deepEqual(reqs.slice(before).map(r => [r.method,r.url]), [["GET","/_rt/agent/sessions/replay"]]);
+  assert.equal(turns[0].question?.text, "hello");
+  const parts = turns[0].answer!.parts;
+  assert.deepEqual(parts.map(p => p.kind), ["thinking","tool","text"]);
+  assert.equal(parts[1].kind === "tool" && parts[1].result, 42);
 });

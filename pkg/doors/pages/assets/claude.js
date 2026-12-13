@@ -1,4 +1,4 @@
-/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:3b7cae974bb3dd404044979eb21164367dabd1f46f67cc735164884b23c9f8e5 */
+/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:e308d8a20bc6ddf5068c8d56e90971668d892ca8a1eb34fb58d4ddc71e2849f6 */
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -2617,6 +2617,14 @@
           }
         }
         return new Session2(info, tools2, fresh, grant);
+      },
+      /** Read the persisted turns without attaching a stream or registering tools. */
+      async transcript(id) {
+        if (!id || id === "." || id === "..") throw fail("invalid_request", "a session id is required");
+        const { snapshot } = await api2("GET", "/sessions/" + encodeURIComponent(id));
+        const timeline = new Timeline();
+        timeline.reset(snapshot);
+        return freeze(timeline.answers());
       },
       /** The person's sessions in this app. */
       async list() {

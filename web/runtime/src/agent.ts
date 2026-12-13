@@ -14,7 +14,7 @@
 // adds slop's consent, its open-by-key, and a send's lifecycle (claim the
 // slot, prepare, post, settle from the answer).
 import type { Grant } from "./consent.ts";
-import { type Answer, ChatError, Session as ChatSession, TERMINAL } from "./chatapp/index.ts";
+import { type Answer, Timeline, ChatError, Session as ChatSession, TERMINAL } from "./chatapp/index.ts";
 import { request, rpc } from "./transport.ts";
 import { fail, freeze } from "./util.ts";
 import { prepareImage } from "./images.ts";
@@ -317,6 +317,14 @@ export function agent(grant: Grant) {
         }
       }
       return new Session(info, tools, fresh, grant);
+    },
+    /** Read the persisted turns without attaching a stream or registering tools. */
+    async transcript(id: string) {
+      if (!id || id === "." || id === "..") throw fail("invalid_request", "a session id is required");
+      const { snapshot } = await api("GET", "/sessions/" + encodeURIComponent(id));
+      const timeline = new Timeline();
+      timeline.reset(snapshot);
+      return freeze(timeline.answers());
     },
     /** The person's sessions in this app. */
     async list() {

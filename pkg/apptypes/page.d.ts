@@ -1,4 +1,4 @@
-/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:3b7cae974bb3dd404044979eb21164367dabd1f46f67cc735164884b23c9f8e5 */
+/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:e308d8a20bc6ddf5068c8d56e90971668d892ca8a1eb34fb58d4ddc71e2849f6 */
 // window.claude: claude.use(name) resolves a capability's namespace, or null.
 // claude.use<Actions>("slop") types the actor's actions by the app's contract.
 declare module "slop:page/limits" {
@@ -406,6 +406,8 @@ declare module "slop:page/agent" {
         imageResult(value: unknown, images: Blob | Blob[] | FileList): ImageResult;
         /** Resumes the session with this key, or creates it with these settings. */
         open(key: string, o?: OpenOptions): Promise<Session>;
+        /** Read the persisted turns without attaching a stream or registering tools. */
+        transcript(id: string): Promise<import("chatapp").Turn[]>;
         /** The person's sessions in this app. */
         list(): Promise<any>;
         limits(): Promise<any>;

@@ -139,6 +139,13 @@ Members marked *async* return a promise: `await` them.
 | `close()` | Ends this page's event stream. A run in progress keeps going on the server. Later `send`s reject `cancelled`. |
 | `delete()` *async* | Closes and deletes the session and its history |
 
+### agent.transcript(id)
+
+Pass the session id from `agent.list()`. The promise resolves to an ordered
+array of `{question, answer}` pairs from the saved snapshot. Either side may
+be null. The answer has the same ordered parts as `onAnswer`. Reading a
+transcript opens no event stream, registers no tools and makes no model call.
+
 ### agent.list() and agent.limits()
 
 Both are *async*, as is `agent.open()`. `agent.list()` resolves to the person's sessions in this store:
