@@ -25,3 +25,7 @@ Phases 6-9: images (pixels to all three vision tiers; stats fallback), subagents
 
 - /home/manuel/code/wesen/slop-worktrees/slop3-046/apps/relay/js/export.js — exports
 - /home/manuel/code/wesen/slop-worktrees/slop3-046/ttmp/2026/12/14/SLOP3-046--relay-workbench-a-full-featured-agent-app-from-the-relay-workbench-prototype/scripts/05-relay-e2e/e2e-fake.mjs — 37 browser checks
+
+## 2026-12-14
+
+PR #70 opened: https://github.com/go-go-golems/slop-computer/pull/70 (branch task/slop3-046-relay-workbench); follow-ups go on this PR
