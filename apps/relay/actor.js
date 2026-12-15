@@ -21,9 +21,35 @@ function load(id) {
   return d.exists ? d.data() : null;
 }
 function fail(ctx, why) { const f = A.FAIL[why]; ctx.fail(f.code, f.msg); }
-function visitor(ctx) {
+
+// The store an admin named as Relay's viewer (share.viewer; SLOP3-049), or null.
+function viewerConfig() {
+  const d = db.doc('config/viewer').get();
+  return d.exists ? d.data() : null;
+}
+const isViewer = (ctx, cfg) => !!cfg && ctx.visitor.audience === 'store' && ctx.visitor.id === 'store:' + cfg.store;
+// Who a view action decides for. From the designated viewer store (relay-share),
+// the person it speaks for: the id is the call's cause, set by the platform;
+// audience, email and name are the viewer's forward (args.for). Any other
+// store is itself, which no share lists and which is not signed in.
+function visitor(ctx, args) {
   const v = ctx.visitor;
+  if (v.audience === 'store') {
+    if (isViewer(ctx, viewerConfig())) return A.forwarded(v.cause, args && args.for);
+    return { id: v.id || '', audience: 'store', email: '', name: '' };
+  }
   return { id: v.id || '', audience: v.audience || '', email: v.email || '', name: v.name || '' };
+}
+// A guest became an account: move what the shares keep under the guest's id.
+function moveGuest(from, to) {
+  for (const d of db.collection('shares').where('peopleIds', 'array-contains', from).get().docs) {
+    const s = A.moveGuestShare(d.data(), from, to);
+    if (s) shareDoc(d.id).set(s);
+  }
+  for (const d of db.collection('invites').where('by', 'array-contains', from).get().docs) {
+    const i = A.moveGuestInvite(d.data(), from, to);
+    if (i) db.doc('invites/' + d.id).set(i);
+  }
 }
 // An owner-only action: the share must exist and be the caller's.
 function mine(ctx, id) {
@@ -37,8 +63,8 @@ function owner(ctx) {
   return v;
 }
 function invitesOf(id) { return db.collection('invites').where('share', '==', id).get().docs.map(d => d.data()); }
-function admit(ctx, s, key) {
-  const d = A.decide(s, visitor(ctx), key, ctx.now, sha);
+function admit(ctx, s, args) {
+  const d = A.decide(s, visitor(ctx, args), args.key, ctx.now, sha);
   if (!d.ok) fail(ctx, d.why);
   return d;
 }
@@ -92,7 +118,8 @@ defineActor({
       const invs = db.collection('invites').where('owner', '==', v.id).get().docs.map(d => d.data());
       const shares = db.collection('shares').where('owner', '==', v.id).get().docs.map(d => d.data());
       shares.sort((a, b) => (b.updated || 0) - (a.updated || 0));
-      return { shares: shares.map(s => A.ownerView(s, invs.filter(i => i.share === s.id))) };
+      const cfg = viewerConfig();   // links open in the viewer store when there is one
+      return { shares: shares.map(s => A.ownerView(s, invs.filter(i => i.share === s.id))), viewer: cfg ? { url: cfg.url } : null };
     } },
 
     // Stop sharing: the record and its invites go; the page deletes the chunks.
@@ -136,7 +163,7 @@ defineActor({
       if (s && typeof args.invite === 'string' && A.HEX.test(args.invite)) {
         const h = sha(args.invite).slice(0, 40);
         const d = db.doc('invites/' + h).get();
-        const r = A.redeem(d.exists ? d.data() : null, s, visitor(ctx), ctx.now);
+        const r = A.redeem(d.exists ? d.data() : null, s, visitor(ctx, args), ctx.now);
         invited = r.result;
         if (r.result === 'ok' && r.changed) {
           db.doc('invites/' + h).set(r.inv);
@@ -144,7 +171,7 @@ defineActor({
           shareDoc(s.id).set(s);
         }
       }
-      const d = A.decide(s, visitor(ctx), args.key, ctx.now, sha);
+      const d = A.decide(s, visitor(ctx, args), args.key, ctx.now, sha);
       if (!d.ok) fail(ctx, invited && invited !== 'ok' && d.why !== 'empty' ? invited : d.why);
       if (d.as !== 'owner') {
         s.opens = (s.opens || 0) + 1;
@@ -158,7 +185,7 @@ defineActor({
     'share.chunk': { requires: 'view', run(ctx, args) {
       args = args || {};
       const s = load(args.id);
-      admit(ctx, s, args.key);
+      admit(ctx, s, args);
       const n = args.n;
       if (!Number.isInteger(n) || n < 0 || n >= s.chunks) ctx.fail('invalid_argument', 'no chunk ' + n);
       if (args.v !== undefined && args.v !== s.v) ctx.fail('conflict', 'This share was updated while it loaded: open it again.');
@@ -168,8 +195,8 @@ defineActor({
     } },
 
     // Shares that list the caller, by account or by email.
-    'share.withMe': { requires: 'view', run(ctx) {
-      const v = visitor(ctx);
+    'share.withMe': { requires: 'view', run(ctx, args) {
+      const v = visitor(ctx, args || {});
       if (!v.id) return { shares: [] };
       const found = new Map();
       for (const d of db.collection('shares').where('peopleIds', 'array-contains', v.id).get().docs) found.set(d.id, d.data());
@@ -179,28 +206,44 @@ defineActor({
       out.sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
       return { shares: out };
     } },
+
+    // The store that opens shares for Relay's visitors (SLOP3-049): read it,
+    // name it ({store, url}), or forget it ({clear: true}). Its visitors'
+    // identities are trusted from it, so only an admin of relay decides.
+    'share.viewer': { requires: 'admin', run(ctx, args) {
+      args = args || {};
+      if (args.clear) { db.doc('config/viewer').delete(); return { viewer: null }; }
+      if (args.store === undefined && args.url === undefined) return { viewer: viewerConfig() };
+      const r = A.viewerSettings(args);
+      if (r.error) ctx.fail('invalid_argument', r.error);
+      const cfg = { store: r.store, url: r.url, at: ctx.now, by: ctx.visitor.id || '' };
+      db.doc('config/viewer').set(cfg);
+      return { viewer: cfg };
+    } },
+
+    // The viewer forwards a claim it received: its guest `from` became the
+    // account `to`, who is the cause of this call.
+    'share.claim': { requires: 'view', run(ctx, args) {
+      args = args || {};
+      if (!isViewer(ctx, viewerConfig())) ctx.fail('permission_denied', 'Only Relay\'s viewer store forwards claims.');
+      const from = args.from, to = args.to;
+      if (typeof from !== 'string' || !/^vis_/.test(from) || !A.PERSON.test(from)) ctx.fail('invalid_argument', 'from is a guest (vis_…)');
+      if (typeof to !== 'string' || !/^usr_/.test(to) || !A.PERSON.test(to)) ctx.fail('invalid_argument', 'to is an account (usr_…)');
+      if (ctx.visitor.cause !== to) ctx.fail('permission_denied', 'A claim is forwarded by the account that made it.');
+      moveGuest(from, to);
+      return { moved: true };
+    } },
   },
 
   on: {
-    // A guest who redeemed an invite signed in and kept what they did as a
-    // guest: list the account instead of the guest. Safe to run twice.
+    // A guest who redeemed an invite in Relay signed in and kept what they
+    // did as a guest: list the account instead of the guest. Safe to run
+    // twice. (Through the viewer, relay-share forwards it: share.claim.)
     claim(ctx, commit) {
       for (const ch of commit.changes || []) {
         if (ch.kind !== 'claim') continue;
         const from = ch.key, to = commit.principal;
-        if (!from || !to) continue;
-        for (const d of db.collection('shares').where('peopleIds', 'array-contains', from).get().docs) {
-          const s = d.data();
-          const has = s.people.some(p => p.id === to);
-          s.people = s.people.filter(p => !(has && p.id === from)).map(p => (p.id === from ? { ...p, id: to } : p));
-          A.flatten(s);
-          shareDoc(d.id).set(s);
-        }
-        for (const d of db.collection('invites').where('by', 'array-contains', from).get().docs) {
-          const i = d.data();
-          i.by = [...new Set(i.by.map(x => (x === from ? to : x)))];
-          db.doc('invites/' + d.id).set(i);
-        }
+        if (from && to) moveGuest(from, to);
       }
     },
   },

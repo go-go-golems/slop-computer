@@ -120,3 +120,44 @@ test('safeUrl and IMG_SRC keep only what may be drawn', () => {
   for (const s of ['javascript:x', 'data:image/svg+xml;base64,PHN2Zz4=', '/_blob/../x', 'https://evil/x.png', 'data:image/png;base64,iVBOR"x']) assert.ok(!C.IMG_SRC.test(s), s);
   assert.ok(C.OBJ_ID.test('c1a') && !C.OBJ_ID.test('../x') && !C.OBJ_ID.test('__proto__'));
 });
+
+/* ----- a viewer store (SLOP3-049) ----- */
+test('forwarded: the id comes from the cause, the rest is checked', () => {
+  const m = A.forwarded('usr_abc123', { audience: 'member', email: ' Bea@Example.com ', name: 'Bea' });
+  assert.deepEqual(m, { id: 'usr_abc123', audience: 'member', email: 'bea@example.com', name: 'Bea', via: 'viewer' });
+  assert.equal(A.forwarded('vis_abc123', { audience: 'guest', email: 'g@example.com' }).email, '', 'a guest has no email');
+  assert.equal(A.forwarded('', { audience: 'member' }).id, '', 'anonymous: no cause, no id');
+  assert.equal(A.forwarded('store:x', { audience: 'member' }).id, '', 'a store is not a person');
+  assert.equal(A.forwarded('usr_abc123', { audience: 'owner' }).audience, 'guest', 'an unknown audience is a guest');
+  assert.equal(A.forwarded('usr_abc123', { audience: 'member', email: 'not an email' }).email, '');
+  assert.equal(A.forwarded('usr_abc123', null).audience, 'guest');
+  assert.equal(A.forwarded('usr_abc123', { name: 'x'.repeat(200) }).name.length, 80);
+});
+
+test('forwarded visitors decide like direct ones', () => {
+  const s = { id: 'sh' + 'a'.repeat(32), owner: 'usr_owner1', v: 1, general: 'restricted', keyHash: 'k', people: [{ email: 'bea@example.com' }, { id: 'vis_guest1' }] };
+  const fake = () => 'nope';
+  assert.deepEqual(A.decide(s, A.forwarded('usr_owner1', { audience: 'member' }), '', 0, fake), { ok: true, as: 'owner' });
+  assert.deepEqual(A.decide(s, A.forwarded('usr_bea111', { audience: 'member', email: 'bea@example.com' }), '', 0, fake), { ok: true, as: 'person' });
+  assert.deepEqual(A.decide(s, A.forwarded('vis_guest1', { audience: 'guest' }), '', 0, fake), { ok: true, as: 'person' });
+  assert.equal(A.decide(s, A.forwarded('', { audience: 'guest' }), '', 0, fake).why, 'sign_in');
+  // a store that is not the viewer is itself: not signed in, listed nowhere
+  assert.equal(A.decide(s, { id: 'store:other', audience: 'store', email: '' }, '', 0, fake).why, 'sign_in');
+});
+
+test('viewerSettings', () => {
+  assert.deepEqual(A.viewerSettings({ store: 'relay-share', url: 'https://apps.example.com/relay-share/' }), { store: 'relay-share', url: 'https://apps.example.com/relay-share' });
+  for (const bad of [{}, { store: 'Relay', url: 'https://x' }, { store: 'relay-share', url: 'javascript:alert(1)' }, { store: 'relay-share', url: 'https://x/?a=1' }, { store: 'relay-share', url: 'https://x/#y' }, { store: '-x', url: 'https://x' }])
+    assert.ok(A.viewerSettings(bad).error, JSON.stringify(bad));
+});
+
+test('moveGuestShare and moveGuestInvite', () => {
+  const s = A.flatten({ people: [{ id: 'vis_g1', via: 'inv_1' }, { email: 'a@b.co' }] });
+  const m = A.moveGuestShare(s, 'vis_g1', 'usr_u1');
+  assert.deepEqual(m.peopleIds, ['usr_u1']);
+  assert.equal(A.moveGuestShare(m, 'vis_g1', 'usr_u1'), null, 'a second delivery changes nothing');
+  const both = A.flatten({ people: [{ id: 'vis_g1' }, { id: 'usr_u1' }] });
+  assert.deepEqual(A.moveGuestShare(both, 'vis_g1', 'usr_u1').peopleIds, ['usr_u1'], 'the account was listed already: the guest goes');
+  assert.deepEqual(A.moveGuestInvite({ by: ['vis_g1', 'usr_u1'] }, 'vis_g1', 'usr_u1').by, ['usr_u1']);
+  assert.equal(A.moveGuestInvite({ by: ['usr_u1'] }, 'vis_g1', 'usr_u1'), null);
+});

@@ -147,5 +147,45 @@ function inviteSettings(a, now) {
   return { uses, expiresAt: hours ? Math.floor(now + hours * 3600e3) : 0, guests: !!a.guests, note };
 }
 
-module.exports = { GENERAL, VIEWS, SIGNED_IN, LIMITS, ID, REF, PERSON, EMAIL, HEX, FAIL,
-  decide, redeem, settings, flatten, chunkPath, publicView, ownerView, inviteView, inviteSettings, normEmail, signedIn };
+/* ----- a viewer store (SLOP3-049) ----- */
+const STORE = /^[a-z0-9][a-z0-9-]{0,62}$/;       // a store id (registry.ValidStoreID)
+const AUDIENCES = ['guest', 'member', 'subscriber', 'admin'];
+
+/** forwarded: the visitor a designated viewer store speaks for. The id is
+ *  the call's cause, which the platform sets (the person behind the
+ *  viewer's action); audience, email and name are what the viewer read
+ *  from its own ctx.visitor (f), checked here. */
+function forwarded(cause, f) {
+  f = f && typeof f === 'object' ? f : {};
+  const id = typeof cause === 'string' && PERSON.test(cause) ? cause : '';
+  const audience = AUDIENCES.includes(f.audience) ? f.audience : 'guest';
+  const email = normEmail(f.email);
+  return { id, audience, email: audience !== 'guest' && email.length <= 254 && EMAIL.test(email) ? email : '',
+    name: String(f.name == null ? '' : f.name).slice(0, 80), via: 'viewer' };
+}
+
+/** viewerSettings: validate share.viewer's {store, url}. */
+function viewerSettings(a) {
+  a = a && typeof a === 'object' ? a : {};
+  if (typeof a.store !== 'string' || !STORE.test(a.store)) return { error: 'store is a store id (lower-case letters, digits and -)' };
+  if (typeof a.url !== 'string' || a.url.length > 500 || !/^https?:\/\/[^\s?#]+$/.test(a.url)) return { error: 'url is the viewer\'s http(s) address, without ? or #' };
+  return { store: a.store, url: a.url.replace(/\/+$/, '') };
+}
+
+/** moveGuest: a share's people and an invite's `by` after guest `from`
+ *  became account `to`. Returns the changed copies, or null when nothing
+ *  of from's is there (so a second delivery changes nothing). */
+function moveGuestShare(s, from, to) {
+  if (!(s.people || []).some(p => p.id === from)) return null;
+  const has = s.people.some(p => p.id === to);
+  const people = s.people.filter(p => !(has && p.id === from)).map(p => (p.id === from ? { ...p, id: to } : p));
+  return flatten({ ...s, people });
+}
+function moveGuestInvite(i, from, to) {
+  if (!(i.by || []).includes(from)) return null;
+  return { ...i, by: [...new Set(i.by.map(x => (x === from ? to : x)))] };
+}
+
+module.exports = { GENERAL, VIEWS, SIGNED_IN, LIMITS, ID, REF, PERSON, EMAIL, HEX, FAIL, STORE, AUDIENCES,
+  decide, redeem, settings, flatten, chunkPath, publicView, ownerView, inviteView, inviteSettings, normEmail, signedIn,
+  forwarded, viewerSettings, moveGuestShare, moveGuestInvite };
