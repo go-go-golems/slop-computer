@@ -89,21 +89,21 @@ VIEWS.chat = t => {
   const c = S.objs.get(t.ref);
   const el = h('div', { class: 'view chatv' });
   const ttl = h('b', { class: 'ttl' }), cnt = h('span', { class: 'dim' });
-  const bar = h('div', { class: 'bar' }, ttl, cnt, h('span', { class: 'sp' }),
+  const bar = h('div', { class: 'bar' }, ttl, cnt, h('span', { class: 'sp' }), ...(READONLY ? [] : [
     h('button', { class: 'btn sm', title: 'Raw stream events for this chat', onclick: () => openTab('inspector', c.id, { side: true, from: t.key }) }, '≡ Events'),
     h('button', { class: 'btn sm', title: 'Send a starter prompt here', onclick: e => openMenu(e.currentTarget, STARTERS.filter(s => !s.hidden).map(s => ({ label: s.title, sub: s.group, on: () => runStarter(c, s.id) }))) }, '▸ Starters ▾'),
-    h('button', { class: 'btn sm', title: 'Remove every message of this chat (the model also forgets: a new conversation starts)', onclick: () => clearChat(c) }, 'Clear'));
+    h('button', { class: 'btn sm', title: 'Remove every message of this chat (the model also forgets: a new conversation starts)', onclick: () => clearChat(c) }, 'Clear')]));
   const log = h('div', { class: 'log sc' }), col = h('div', { class: 'col' });
   log.append(col);
-  const comp = composer(c);
-  el.append(bar, log, comp.el);
+  const comp = READONLY ? { el: null, sync() {} } : composer(c);   // an export has no composer
+  el.append(bar, log); if (comp.el) el.append(comp.el);
   const nodes = new Map();
   let stick = true, emptyEl = null, depth = 0;
   const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
   el.addEventListener('dragenter', e => { if (hasFiles(e)) { depth++; el.classList.add('over'); } });
   el.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
   el.addEventListener('dragleave', e => { if (hasFiles(e) && --depth <= 0) { depth = 0; el.classList.remove('over'); } });
-  el.addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; el.classList.remove('over'); addFiles(c, e.dataTransfer.files); });
+  el.addEventListener('drop', e => { if (!hasFiles(e) || READONLY) return; e.preventDefault(); depth = 0; el.classList.remove('over'); addFiles(c, e.dataTransfer.files); });
   log.addEventListener('scroll', () => { stick = log.scrollHeight - log.scrollTop - log.clientHeight < 60; });
   log.addEventListener('click', e => {
     const cp = e.target.closest('.cpy'); if (cp) { copyText(cp.closest('.cb').querySelector('pre').textContent); return; }
@@ -135,6 +135,7 @@ VIEWS.chat = t => {
   return { el, destroy: () => { off(); offm(); }, shown: () => { if (stick) log.scrollTop = log.scrollHeight; } };
 };
 function emptyState(c) {
+  if (READONLY) return h('div', { class: 'empty' }, h('p', { class: 'dim' }, 'This chat was empty.'));
   const picks = ['widgets', 'artifact', 'doc', 'form', 'agents', 'vision', 'imgedit', 'code'].map(id => STARTERS.find(x => x.id === id)).filter(Boolean);
   if (c.persisted && !c.loaded) return h('div', { class: 'empty' }, h('p', { class: 'dim' }, 'Loading this chat…'));
   return h('div', { class: 'empty' },
@@ -187,8 +188,8 @@ function renderMsg(c, m, n) {
         h('button', { disabled: m.bi === nb - 1, title: 'Next version', onclick: () => { m.bi++; touch(c.id); } }, '›')),
       h('span', { title: (m.rounds || 0) + ' model rounds; input tokens include ' + (m.images?.length || 0) + ' image(s)' }, fmtMs(m.ms || 0) + ' · ' + (m.inTok || 0) + ' in · ' + (m.tokens || 0) + ' out'),
       h('button', { onclick: () => copyText(partsText(m)) }, 'Copy'),
-      h('button', { disabled: !!c.run || !AG.available, title: 'Answer again as a new version (a new conversation on the server, given the chat so far)', onclick: () => regenerate(c, m) }, 'Regenerate'),
-      h('button', { onclick: () => openTab('inspector', c.id, { side: true }) }, 'Events')]);
+      !READONLY && h('button', { disabled: !!c.run || !AG.available, title: 'Answer again as a new version (a new conversation on the server, given the chat so far)', onclick: () => regenerate(c, m) }, 'Regenerate'),
+      !READONLY && h('button', { onclick: () => openTab('inspector', c.id, { side: true }) }, 'Events')]);
   }
 }
 function renderPart(c, m, p) {
@@ -224,7 +225,7 @@ const PARTS = {
       const bd = h('div', { class: 'bd' });
       bd.append(h('pre', { class: 'src', html: hl(p.input, p.lang || 'js') + (st === 'input' ? '<span class="caret"></span>' : '') }));
       if (p.output != null) bd.append(h('pre', { class: 'res' + (st === 'err' ? ' bad' : '') }, p.output));
-      if (st === 'ask') bd.append(h('div', { class: 'row' },
+      if (st === 'ask' && !READONLY) bd.append(h('div', { class: 'row' },
         h('button', { class: 'btn pri sm', onclick: () => p._resolve?.(true) }, 'Run this step'),
         h('button', { class: 'btn sm', onclick: () => p._resolve?.(false) }, 'Decline'),
         h('span', { class: 'note' }, p.writes ? 'this step changes your workspace' : 'Ask mode: every step waits for you')));
@@ -275,12 +276,12 @@ const PARTS = {
       h('p', null, p.title),
       p.items && h('ul', null, p.items.map(x => h('li', null, x))),
       p.foot && h('div', { class: 'note' }, p.foot),
-      !done && h('div', { class: 'row' },
+      !done && !READONLY && h('div', { class: 'row' },
         h('button', { class: 'btn pri', onclick: () => p._resolve?.(true) }, p.yes || 'Approve'),
         h('button', { class: 'btn', onclick: () => p._resolve?.(false) }, p.no || 'Decline')));
   },
   form(c, m, p) {
-    const done = p.state !== 'wait';
+    const done = p.state !== 'wait' || READONLY;   // an export shows the answers, never a waiting form
     const el = h('form', { class: 'frm' + (done ? ' done' : '') }, h('div', { class: 'k' }, p.title));
     for (const f of p.fields) {
       const id = `f-${p.id}-${f.k}`, val = p.values[f.k];
@@ -294,25 +295,25 @@ const PARTS = {
         h('input', { type: 'date', id: id + 'b', value: val[1], disabled: done, 'aria-label': 'To', onchange: e => val[1] = e.target.value }))));
       else el.append(h('label', { for: id }, f.label, h('input', { type: 'text', id, value: val, disabled: done, oninput: e => p.values[f.k] = e.target.value })));
     }
-    el.append(done ? h('div', { class: 'note' }, 'Sent ' + p.at) : h('div', { class: 'row' }, h('button', { class: 'btn pri', type: 'submit' }, p.submit || 'Send'), h('span', { class: 'note' }, 'the run is paused until you answer')));
+    el.append(done ? h('div', { class: 'note' }, p.state === 'wait' ? 'Not answered' : 'Sent ' + p.at) : h('div', { class: 'row' }, h('button', { class: 'btn pri', type: 'submit' }, p.submit || 'Send'), h('span', { class: 'note' }, 'the run is paused until you answer')));
     el.addEventListener('submit', e => { e.preventDefault(); if (!done) p._resolve?.(p.values); });
     if (done) $$('.tog', el).forEach(b => b.disabled = true);
     return el;
   },
   choices(c, m, p) {
-    return h('div', { class: 'row' }, p.options.map(o => h('button', { class: 'btn' + (p.picked === o.label ? ' pri' : ''), disabled: p.picked != null || !!c.run, onclick: () => { p.picked = o.label; bump(p); ST.saveMsgSoon(c, m); sendUser(c, o.message || o.label); } }, o.label)));
+    return h('div', { class: 'row' }, p.options.map(o => h('button', { class: 'btn' + (p.picked === o.label ? ' pri' : ''), disabled: p.picked != null || !!c.run || READONLY, title: READONLY ? 'This is an exported copy' : '', onclick: () => { p.picked = o.label; bump(p); ST.saveMsgSoon(c, m); sendUser(c, o.message || o.label); } }, o.label)));
   },
   cites(c, m, p) {
     return h('div', { class: 'srcs' }, h('div', { class: 'note' }, 'Sources · sample pages, not real'), p.list.map((s, i) => h('div', null, h('span', { class: 'n' }, i + 1), h('a', { href: s.url, target: '_blank', rel: 'noopener' }, s.title), ' ', h('span', { class: 'd' }, s.domain))));
   },
   fail(c, m, p) {
     return h('div', { class: 'fail' }, h('b', null, p.title), h('span', null, p.message),
-      p.retry && h('div', { class: 'row' }, h('button', { class: 'btn sm', disabled: !!c.run || !AG.available, onclick: () => regenerate(c, m) }, 'Retry'), h('span', { class: 'note' }, 'a retry runs as a new version of this reply')));
+      p.retry && !READONLY && h('div', { class: 'row' }, h('button', { class: 'btn sm', disabled: !!c.run || !AG.available, onclick: () => regenerate(c, m) }, 'Retry'), h('span', { class: 'note' }, 'a retry runs as a new version of this reply')));
   },
   agents(c, m, p) {
     const el = h('div', { class: 'agents' });
     for (const id of p.ids) {
-      const a = S.objs.get(id); const run = !!a.run;
+      const a = S.objs.get(id); if (!a) continue; const run = !!a.run;
       const row = h('div', { class: 'ag' + (run ? ' run' : ''), title: 'Drag into the dock, or press Open' },
         h('i', { class: 'dot' }), h('b', null, a.title), h('button', { class: 'btn sm', onpointerdown: e => e.stopPropagation(), onclick: () => openTab('chat', a.id, { side: true }) }, 'Open'),
         h('span', { class: 's' }, (run ? 'working · ' : 'done · ') + lastLine(a)));

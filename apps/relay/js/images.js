@@ -246,8 +246,8 @@ function quickLook(id) {
       h('figcaption', null, h('b', null, im.title), ` · ${im.w}×${im.h} · ${fmtBytes(im.bytes)} · ${im.source}`, im.desc && h('div', { class: 'dim' }, cap(im.desc))),
       h('div', { class: 'row' },
         h('button', { class: 'btn pri', onclick: () => { close(); openTab('image', id, { side: true }); } }, 'Open in a tile'),
-        h('button', { class: 'btn', onclick: () => { close(); attachTo(focusedChatId(), id); } }, 'Attach to the chat'),
-        h('button', { class: 'btn', onclick: () => { close(); exportMenuFor(tabFor('image', id), null, sc); } }, 'Export…'),
+        !READONLY && h('button', { class: 'btn', onclick: () => { close(); attachTo(focusedChatId(), id); } }, 'Attach to the chat'),
+        !READONLY && h('button', { class: 'btn', onclick: e => { const r = e.currentTarget.getBoundingClientRect(); close(); exportMenuFor(tabFor('image', id), { x: r.left, y: r.bottom }); } }, 'Export…'),
         h('button', { class: 'btn', onclick: close }, 'Close'))));
   document.body.append(sc); addEventListener('keydown', key); $('.btn', sc).focus();
 }
@@ -278,7 +278,7 @@ VIEWS.image = t => {
   const el = h('div', { class: 'view' },
     h('div', { class: 'bar' }, h('span', { class: 'dim' }, '▣'), h('b', { class: 'ttl' }, im.title), h('span', { class: 'dim' }, `${im.w}×${im.h} · ${fmtBytes(im.bytes)} · ${im.source}${from ? ' · from ' + from.title : ''}`), h('span', { class: 'sp' }),
       seg([['fit', 'Fit'], ['actual', 'Actual size']], 'fit', v => box.classList.toggle('actual', v === 'actual')),
-      h('button', { class: 'btn sm', onclick: () => attachTo(focusedChatId(), im.id) }, 'Attach to the chat')),
+      !READONLY && h('button', { class: 'btn sm', onclick: () => attachTo(focusedChatId(), im.id) }, 'Attach to the chat')),
     h('div', { class: 'sc' }, box, info));
   analyzeImage(im).then(st => {
     info.lastChild.remove();

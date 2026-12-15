@@ -35,6 +35,9 @@ const store = {
 };
 
 /* ---------- state and bus ---------- */
+// true in an exported file (viewer.js, SLOP3-047): a read-only Relay that
+// shows what it carries and changes nothing.
+let READONLY = false;
 const S = { objs: new Map(), tabs: new Map(), tree: null, focus: null, seq: 0, sidebar: store.get('sidebar', innerWidth >= 720), live: new Set(), justDragged: false };
 const uid = p => p + (++S.seq).toString(36);
 const subs = new Map();
@@ -140,6 +143,7 @@ function placeTab(key, target, zone = 'c', index) {
 }
 function focusTile() { return tileById(S.focus) || allTiles()[0]; }
 function openTab(view, ref = null, o = {}) {
+  if (ref && !S.objs.has(ref)) { toast(READONLY ? 'That is not included in this export' : 'That is no longer in the workspace', true); return null; }
   const t = tabFor(view, ref);
   const has = tileOfTab(t.key);
   if (has) { has.active = t.key; S.focus = has.id; renderDock(); return t; }
@@ -177,10 +181,10 @@ function renderDock() {
 function emptyDock() {
   return h('div', { class: 'emptyd' },
     h('b', { style: { color: 'var(--ink)', fontSize: '15px' } }, 'Nothing open'),
-    'Start a chat, or drag a starter or library item here.',
+    READONLY ? 'Open something from the library.' : 'Start a chat, or drag a starter or library item here.',
     h('div', { class: 'row' },
-      h('button', { class: 'btn pri', onclick: () => newChat() }, 'New chat'),
-      h('button', { class: 'btn', onclick: () => openTab('starters') }, 'Starters'),
+      !READONLY && h('button', { class: 'btn pri', onclick: () => newChat() }, 'New chat'),
+      !READONLY && h('button', { class: 'btn', onclick: () => openTab('starters') }, 'Starters'),
       h('button', { class: 'btn', onclick: () => openTab('library') }, 'Library')));
 }
 function renderNode(n) {
@@ -223,12 +227,12 @@ function markFocus() { $$('.tile', dockEl).forEach(el => el.classList.toggle('fo
 function plusItems(n) {
   const real = n.virtual ? focusTile() : n;
   const here = (view, ref) => () => { const t = tabFor(view, ref); if (tileOfTab(t.key)) placeTab(t.key, real, 'c'); else { real.tabs.push(t.key); real.active = t.key; S.focus = real.id; renderDock(); } };
-  const items = [
+  const items = READONLY ? [{ label: 'Library', sub: 'everything in this export', on: here('library') }] : [
     { label: 'New chat', sub: 'an empty transcript', on: () => { const c = mkChat(); here('chat', c.id)(); } },
     { label: 'Starters', sub: 'prompts that show what Relay can do', on: here('starters') },
     { label: 'Library', sub: 'everything made in this session', on: here('library') },
     { label: 'Events', sub: 'raw stream of the focused chat', on: here('inspector') }];
-  const objs = [...S.objs.values()].filter(o => o.type !== 'chat' || !o.parent).slice(-8).reverse();
+  const objs = [...S.objs.values()].filter(o => o.type !== 'chat' || !o.parent).slice(READONLY ? -40 : -8).reverse();
   if (objs.length) items.push('sep', { group: 'Open here' }, ...objs.map(o => ({ label: GLYPH[o.type] + ' ' + o.title, sub: o.type, on: here(o.type, o.id) })));
   return items;
 }
@@ -386,11 +390,11 @@ let sbFilter = '';
 function renderSidebar() {
   const sb = $('#sb'); const keep = $('.sbl', sb)?.scrollTop || 0;
   sb.textContent = '';
-  const f = h('input', { type: 'search', class: 'sbf', id: 'sb-filter', placeholder: 'Filter chats, work and starters', value: sbFilter, 'aria-label': 'Filter the sidebar' });
+  const f = h('input', { type: 'search', class: 'sbf', id: 'sb-filter', placeholder: READONLY ? 'Filter this export' : 'Filter chats, work and starters', value: sbFilter, 'aria-label': 'Filter the sidebar' });
   f.addEventListener('input', () => { sbFilter = f.value; renderSidebarList(); });
-  sb.append(h('div', { class: 'sbtop' },
+  sb.append(...(READONLY ? [] : [h('div', { class: 'sbtop' },
     h('button', { class: 'btn pri', onclick: () => newChat() }, '+ New chat'),
-    h('button', { class: 'btn', onclick: () => openTab('starters', null, { side: true }) }, 'Starters')), f, h('div', { class: 'sbl' }));
+    h('button', { class: 'btn', onclick: () => openTab('starters', null, { side: true }) }, 'Starters'))]), f, h('div', { class: 'sbl' }));
   renderSidebarList(); $('.sbl', sb).scrollTop = keep;
 }
 function renderSidebarList() {
@@ -410,7 +414,7 @@ function renderSidebarList() {
   if (chats.length) { l.append(h('div', { class: 'gl' }, h('span', null, 'Chats'), h('span', null, String(chats.length)))); chats.forEach(c => l.append(item(c, c.parent ? 'subagent of ' + objTitle(S.objs.get(c.parent)) : lastLine(c)))); }
   if (work.length) { l.append(h('div', { class: 'gl' }, h('span', null, 'Your work'), h('span', null, String(work.length)))); work.forEach(o => l.append(item(o, o.type + (o.type === 'artifact' ? ' · v' + o.versions.length : o.type === 'doc' ? ' · rev ' + o.rev : o.type === 'image' ? ' · ' + o.w + '×' + o.h + ' · ' + o.source : o.location === 'tile' ? ' · in a tile' : '')))); }
   const groups = {};
-  STARTERS.filter(s => !s.hidden && hit(s.title + ' ' + s.blurb + ' ' + s.id)).forEach(s => (groups[s.group] ||= []).push(s));
+  if (!READONLY) STARTERS.filter(s => !s.hidden && hit(s.title + ' ' + s.blurb + ' ' + s.id)).forEach(s => (groups[s.group] ||= []).push(s));
   for (const [g, list] of Object.entries(groups)) {
     l.append(h('div', { class: 'gl' }, h('span', null, g)));
     for (const s of list) {
@@ -430,7 +434,9 @@ function lastLine(c) {
 /* ---------- command palette ---------- */
 function openPalette() {
   closeMenu(); $('.scrim')?.remove();
-  const items = [
+  const items = READONLY ? [
+    { g: '▦', label: 'Open library', sub: 'view', on: () => openTab('library', null, { side: true }) },
+    ...[...S.objs.values()].map(o => ({ g: GLYPH[o.type], label: o.title, sub: o.type, on: () => openTab(o.type, o.id, { side: o.type !== 'chat' }) }))] : [
     ...STARTERS.filter(s => !s.hidden).map(s => ({ g: '▸', label: 'Starter: ' + s.title, sub: s.group, on: () => runStarterSomewhere(s.id) })),
     { g: '○', label: 'New chat', sub: 'action', on: () => newChat() },
     { g: '▦', label: 'Open library', sub: 'view', on: () => openTab('library', null, { side: true }) },
@@ -497,4 +503,4 @@ function applyLayout(id) {
   S.focus = allTiles()[0].id;
   renderDock();
 }
-function newChat() { const c = mkChat(); openTab('chat', c.id); setTimeout(() => $('#ta-' + c.id)?.focus(), 30); return c; }
+function newChat() { if (READONLY) return null; const c = mkChat(); openTab('chat', c.id); setTimeout(() => $('#ta-' + c.id)?.focus(), 30); return c; }

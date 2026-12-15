@@ -239,12 +239,118 @@ function exportDialog(filename, data) {
 
 /* what each view can become */
 const job = (what, fn) => async () => { toast('Preparing ' + what + '…'); try { await fn(); } catch (e) { console.error(e); toast('Export failed: ' + (e?.message || e), true); } };
+/* ---------- interactive HTML: a read-only Relay in one file (SLOP3-047) ----------
+ * The file carries Relay's own renderers (core, ui, chat, views, images), then
+ * viewer.js in place of the server-facing files, and the exported objects as
+ * JSON in the database's document shapes. Artifacts run in the same sandboxed
+ * srcdoc frames as in Relay; images are data: URLs. */
+const VIEWER_FILES = ['js/core.js', 'js/ui.js', 'js/chat.js', 'js/views.js', 'js/images.js', 'js/viewer.js'];
+let viewerSrc = null;
+function viewerSources() {
+  return viewerSrc ||= Promise.all(VIEWER_FILES.map(f => fetch(f).then(r => r.ok ? r.text() : Promise.reject(new Error('could not read ' + f + ' (HTTP ' + r.status + ')')))))
+    .catch(e => { viewerSrc = null; throw e; });
+}
+// JSON inside <script type="application/json">: nothing in it may close the
+// element or start an HTML comment, whatever the model wrote.
+const embedJson = v => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+const embedJs = src => src.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
+// Design decision D3: artifacts may load https libraries, as in Relay; nothing
+// in the file can send data (connect-src 'none').
+const EXPORT_CSP = "default-src 'none'; script-src 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob:; frame-src about: data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'";
+const EXPORT_LIMIT = 25e6;
+
+// The closure of what a tile shows (design 6.1).
+async function collectExport(root) {
+  const chats = new Map(), objs = new Map();
+  const addObj = id => { const o = S.objs.get(id); if (o && o.type !== 'chat') objs.set(o.id, o); };
+  const addChat = async id => {
+    const c = S.objs.get(id);
+    if (!c || c.type !== 'chat' || chats.has(id)) return;
+    chats.set(id, c);
+    if (c.persisted && !c.loaded) await ST.loadMsgs(c);
+    for (const m of c.msgs) {
+      (m.images || []).forEach(addObj);
+      for (const b of m.branches) for (const p of b) {
+        if (p.wid) addObj(p.wid);
+        if (p.aid) addObj(p.aid);
+        if (p.did) addObj(p.did);
+        if (p.t === 'images') p.ids.forEach(addObj);
+        if (p.t === 'tool' && p.images) p.images.forEach(addObj);
+        if (p.t === 'agents') for (const k of p.ids) await addChat(k);
+      }
+    }
+  };
+  if (root.view === 'chat') await addChat(root.ref); else addObj(root.ref);
+  return { chats: [...chats.values()], objs: [...objs.values()] };
+}
+async function dataUrlOf(src) {
+  if (!src || src.startsWith('data:')) return src || '';
+  const blob = await (await fetch(src)).blob();
+  return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+}
+// Ask before saving a very large file; resolves 'all', 'noimg' or null.
+function askExportSize(bytes, imageBytes) {
+  return new Promise(res => {
+    const done = v => { sc.remove(); res(v); };
+    const mb = n => (n / 1e6).toFixed(1) + ' MB';
+    const sc = h('div', { class: 'scrim', onpointerdown: e => { if (e.target === sc) done(null); } },
+      h('div', { class: 'lbx', role: 'dialog', 'aria-label': 'A large export', style: { padding: '16px', maxWidth: '420px', background: 'var(--bg)' } },
+        h('p', null, h('b', null, 'This export is ' + mb(bytes) + '.'), ' Images are ' + mb(imageBytes) + ' of it.'),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn pri', onclick: () => done('all') }, 'Save it all'),
+          imageBytes > 0 && h('button', { class: 'btn', onclick: () => done('noimg') }, 'Leave out images'),
+          h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'))));
+    document.body.append(sc);
+  });
+}
+async function exportBundle(root) {
+  const { chats, objs } = await collectExport(root);
+  const code = {};
+  for (const a of objs.filter(o => o.type === 'artifact')) for (let i = 0; i < a.versions.length; i++) code[a.id + '.' + (i + 1)] = await ST.loadCode(a, i);
+  const objBodies = [];
+  let imageBytes = 0;
+  for (const o of objs) {
+    const b = { id: o.id, ...ST.objBody(o) };
+    if (o.type === 'image') { b.src = await dataUrlOf(o.src); imageBytes += b.src.length; }
+    objBodies.push(b);
+  }
+  const root_ = S.objs.get(root.ref);
+  const data = { v: 1, app: 'relay', exportedAt: Date.now(), title: root_?.title || 'Relay', root: { view: root.view, ref: root.ref || null },
+    chats: chats.map(c => ({ id: c.id, ...ST.chatBody(c), msgs: c.msgs.map(m => ST.msgBody(c, m)) })),
+    objs: objBodies, code,
+    models: (AG.limits?.models || []).map(({ provider, id, name }) => ({ provider, id, name })) };
+  let json = embedJson(data);
+  if (json.length > EXPORT_LIMIT) {
+    const pick = await askExportSize(json.length, imageBytes);
+    if (!pick) return null;
+    if (pick === 'noimg') { for (const b of data.objs) if (b.type === 'image') b.src = ''; json = embedJson(data); }
+  }
+  return viewerHtml(data.title, json, await viewerSources());
+}
+function viewerHtml(title, json, sources) {
+  const when = new Date().toLocaleString();
+  const [core, ...rest] = sources.map(embedJs);
+  return '<!DOCTYPE html>\n<html lang="en" data-relay-export="1">\n<he' + 'ad>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+    '<meta http-equiv="Content-Security-Policy" content="' + EXPORT_CSP + '">\n<title>' + esc(title) + ' · Relay export</title>\n<style>' + pageCss().replace(/<\/(style)/gi, '<\\/$1') + '</style>\n</he' + 'ad>\n<body>\n' +
+    '<header id="hd"><button class="ib" id="sbt" title="Show or hide everything in this export (Ctrl+\\)" aria-label="Toggle sidebar">≡</button>' +
+    '<b class="brand">Relay</b><span class="dim hide-n">exported copy</span><span class="sp"></span>' +
+    '<span class="pill" title="Exported ' + esc(when) + '. It shows what was exported and changes nothing.">read-only · ' + esc(when) + '</span>' +
+    '<span class="pill" id="st" style="display:none"><span id="stt"></span></span><button class="btn" id="lay" style="display:none"></button>' +
+    '<button class="btn" id="pk">Search<span class="dim hide-n">&nbsp;⌘K</span></button></header>\n' +
+    '<aside id="sb"></aside>\n<main id="dock"></main>\n<div id="toasts" aria-live="polite"></div>\n' +
+    '<script type="application/json" id="relay-data">' + json + '</script>\n' +
+    '<script>' + core + '</script>\n<script>const STARTERS = RelayCore.STARTERS;</script>\n' +
+    rest.map(src => '<script>' + src + '</script>\n').join('') + '</body>\n</html>\n';
+}
+const exportName = (title, view) => slug(title) + (view === 'chat' ? '' : '-' + view);
+
 const EXPORTS = {
   chat(t) {
     const c = S.objs.get(t.ref), b = slug(c.title);
     return [
       { label: 'Markdown', ext: 'md', sub: 'transcript, tool steps and images', on: job('Markdown', async () => saveFile(b + '.md', await chatMd(c))) },
-      { label: 'HTML', ext: 'html', sub: 'styled snapshot with widgets', on: job('HTML', async () => saveFile(b + '.html', htmlDoc(c.title, (await chatSnapshot(c)).html))) },
+      { label: 'HTML', ext: 'html', sub: 'the chat tile, interactive; everything in it, reasoning and steps included', on: job('HTML', async () => { const html = await exportBundle({ view: 'chat', ref: c.id }); if (html) await saveFile(b + '.html', html); }) },
+      { label: 'HTML, no scripts', ext: 'html', sub: 'a static snapshot, for places that strip scripts', on: job('HTML', async () => saveFile(b + '-static.html', htmlDoc(c.title, (await chatSnapshot(c)).html))) },
       { label: 'PDF', ext: 'pdf', sub: 'A4: text, code, charts and images', on: job('PDF', async () => saveFile(b + '.pdf', await mdToPdf(c.title, await chatMd(c, { raster: true })))) },
       { label: 'Events', ext: 'json', sub: c.events.length + ' raw stream events', on: job('JSON', () => saveFile(b + '-events.json', JSON.stringify(c.events, null, 1))) }];
   },
@@ -252,7 +358,8 @@ const EXPORTS = {
     const d = S.objs.get(t.ref), b = slug(d.title);
     return [
       { label: 'Markdown', ext: 'md', sub: 'the doc as written', on: job('Markdown', () => saveFile(b + '.md', docMarkdown(d))) },
-      { label: 'HTML', ext: 'html', sub: 'styled page', on: job('HTML', async () => saveFile(b + '.html', htmlDoc(d.title, (await docSnapshot(d)).html, true))) },
+      { label: 'HTML', ext: 'html', sub: 'the doc tile, interactive', on: job('HTML', async () => { const html = await exportBundle({ view: 'doc', ref: d.id }); if (html) await saveFile(b + '.html', html); }) },
+      { label: 'HTML, no scripts', ext: 'html', sub: 'a static page', on: job('HTML', async () => saveFile(b + '-static.html', htmlDoc(d.title, (await docSnapshot(d)).html, true))) },
       { label: 'PDF', ext: 'pdf', sub: 'A4 document', on: job('PDF', async () => saveFile(b + '.pdf', await mdToPdf(d.title, docMarkdown(d)))) },
       { label: 'SVG', ext: 'svg', sub: 'the page as one picture', on: job('SVG', async () => saveFile(b + '.svg', snapToSvg(await docSnapshot(d, { width: 720 }), 720))) }];
   },
@@ -262,7 +369,8 @@ const EXPORTS = {
     // an artifact exports as its own HTML (design 7.4, 7.12).
     const code = async () => (await ST.loadCode(a, n - 1)) || '';
     return [
-      { label: 'HTML', ext: 'html', sub: 'the app itself, runs in any browser', on: job('HTML', async () => saveFile(b + '.html', await code())) },
+      { label: 'HTML: the app alone', ext: 'html', sub: 'the app itself, runs in any browser', on: job('HTML', async () => saveFile(b + '.html', await code())) },
+      { label: 'HTML: the tile', ext: 'html', sub: 'every version, with Code and Diff', on: job('HTML', async () => { const html = await exportBundle({ view: 'artifact', ref: a.id }); if (html) await saveFile(slug(a.title) + '-tile.html', html); }) },
       { label: 'Markdown', ext: 'md', sub: 'the note and the source', on: job('Markdown', async () => saveFile(b + '.md', artMd(a, await code()))) },
       { label: 'PDF', ext: 'pdf', sub: 'the note and the source', on: job('PDF', async () => saveFile(b + '.pdf', await mdToPdf(ttl, artMd(a, await code())))) },
       { label: 'Source', ext: 'txt', sub: 'the code as plain text', on: job('text', async () => saveFile(b + '.txt', await code())) }];
@@ -272,7 +380,8 @@ const EXPORTS = {
     if (w.kind === 'chart') L.push({ label: 'SVG', ext: 'svg', sub: 'vector chart', on: job('SVG', async () => saveFile(b + '.svg', await widgetSvg(w))) }, { label: 'PNG', ext: 'png', sub: 'raster at 2×', on: job('PNG', async () => saveFile(b + '.png', dataUrlBytes(await svgToPng(await widgetSvg(w))))) });
     else L.push({ label: 'SVG', ext: 'svg', sub: 'the widget as one picture', on: job('SVG', async () => saveFile(b + '.svg', snapToSvg(await widgetSnapshot(w, { width: 760 }), 760))) });
     L.push(
-      { label: 'HTML', ext: 'html', sub: 'static snapshot with current values', on: job('HTML', async () => saveFile(b + '.html', htmlDoc(w.title, (await widgetSnapshot(w)).html))) },
+      { label: 'HTML', ext: 'html', sub: 'the widget tile, interactive', on: job('HTML', async () => { const html = await exportBundle({ view: 'widget', ref: w.id }); if (html) await saveFile(b + '.html', html); }) },
+      { label: 'HTML, no scripts', ext: 'html', sub: 'static snapshot with current values', on: job('HTML', async () => saveFile(b + '-static.html', htmlDoc(w.title, (await widgetSnapshot(w)).html))) },
       { label: 'Markdown', ext: 'md', sub: 'the data and current values', on: job('Markdown', () => saveFile(b + '.md', `# ${w.title}\n\n${widgetMd(w)}\n`)) },
       { label: 'PDF', ext: 'pdf', sub: 'one page', on: job('PDF', async () => saveFile(b + '.pdf', await mdToPdf(w.title, (w.kind === 'chart' ? `![${w.title}](${await svgToPng(await widgetSvg(w))})\n\n` : '') + widgetMd(w)))) });
     return L;
@@ -280,9 +389,10 @@ const EXPORTS = {
   image(t) {
     const im = S.objs.get(t.ref), mt = mimeOf(im.src), ext = mt.includes('jpeg') ? 'jpg' : mt.split('/')[1] || 'png', b = slug(im.title);
     return [
-      { label: ext.toUpperCase(), ext, sub: 'the original, ' + fmtBytes(im.bytes), on: job(ext.toUpperCase(), () => saveFile(b + '.' + ext, dataUrlBytes(im.src))) },
-      { label: 'PDF', ext: 'pdf', sub: 'one A4 page', on: job('PDF', async () => saveFile(b + '.pdf', await mdToPdf(im.title, `![${im.w} × ${im.h} · ${im.source}](${im.src})\n\n${im.desc ? cap(im.desc) + '.' : ''}`))) },
-      { label: 'SVG', ext: 'svg', sub: 'the image wrapped in SVG', on: job('SVG', () => saveFile(b + '.svg', `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${im.w}" height="${im.h}" viewBox="0 0 ${im.w} ${im.h}"><image width="${im.w}" height="${im.h}" href="${im.src}" xlink:href="${im.src}"/></svg>\n`)) }];
+      { label: 'HTML', ext: 'html', sub: 'the image tile', on: job('HTML', async () => { const html = await exportBundle({ view: 'image', ref: im.id }); if (html) await saveFile(b + '.html', html); }) },
+      { label: ext.toUpperCase(), ext, sub: 'the original, ' + fmtBytes(im.bytes), on: job(ext.toUpperCase(), async () => saveFile(b + '.' + ext, dataUrlBytes(await dataUrlOf(im.src)))) },
+      { label: 'PDF', ext: 'pdf', sub: 'one A4 page', on: job('PDF', async () => saveFile(b + '.pdf', await mdToPdf(im.title, `![${im.w} × ${im.h} · ${im.source}](${await dataUrlOf(im.src)})\n\n${im.desc ? cap(im.desc) + '.' : ''}`))) },
+      { label: 'SVG', ext: 'svg', sub: 'the image wrapped in SVG', on: job('SVG', async () => { const src = await dataUrlOf(im.src); return saveFile(b + '.svg', `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${im.w}" height="${im.h}" viewBox="0 0 ${im.w} ${im.h}"><image width="${im.w}" height="${im.h}" href="${src}" xlink:href="${src}"/></svg>\n`); }) }];
   },
   inspector(t) {
     const c = S.objs.get(t.ref || focusedChatId()); if (!c) return [];
@@ -303,6 +413,9 @@ const EXPORTS = {
   }
 };
 function exportItems(t) { return (EXPORTS[t.view]?.(t) || []).map(x => ({ label: x.label + (x.ext === '…' ? '' : ' · .' + x.ext), sub: x.sub, on: x.on })); }
+// The export menu of one tab at an anchor (an element or {x, y}). The image
+// lightbox's Export… called this before it existed.
+function exportMenuFor(t, anchor) { openMenu(anchor, [{ group: 'Export ' + tabTitle(t) }, ...exportItems(t)]); }
 function tabMenu(t, tile) {
   const items = [{ group: 'Export ' + tabTitle(t) }, ...exportItems(t), 'sep'];
   if (tile && !tile.virtual && tile.tabs.length > 1) items.push({ label: 'Move to a new tile on the right', on: () => placeTab(t.key, tile, 'r') }, { label: 'Move to a new tile below', on: () => placeTab(t.key, tile, 'b') }, { label: 'Close the other tabs here', on: () => tile.tabs.filter(k => k !== t.key).forEach(k => closeTab(k)) });

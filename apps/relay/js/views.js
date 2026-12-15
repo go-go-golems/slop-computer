@@ -130,7 +130,7 @@ VIEWS.widget = t => {
   const body = h('div', { class: 'app' });
   const el = h('div', { class: 'view' },
     h('div', { class: 'bar' }, h('span', { style: { color: 'var(--ui)' } }, '◇'), h('b', { class: 'ttl' }, w.title), h('span', { class: 'dim' }, w.kind + ' · state is shared with the chat'), h('span', { class: 'sp' }),
-      h('button', { class: 'btn sm', onclick: () => closeTab(t.key) }, 'Back to the chat')),
+      !(READONLY && !S.objs.has(w.chat)) && h('button', { class: 'btn sm', onclick: () => closeTab(t.key) }, 'Back to the chat')),
     h('div', { class: 'sc prev' }, body));
   w.location = 'tile'; if (w.part) bump(w.part);
   WIDGETS[w.kind](body, w, 'tile');
