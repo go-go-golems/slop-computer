@@ -648,12 +648,43 @@ That session is fresh, so its first message is seeded with the transcript
 newest branch's key. The "‹ 1/2 ›" control switches which branch is shown; it
 does not switch sessions.
 
-**The cache.** `sessions` keeps open session objects in a Map by key, and
-closes the least recently used when more than six are open (each holds an
-event stream). A session with a run in progress is never closed: closing it
-would leave its tool calls unanswered until `toolTimeout` (rule 5 of the help
-page's troubleshooting). Subagent chats (section 7.7) count against the cap
-only while they run.
+**The cache and the connection budget.** `sessions` keeps open session
+objects in a Map by key. Each open session holds a *streaming request* (the
+runtime's `ChatSession.attach` reads its event stream with `fetch`). That matters
+more than it looks:
+
+- Over HTTP/2 or HTTP/3, streams share one connection, so many open sessions
+  cost little.
+- Over **HTTP/1.1**, each stream holds one of the **six connections per host**
+  a browser allows. When streams hold all six, the run's own requests (the
+  send, the tool results) wait for a connection that never frees, and the run
+  hangs with no error. Phase 4 hit this twice:
+  - a chat with three sessions (two versions and a tier switch) spawned two
+    subagents;
+  - a test started nine chats at once.
+
+So `agent.js` reads the page's protocol once
+(`performance.getEntriesByType('navigation')[0].nextHopProtocol`) and sets a
+budget:
+
+| protocol | chats running at once | subagents at once (per parent) | idle sessions kept |
+|---|---|---|---|
+| `h2`, `h3` | 6 | 2 | 2 |
+| `http/1.1` | 2 | 1 | 0 |
+
+- A chat over the limit waits, with a note in its transcript ("Waiting: 2
+  chats are already running here"), and starts when a slot frees. Stop works
+  while waiting.
+- Subagents run inside their parent's slot.
+- Idle sessions beyond the budget are closed, most recently used kept. This is
+  lossless: `open()` with the same key attaches to the same server
+  conversation, so the next message continues it (`fresh` is false).
+- A session with a run in progress is never closed: closing it would leave its
+  tool calls unanswered until `toolTimeout` (rule 5 of the help page's
+  troubleshooting).
+
+The local test servers (`http://apps.localhost:<port>`) speak HTTP/1.1.
+`apps.slop.f.scapegoat.dev` speaks HTTP/2.
 
 **Routing tool calls.** Tools are registered per session, and every session
 belongs to exactly one chat, so each `execute` closes over the *chat id*, not
@@ -940,8 +971,9 @@ place.
 
 `spawn_subagents({tasks})` creates one **child chat** per task
 (`parent: <chat id>`, same tier and thinking setting, mode inherited), shows an
-`agents` part listing them with their live status, and runs them in parallel:
-each child opens its own session (its own key, since the key holds its chat
+`agents` part listing them with their live status, and runs them in parallel
+(two at a time over HTTP/2, one at a time over HTTP/1.1: see "The cache and the
+connection budget" in 7.1): each child opens its own session (its own key, since the key holds its chat
 id), sends the task's prompt, and runs its own tools. When all have ended, the
 tool returns:
 
@@ -1045,6 +1077,19 @@ are real pixels, useful to try vision without a file at hand.
 right after upload, from `/_blob/<id>` later) and passed as `send(text,
 {images})`. The context lists them with ids (`[attached] i7 harbour.png
 640×420`), so tools can refer to them.
+
+**When the model cannot see images.** `limits().models[]` says, for each tier,
+whether its model reads images (`images: false`). `seesImages(chat)` looks up
+the chat's tier. If its model can't see images, Relay does three things:
+- it sends no blobs;
+- it adds a line to the context saying the model cannot see the attached
+  images and should use `analyze_image` and say so plainly;
+- `analyze_image`, `edit_image` and `render_svg` return text only, with no
+  `imageResult`.
+
+The server would otherwise refuse the message with `images_unavailable`. If the
+tier is unknown, Relay counts it as able to see images and lets the server
+judge.
 
 **Starters** replace scenarios. The Starters tile (and the palette) lists
 prompts grouped as the scenarios were: *Inline widgets*, *Build an
@@ -1221,6 +1266,20 @@ slop policy ls relay
 
 Pushing app code needs a platform admin, which the CLI's login on slop.f is.
 Later versions are `slop push` again; open views reload on the new snapshot.
+
+**What was done (2026-12-14).**
+- Store `relay` created, pushed (rev 2, then rev 4) and mounted at
+  `https://apps.slop.f.scapegoat.dev/relay`.
+- `slop app status relay` reports `broken: ""` and the five capabilities.
+- `sample` is on for `@admin` only. Turning it on for `@member` is the owner's
+  call.
+- The slop.f build (Dec 9) carries every agent-runtime marker Relay uses
+  (`imageResult`, `modelTiers`, `maxCount`, `toolTimeout`, `images_unavailable`).
+- Its tiers have no vision model, so Relay sends pixel statistics instead of
+  pixels (section 7.10).
+- slop.f signs in with OIDC, so the scripted browser tests run against the
+  local `--local` servers, not slop.f. A check on slop.f is done by a person
+  who is signed in.
 
 ## 12. Risks and open questions
 

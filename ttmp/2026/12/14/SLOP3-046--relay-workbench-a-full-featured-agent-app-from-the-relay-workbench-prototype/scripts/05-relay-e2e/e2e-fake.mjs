@@ -173,6 +173,15 @@ try {
   const queued = await frame.evaluate(ids => ids.filter(id => window.__relay.S.objs.get(id).events.some(e => e.type === 'run_queued')).length, par.ids);
   check('runs beyond the connection budget wait, then all finish', parDone && (par.budget.runs >= 3 || queued >= 1), JSON.stringify({ budget: par.budget, queued, parDone }));
 
+  // 9g. exports: PDF through the vendored jsPDF, Markdown of a doc, a chat transcript
+  const ex = await frame.evaluate(async ([id, did]) => {
+    const pdf = await mdToPdf('Spec', docMarkdown(window.__relay.S.objs.get(did)));
+    const bytes = pdf instanceof Blob ? pdf.size : pdf?.byteLength ?? String(pdf).length;
+    const head = pdf instanceof Blob ? await pdf.slice(0, 5).text() : '';
+    return { bytes, head, cdn: !!document.querySelector('script[src*="cdnjs"]'), vendored: !!document.querySelector('script[src="vendor/jspdf.umd.min.js"]'), items: Object.keys(EXPORTS) };
+  }, [cid, did]);
+  check('PDF export uses the vendored jsPDF', ex.bytes > 1000 && ex.vendored && !ex.cdn, JSON.stringify(ex));
+
   // 10. reload: everything comes back from db
   const count = id => ({ objs: [...window.__relay.S.objs.values()].filter(o => o.chat === id).map(o => o.type).sort().join(','), msgs: window.__relay.S.objs.get(id)?.msgs.length || 0 });
   const before = await frame.evaluate(count, cid);
