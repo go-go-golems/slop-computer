@@ -121,6 +121,58 @@ try {
   m = await last();
   check('an unknown id is explained to the model', /no artifact with id/.test(m.parts.at(-1).md || ''), m.parts.at(-1).md);
 
+  // 9b. regenerate: a new version of the reply, in a fresh server conversation
+  const evs = name => frame.evaluate(([id, n]) => window.__relay.S.objs.get(id).events.filter(e => e.type === n).map(e => e.data), [cid, name]);
+  await frame.evaluate(id => { const c = window.__relay.S.objs.get(id); regenerate(c, c.msgs.at(-1)); }, cid);
+  await idle();
+  const vers = await frame.evaluate(id => { const m = window.__relay.S.objs.get(id).msgs.at(-1); return { n: m.branches.length, bi: m.bi, parts: m.branches[m.bi].map(p => p.t).join(',') }; }, cid);
+  check('regenerate adds a version', vers.n === 2 && vers.bi === 1 && /text/.test(vers.parts), JSON.stringify(vers));
+  let sends = await evs('message_send');
+  check('regenerate runs in a fresh session', sends.at(-1).fresh === true && /:b\d+$/.test(sends.at(-1).key) && !sends.at(-1).key.endsWith(':b0'), sends.at(-1).key);
+  check('the fresh session is given the chat so far', (await evs('session_seeded')).length >= 1);
+
+  // 9c. a tier switch starts a new session too
+  await frame.locator('.comp[data-chat="' + cid + '"] .seg button', { hasText: 'Deep' }).first().click();
+  await send('plain text after switching to Deep');
+  await idle();
+  sends = await evs('message_send');
+  check('switching Model opens a new session', sends.at(-1).fresh === true && /:complex:/.test(sends.at(-1).key), sends.at(-1).key);
+  await frame.locator('.comp[data-chat="' + cid + '"] .seg button', { hasText: 'Balanced' }).first().click();
+
+  // 9d. subagents: child chats run in parallel and their answers come back
+  await send('/tool spawn_subagents {"tasks":[{"title":"Alpha","prompt":"say alpha"},{"title":"Beta","prompt":"say beta"}]}');
+  await idle(40000);
+  m = await last();
+  const kids = await frame.evaluate(id => [...window.__relay.S.objs.values()].filter(o => o.type === 'chat' && o.parent === id).map(k => ({ t: k.title, s: k.msgs.at(-1)?.status })), cid);
+  check('spawn_subagents runs two child chats', kids.length === 2 && kids.every(k => k.s === 'done'), JSON.stringify(kids));
+  check('the answers come back to the parent', /Alpha/.test(m.parts[0].output || '') && /Beta/.test(m.parts[0].output || ''), (m.parts[0].output || '').slice(0, 120).replace(/\n/g, ' | '));
+  check('the transcript shows an agents card', m.parts.some(p => p.t === 'agents'));
+  await page.screenshot({ path: shots + '/07-subagents.png' });
+
+  // 9e. images: a sample image, analyze, edit
+  const iid = await frame.evaluate(id => { const im = sampleImage('poster', id); ST.saveObj(im); ST.uploadImage(im); return im.id; }, cid);
+  await send('/tool analyze_image {"id":"' + iid + '"}');
+  await idle();
+  m = await last();
+  check('analyze_image reads the pixels', m.parts[0].state === 'ok' && /brightness|mean|colou?r/i.test(m.parts[0].output || ''), (m.parts[0].output || '').split('\n').slice(0, 3).join(' | '));
+  await send('/tool edit_image {"id":"' + iid + '","op":"posterize","arg":"3"}');
+  await idle();
+  m = await last();
+  check('edit_image makes a new image', m.parts[0].state === 'ok' && m.parts.some(p => p.t === 'images'), m.parts[0].output);
+  await send('/tool render_svg {"title":"dot.png","svg":"<svg viewBox=\\"0 0 40 40\\"><circle cx=\\"20\\" cy=\\"20\\" r=\\"15\\" fill=\\"teal\\"/></svg>","width":200}');
+  await idle();
+  m = await last();
+  check('render_svg rasterizes', m.parts[0].state === 'ok' && /200x200/.test(m.parts[0].output || ''), m.parts[0].output);
+  const up = await frame.waitForFunction(id => [...window.__relay.S.objs.values()].filter(o => o.type === 'image' && o.chat === id).every(i => i.asset), cid, { timeout: 15000 }).then(() => true, () => false);
+  check('images are uploaded as assets', up);
+  await page.screenshot({ path: shots + '/08-images.png' });
+
+  // 9f. more chats than the connection allows: the extra one waits, all finish
+  const par = await frame.evaluate(() => { const ids = [0, 1, 2].map(i => { const c = newChat(); c.title = 'parallel ' + i; sendUser(c, '/sleep 1500 parallel ' + i); return c.id; }); return { ids, budget: window.__relay.AG.budget }; });
+  const parDone = await frame.waitForFunction(ids => ids.every(id => { const c = window.__relay.S.objs.get(id); return !c.run && c.msgs.at(-1)?.role === 'agent' && c.msgs.at(-1).status === 'done'; }), par.ids, { timeout: 30000 }).then(() => true, () => false);
+  const queued = await frame.evaluate(ids => ids.filter(id => window.__relay.S.objs.get(id).events.some(e => e.type === 'run_queued')).length, par.ids);
+  check('runs beyond the connection budget wait, then all finish', parDone && (par.budget.runs >= 3 || queued >= 1), JSON.stringify({ budget: par.budget, queued, parDone }));
+
   // 10. reload: everything comes back from db
   const count = id => ({ objs: [...window.__relay.S.objs.values()].filter(o => o.chat === id).map(o => o.type).sort().join(','), msgs: window.__relay.S.objs.get(id)?.msgs.length || 0 });
   const before = await frame.evaluate(count, cid);
@@ -128,6 +180,8 @@ try {
   await page.reload();
   frame = await appFrame(page);
   await ready();
+  // messages load when a chat's view first renders: bring the test chat to the front
+  await frame.evaluate(id => openTab('chat', id), cid);
   await frame.waitForFunction(id => { const c = window.__relay.S.objs.get(id); return c && c.loaded && c.msgs.length; }, cid, { timeout: 15000 }).catch(() => {});
   const after = await frame.evaluate(count, cid);
   check('reload restores the objects', before.objs === after.objs, before.objs + ' → ' + after.objs);

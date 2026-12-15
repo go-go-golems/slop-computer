@@ -1,9 +1,35 @@
 /* ---------- the model: agent sessions and runs (design 6, 7.1, 7.2, 7.8, 7.11) ---------- */
-const AG = { agent: null, limits: null, available: false, reason: 'Connecting to the model…', sessions: new Map(), runs: new Map(), MAX_OPEN: 6 };
+const AG = { agent: null, limits: null, available: false, reason: 'Connecting to the model…', sessions: new Map(), runs: new Map(), MAX_IDLE: 2, budget: { proto: '', runs: 2, kids: 1, idle: 0 } };
 const RC = RelayCore;
 
+// Streams per connection: over HTTP/2 or 3 many streams share one connection; over
+// HTTP/1.1 each open session holds one of the six connections the browser
+// allows per host, and a run whose requests find none free hangs. So on HTTP/1.1
+// run fewer chats at once and keep no idle sessions (see trimSessions).
+function connectionBudget() {
+  const proto = performance.getEntriesByType('navigation')[0]?.nextHopProtocol || '';
+  const multiplexed = /^h[23]/.test(proto);
+  return { proto, runs: multiplexed ? 6 : 2, kids: multiplexed ? 2 : 1, idle: multiplexed ? 2 : 0 };
+}
+// A slot for a top-level run; subagents run inside their parent's slot.
+const slotWaiters = [];
+function runningTop() { return [...AG.runs.values()].filter(r => !r.c.parent && r.slot).length; }
+function acquireSlot(run) {
+  if (run.c.parent || runningTop() < AG.budget.runs) { run.slot = true; return Promise.resolve(true); }
+  return new Promise(res => {
+    const w = { run, res };
+    slotWaiters.push(w);
+    run.ctl.signal.addEventListener('abort', () => { const i = slotWaiters.indexOf(w); if (i >= 0) slotWaiters.splice(i, 1); res(false); }, { once: true });
+  });
+}
+function releaseSlot(run) {
+  if (!run.slot) return;
+  run.slot = false;
+  while (slotWaiters.length && runningTop() < AG.budget.runs) { const w = slotWaiters.shift(); w.run.slot = true; w.res(true); }
+}
 async function initAgent(agent) {
   AG.agent = agent;
+  AG.budget = connectionBudget(); AG.MAX_IDLE = AG.budget.idle;
   if (!agent) { AG.available = false; AG.reason = 'The model is not available for you here (the app has no agent access for this account).'; renderModelStatus(); return; }
   await refreshLimits();
 }
@@ -65,15 +91,23 @@ async function sessionFor(c) {
     maxRounds: 30, toolTimeout: 30 * 60000, tools: toolsFor(c.id, !!c.parent),
   });
   AG.sessions.set(key, { s, chat: c.id, last: Date.now() });
-  trimSessions();
+  trimSessions(key);
   return { s, fresh: s.fresh };
 }
-// Each open session holds an event stream: close the least recently used,
-// never one whose chat is running.
-function trimSessions() {
-  if (AG.sessions.size <= AG.MAX_OPEN) return;
-  const idle = [...AG.sessions.entries()].filter(([, v]) => !AG.runs.has(v.chat)).sort((a, b) => a[1].last - b[1].last);
-  while (AG.sessions.size > AG.MAX_OPEN && idle.length) { const [k, v] = idle.shift(); try { v.s.close(); } catch {} AG.sessions.delete(k); }
+// Each open session holds a streaming request. On an HTTP/1.1 origin the browser
+// allows six connections per host, and streams that hold them all leave no room
+// for the requests a run needs, so the run hangs. Closing costs nothing: open()
+// with the same key attaches to the same conversation. Keep the sessions of
+// running runs and at most MAX_IDLE others, the most recently used.
+function closeSession(key) {
+  const v = AG.sessions.get(key); if (!v) return;
+  try { v.s.close(); } catch {}
+  AG.sessions.delete(key);
+}
+function trimSessions(keep) {
+  const busy = new Set([...AG.runs.values()].map(r => r.session).filter(Boolean));
+  const idle = [...AG.sessions.entries()].filter(([k, v]) => k !== keep && !busy.has(v.s)).sort((a, b) => b[1].last - a[1].last);
+  for (const [k] of idle.slice(AG.MAX_IDLE)) closeSession(k);
 }
 addEventListener('pagehide', () => { for (const v of AG.sessions.values()) try { v.s.close(); } catch {} });
 
@@ -217,6 +251,15 @@ async function startRun(c, o) {
   touch(c.id); updateStatus();
   let off = null;
   try {
+    if (!c.parent && runningTop() >= AG.budget.runs) {
+      const note = { t: 'note', text: 'Waiting: ' + AG.budget.runs + ' chats are already running here (this connection allows no more at once).', v: 1, _c: c.id, id: uid('p') };
+      run.parts.push(note);
+      logEv(c, m, 'run_queued', { running: runningTop(), protocol: AG.budget.proto }, 'meta', 'waiting for a free slot');
+      touch(c.id);
+      const ok = await acquireSlot(run);
+      run.parts.splice(run.parts.indexOf(note), 1); touch(c.id);
+      if (!ok) throw Object.assign(new Error('stopped'), { code: 'cancelled' });
+    } else await acquireSlot(run);
     const { s, fresh } = await sessionFor(c);
     run.session = s;
     off = s.on(ev => run.onEvent(ev));
@@ -259,6 +302,7 @@ const ERR_TEXT = {
 function finishRun(c, run) {
   const m = run.m;
   run.done = true;
+  releaseSlot(run);
   for (const f of [...run.waits]) f();
   const e = run.error;
   let status = 'done';

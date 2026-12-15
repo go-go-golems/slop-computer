@@ -219,12 +219,18 @@ const TOOLS = {
     const offs = kids.map(k => on('obj:' + k.id, () => bump(p)));
     const stopKids = () => kids.forEach(k => stopChat(k));
     ctx.signal.addEventListener('abort', stopKids, { once: true });
+    // a few at a time: each running child holds an event stream (see connectionBudget)
+    const one = async j => {
+      const k = kids[j];
+      if (ctx.signal.aborted) return;
+      const um = { id: uid('m'), n: 0, role: 'user', branches: [[{ t: 'text', md: String(tasks[j].prompt || ''), v: 1 }]], bi: 0, status: 'done', created: Date.now() };
+      k.msgs.push(um); ST.saveMsg(k, um);
+      await startRun(k, { prompt: String(tasks[j].prompt || '') });
+      closeSession(RelayCore.sessionKey(k.id, k.model, k.thinking, k.branch || 0));
+    };
     try {
-      await Promise.all(kids.map((k, j) => {
-        const um = { id: uid('m'), n: 0, role: 'user', branches: [[{ t: 'text', md: String(tasks[j].prompt || ''), v: 1 }]], bi: 0, status: 'done', created: Date.now() };
-        k.msgs.push(um); ST.saveMsg(k, um);
-        return startRun(k, { prompt: String(tasks[j].prompt || '') });
-      }));
+      let next = 0;
+      await Promise.all(Array.from({ length: Math.min(AG.budget.kids, kids.length) }, async () => { while (next < kids.length) await one(next++); }));
     } finally { offs.forEach(f => f()); ctx.signal.removeEventListener('abort', stopKids); bump(p); }
     const answers = kids.map(k => { const m = k.msgs[k.msgs.length - 1]; return { title: k.title, chat: k.id, status: m.status, answer: RelayCore.cut(partsText(m) || (curParts(m).find(x => x.t === 'fail')?.message ?? ''), 6000) }; });
     logEv(parent, run.m, 'subagents_finished', { ids: kids.map(k => k.id) }, 'tool', 'all subagents done');

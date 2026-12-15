@@ -20,6 +20,7 @@ try {
   const answer = setInterval(() => frame.evaluate(() => {
     for (const c of window.__relay.S.objs.values()) if (c.type === 'chat') for (const m of c.msgs) for (const p of m.branches[m.bi]) {
       if ((p.t === 'form' || p.t === 'confirm') && p.state === 'wait' && p._resolve) p._resolve(p.t === 'form' ? p.values : true);
+      if (p.t === 'tool' && p.state === 'ask' && p._resolve) p._resolve(true);   // Ask mode: approve every step
     }
   }).catch(() => {}), 2000);
   const done = await frame.waitForFunction(cids => cids.every(id => { const c = window.__relay.S.objs.get(id); return c && !c.run && c.msgs.length >= 2 && c.msgs.at(-1).status !== 'streaming'; }), chats.map(c => c.cid), { timeout: 15 * 60000, polling: 2000 }).then(() => true, () => false);
