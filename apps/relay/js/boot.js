@@ -61,7 +61,7 @@ async function boot() {
   // pasted into an open Relay reloads into it
   addEventListener('hashchange', () => {
     const l = RelayCore.parseShareHash(location.hash);
-    if (l && !SHARE.settingHash && (!SHARED || SHARED.share.id !== l.id)) location.reload();
+    if (l && !SHARE.settingHash && l.id !== OPENING) location.reload();
     SHARE.settingHash = false;
   });
   const link = RelayCore.parseShareHash(location.hash);

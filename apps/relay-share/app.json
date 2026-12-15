@@ -1,0 +1,15 @@
+{
+  "title": "Relay shares",
+  "type": "relay-share",
+  "page": "index.html",
+  "actor": "actor.js",
+  "capabilities": {
+    "db": {
+      "rules": [
+        { "path": "guests", "read": "self", "write": "self" }
+      ]
+    },
+    "user": { "scopes": ["profile", "email"] },
+    "downloads": true
+  }
+}

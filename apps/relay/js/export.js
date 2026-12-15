@@ -244,7 +244,7 @@ const job = (what, fn) => async () => { toast('Preparing ' + what + '…'); try 
  * viewer.js in place of the server-facing files, and the exported objects as
  * JSON in the database's document shapes. Artifacts run in the same sandboxed
  * srcdoc frames as in Relay; images are data: URLs. */
-const VIEWER_FILES = ['js/core.js', 'js/ui.js', 'js/chat.js', 'js/views.js', 'js/images.js', 'js/viewer.js'];
+const VIEWER_FILES = ['js/core.js', 'js/ui.js', 'js/chat.js', 'js/views.js', 'js/images.js', 'js/standins.js', 'js/viewer.js'];
 let viewerSrc = null;
 function viewerSources() {
   return viewerSrc ||= Promise.all(VIEWER_FILES.map(f => fetch(f).then(r => r.ok ? r.text() : Promise.reject(new Error('could not read ' + f + ' (HTTP ' + r.status + ')')))))
