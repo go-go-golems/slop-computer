@@ -126,9 +126,9 @@ const TOOLS = {
     if (!code.trim()) throw forModel('code is empty');
     const env = await workspaceSnapshot();
     const r = await runInWorker(code, env, ctx.signal);
-    const out = (r.logs.length ? r.logs.join('\n') + '\n' : '') + (r.ok ? (r.value === undefined ? '(no value returned)' : RelayCore.cut(typeof r.value === 'string' ? r.value : RelayCore.toYAML(r.value), 9000)) : 'Error: ' + r.error);
-    if (!r.ok) throw forModel(out);
-    return { output: out };
+    const logs = r.logs.length ? r.logs.join('\n') + '\n' : '';
+    if (!r.ok) throw forModel(r.error + (logs ? '\nconsole output before it:\n' + logs : ''));
+    return { output: logs + (r.value === undefined ? '(no value returned)' : RelayCore.cut(typeof r.value === 'string' ? r.value : RelayCore.toYAML(r.value), 9000)) };
   },
 
   async ask_user(run, input, ctx) {
@@ -246,7 +246,8 @@ async function workspaceSnapshot() {
 const WORKER_PRELUDE = `
 'use strict';
 const block = name => function () { throw new Error(name + ' is not available in run_js'); };
-self.fetch = block('fetch'); self.XMLHttpRequest = block('XMLHttpRequest'); self.WebSocket = block('WebSocket'); self.importScripts = block('importScripts'); self.EventSource = block('EventSource');
+self.fetch = () => Promise.reject(new Error('fetch is not available in run_js (no network)'));
+self.XMLHttpRequest = block('XMLHttpRequest'); self.WebSocket = block('WebSocket'); self.importScripts = block('importScripts'); self.EventSource = block('EventSource');
 onmessage = async (e) => {
   const { code, env: data } = e.data;
   const logs = [];
@@ -263,7 +264,11 @@ onmessage = async (e) => {
     const value = await fn(env, console);
     let v = value; try { v = JSON.parse(JSON.stringify(value)); } catch { v = String(value); }
     postMessage({ ok: true, value: v, logs: logs.slice(0, 200) });
-  } catch (err) { postMessage({ ok: false, error: String(err && err.stack ? String(err.stack).split('\\n').slice(0, 3).join('\\n') : err), logs: logs.slice(0, 200) }); }
+  } catch (err) {
+    // name: message, plus the line in the model's code when the stack has one
+    const at = String(err && err.stack || '').match(/<anonymous>:(\\d+):(\\d+)/);
+    postMessage({ ok: false, error: String(err && err.name ? err.name + ': ' + err.message : err) + (at ? ' (line ' + (at[1] - 2) + ')' : ''), logs: logs.slice(0, 200) });
+  }
 };`;
 let workerUrl = null;
 function runInWorker(code, env, signal, ms = 10000) {

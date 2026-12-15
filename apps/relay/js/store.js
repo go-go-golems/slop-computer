@@ -103,7 +103,8 @@ const ST = {
       this.db.collection(this.path('chats')).orderBy('updated', 'desc').limit(200).get(),
       this.db.collection(this.path('objs')).limit(1000).get(),
     ]);
-    return { workspace: ws.exists ? ws.data() : null, chats: chats.docs.map(d => ({ id: d.id, ...d.data() })), objs: objs.docs.map(d => ({ id: d.id, ...d.data() })) };
+    // snapshots are frozen: clone before the page edits anything
+    return structuredClone({ workspace: ws.exists ? ws.data() : null, chats: chats.docs.map(d => ({ id: d.id, ...d.data() })), objs: objs.docs.map(d => ({ id: d.id, ...d.data() })) });
   },
   async loadMsgs(c) {
     if (!this.ok || c.loaded) return;
