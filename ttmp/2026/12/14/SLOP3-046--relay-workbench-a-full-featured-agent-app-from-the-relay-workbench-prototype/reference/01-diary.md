@@ -424,3 +424,143 @@ a reskinned mock.
 - App manifest: capabilities `db {}`, `user {}`, `agent {}`, `assets {}`,
   `downloads true`; page `index.html`; scripts in order core, ui, chat, views,
   images, export, store, agent, tools, boot.
+
+## Step 4: Phases 6 to 9, real model runs, the connection budget, the deploy
+
+This step ran Relay against a real model. On the local pi server, the default
+tier is lunaroute/deepseek-4.1-flash. It also extended the fake-engine test to
+regenerate, tier switches, subagents, images, a run queue and PDF export:
+34/34. Relay is deployed on slop.f.
+
+The main finding is a hang that only shows over HTTP/1.1. Every open agent
+session holds a streaming request, and a browser allows six connections per
+host. Relay now reads the page's protocol and budgets runs, subagents and idle
+sessions to fit.
+
+Commits: 8814095f, 34ef0817, de6c14f6.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1.
+
+**Assistant interpretation:** finish the phases, run it for real, deploy to
+the slop.f site.
+
+**Inferred user intent:** a working app on their own server, not just green
+tests.
+
+### What I did
+
+- Real-model batch 1 on the pi server: starters widgets, artifact, doc, three
+  chats in parallel, run by `scripts/05-relay-e2e/e2e-real.mjs`.
+- Phase 6:
+  - `seesImages(chat)` reads `limits().models[].images` for the chat's tier;
+  - when the model can't see images, Relay sends no blobs, adds a line to the
+    context, and image tools return text only.
+- Extended `e2e-fake.mjs`:
+  - regenerate (a second version, on a fresh `…:b1` session, seeded);
+  - Model switch (new `…:complex:…` session);
+  - two subagents;
+  - analyze/edit/render images, and their assets;
+  - three chats at once;
+  - PDF export.
+- Found and fixed the connection hang (see What didn't work):
+  - `connectionBudget()`;
+  - a slot queue for top-level runs, with a waiting note;
+  - `trimSessions` keeps only running sessions plus the idle budget;
+  - subagents capped per parent, and a child's session closed when it ends.
+- Deployed to slop.f:
+  - `SLOP_SERVER=local slop store new relay`;
+  - `slop push apps/relay --store relay` (rev 2, then rev 4);
+  - `slop mount set apps.slop.f.scapegoat.dev /relay relay`;
+  - `slop policy set relay sample @admin on`.
+- README for the app; the design guide updated: 7.1 connection budget, 7.7,
+  7.10 images when a model cannot see them, 11 the deploy as done.
+
+### Why
+
+- Closing an idle session is lossless (`open()` with the same key re-attaches
+  to the server conversation), so the budget costs only a re-attach.
+- A queue with a visible note is better than a silent hang or a refusal.
+
+### What worked
+
+- Batch 1, real model, every tool call `ok`, no page errors:
+  - widgets: 46 s, three `show_widget` and `offer_choices`;
+  - artifact: 661 s. The model wrote a 433-line mortgage app, v2 via
+    `update_artifact`, and checked the payment with `run_js`. 34k characters of
+    reasoning; deepseek is slow at high reasoning.
+  - doc: 521 s, `create_doc` and nine `write_doc_section` calls, a 9-section
+    spec at rev 10.
+- The artifact runs in its sandboxed frame with a chart, sliders and
+  tooltips (screenshot `view-artifact.png`).
+- Fake e2e: 34/34.
+- slop.f: `slop app status relay` reports `broken: ""` and five capabilities;
+  `https://apps.slop.f.scapegoat.dev/relay` returns 200 over HTTP/2.
+
+### What didn't work
+
+- The extended fake e2e timed out in subagents: `TimeoutError:
+  frame.waitForFunction: Timeout 40000ms exceeded`. The same spawn in a fresh
+  chat worked, with one or two children.
+  - The difference: the test chat already had three open sessions (b0, b1,
+    b1-complex). Add two children's streams and the page's own requests had no
+    connection left.
+  - `web/runtime/src/agent.ts` attaches each session with `ChatSession.attach`,
+    a streaming fetch.
+- Real-model batch 2 (9 starters at once) stalled with no tool call after
+  start, for the same reason: nine streams on `http://apps.localhost`, which is
+  HTTP/1.1. I stopped it (TaskStop) and reran it after the fix, two chats at a
+  time.
+- After the fix, the reload check failed: `reload restores the messages · 32 →
+  0`. This was a test artifact. The three queue-test chats took the front, and
+  messages load lazily when a chat's view renders. The test now opens its chat
+  after the reload.
+- The Chrome extension was not connected, and slop.f uses OIDC, so no
+  scripted browser check ran on slop.f itself.
+
+### What I learned
+
+- `performance.getEntriesByType('navigation')[0].nextHopProtocol` in the app's
+  frame: `http/1.1` on the local servers. slop.f's apps host answers HTTP/2
+  (`curl -w %{http_version}` → 2).
+- The slop.f binary is from Dec 9 and has no vcs stamp. Its strings carry
+  every runtime marker Relay uses, the same as the current build.
+
+### What was tricky to build
+
+- Keeping the parent from deadlocking on its children. Subagents run inside
+  the parent's slot rather than taking slots. Otherwise two parents waiting on
+  children would hold both slots forever.
+
+### What warrants a second pair of eyes
+
+- `acquireSlot` / `releaseSlot` in `agent.js`: a run that throws before
+  `finishRun` would hold its slot. `startRun`'s `finally` always calls
+  `finishRun`, which releases it.
+- Budget numbers (2 runs, 1 child, 0 idle on HTTP/1.1) leave room for the
+  page's other requests. They are not derived from a measurement of how many
+  the runtime itself holds.
+
+### What should be done in the future
+
+- A signed-in person checks slop.f once: a starter and a reload.
+- Decide whether members get `sample` on slop.f.
+- (Correction, after the user pointed it out.) An earlier note here said
+  slop.f had no vision tier. That was wrong. `limits()` on the pi server
+  reports `images: true` for glm-5.3-flash, deepseek-4.1-flash and gpt-6-astra
+  (`scripts/01-event-probe/fixtures/pi.json`). So `seesImages` is true and
+  images go as pixels. The fallback is for other servers.
+
+### Code review instructions
+
+- `apps/relay/js/agent.js`: `connectionBudget`, `acquireSlot`,
+  `trimSessions`, `startRun`.
+- `apps/relay/js/tools.js`: `spawn_subagents`.
+- Validate: `e2e-fake.mjs 18361` → 34/34; `e2e-real.mjs 18362 <dir>
+  widgets,artifact,doc`.
+
+### Technical details
+
+- Batch 1 tokens (in/out): widgets 11,517/1,198; artifact 60,413/23,558; doc
+  77,468/12,156.

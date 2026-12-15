@@ -1275,8 +1275,9 @@ Later versions are `slop push` again; open views reload on the new snapshot.
   call.
 - The slop.f build (Dec 9) carries every agent-runtime marker Relay uses
   (`imageResult`, `modelTiers`, `maxCount`, `toolTimeout`, `images_unavailable`).
-- Its tiers have no vision model, so Relay sends pixel statistics instead of
-  pixels (section 7.10).
+- `limits()` reports `images: true` for all three tiers (glm-5.3-flash,
+  deepseek-4.1-flash, gpt-6-astra), so images go to the model as pixels. The
+  fallback in section 7.10 is for servers whose models can't.
 - slop.f signs in with OIDC, so the scripted browser tests run against the
   local `--local` servers, not slop.f. A check on slop.f is done by a person
   who is signed in.
