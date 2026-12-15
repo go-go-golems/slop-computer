@@ -92,7 +92,13 @@ VIEWS.chat = t => {
   const bar = h('div', { class: 'bar' }, ttl, cnt, h('span', { class: 'sp' }), ...(READONLY ? [] : [
     h('button', { class: 'btn sm', title: 'Raw stream events for this chat', onclick: () => openTab('inspector', c.id, { side: true, from: t.key }) }, '≡ Events'),
     h('button', { class: 'btn sm', title: 'Send a starter prompt here', onclick: e => openMenu(e.currentTarget, STARTERS.filter(s => !s.hidden).map(s => ({ label: s.title, sub: s.group, on: () => runStarter(c, s.id) }))) }, '▸ Starters ▾'),
-    h('button', { class: 'btn sm', title: 'Remove every message of this chat (the model also forgets: a new conversation starts)', onclick: () => clearChat(c) }, 'Clear')]));
+    h('button', { class: 'btn sm', title: 'Remove every message of this chat (the model also forgets: a new conversation starts)', onclick: () => clearChat(c) }, 'Clear'),
+    h('button', { class: 'btn sm shb', onclick: () => openShareDialog(t) })]));
+  // the Share button follows whether this chat is shared (share.js emits 'shares')
+  const shb = $('.shb', bar);
+  const shareBtn = () => { if (!shb) return; const on_ = !!shareOf(c.id); shb.hidden = !shareable(t); shb.classList.toggle('pri', on_); shb.textContent = on_ ? '⤴ Shared' : '⤴ Share'; shb.title = on_ ? 'Shared: manage who can open it' : 'Share this chat by link'; };
+  shareBtn();
+  const offShare = on('shares', shareBtn);
   const log = h('div', { class: 'log sc' }), col = h('div', { class: 'col' });
   log.append(col);
   const comp = READONLY ? { el: null, sync() {} } : composer(c);   // an export has no composer
@@ -132,7 +138,7 @@ VIEWS.chat = t => {
   const offm = on('model', () => comp.sync());
   if (!c.loaded && c.persisted) { ST.loadMsgs(c).catch(e => toast('Could not load ' + c.title + ': ' + (e.code || e.message), true)); }
   sync();
-  return { el, destroy: () => { off(); offm(); }, shown: () => { if (stick) log.scrollTop = log.scrollHeight; } };
+  return { el, destroy: () => { off(); offm(); offShare(); }, shown: () => { if (stick) log.scrollTop = log.scrollHeight; } };
 };
 function emptyState(c) {
   if (READONLY) return h('div', { class: 'empty' }, h('p', { class: 'dim' }, 'This chat was empty.'));
@@ -193,8 +199,9 @@ function renderMsg(c, m, n) {
   }
 }
 function renderPart(c, m, p) {
-  const R = PARTS[p.t]; if (!R) return h('div', { class: 'note' }, '[' + p.t + ']');
-  return R(c, m, p);
+  const R = Object.hasOwn(PARTS, p.t) ? PARTS[p.t] : null; if (!R) return h('div', { class: 'note' }, '[' + p.t + ']');
+  try { return R(c, m, p); }
+  catch (e) { console.warn('could not draw a part', p.t, e); return h('div', { class: 'note' }, '[a ' + p.t + ' part that could not be drawn]'); }
 }
 const PARTS = {
   text(c, m, p) {
@@ -301,10 +308,10 @@ const PARTS = {
     return el;
   },
   choices(c, m, p) {
-    return h('div', { class: 'row' }, p.options.map(o => h('button', { class: 'btn' + (p.picked === o.label ? ' pri' : ''), disabled: p.picked != null || !!c.run || READONLY, title: READONLY ? 'This is an exported copy' : '', onclick: () => { p.picked = o.label; bump(p); ST.saveMsgSoon(c, m); sendUser(c, o.message || o.label); } }, o.label)));
+    return h('div', { class: 'row' }, p.options.map(o => h('button', { class: 'btn' + (p.picked === o.label ? ' pri' : ''), disabled: p.picked != null || !!c.run || READONLY, title: READONLY ? 'This is a read-only copy' : '', onclick: () => { p.picked = o.label; bump(p); ST.saveMsgSoon(c, m); sendUser(c, o.message || o.label); } }, o.label)));
   },
   cites(c, m, p) {
-    return h('div', { class: 'srcs' }, h('div', { class: 'note' }, 'Sources · sample pages, not real'), p.list.map((s, i) => h('div', null, h('span', { class: 'n' }, i + 1), h('a', { href: s.url, target: '_blank', rel: 'noopener' }, s.title), ' ', h('span', { class: 'd' }, s.domain))));
+    return h('div', { class: 'srcs' }, h('div', { class: 'note' }, 'Sources · sample pages, not real'), p.list.map((s, i) => h('div', null, h('span', { class: 'n' }, i + 1), h('a', { href: RelayCore.safeUrl(s.url) || null, target: '_blank', rel: 'noopener noreferrer' }, s.title), ' ', h('span', { class: 'd' }, s.domain))));
   },
   fail(c, m, p) {
     return h('div', { class: 'fail' }, h('b', null, p.title), h('span', null, p.message),

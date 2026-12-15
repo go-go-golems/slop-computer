@@ -300,7 +300,12 @@ function askExportSize(bytes, imageBytes) {
     document.body.append(sc);
   });
 }
-async function exportBundle(root) {
+// The bundle of what a tab shows, in the database's shapes: an export
+// file's data, and a share's snapshot (SLOP3-048). images: 'inline' makes
+// every image a data: URL (a file must stand alone); 'assets' keeps an
+// uploaded image as its /_blob/ address (a share opens on this store's
+// origin, where that address works) and inlines only small unsaved ones.
+async function bundleData(root, { images = 'inline' } = {}) {
   const { chats, objs } = await collectExport(root);
   const code = {};
   for (const a of objs.filter(o => o.type === 'artifact')) for (let i = 0; i < a.versions.length; i++) code[a.id + '.' + (i + 1)] = await ST.loadCode(a, i);
@@ -308,7 +313,12 @@ async function exportBundle(root) {
   let imageBytes = 0;
   for (const o of objs) {
     const b = { id: o.id, ...ST.objBody(o) };
-    if (o.type === 'image') { b.src = await dataUrlOf(o.src); imageBytes += b.src.length; }
+    if (o.type === 'image') {
+      if (images === 'assets' && o.asset) b.src = '/_blob/' + o.asset;
+      else if (images === 'assets' && !String(o.src || '').startsWith('data:image/')) b.src = /^\/_blob\//.test(o.src || '') ? o.src : '';
+      else { b.src = await dataUrlOf(o.src).catch(() => ''); if (images === 'assets' && b.src.length > 300e3) b.src = ''; }
+      imageBytes += b.src.length;
+    }
     objBodies.push(b);
   }
   const root_ = S.objs.get(root.ref);
@@ -316,6 +326,10 @@ async function exportBundle(root) {
     chats: chats.map(c => ({ id: c.id, ...ST.chatBody(c), msgs: c.msgs.map(m => ST.msgBody(c, m)) })),
     objs: objBodies, code,
     models: (AG.limits?.models || []).map(({ provider, id, name }) => ({ provider, id, name })) };
+  return { data, imageBytes, ids: [...chats.map(c => c.id), ...objs.map(o => o.id)] };
+}
+async function exportBundle(root) {
+  const { data, imageBytes } = await bundleData(root, { images: 'inline' });
   let json = embedJson(data);
   if (json.length > EXPORT_LIMIT) {
     const pick = await askExportSize(json.length, imageBytes);
@@ -414,7 +428,8 @@ function exportItems(t) { return (EXPORTS[t.view]?.(t) || []).map(x => ({ label:
 // lightbox's Export… called this before it existed.
 function exportMenuFor(t, anchor) { openMenu(anchor, [{ group: 'Export ' + tabTitle(t) }, ...exportItems(t)]); }
 function tabMenu(t, tile) {
-  const items = [{ group: 'Export ' + tabTitle(t) }, ...exportItems(t), 'sep'];
+  const items = [...(shareable(t) ? [{ label: shareOf(t.ref) ? 'Sharing…' : 'Share…', sub: shareOf(t.ref) ? 'who can open it, the link, invites' : 'a link, and who can open it', on: () => openShareDialog(t) }, 'sep'] : []),
+    { group: 'Export ' + tabTitle(t) }, ...exportItems(t), 'sep'];
   if (tile && !tile.virtual && tile.tabs.length > 1) items.push({ label: 'Move to a new tile on the right', on: () => placeTab(t.key, tile, 'r') }, { label: 'Move to a new tile below', on: () => placeTab(t.key, tile, 'b') }, { label: 'Close the other tabs here', on: () => tile.tabs.filter(k => k !== t.key).forEach(k => closeTab(k)) });
   items.push({ label: 'Close', on: () => closeTab(t.key) });
   return items;

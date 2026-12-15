@@ -14,7 +14,7 @@ const HEX = /^[0-9a-f]{32}$/;                   // keys and invite tokens
 
 // What a refusal means to the viewer: the error code the page sees and the message.
 const FAIL = {
-  gone: { code: 'not_found', msg: 'This link does not work: it was removed, it expired, or it is incomplete.' },
+  gone: { code: 'not_found', msg: 'It was removed, it expired, or the link is incomplete.' },
   empty: { code: 'unavailable', msg: 'Nothing has been shared here yet.' },
   sign_in: { code: 'audience_required', msg: 'Sign in to open this.' },
   not_listed: { code: 'permission_denied', msg: 'You do not have access to this.' },

@@ -13,6 +13,10 @@ const resolved = () => Promise.resolve();
 let EXPORTING = false;
 const EXPORTS = {};
 function exportMenuFor() {}
+// sharing (share.js) is not in an exported file
+const shareOf = () => null;
+const shareable = () => false;
+function openShareDialog() {}
 function tabMenu(t, tile) {
   const items = [];
   if (tile && !tile.virtual && tile.tabs.length > 1) items.push({ label: 'Move to a new tile on the right', on: () => placeTab(t.key, tile, 'r') }, { label: 'Move to a new tile below', on: () => placeTab(t.key, tile, 'b') });
@@ -43,30 +47,11 @@ const runStarterSomewhere = readOnlyNote;
 const stopChat = noop;
 const logEv = noop;
 
-/* ----- the exported objects ----- */
-function restoreExport() {
-  let seq = 0;
-  const idNum = id => { const m = /^[a-zA-Z]+([0-9a-z]+)$/.exec(id || ''); return m ? parseInt(m[1], 36) || 0 : 0; };
-  for (const d of DATA.chats || []) {
-    seq = Math.max(seq, idNum(d.id));
-    const msgs = (d.msgs || []).slice().sort((a, b) => a.n - b.n).map(m => ({ ...m, id: 'm' + d.id + '.' + m.n,
-      branches: m.branches.map(b => b.map(p => ({ ...p, v: 1, _c: d.id, id: p.id || uid('p') }))) }));
-    S.objs.set(d.id, { ...d, id: d.id, type: 'chat', title: d.title || 'Chat', msgs, events: [], queue: [], attach: [], run: null,
-      t0: now(), level: d.level || '', persisted: false, loaded: true });
-  }
-  for (const d of DATA.objs || []) {
-    seq = Math.max(seq, idNum(d.id));
-    const o = { ...d };
-    if (o.type === 'artifact') o.versions = (o.versions || []).map(v => ({ ...v }));
-    if (o.type === 'widget') { o.state ||= {}; o.location = 'inline'; }
-    S.objs.set(o.id, o);
-  }
-  S.seq = Math.max(S.seq, seq);
-}
+/* ----- the exported objects: restoreBundle (ui.js) ----- */
 
 /* ----- boot ----- */
 function viewerBoot() {
-  restoreExport();
+  restoreBundle(DATA);
   initHeader();
   S.sidebar = false; $('#sb').classList.add('off'); renderSidebar();
   on('objs', renderSidebarList); on('focus', renderSidebarList);

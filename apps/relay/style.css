@@ -369,3 +369,25 @@ pre.src{margin:0;padding:8px 10px;font:400 11px/1.55 var(--c);white-space:pre-wr
 .menu button.on{background:var(--fill)}
 .comp .mpick{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .comp select.lvl{height:24px;padding:0 4px;font-size:10.5px}
+
+/* ---------- sharing (SLOP3-048) ---------- */
+.shd{width:min(620px,calc(100vw - 24px));border:1px solid var(--ink);background:var(--bg);display:flex;flex-direction:column;max-height:80vh}
+.shd-h{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--hair)}
+.shd-h b span{font-weight:400;color:var(--ink-2)}
+.shd-b{overflow:auto;padding:4px 14px 14px;display:flex;flex-direction:column;gap:8px}
+.shd-k{font-size:10.5px;color:var(--ink-2);text-transform:uppercase;letter-spacing:.06em;margin-top:10px}
+.shd-l{display:flex;flex-direction:column;border-top:1px solid var(--rule)}
+.shd-r{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--rule)}
+.shd-f{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-top:1px solid var(--hair);padding-top:10px;margin-top:10px}
+.shd .sp,.shd-r .sp{flex:1}
+.note.bad{color:var(--accent)}
+.shm{color:var(--ui);font-size:10px;margin-left:2px}
+.shbar{display:flex;align-items:center;gap:8px;min-width:0;margin-left:10px}
+.shbar-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:36vw}
+.lrow.shr{grid-template-columns:16px minmax(0,1fr) auto;cursor:default}
+.lrow.shr .s{grid-column:2}
+.lrow.shr>.row{grid-column:3;grid-row:1/span 2;flex-wrap:nowrap;align-self:center}
+.land .lrow.shr{cursor:pointer}
+.shmsg{max-width:52ch}
+.land{max-width:60ch;margin:8vh auto;padding:0 20px;display:flex;flex-direction:column;gap:10px}
+.land h2{margin:0;font-size:22px}

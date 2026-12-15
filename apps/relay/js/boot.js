@@ -56,8 +56,20 @@ async function boot() {
   dockEl.addEventListener('pointerdown', () => { if (narrow() && S.sidebar) setSidebar(false); });
   addEventListener('pagehide', () => { for (const [k, t] of ST.timers) { clearTimeout(t); } });
 
-  const [db, user, assets, agent] = await Promise.all(['db', 'user', 'assets', 'agent'].map(n => claude.use(n)));
   setTimeout(downloadsNs, 1500);
+  // a share link (#share=…) opens that share read-only (SLOP3-048); a link
+  // pasted into an open Relay reloads into it
+  addEventListener('hashchange', () => {
+    const l = RelayCore.parseShareHash(location.hash);
+    if (l && !SHARE.settingHash && (!SHARED || SHARED.share.id !== l.id)) location.reload();
+    SHARE.settingHash = false;
+  });
+  const link = RelayCore.parseShareHash(location.hash);
+  if (link) return bootShared(link);
+  const [db, user, assets, agent, slop] = await Promise.all(['db', 'user', 'assets', 'agent', 'slop'].map(n => claude.use(n)));
+  // someone who may open Relay but not use it (sharing lets guests in): what is shared with them
+  const me = user ? await user.me().catch(() => null) : null;
+  if (me && me.id && me.level && !['interact', 'admin', 'owner'].includes(me.level)) return bootLanding(me, slop);
   ST.loading = true;
   try {
     if (await ST.init({ db, user, assets })) restoreWorkspace(await ST.loadAll());
@@ -67,6 +79,11 @@ async function boot() {
   if (!S.tree) defaultLayout();
   ST.loading = false;
   renderDock(); renderSidebarList(); updateStatus();
-  window.__relay = { S, AG, ST, ready: true };   // for the browser tests
+  await initSharing(slop, user);
+  // the ⤴ marks and the chat bar's Share button change when something starts or stops being shared
+  let shared = [...SHARE.byRef.keys()].sort().join();
+  on('shares', () => { const now_ = [...SHARE.byRef.keys()].sort().join(); if (now_ !== shared) { shared = now_; renderDock(); } });
+  if (shared) renderDock();
+  window.__relay = { S, AG, ST, SHARE, ready: true };   // for the browser tests
 }
 boot();

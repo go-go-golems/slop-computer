@@ -204,7 +204,7 @@ function renderTile(n) {
     const t = S.tabs.get(key); if (!t) continue;
     const busy = t.view === 'chat' && S.objs.get(t.ref)?.run;
     const tab = h('div', { class: 'tab' + (n.active === key ? ' on' : '') + (busy ? ' busy' : ''), 'data-key': key, role: 'tab', tabindex: 0, title: tabTitle(t) + ' · drag to move' },
-      h('span', { class: 'g' }, GLYPH[t.view]), h('span', { class: 'tl' }, tabTitle(t)),
+      h('span', { class: 'g' }, GLYPH[t.view]), h('span', { class: 'tl' }, tabTitle(t)), shareOf(t.ref) ? h('span', { class: 'shm', title: 'Shared' }, '⤴') : '',
       h('button', { class: 'x', title: 'Close', 'aria-label': 'Close tab', onpointerdown: e => e.stopPropagation(), onclick: e => { e.stopPropagation(); closeTab(key); } }, '×'));
     tab.addEventListener('pointerdown', e => startDrag(e, { kind: 'tab', key }, GLYPH[t.view] + ' ' + tabTitle(t)));
     const act = () => { if (S.justDragged) return; const real = n.virtual ? tileOfTab(key) : n; if (real) { real.active = key; S.focus = real.id; } renderDock(); };
@@ -378,8 +378,8 @@ function initHeader() {
 }
 function updateStatus() {
   const n = [...S.objs.values()].filter(o => o.type === 'chat' && o.run).length;
-  $('#st').classList.toggle('busy', n > 0);
-  $('#stt').textContent = n ? (n === 1 ? '1 stream' : n + ' streams') : 'idle';
+  $('#st')?.classList.toggle('busy', n > 0);
+  const stt = $('#stt'); if (stt) stt.textContent = n ? (n === 1 ? '1 stream' : n + ' streams') : 'idle';
   $$('.tab', dockEl).forEach(el => { const t = S.tabs.get(el.dataset.key); if (!t) return; el.classList.toggle('busy', t.view === 'chat' && !!S.objs.get(t.ref)?.run); const tl = $('.tl', el); const tt = tabTitle(t); if (tl.textContent !== tt) tl.textContent = tt; });
   $$('.it[data-obj]').forEach(el => el.classList.toggle('busy', !!S.objs.get(el.dataset.obj)?.run));
 }
@@ -444,6 +444,8 @@ function openPalette() {
     { g: '▸', label: 'Open starters', sub: 'view', on: () => openTab('starters', null, { side: true }) },
     ...LAYOUTS.map(l => ({ g: '▦', label: 'Layout: ' + l.name, sub: 'layout', on: () => applyLayout(l.id) })),
     { g: '■', label: 'Stop every stream', sub: 'action', on: () => [...S.objs.values()].forEach(o => o.run && stopChat(o)) },
+    { g: '⤴', label: 'Open shares', sub: 'view', on: () => openTab('shares', null, { side: true }) },
+    ...treeTabs().map(k => S.tabs.get(k)).filter(t => shareable(t)).map(t => ({ g: '⤴', label: 'Share ' + tabTitle(t) + '…', sub: 'share', on: () => openShareDialog(t) })),
     ...treeTabs().flatMap(k => { const t = S.tabs.get(k); return t ? (EXPORTS[t.view]?.(t) || []).filter(x => x.ext !== '…').map(x => ({ g: '↓', label: `Export ${tabTitle(t)} as ${x.label}`, sub: '.' + x.ext, on: x.on })) : []; }),
     ...[...S.objs.values()].map(o => ({ g: GLYPH[o.type], label: o.title, sub: o.type, on: () => openTab(o.type, o.id, { side: o.type !== 'chat' }) }))];
   const inp = h('input', { type: 'text', id: 'pal-q', placeholder: 'Send a starter, open a view or a chat, change the layout', 'aria-label': 'Search commands' });
@@ -502,5 +504,40 @@ function applyLayout(id) {
   for (const k of all) if (!treeTabs().includes(k)) { const t = allTiles().pop(); t.tabs.push(k); }
   S.focus = allTiles()[0].id;
   renderDock();
+}
+/* ---------- a bundle: an export's or a share's objects (SLOP3-047/048) ----------
+ * The database's document shapes (ST.chatBody, msgBody, objBody) back into
+ * objects. A bundle is somebody else's content, drawn in this origin: ids,
+ * types, widget kinds, image sources and the shapes the renderers index into
+ * are checked here; text is escaped by the renderers. Returns how many
+ * objects were dropped. */
+function restoreBundle(data) {
+  const RC = RelayCore, arr = v => (Array.isArray(v) ? v : []), okId = id => typeof id === 'string' && RC.OBJ_ID.test(id);
+  const idNum = id => { const m = /^[a-zA-Z]+([0-9a-z]+)$/.exec(id || ''); return m ? parseInt(m[1], 36) || 0 : 0; };
+  let seq = 0, dropped = 0;
+  for (const d of arr(data && data.chats)) {
+    if (!d || !okId(d.id)) { dropped++; continue; }
+    seq = Math.max(seq, idNum(d.id));
+    const msgs = arr(d.msgs).filter(m => m && arr(m.branches).length && (m.role === 'user' || m.role === 'agent'))
+      .sort((a, b) => (a.n || 0) - (b.n || 0)).map((m, i) => {
+        const branches = m.branches.map(b => arr(b).filter(p => p && typeof p.t === 'string').map(p => ({ ...p, v: 1, _c: d.id, id: typeof p.id === 'string' ? p.id : uid('p') })));
+        const bi = Number.isInteger(m.bi) && m.bi >= 0 && m.bi < branches.length ? m.bi : branches.length - 1;
+        return { ...m, n: i, bi, branches, images: arr(m.images).filter(okId), id: 'm' + d.id + '.' + i };
+      });
+    S.objs.set(d.id, { ...d, id: d.id, type: 'chat', title: String(d.title || 'Chat'), parent: okId(d.parent) ? d.parent : null, msgs, events: [], queue: [], attach: [], run: null,
+      t0: now(), level: typeof d.level === 'string' ? d.level : '', persisted: false, loaded: true });
+  }
+  for (const d of arr(data && data.objs)) {
+    if (!d || !okId(d.id) || !['artifact', 'doc', 'widget', 'image'].includes(d.type)) { dropped++; continue; }
+    const o = { ...d, title: String(d.title || d.type) };
+    if (o.type === 'artifact') { o.versions = arr(o.versions).filter(v => v && typeof v === 'object').map(v => ({ ...v })); if (!o.versions.length) { dropped++; continue; } }
+    if (o.type === 'doc') { o.sections = arr(o.sections).filter(x => x && typeof x === 'object').map(x => ({ ...x, h: String(x.h || ''), body: String(x.body || '') })); }
+    if (o.type === 'widget') { if (typeof WIDGETS === 'undefined' || !Object.hasOwn(WIDGETS, o.kind) || !o.props || typeof o.props !== 'object') { dropped++; continue; } o.state = o.state && typeof o.state === 'object' ? o.state : {}; o.location = 'inline'; }
+    if (o.type === 'image' && !RC.IMG_SRC.test(o.src || '')) o.src = '';
+    seq = Math.max(seq, idNum(o.id));
+    S.objs.set(o.id, o);
+  }
+  S.seq = Math.max(S.seq, seq);
+  return dropped;
 }
 function newChat() { if (READONLY) return null; const c = mkChat(); openTab('chat', c.id); setTimeout(() => $('#ta-' + c.id)?.focus(), 30); return c; }

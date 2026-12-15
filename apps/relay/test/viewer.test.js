@@ -31,7 +31,7 @@ test('embedJs: a source cannot close its script element, and still parses', () =
 // defined by viewer.js (design 6.2). Declarations are top-level only; a use is
 // the name as an identifier, outside strings and comments.
 const INCLUDED = ['ui', 'chat', 'views', 'images'];          // core.js is a UMD module: its names live under RelayCore
-const LEFT_OUT = ['export', 'store', 'agent', 'tools', 'boot'];
+const LEFT_OUT = ['export', 'store', 'agent', 'tools', 'share', 'boot'];
 const strip = s => s
   .replace(/\/\*[\s\S]*?\*\//g, ' ')
   .replace(/(^|[^:\\])\/\/[^\n]*/g, '$1 ')

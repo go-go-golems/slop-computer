@@ -59,6 +59,36 @@
     return e ? e.name || e.id : String(model || '').split('/').pop();
   }
 
+  /* ---------- sharing (SLOP3-048) ---------- */
+  // Text in pieces of at most max UTF-16 units, never cut between the two
+  // halves of a surrogate pair (the server's JSON would replace a lone half).
+  function chunkText(str, max) {
+    const out = [];
+    let i = 0;
+    while (i < str.length) {
+      let j = Math.min(str.length, i + max);
+      if (j < str.length) { const c = str.charCodeAt(j - 1); if (c >= 0xd800 && c <= 0xdbff) j--; }
+      out.push(str.slice(i, j));
+      i = j;
+    }
+    return out.length ? out : [''];
+  }
+  const HEX32 = /^[0-9a-f]{32}$/;
+  // A share link's fragment: #share=<id>&key=<hex>&invite=<hex> → {id, key, invite}, or null.
+  function parseShareHash(hash) {
+    const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+    const id = q.get('share') || '';
+    if (!/^sh[0-9a-f]{32}$/.test(id)) return null;
+    const hex = v => (HEX32.test(v || '') ? v : '');
+    return { id, key: hex(q.get('key')), invite: hex(q.get('invite')) };
+  }
+  const shareHash = o => '#share=' + o.id + (o.key ? '&key=' + o.key : '') + (o.invite ? '&invite=' + o.invite : '');
+  // What content from someone else may become: an http(s) link, an image
+  // source that is an asset or an inline raster image, a Relay object id.
+  const safeUrl = u => (/^https?:\/\/[^\s"'<>]+$/i.test(String(u || '')) ? String(u) : '');
+  const IMG_SRC = /^(\/_blob\/[0-9A-Za-z_-]{8,80}|data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+=*)$/;
+  const OBJ_ID = /^[A-Za-z]{1,3}[0-9a-z]{1,16}$/;
+
   /* ---------- embedding in an exported HTML file (SLOP3-047) ---------- */
   // JSON inside <script type="application/json">: nothing in it may close the
   // element or start an HTML comment, whatever the model wrote.
@@ -548,7 +578,7 @@
   ];
 
   return {
-    embedJson, embedJs, PROMPT_VERSION, TIERS, TIER_LABEL, LEVELS, sessionKey, isTier, modelEntry, levelsOf, fitLevel, openOptions, modelLabel, SYSTEM,
+    embedJson, embedJs, chunkText, parseShareHash, shareHash, safeUrl, IMG_SRC, OBJ_ID, PROMPT_VERSION, TIERS, TIER_LABEL, LEVELS, sessionKey, isTier, modelEntry, levelsOf, fitLevel, openOptions, modelLabel, SYSTEM,
     byteLen, fitBytes, cut, toYAML, partialJsonString, diffCounts,
     WIDGET_KINDS, normalizeWidget, normalizeFields,
     TOOL_SPECS, TOOL_BY_NAME, buildContext, describeObject, seedContext,

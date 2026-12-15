@@ -91,3 +91,32 @@ test('invite settings', () => {
   assert.match(A.inviteSettings({ uses: -1 }, NOW).error, /uses/);
   assert.match(A.inviteSettings({ hours: 1e9 }, NOW).error, /hours/);
 });
+
+const C = require('../js/core.js');
+test('chunkText: sizes, and never between a surrogate pair', () => {
+  assert.deepEqual(C.chunkText('', 5), ['']);
+  assert.deepEqual(C.chunkText('abcdefg', 3), ['abc', 'def', 'g']);
+  const s = 'ab😀cd😀';
+  const parts = C.chunkText(s, 3);
+  assert.equal(parts.join(''), s);
+  for (const p of parts) assert.ok(!/[\ud800-\udbff]$/.test(p) && !/^[\udc00-\udfff]/.test(p), JSON.stringify(parts));
+  const big = 'x'.repeat(200001);
+  assert.deepEqual(C.chunkText(big, 80000).map(p => p.length), [80000, 80000, 40001]);
+});
+
+test('parseShareHash and shareHash', () => {
+  const id = 'sh' + 'a'.repeat(32), key = 'b'.repeat(32), invite = 'c'.repeat(32);
+  assert.deepEqual(C.parseShareHash('#share=' + id + '&key=' + key), { id, key, invite: '' });
+  assert.deepEqual(C.parseShareHash(C.shareHash({ id, invite })), { id, key: '', invite });
+  assert.equal(C.parseShareHash('#share=nope'), null);
+  assert.equal(C.parseShareHash(''), null);
+  assert.deepEqual(C.parseShareHash('#share=' + id + '&key=<script>'), { id, key: '', invite: '' });   // a malformed key is dropped
+});
+
+test('safeUrl and IMG_SRC keep only what may be drawn', () => {
+  for (const u of ['https://example.com/a?b=1', 'http://x.y']) assert.equal(C.safeUrl(u), u);
+  for (const u of ['javascript:alert(1)', 'data:text/html,x', ' https://x', 'https://x"onmouseover=1', '', null]) assert.equal(C.safeUrl(u), '', String(u));
+  for (const s of ['/_blob/afa3100987b9cb4477d6e62a5a9f4ab89', 'data:image/png;base64,iVBORw0KGgo=']) assert.ok(C.IMG_SRC.test(s), s);
+  for (const s of ['javascript:x', 'data:image/svg+xml;base64,PHN2Zz4=', '/_blob/../x', 'https://evil/x.png', 'data:image/png;base64,iVBOR"x']) assert.ok(!C.IMG_SRC.test(s), s);
+  assert.ok(C.OBJ_ID.test('c1a') && !C.OBJ_ID.test('../x') && !C.OBJ_ID.test('__proto__'));
+});
