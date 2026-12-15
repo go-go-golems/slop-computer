@@ -33,15 +33,17 @@ function lineChart(rows, xk, yks, labels, H, fmt = v => fmtUsd(v)) {
   const draw = () => {
     const W = wrap.clientWidth; if (W < 60) return;
     const L = 46, R = 10, T = 8, B = 20, vals = rows.flatMap(r => yks.map(k => r[k]));
-    let lo = Math.min(...vals), hi = Math.max(...vals); const sp = hi - lo || 1; lo = Math.max(0, lo - sp * .2); hi += sp * .1;
+    let lo = Math.min(...vals), hi = Math.max(...vals); const sp = hi - lo || 1; lo = lo >= 0 ? Math.max(0, lo - sp * .2) : lo - sp * .1; hi += sp * .1;
     const st = niceStep((hi - lo) / 4), t0 = Math.ceil(lo / st) * st;
     const X = i => L + i * (W - L - R) / Math.max(1, rows.length - 1), Y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
     let s = '';
     for (let v = t0; v <= hi; v += st) s += `<line class="gr" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${L - 6}" y="${Y(v) + 3}" text-anchor="end">${shortNum(v)}</text>`;
-    rows.forEach((r, i) => { const x = String(r[xk]); const lab = /^\d{4}-\d{2}$/.test(x) ? MONTHS.at(+x.slice(5) - 1) : x; s += `<text class="ax" x="${X(i)}" y="${H - 5}" text-anchor="middle">${esc(lab)}</text>`; });
+    // label every k-th point so labels keep ~56 px apart
+    const every = Math.max(1, Math.ceil(rows.length / Math.max(2, Math.floor((W - L - R) / 56))));
+    rows.forEach((r, i) => { if (i % every) return; const x = String(r[xk]); const lab = /^\d{4}-\d{2}$/.test(x) ? MONTHS.at(+x.slice(5) - 1) : x; s += `<text class="ax" x="${X(i)}" y="${H - 5}" text-anchor="middle">${esc(lab)}</text>`; });
     yks.forEach((k, j) => {
       s += `<path class="s${j + 1}" d="${rows.map((r, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(r[k]).toFixed(1)).join('')}"/>`;
-      const lr = rows[rows.length - 1]; s += `<text class="ax" x="${W - R}" y="${Y(lr[k]) - 6}" text-anchor="end">${esc(labels[j])}</text>`;
+      if (yks.length > 1) { const lr = rows[rows.length - 1]; s += `<text class="ax" x="${W - R}" y="${Y(lr[k]) - 6}" text-anchor="end">${esc(labels[j])}</text>`; }
     });
     s += `<line class="cur" y1="${T}" y2="${H - B}" x1="0" x2="0" opacity="0"/>`;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.innerHTML = s;

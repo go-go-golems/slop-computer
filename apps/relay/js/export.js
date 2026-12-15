@@ -2,7 +2,9 @@
 let EXPORTING = false;
 const slug = s => (String(s || 'export').toLowerCase().replace(/\.\w+$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'export');
 const csvCell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-const pageCss = () => $('style').textContent;
+// The page's CSS for exported snapshots. Relay loads it from style.css (the
+// prototype had it inline), so read the rules of the loaded stylesheets.
+const pageCss = () => [...document.styleSheets].map(sh => { try { return [...sh.cssRules].map(r => r.cssText).join('\n'); } catch { return ''; } }).join('\n');
 function htmlDoc(title, body, noTitle) {
   return '<!DOCTYPE html>\n<html lang="en">\n<he' + 'ad><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(title) + '</title><style>' + pageCss() +
     '\nhtml,body{height:auto}body{display:block;overflow:auto;padding:28px 16px}.xw{max-width:840px;margin:0 auto}.xw>h1{font-size:24px;letter-spacing:-.01em;margin:0 0 4px}.xw>.xm{color:var(--ink-2);font-size:11px;margin:0 0 20px}\n</style></he' + 'ad>\n<body><main class="xw">' +

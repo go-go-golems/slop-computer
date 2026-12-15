@@ -192,6 +192,28 @@ try {
   }, [cid, did]);
   check('PDF export uses the vendored jsPDF', ex.bytes > 1000 && ex.vendored && !ex.cdn, JSON.stringify(ex));
 
+  // 9h. every export of every kind of object: each must produce a non-empty file
+  await frame.evaluate(id => openTab('chat', id), cid);   // 9f put other chats in front
+  await send('/tool show_widget {"kind":"chart","title":"Tides","props":{"x":"t","rows":' + JSON.stringify(Array.from({ length: 24 }, (_, i) => ({ t: String(i).padStart(2, '0') + ':00', h: +(3 * Math.sin(i / 2) + 1).toFixed(2) }))) + ',"ys":["h"],"labels":["Height (ft)"]}}');
+  await idle();
+  const exportsRun = await frame.evaluate(async id => {
+    const saved = [], failed = [];
+    const realSave = saveFile, realToast = toast;
+    saveFile = async (name, data) => { const n = data instanceof Blob ? data.size : data?.byteLength ?? String(data ?? '').length; saved.push(name + ':' + n); if (!n) failed.push(name + ' is empty'); };
+    toast = (msg, bad) => { if (bad) failed.push(msg); };
+    try {
+      const objs = [...window.__relay.S.objs.values()];
+      const pick = (type, f = () => true) => objs.filter(o => o.type === type && f(o)).at(-1);
+      const targets = [['chat', window.__relay.S.objs.get(id)], ['widget', pick('widget', w => w.kind === 'chart')], ['widget', pick('widget', w => w.kind === 'stats')], ['doc', pick('doc')], ['artifact', pick('artifact')], ['image', pick('image')]];
+      for (const [view, o] of targets) {
+        if (!o) { failed.push('no ' + view + ' to export'); continue; }
+        for (const item of EXPORTS[view]({ view, ref: o.id })) await item.on();
+      }
+    } finally { saveFile = realSave; toast = realToast; }
+    return { saved, failed };
+  }, cid);
+  check('every export produces a file', exportsRun.failed.length === 0 && exportsRun.saved.length >= 15, exportsRun.failed.join(' | ') || exportsRun.saved.length + ' files: ' + exportsRun.saved.join(', '));
+
   // 10. reload: everything comes back from db
   const count = id => ({ objs: [...window.__relay.S.objs.values()].filter(o => o.chat === id).map(o => o.type).sort().join(','), msgs: window.__relay.S.objs.get(id)?.msgs.length || 0 });
   const before = await frame.evaluate(count, cid);
