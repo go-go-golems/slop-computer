@@ -147,9 +147,18 @@ The probe in this ticket's diary (Step 1) confirmed, on this branch:
 An uploaded image is served at `/_blob/<id>` on the store's sandbox origin.
 The URL itself is the capability: an `<img>` sends no credentials.
 `serveAssetBlob` (`pkg/doors/pages/rtassets.go`) looks the id up in the
-origin's store and then in every store bound to it with `--assets`.
-SLOP3-048 snapshots refer to images as `/_blob/<asset>`, so relay-share
-draws them once its binding to relay carries `--assets`.
+origin's store, then in the stores of its aliases that share uploads
+(`Space.AssetStores`). SLOP3-048 snapshots refer to images as
+`/_blob/<asset>`, so relay-share needs relay among those stores.
+
+One catch, found while building this (diary Step 2): `DB.Space`
+(`pkg/caps/db/db.go`) only builds aliases from bindings **with a
+`--prefix`**. A binding without one is "a read alias for the actor and
+slop.stores only", and its `--assets` is ignored for `/_blob/`, although
+`slop bind set --help` says `--assets` lets "its pages show them". So the
+binding gets `--prefix shares`. On relay, `shares` is actor-only (rule
+`self`), and a prefix alias reads as the visitor at their own level on
+relay (none), so `relay/…` gives the viewer's pages nothing to read.
 
 ### 2.5 A guest who signs in: the claim
 
@@ -226,7 +235,7 @@ Grants and bindings:
 
 | Command | Why |
 | --- | --- |
-| `slop bind set relay-share relay relay --assets` | relay-share's actor reaches relay as `relay`; relay's uploads are served on relay-share's origin |
+| `slop bind set relay-share relay relay --prefix shares --assets` | relay-share's actor reaches relay as `relay`; relay's uploads are served on relay-share's origin (only a prefix binding does that, 2.4; `shares` is actor-only) |
 | `slop grant set relay store:relay-share view` | relay-share, acting as itself, may call relay's `requires: 'view'` actions (and nothing that needs `interact`) |
 | `slop grant set relay-share @guest view` | everyone may open the viewer (a view-level visitor can only call its three actions) |
 | `slop policy set relay-share user.email @member on` | relay-share's actor sees a member's verified email, so it can forward it |
@@ -396,8 +405,8 @@ apps/relay-share/
   README.md test/
 apps/relay-share/dist/                   gitignored (dist/), what `slop push` sends
   app.json actor.js index.html js/boot.js           (own)
-  style.css js/core.js js/ui.js js/chat.js js/views.js js/images.js
-  js/export.js js/viewer.js js/shareview.js vendor/jspdf.*   (copied from apps/relay)
+  style.css js/core.js js/ui.js js/chat.js js/views.js js/images.js js/docs.js
+  js/export.js js/standins.js js/viewer.js js/shareview.js vendor/jspdf.*   (copied from apps/relay)
 ```
 
 The copied list is the one the HTML export already embeds (`VIEWER_FILES`
@@ -415,10 +424,23 @@ file is missing and writes `BUILD.json` with each source's SHA-256, so
     `readOnlyMode`, `sharedBar`, the `notice` and `landing` views,
     `viewerMessage`, `bootShared`, `loadShared`, `bootLanding`,
     `sharedRow`, `openShared`, `ago`.
-- `js/viewer.js` (the stand-ins for store, agent and tools) works without
-  embedded data. `DATA` is `null` when the page has no `#relay-data`, and
-  `viewerBoot()` runs only when there is data. relay-share uses the
-  stand-ins and boots through `bootShared` or `bootLanding` instead.
+- `js/viewer.js` splits in two. relay-share loads `export.js` (Export ▾
+  in the shared view), and `viewer.js` re-declared `EXPORTS` and
+  `EXPORTING` as stand-ins. Classic scripts share one scope, so both
+  can't load.
+  - `js/standins.js` holds the stand-ins for store, agent, tools and the
+    owner's side of sharing (`ST`, `AG`, `sendUser`, `shareOf`, …), plus
+    `DATA = null` and `viewerKeys()`. The export file and relay-share load
+    it.
+  - `js/viewer.js` is export-only: export.js's stand-ins, `DATA` from
+    `#relay-data`, and `viewerBoot()`.
+  - `VIEWER_FILES` becomes core, ui, chat, views, images, standins,
+    viewer. `test/viewer.test.js` checks that `standins.js` covers every
+    name relay-share's page uses and declares none of them twice.
+- `js/docs.js` (new): `DOCS.chat`, `part`, `msg` and `obj`, the database's
+  document shapes. They used to be `ST.chatBody`, `partBody`, `msgBody`
+  and `objBody` in `store.js`, which relay-share doesn't load, and
+  `bundleData` needs them for Export. `store.js` delegates to them.
 - `shareview.js` tells the two hosts apart by whether `ST.init` exists
   (the stand-in has none):
   - in Relay: "Open my Relay", and the landing page's "using Relay needs
@@ -447,10 +469,10 @@ function boot() {
 }
 ```
 
-`index.html` has the header the export uses (brand "Relay", a "shared"
-label, Search) and loads, in order: `core.js`, `STARTERS`, `ui.js`,
-`chat.js`, `views.js`, `images.js`, `export.js`, `viewer.js`,
-`shareview.js`, `boot.js`.
+`index.html` has the header the export uses (brand "Relay", Search) and
+loads, in order: `core.js`, `STARTERS`, `ui.js`, `chat.js`, `views.js`,
+`images.js`, `docs.js`, `export.js`, `standins.js`, `shareview.js`,
+`boot.js`.
 
 ## 7. API reference
 
