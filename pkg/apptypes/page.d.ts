@@ -1,4 +1,4 @@
-/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:fea55316f5285c7d9a167fc992ac7fe94ba9594a09dd0e75db4a7d801327ca71 */
+/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:76aa3d237d32f2de2931d0afba883e38d081032aaa866d1f023cf614086150d3 */
 // window.claude: claude.use(name) resolves a capability's namespace, or null.
 // claude.use<Actions>("slop") types the actor's actions by the app's contract.
 declare module "slop:page/limits" {
@@ -110,6 +110,7 @@ declare module "slop:page/transport" {
         readonly view: string;
         readonly hello: Hello | null;
         readonly terminal: string;
+        readonly pageUrl: string;
     };
     /** Notes the newest target rev a doc event carried (for resume). */
     export function seenRev(rev: number): void;
@@ -603,6 +604,7 @@ declare module "slop:page/caps" {
         visitor: () => Promise<{} | null>;
         signIn: () => void;
         subscribeUrl: () => string;
+        pageUrl: () => string;
     };
     export function files(): Readonly<{
         list: (o?: {

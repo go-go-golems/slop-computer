@@ -125,6 +125,12 @@ func (m *Manager) allowed(a *Actor, capability string) bool {
 	return m.Policy(a.run.App, capability, aud)
 }
 
+// allowedFor reports whether the policy allows a capability for an
+// audience (on without a policy, as allowed is).
+func (m *Manager) allowedFor(app, capability, audience string) bool {
+	return m.Policy == nil || m.Policy(app, capability, audience)
+}
+
 // allowedAny reports whether the policy allows a capability for any
 // audience: use(name) is null when it allows it for none.
 func (m *Manager) allowedAny(a *Actor, capability string) bool {
@@ -422,6 +428,9 @@ func (m *Manager) VisitorOf(ctx context.Context, p access.Principal, storeID str
 			v.Name, _, _ = strings.Cut(p.Subject().Person.Email, "@")
 		}
 		v.Guest = p.Subject().Person.Kind == "guest"
+		if !v.Guest {
+			v.Email = p.Subject().Person.Email
+		}
 	}
 	if row, err := m.K.Registry.StoreByID(ctx, storeID); err == nil {
 		d := m.K.Access.Level(ctx, p, row)

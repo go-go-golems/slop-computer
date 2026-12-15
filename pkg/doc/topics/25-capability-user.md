@@ -52,6 +52,11 @@ slop policy ls myapp                             # shows every cell and its effe
 While the cell is off for the viewer, the page behaves as if only `profile`
 were declared: `email()` is missing and every `email` field is `null`.
 
+The same rule decides whether the app's **actor** sees the viewer's email as
+`ctx.visitor.email` (`slop help actors`). The page should not send the email
+to its actor as proof of who the viewer is (a visitor can change what their
+page sends); the actor reads its own.
+
 ## A complete minimal page
 
 `app.json`:

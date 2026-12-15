@@ -1,4 +1,4 @@
-/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:fea55316f5285c7d9a167fc992ac7fe94ba9594a09dd0e75db4a7d801327ca71 */
+/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:76aa3d237d32f2de2931d0afba883e38d081032aaa866d1f023cf614086150d3 */
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -151,6 +151,7 @@
   }
   var secret = "";
   var viewId = "";
+  var pageUrl = "";
   var waitingView = [];
   window.addEventListener("message", (e) => {
     if (e.origin !== PARENT || e.source !== window.parent) return;
@@ -160,6 +161,7 @@
       const changed = viewId !== "" && m.view !== viewId;
       secret = m.secret;
       viewId = m.view;
+      if (typeof m.page === "string" && /^https?:\/\/[^\s?#]+$/.test(m.page)) pageUrl = m.page;
       waitingView.splice(0).forEach((w) => w(true));
       if (changed) {
         remoteRevs.clear();
@@ -213,6 +215,9 @@
     },
     get terminal() {
       return terminal;
+    },
+    get pageUrl() {
+      return pageUrl;
     }
   };
   function setConnected(c) {
@@ -625,7 +630,10 @@
       stores: freeze({ open, list: async (o) => (await rpc("slop.stores", o ?? {})).stores }),
       visitor: async () => h.me.visitor ?? null,
       signIn: () => post({ type: "signin" }),
-      subscribeUrl: () => String(cfg.subscribeUrl ?? "")
+      subscribeUrl: () => String(cfg.subscribeUrl ?? ""),
+      // the address the visitor opened this page at (origin and path), for
+      // links to it; "" until the shell has said (an older shell never does)
+      pageUrl: () => state.pageUrl
     });
   }
   var blockedDownload = /\.(exe|msi|com|scr|bat|cmd|ps1|sh|vbs|jar|js|mjs|cjs)$/i;

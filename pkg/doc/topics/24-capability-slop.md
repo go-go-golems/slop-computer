@@ -60,6 +60,7 @@ is checked but **grants nothing**: leave it out.
 | `visitor()` | `{id, name, audience, level, guest, subscribed, llm}` |
 | `signIn()` | nothing; the shell goes to the sign-in page |
 | `subscribeUrl()` | (synchronous) a string; `""` in this version |
+| `pageUrl()` | (synchronous) the address the visitor opened this page at: origin and path, without query or fragment (`https://apps.example/relay`); `""` until the view arrives |
 
 ### call(action, args)
 
@@ -186,7 +187,25 @@ await slop.visitor();
   app's policy says. Whether this page may call a model is
   `user.me().llm.allowed`, which is also false when the app's `sample`
   policy cell is off. See `slop help llm-access`.
-- It is the same visitor an action sees as `ctx.visitor`.
+- It is the same visitor an action sees as `ctx.visitor`, without `email`
+  (an action may see that, `slop help actors`; the page reads it from
+  `user`).
+
+### pageUrl()
+
+```js
+const link = slop.pageUrl() + "#share=" + id;   // "https://apps.example/relay#share=…"
+```
+
+The page runs framed on its own sandbox origin and cannot read the address
+in the browser's bar; the shell tells it, with the view. `pageUrl()` is that
+address without its query and fragment: what to build a link to this page
+from. It is `""` until the view has arrived (after the first `await
+claude.use(…)` it has) and under a server older than this call. Put what the
+link carries in the **fragment** (`#…`): the page sees it as `location.hash`
+when the link is opened, the shell keeps it across sign-in, and a fragment
+is never sent to a server. The query belongs to the shell (`?k=` is a store
+invitation).
 
 ## What a page can and cannot do through slop
 

@@ -70,7 +70,9 @@
     try { return new URL(e.origin).host.endsWith("." + boot.sandbox); } catch { return false; }
   };
   const post = (m) => { if (view) frame.contentWindow.postMessage({ ...m, slop: 1 }, view.origin); };
-  const give = () => { if (view) post({ type: "view", view: view.view, secret: view.secret, expiresAt: view.expiresAt }); };
+  // page: this page's public address (no query, no fragment), which the
+  // frame cannot read itself; apps build links to themselves from it
+  const give = () => { if (view) post({ type: "view", view: view.view, secret: view.secret, expiresAt: view.expiresAt, page: location.origin + location.pathname }); };
 
   async function me() {
     const { body } = await call("GET", "/_site/me");
