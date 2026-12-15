@@ -417,3 +417,61 @@ without accounts.
 - Chunks: `data/users/<owner>/relay/shared/<id>.<v>.<n>` `{s, n, of, v}`,
   80,000 UTF-16 units each, at most 64.
 - The owner's copy of a key: `data/users/<owner>/relay/shares/<id>` `{key, at}`.
+
+## Step 3: slop.f runs the branch's server
+
+The user asked why Copy link needs the address-bar fallback, and then
+approved the server update ("ok update."). The clipboard was never the
+problem: the app frame has `allow="clipboard-write"` (`pkg/doors/pages/live.go:704`),
+in the old binary too. What the old binary lacks is the page's own address:
+its shell sends no `page`, so `slop.pageUrl()` is empty and Relay cannot
+build the link.
+
+slop.f now runs a binary built from `6e2692e7` (PR #70's branch). All five
+mounted apps answer 200 with `broken: ""`, Pi loaded 67 models, the served
+`/_slop/shell.js` sends `page: location.origin`, and the binary carries
+`pageUrl` (11 occurrences; the old one 0). The proxy went down with the
+server and had to be started by hand; `doc/local-systemd.md` now says how.
+
+### Prompt Context
+
+**User prompt (verbatim):** "can we not copy to the clipboard itself? no access?",
+then "ok update."
+
+**Assistant interpretation:** explain the fallback, then rebuild slop.f's
+server from the branch and restart it. The guest grant and the email policy
+were not part of this approval.
+
+**Inferred user intent:** Copy link should simply copy on slop.f.
+
+### What I did
+
+- Checked that the branch contains SLOP3-043's Codex fix
+  (`engineForAPI`, 23c161e7), which the running binary was built for.
+- `go build -tags sqlite_fts5 -o …/slop-f-new ./cmd/slop` at 6e2692e7.
+- `systemctl --user stop slop-f.service`; copied
+  `~/.local/share/slop-f` to `~/.local/share/slop-f.bak-2026-12-15-pre-slop3-048`
+  (130 MB) and the old binary to `slop-codex-sample.bak-2026-12-09`;
+  installed the new binary; `systemctl --user start slop-f.service`.
+
+### What didn't work
+
+- After the start, `curl https://apps.slop.f.scapegoat.dev/relay` gave
+  `000` and `slop app status` failed with
+  `dial tcp 100.72.131.20:443: connect: connection refused`.
+  `slop-f-proxy.service` was `failed`: it `Requires=` the server, so the stop
+  stopped it, and `docker stop` ended Caddy with status 137
+  (`Main process exited, code=exited, status=137/n/a`), which systemd counts
+  as a failure and does not restart with the server.
+  `systemctl --user start slop-f-proxy.service` brought it back.
+
+### What I learned
+
+- Restart slop.f as a pair: `systemctl --user start slop-f slop-f-proxy`.
+
+### What should be done in the future
+
+- Still the user's decision: `slop grant set relay @guest view` and
+  `slop policy set relay user.email @member on` on slop.f.
+- Rollback: stop both units, install `slop-codex-sample.bak-2026-12-09`,
+  start both.

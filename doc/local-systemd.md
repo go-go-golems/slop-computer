@@ -99,4 +99,15 @@ slop auth login --server f
 slop server hosts --server f
 ```
 
+To replace f's binary, stop the server, back up `~/.local/share/slop-f` and the old binary, install the new one, then start **both** units: `slop-f-proxy` `Requires=` `slop-f`, so stopping the server stops the proxy too, and Caddy exits with 137 under `docker stop`, which leaves the proxy `failed` rather than restarted. Until it is started again, HTTPS on `100.72.131.20:443` refuses connections.
+
+```bash
+systemctl --user stop slop-f
+cp -a ~/.local/share/slop-f ~/.local/share/slop-f.bak-$(date +%F)
+cp -a ~/.local/lib/slop-f/slop-codex-sample ~/.local/lib/slop-f/slop-codex-sample.bak-$(date +%F)
+install -m 0755 <new binary> ~/.local/lib/slop-f/slop-codex-sample
+systemctl --user start slop-f slop-f-proxy
+curl -f https://slop.f.scapegoat.dev/readyz
+```
+
 The Caddy container uses the host network to reach the loopback upstream, runs as the local UID, drops capabilities except `NET_BIND_SERVICE`, and preserves streaming. Docker must be available at user-service startup. Its configuration, sync script and unit files are local machine state under `~/.config/slop-f/`, `~/.local/lib/slop-f/`, and `~/.config/systemd/user/`; back them up separately. The source certificate and OIDC registration are managed in GitOps/Terraform. This is an example specific to f and crib, not an automated turnkey installer: another host needs its own DNS, certificate delivery, OIDC registration, Pi credentials, and firewall/access review. DNS resolution and `/readyz` do not by themselves prove OIDC callback, visitor access, agent use or images.
