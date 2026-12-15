@@ -250,10 +250,7 @@ function viewerSources() {
   return viewerSrc ||= Promise.all(VIEWER_FILES.map(f => fetch(f).then(r => r.ok ? r.text() : Promise.reject(new Error('could not read ' + f + ' (HTTP ' + r.status + ')')))))
     .catch(e => { viewerSrc = null; throw e; });
 }
-// JSON inside <script type="application/json">: nothing in it may close the
-// element or start an HTML comment, whatever the model wrote.
-const embedJson = v => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-const embedJs = src => src.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
+const { embedJson, embedJs } = RelayCore;
 // Design decision D3: artifacts may load https libraries, as in Relay; nothing
 // in the file can send data (connect-src 'none').
 const EXPORT_CSP = "default-src 'none'; script-src 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob:; frame-src about: data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'";

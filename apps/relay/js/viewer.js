@@ -37,8 +37,11 @@ const AG = { agent: null, available: false, reason: 'This is an exported copy: i
   limits: { models: DATA.models || [] }, sessions: new Map(), runs: new Map(), MAX_IDLE: 0, budget: { proto: '', runs: 0, kids: 0, idle: 0 } };
 const readOnlyNote = () => toast('This is an exported copy: it only shows what was exported', true);
 function sendUser() { readOnlyNote(); }
-const regenerate = readOnlyNote, runStarter = readOnlyNote, runStarterSomewhere = readOnlyNote;
-const stopChat = noop, logEv = noop;
+const regenerate = readOnlyNote;
+const runStarter = readOnlyNote;
+const runStarterSomewhere = readOnlyNote;
+const stopChat = noop;
+const logEv = noop;
 
 /* ----- the exported objects ----- */
 function restoreExport() {

@@ -59,6 +59,13 @@
     return e ? e.name || e.id : String(model || '').split('/').pop();
   }
 
+  /* ---------- embedding in an exported HTML file (SLOP3-047) ---------- */
+  // JSON inside <script type="application/json">: nothing in it may close the
+  // element or start an HTML comment, whatever the model wrote.
+  const embedJson = v => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  // A script's source inside <script>: no </script, no <!-- (both are inert in JS as <\/ and <\!).
+  const embedJs = src => src.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
+
   /* ---------- bytes ---------- */
   const enc = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
   const byteLen = s => (enc ? enc.encode(s).length : Buffer.byteLength(s, 'utf8'));
@@ -541,7 +548,7 @@
   ];
 
   return {
-    PROMPT_VERSION, TIERS, TIER_LABEL, LEVELS, sessionKey, isTier, modelEntry, levelsOf, fitLevel, openOptions, modelLabel, SYSTEM,
+    embedJson, embedJs, PROMPT_VERSION, TIERS, TIER_LABEL, LEVELS, sessionKey, isTier, modelEntry, levelsOf, fitLevel, openOptions, modelLabel, SYSTEM,
     byteLen, fitBytes, cut, toYAML, partialJsonString, diffCounts,
     WIDGET_KINDS, normalizeWidget, normalizeFields,
     TOOL_SPECS, TOOL_BY_NAME, buildContext, describeObject, seedContext,

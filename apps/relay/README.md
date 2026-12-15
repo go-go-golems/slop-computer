@@ -37,7 +37,12 @@ in `ttmp/2026/12/14/SLOP3-046--…/design-doc/01-…md`.
 - **Images**: + Image, paste, or drop files. Images are uploaded as assets.
   When the model behind a tier cannot see images, Relay sends their pixel
   statistics instead and the model says so.
-- Right-click a tab, or use its ⋯ menu, to **export** it.
+- Right-click a tab, or use its ⋯ menu, to **export** it. **HTML** saves the
+  tab as one file that works like the tile, read-only, in any browser without
+  a server: a chat with its widgets, artifacts, docs, images and subagents; a
+  calculator whose sliders still move; an artifact with every version, Code
+  and Diff. **HTML, no scripts** is the static snapshot, for places that strip
+  scripts.
 
 ## Capabilities
 
@@ -65,19 +70,23 @@ js/ui.js            state, dock (tabs and splits), sidebar, palette, menus
 js/chat.js          markdown, transcript rendering, composer
 js/views.js         artifact (sandboxed iframe), doc, widget, library, events, starters views
 js/images.js        image ops on a canvas, pixel statistics, sample images
-js/export.js        Markdown/HTML/SVG/PNG/PDF exports (jsPDF is vendored)
+js/export.js        Markdown/HTML/SVG/PNG/PDF exports (jsPDF is vendored);
+                    exportBundle builds the interactive HTML file
+js/viewer.js        only in an exported file: read-only stand-ins for store,
+                    agent and tools, and the boot that shows the exported tile
 js/store.js         persistence: db documents, debounced saves, assets
 js/agent.js         sessions, runs, modes, errors, regenerate
 js/tools.js         the 16 tools' execute functions, the run_js worker, SVG rasterizing
 js/boot.js          capabilities, restore, default layout
 vendor/             jsPDF 2.5.1 (MIT)
-test/               node tests for core.js against recorded event streams
+test/               node tests for core.js against recorded event streams,
+                    and viewer.test.js for the exported file
 ```
 
 ## Developing
 
 ```
-node --test apps/relay/test/core.test.js
+node --test apps/relay/test/*.test.js
 slop push apps/relay --store relay
 ```
 
