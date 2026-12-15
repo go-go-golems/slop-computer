@@ -14,8 +14,13 @@ try {
   const { page, frame } = await openApp(browser, port, '/relay', { width: 1500, height: 950 });
   page.on('pageerror', e => errors.push(String(e)));
   await frame.waitForFunction(() => window.__relay && window.__relay.ready, null, { timeout: 30000 });
-  // an id may name a Model: widgets@fast, widgets@deep (default: balanced)
-  const chats = await frame.evaluate(ids => ids.map(spec => { const [id, model] = spec.split('@'); const c = mkChat(); c.title = 'real: ' + spec; if (model) c.model = model; runStarter(c, id); return { id: spec, cid: c.id }; }), ids);
+  // an id may name a model and a thinking level: widgets@fast, widgets@deep,
+  // widgets@kimi-coding/k3:high (default: balanced, auto)
+  const chats = await frame.evaluate(ids => ids.map(spec => {
+    const [id, choice] = spec.split('@'); const c = mkChat(); c.title = 'real: ' + spec;
+    if (choice) { const m = /^(.*?)(?::(off|minimal|low|medium|high|xhigh))?$/.exec(choice); c.model = m[1]; c.level = m[2] || ''; }
+    runStarter(c, id); return { id: spec, cid: c.id };
+  }), ids);
   const t0 = Date.now();
   // answer forms and confirmations as they appear
   const answer = setInterval(() => frame.evaluate(() => {

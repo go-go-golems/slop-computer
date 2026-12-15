@@ -47,7 +47,7 @@ function bump(p) { if (!p) return; p.v = (p.v || 0) + 1; if (p._c) touch(p._c); 
 
 /* ---------- objects ---------- */
 function mkChat(title, o = {}) {
-  const c = { id: uid('c'), type: 'chat', title: title || 'New chat', msgs: [], events: [], queue: [], attach: [], run: null, parent: o.parent || null, created: Date.now(), t0: now(), model: 'balanced', mode: 'auto', thinking: true, auto: !title };
+  const c = { id: uid('c'), type: 'chat', title: title || 'New chat', msgs: [], events: [], queue: [], attach: [], run: null, parent: o.parent || null, created: Date.now(), t0: now(), model: 'balanced', mode: 'auto', level: '', auto: !title };
   S.objs.set(c.id, c); emit('objs'); return c;
 }
 function objTitle(o) { return o?.title || '…'; }
@@ -336,11 +336,15 @@ function openMenu(anchor, items) {
     if (it.group) { m.append(h('div', { class: 'gh' }, it.group)); continue; }
     m.append(h('button', { role: 'menuitem', onclick: () => { closeMenu(); it.on(); } }, h('span', null, it.label), it.sub && h('span', { class: 's' }, it.sub)));
   }
+  placeMenu(m, anchor);
+  m.querySelector('button')?.focus();
+}
+// Show a menu element next to its anchor, above it when there is no room below.
+function placeMenu(m, anchor) {
   document.body.append(m); menuEl = m;
   const r = anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { left: anchor.x, top: anchor.y, bottom: anchor.y }, mw = m.offsetWidth, mh = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(r.left, innerWidth - mw - 8)) + 'px';
   m.style.top = (r.bottom + mh + 4 > innerHeight ? Math.max(8, r.top - mh - 4) : r.bottom + 4) + 'px';
-  m.querySelector('button')?.focus();
 }
 addEventListener('pointerdown', e => { if (menuEl && !menuEl.contains(e.target)) closeMenu(); });
 function toast(msg, bad) {

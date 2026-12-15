@@ -329,6 +329,40 @@ const PARTS = {
 };
 function firstLine(s) { return String(s || '').split('\n').find(l => l.trim() && !/^\s*\/\//.test(l))?.trim() || String(s || '').split('\n')[0]; }
 
+/* ---------- the model picker: tiers, then every model limits() lists ---------- */
+function openModelPicker(anchor, cur, pick) {
+  closeMenu();
+  const models = AG.limits?.models || [];
+  const RC = RelayCore;
+  const q = h('input', { type: 'search', placeholder: 'Filter ' + models.length + ' models', 'aria-label': 'Filter models' });
+  const list = h('div', { class: 'list' });
+  const about = e => [e.images ? 'reads images' : 'text only', RC.levelsOf(e).length ? 'thinking ' + RC.levelsOf(e).filter(l => l !== 'off').join(' ') : 'no thinking'].join(' · ');
+  const item = (val, label, sub) => h('button', { role: 'menuitem', class: val === cur ? 'on' : '', onclick: () => { closeMenu(); pick(val); } }, h('span', null, label), sub && h('span', { class: 's' }, sub));
+  const sorted = [...models].sort((a, b) => (a.provider + '/' + a.id).localeCompare(b.provider + '/' + b.id));
+  const draw = () => {
+    const f = q.value.trim().toLowerCase();
+    list.textContent = '';
+    if (!f) {
+      list.append(h('div', { class: 'gh' }, 'Tiers: the server\'s choice for each'));
+      for (const k of Object.keys(RC.TIERS)) { const e = RC.modelEntry(models, k); list.append(item(k, RC.modelLabel(models, k), e && e.tier !== 'all' ? e.provider + '/' + e.id + ' · ' + about(e) : '')); }
+    }
+    let prov = null;
+    for (const e of sorted) {
+      const ref = e.provider + '/' + e.id;
+      if (f && !(ref + ' ' + (e.name || '')).toLowerCase().includes(f)) continue;
+      if (e.provider !== prov) { prov = e.provider; list.append(h('div', { class: 'gh' }, prov)); }
+      list.append(item(ref, e.name || e.id, (e.name && e.name !== e.id ? e.id + ' · ' : '') + about(e)));
+    }
+    if (!list.querySelector('button')) list.append(h('div', { class: 'gh' }, models.length ? 'No model matches' : 'The server listed no models'));
+  };
+  q.addEventListener('input', draw);
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); list.querySelector('button')?.click(); } else if (e.key === 'Escape') closeMenu(); });
+  draw();
+  placeMenu(h('div', { class: 'menu mp', role: 'menu' }, q, list), anchor);
+  q.focus();
+  list.querySelector('button.on')?.scrollIntoView({ block: 'nearest' });
+}
+
 /* ---------- composer ---------- */
 function composer(c) {
   const ta = h('textarea', { id: 'ta-' + c.id, rows: 2, placeholder: 'Message Relay, or type / for a starter', 'aria-label': 'Message' });
@@ -374,11 +408,13 @@ function composer(c) {
   const mode = seg([['auto', 'Auto'], ['ask', 'Ask'], ['read', 'Read-only']], c.mode, v => { c.mode = v; ST.saveChat(c); sync(); });
   // Model and Thinking are part of the session key: a change starts a new server
   // conversation, which is given the chat so far (design 7.1).
-  const model = seg([['fast', 'Fast'], ['balanced', 'Balanced'], ['deep', 'Deep']], c.model, v => { c.model = v; ST.saveChat(c); sync(); });
-  const think = toggle('Thinking', c.thinking, v => { c.thinking = v; ST.saveChat(c); });
-  let shownMode = c.mode, shownModel = c.model;
+  const model = h('button', { type: 'button', class: 'btn sm mpick', title: 'Choose the model: a tier, or any model this server offers',
+    onclick: e => openModelPicker(e.currentTarget, c.model, v => { c.model = v; c.level = RelayCore.fitLevel(AG.limits?.models, v, c.level); ST.saveChat(c); sync(); }) });
+  const think = h('select', { class: 'lvl', title: 'Thinking: auto is the server\'s default for this model', 'aria-label': 'Thinking level',
+    onchange: () => { c.level = think.value; ST.saveChat(c); } });
+  let shownMode = c.mode, levelsKey = null;
   const el = h('div', { class: 'comp', 'data-chat': c.id }, slash, file, h('div', { class: 'in' }, att, ta,
-    h('div', { class: 'row' }, plus, h('span', { class: 'ctl-l' }, 'Mode'), mode, h('span', { class: 'ctl-l hide-n' }, 'Model'), h('span', { class: 'hide-n mdl' }, model), think, meta, h('span', { class: 'sp2' }), send)));
+    h('div', { class: 'row' }, plus, h('span', { class: 'ctl-l' }, 'Mode'), mode, h('span', { class: 'ctl-l hide-n' }, 'Model'), model, h('span', { class: 'mdl' }, think), meta, h('span', { class: 'sp2' }), send)));
   function sync() {
     drawAtt();
     const run = !!c.run, typed = !!ta.value.trim() || c.attach.length > 0;
@@ -387,7 +423,15 @@ function composer(c) {
     send.disabled = !run && !AG.available;
     send.title = !run && !AG.available ? AG.reason : '';
     if (shownMode !== c.mode) { shownMode = c.mode; mode.set(c.mode); }
-    if (shownModel !== c.model) { shownModel = c.model; model.set(c.model); }
+    const ms = AG.limits?.models || [];
+    model.textContent = RelayCore.modelLabel(ms, c.model) + ' ▾';
+    const lv = RelayCore.levelsOf(RelayCore.modelEntry(ms, c.model));
+    if (levelsKey !== lv.join()) {
+      levelsKey = lv.join(); think.textContent = '';
+      think.append(h('option', { value: '' }, 'Thinking: auto'), ...lv.map(l => h('option', { value: l }, 'Thinking: ' + l)));
+    }
+    think.hidden = !lv.length;
+    think.value = lv.includes(c.level) ? c.level : '';
     const q = c.queue.length;
     meta.textContent = (q ? q + ' queued · ' : '') + (c.attach.length ? c.attach.length + (c.attach.length > 1 ? ' images · ' : ' image · ') : '') + (c.mode === 'ask' ? 'each step waits for you' : c.mode === 'read' ? 'edits are blocked' : run ? 'Esc stops' : 'Enter sends');
   }

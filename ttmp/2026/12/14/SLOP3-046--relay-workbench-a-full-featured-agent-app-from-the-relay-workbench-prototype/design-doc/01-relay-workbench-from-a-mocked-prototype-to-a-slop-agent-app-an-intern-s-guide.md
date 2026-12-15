@@ -640,6 +640,49 @@ function seedContext(transcript, live, maxBytes = 60000) {
 }
 ```
 
+**Choosing a model and a thinking level.**
+- `agent.limits().models` lists every model a session may use:
+  - first the tier models, then every other available model;
+  - each entry is `{provider, id, name, reasoning, thinkingLevels, images,
+    tier}`.
+- `agent.open()` takes `modelTier`, `model` and `effort`. The server (in
+  `pkg/llm/gepp`):
+  - resolves `model` against exactly that list (`pick`, `lookup`);
+  - accepts a reference with a level, `provider/id:level`, where the level is
+    any of `off minimal low medium high xhigh`;
+  - falls back to the tier, silently, if the model is not listed.
+- `effort` alone accepts only `low|medium|high` (`pkg/llm/validate.go`), so
+  Relay sends a level inside the reference.
+
+A chat stores:
+- `model`: a tier (`fast|balanced|deep`) or a reference `provider/id`;
+- `level`: `''` for auto, or one of that model's levels.
+
+`RelayCore.openOptions(models, model, level)` turns those into `open()`
+options:
+
+| chat | open() options |
+|---|---|
+| balanced, auto | `{modelTier: 'default'}` |
+| balanced, xhigh | `{modelTier: 'default', model: 'lunaroute/deepseek-4.1-flash:xhigh'}` (the tier's model) |
+| kimi-coding/k3, high | `{modelTier: 'default', model: 'kimi-coding/k3:high'}` |
+| kimi-coding/k3, medium | `{modelTier: 'default', model: 'kimi-coding/k3'}` (k3 has no medium: auto) |
+| a model no longer listed | `{modelTier: 'default'}` and a toast |
+
+- The session key holds both choices:
+  `relay:p2:<chat>:<tier or provider/id>:<level or auto>:b<n>`.
+- The composer has a model picker: the tiers, then every model by provider,
+  with a filter. It also has a Thinking menu with auto and the chosen model's
+  levels.
+- `seesImages` reads the chosen model's `images` flag.
+
+A caveat found in a real run: `off` is not "no reasoning" for every model.
+- For models served over the OpenAI Responses API (lunaroute's), pi sends no
+  reasoning setting for `off`. The model then uses its own default.
+- deepseek-4.1-flash at `off` still streamed about 3k characters of reasoning.
+- Levels from `minimal` up are sent as an effort and do apply: glm-5.3 at
+  `low` and gpt-5.6-luna at `minimal` streamed under 60 characters each.
+
 **Regenerate.** "Regenerate" on an agent message increments the chat's
 `branchSeq`, adds an empty branch to that message (`m.branches.push([])`,
 `bi` points at it), and runs the same user prompt on the key `…:b<branchSeq>`.

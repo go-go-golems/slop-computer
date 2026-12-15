@@ -49,8 +49,7 @@ function tierModel(tier) {
 // Whether the model behind a chat's tier reads images (limits().models[].images).
 // Unknown counts as yes: the server is the judge and says images_unavailable.
 function seesImages(c) {
-  const tier = RelayCore.TIERS[c?.model] || 'default';
-  const m = AG.limits?.models?.find(x => x.tier === tier) || AG.limits?.models?.find(x => x.tier === 'all');
+  const m = RelayCore.modelEntry(AG.limits?.models, c?.model || 'balanced');
   return !m || m.images !== false;
 }
 function renderModelStatus() {
@@ -81,13 +80,16 @@ function toolsFor(chatId, isSub) {
     },
   }));
 }
+const models = () => AG.limits?.models || [];
+const chatKey = c => RC.sessionKey(c.id, c.model, RC.fitLevel(models(), c.model, c.level), c.branch || 0);
 async function sessionFor(c) {
-  const key = RC.sessionKey(c.id, c.model, c.thinking, c.branch || 0);
+  const key = chatKey(c);
   const hit = AG.sessions.get(key);
   if (hit) { hit.last = Date.now(); return { s: hit.s, fresh: false }; }
-  const tier = RC.TIERS[c.model] || 'default';
+  const pick = RC.openOptions(models(), c.model, c.level);
+  if (pick.missing) toast(c.model + ' is no longer offered here: this chat uses Balanced', true);
   const s = await AG.agent.open(key, {
-    title: c.title, system: RC.SYSTEM, modelTier: tier, effort: c.thinking ? undefined : 'low',
+    title: c.title, system: RC.SYSTEM, ...pick.opts,
     maxRounds: 30, toolTimeout: 30 * 60000, tools: toolsFor(c.id, !!c.parent),
   });
   AG.sessions.set(key, { s, chat: c.id, last: Date.now() });
@@ -276,7 +278,7 @@ async function startRun(c, o) {
     // the message being answered is the last user message before m: leave it out of the seed
     if (earlier.length && earlier[earlier.length - 1].role === 'user' && o.prompt && earlier[earlier.length - 1].text === o.prompt) earlier.pop();
     if (fresh && earlier.length) { context = RC.seedContext(earlier, context, 60000); logEv(c, m, 'session_seeded', { messages: earlier.length, bytes: RC.byteLen(context) }, 'meta', 'fresh session · sent ' + earlier.length + ' earlier messages'); }
-    logEv(c, m, 'message_send', { key: RC.sessionKey(c.id, c.model, c.thinking, c.branch || 0), fresh, images: images.length, contextBytes: RC.byteLen(context) }, 'meta', (fresh ? 'new session' : 'session') + ' · ' + (RC.TIER_LABEL[RC.TIERS[c.model]] || c.model) + (images.length ? ' · ' + images.length + (images.length > 1 ? ' images' : ' image') : ''));
+    logEv(c, m, 'message_send', { key: chatKey(c), fresh, images: images.length, contextBytes: RC.byteLen(context) }, 'meta', (fresh ? 'new session' : 'session') + ' · ' + RC.modelLabel(models(), c.model) + (RC.fitLevel(models(), c.model, c.level) ? ' · thinking ' + c.level : '') + (images.length ? ' · ' + images.length + (images.length > 1 ? ' images' : ' image') : ''));
     const blobs = [];
     if (sees) for (const im of images) { try { blobs.push(await blobOf(im)); } catch (e) { toast(e.message, true); } }
     const prompt = o.prompt && o.prompt.trim() ? o.prompt : 'Look at the attached ' + (images.length > 1 ? 'images' : 'image') + '.';
@@ -296,7 +298,7 @@ const ERR_TEXT = {
   not_declared: ['The model is not declared', 'This version of the app does not declare the agent capability.', false],
   quota_exceeded: ['Budget spent', 'Your model budget for this month is spent.', false],
   budget_exceeded: ['Budget spent', 'The budget of the credential that opened this page is spent.', false],
-  images_unavailable: ['This model cannot read images', 'Choose another Model (Deep), or remove the images, then Retry.', true],
+  images_unavailable: ['This model cannot read images', 'Choose a model that reads images (the model list says which), or remove the images, then Retry.', true],
   image_rejected: ['An image was rejected', 'Its type or size is not accepted. Try a smaller PNG or JPEG.', true],
   prompt_too_large: ['Too much context', 'The message and its context are too large. Start a new chat or attach less.', true],
   upstream_error: ['The model failed', 'The provider or the server failed.', true],

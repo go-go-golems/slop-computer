@@ -23,9 +23,15 @@ in `ttmp/2026/12/14/SLOP3-046--…/design-doc/01-…md`.
   - *Ask*: every step waits on its card for **Run this step** or **Decline**.
   - *Read-only*: steps that would change the workspace are refused, and the
     model is told why.
-- **Model**: *Fast*, *Balanced* and *Deep* are the server's quick, default and
-  complex tiers. **Thinking** off asks for low effort. A change of either
-  starts a new server conversation, which is given the chat so far.
+- **Model**: the picker lists the server's three tiers first:
+  - *Fast*, *Balanced* and *Deep* are the quick, default and complex tiers,
+    each shown with its model;
+  - then every model the server offers (`agent.limits().models`), by provider,
+    with a filter.
+
+  **Thinking** lists *auto* (the server's default) and exactly the levels the
+  chosen model offers. It is hidden for models without reasoning. A change of
+  either starts a new server conversation, which is given the chat so far.
 - **Regenerate** answers again as a new version of the reply (‹ › between
   versions). **Clear** removes a chat's messages, and the model forgets them.
 - **Images**: + Image, paste, or drop files. Images are uploaded as assets.

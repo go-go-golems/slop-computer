@@ -139,9 +139,10 @@ test('tool catalog fits the server limit and is well formed', () => {
 });
 
 test('session keys put the settings in the key', () => {
-  assert.equal(C.sessionKey('c4', 'balanced', true, 0), 'relay:p1:c4:default:std:b0');
-  assert.equal(C.sessionKey('c4', 'deep', false, 2), 'relay:p1:c4:complex:low:b2');
-  assert.notEqual(C.sessionKey('c4', 'fast', true, 0), C.sessionKey('c4', 'balanced', true, 0));
+  assert.equal(C.sessionKey('c4', 'balanced', '', 0), 'relay:p2:c4:default:auto:b0');
+  assert.equal(C.sessionKey('c4', 'deep', 'low', 2), 'relay:p2:c4:complex:low:b2');
+  assert.equal(C.sessionKey('c4', 'anthropic/claude-opus-5-5', 'xhigh', 0), 'relay:p2:c4:anthropic/claude-opus-5-5:xhigh:b0');
+  assert.notEqual(C.sessionKey('c4', 'fast', '', 0), C.sessionKey('c4', 'balanced', '', 0));
 });
 
 test('context stays small and seeding stays under the byte limit', () => {
@@ -168,4 +169,32 @@ test('starters are well formed', () => {
     assert.ok(s.prompt.length > 10);
     if (s.mode) assert.ok(['auto', 'ask', 'read'].includes(s.mode));
   }
+});
+
+test('model choice → open() options', () => {
+  const models = [
+    { provider: 'lunaroute', id: 'glm-5.3-flash', name: 'glm-5.3-flash', reasoning: true, thinkingLevels: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'], images: true, tier: 'quick' },
+    { provider: 'lunaroute', id: 'deepseek-4.1-flash', name: 'deepseek-4.1-flash', reasoning: true, thinkingLevels: ['off', 'low', 'medium', 'high', 'xhigh'], images: true, tier: 'default' },
+    { provider: 'kimi-coding', id: 'k3', name: 'k3', reasoning: true, thinkingLevels: ['off', 'low', 'high'], images: true },
+    { provider: 'bling', id: 'Flint-v1.1-NVFP4', name: 'Flint', reasoning: false, images: false },
+  ];
+  // a tier, auto: only the tier
+  assert.deepEqual(C.openOptions(models, 'balanced', '').opts, { modelTier: 'default' });
+  // a tier with a level: the tier's model carries it (effort takes only low|medium|high)
+  assert.deepEqual(C.openOptions(models, 'balanced', 'xhigh').opts, { modelTier: 'default', model: 'lunaroute/deepseek-4.1-flash:xhigh' });
+  // a level the model lacks is dropped
+  assert.deepEqual(C.openOptions(models, 'balanced', 'minimal').opts, { modelTier: 'default' });
+  assert.deepEqual(C.openOptions(models, 'kimi-coding/k3', 'medium').opts, { modelTier: 'default', model: 'kimi-coding/k3' });
+  assert.deepEqual(C.openOptions(models, 'kimi-coding/k3', 'high').opts, { modelTier: 'default', model: 'kimi-coding/k3:high' });
+  // no reasoning: no levels
+  assert.deepEqual(C.levelsOf(C.modelEntry(models, 'bling/Flint-v1.1-NVFP4')), []);
+  // a model the server no longer lists: the default tier, and missing
+  const gone = C.openOptions(models, 'zai/glm-9', 'high');
+  assert.equal(gone.missing, true); assert.deepEqual(gone.opts, { modelTier: 'default' });
+  // the fake engine: one model for every tier, no levels
+  const fake = [{ provider: 'test', id: 'fake', name: 'Deterministic test model', reasoning: false, images: true, tier: 'all' }];
+  assert.deepEqual(C.openOptions(fake, 'deep', 'high').opts, { modelTier: 'complex' });
+  assert.equal(C.modelLabel(models, 'balanced'), 'Balanced · deepseek-4.1-flash');
+  assert.equal(C.modelLabel(models, 'kimi-coding/k3'), 'k3');
+  assert.equal(C.modelLabel(fake, 'fast'), 'Fast');
 });

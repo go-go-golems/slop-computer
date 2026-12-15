@@ -212,7 +212,7 @@ const TOOLS = {
     const tasks = Array.isArray(input.tasks) ? input.tasks : [];
     if (tasks.length < 1 || tasks.length > 4) throw forModel('tasks must be 1 to 4 {title, prompt}');
     const parent = run.c;
-    const kids = tasks.map(tk => { const k = mkChat(String(tk.title || 'Subagent').slice(0, 60), { parent: parent.id }); k.auto = false; k.model = parent.model; k.thinking = parent.thinking; k.mode = parent.mode; return k; });
+    const kids = tasks.map(tk => { const k = mkChat(String(tk.title || 'Subagent').slice(0, 60), { parent: parent.id }); k.auto = false; k.model = parent.model; k.level = parent.level || ''; k.mode = parent.mode; return k; });
     const p = run.insertAfter(ctx.callId, { t: 'agents', ids: kids.map(k => k.id) });
     kids.forEach(k => ST.saveChat(k));
     logEv(parent, run.m, 'subagents_started', { ids: kids.map(k => k.id) }, 'tool', kids.length + ' subagents');
@@ -226,7 +226,7 @@ const TOOLS = {
       const um = { id: uid('m'), n: 0, role: 'user', branches: [[{ t: 'text', md: String(tasks[j].prompt || ''), v: 1 }]], bi: 0, status: 'done', created: Date.now() };
       k.msgs.push(um); ST.saveMsg(k, um);
       await startRun(k, { prompt: String(tasks[j].prompt || '') });
-      closeSession(RelayCore.sessionKey(k.id, k.model, k.thinking, k.branch || 0));
+      closeSession(chatKey(k));
     };
     try {
       let next = 0;

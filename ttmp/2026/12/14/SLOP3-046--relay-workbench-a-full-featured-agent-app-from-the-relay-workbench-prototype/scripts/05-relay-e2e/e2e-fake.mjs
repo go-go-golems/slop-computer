@@ -141,13 +141,31 @@ try {
   check('regenerate runs in a fresh session', sends.at(-1).fresh === true && /:b\d+$/.test(sends.at(-1).key) && !sends.at(-1).key.endsWith(':b0'), sends.at(-1).key);
   check('the fresh session is given the chat so far', (await evs('session_seeded')).length >= 1);
 
-  // 9c. a tier switch starts a new session too
-  await frame.locator('.comp[data-chat="' + cid + '"] .seg button', { hasText: 'Deep' }).first().click();
+  // 9c. a tier switch starts a new session too; so does a specific model
+  const pickModel = async (filter, label) => {
+    await frame.locator('.comp[data-chat="' + cid + '"] .mpick').click();
+    if (filter) await frame.locator('.menu.mp input').fill(filter);
+    await frame.locator('.menu.mp button', { hasText: label }).first().click();
+  };
+  await pickModel('', 'Deep');
   await send('plain text after switching to Deep');
   await idle();
   sends = await evs('message_send');
   check('switching Model opens a new session', sends.at(-1).fresh === true && /:complex:/.test(sends.at(-1).key), sends.at(-1).key);
-  await frame.locator('.comp[data-chat="' + cid + '"] .seg button', { hasText: 'Balanced' }).first().click();
+  const nModels = await frame.evaluate(() => window.__relay.AG.limits.models.length);
+  await frame.locator('.comp[data-chat="' + cid + '"] .mpick').click();
+  const listed = await frame.locator('.menu.mp button').count();
+  await frame.locator('.menu.mp input').fill('zzz-no-such-model');
+  const none = await frame.locator('.menu.mp button').count();
+  await frame.locator('.menu.mp input').press('Escape');
+  check('the picker lists the tiers and every model', listed === 3 + nModels && none === 0, JSON.stringify({ listed, nModels, none }));
+  await pickModel('fake', 'Deterministic test model');
+  await send('plain text on a chosen model');
+  await idle();
+  sends = await evs('message_send');
+  check('a chosen model opens its own session', sends.at(-1).fresh === true && sends.at(-1).key.includes(':test/fake:auto:'), sends.at(-1).key);
+  check('the composer names the chosen model', /Deterministic test model/.test(await frame.locator('.comp[data-chat="' + cid + '"] .mpick').textContent()));
+  await pickModel('', 'Balanced');
 
   // 9d. subagents: child chats run in parallel and their answers come back
   await send('/tool spawn_subagents {"tasks":[{"title":"Alpha","prompt":"say alpha"},{"title":"Beta","prompt":"say beta"}]}');

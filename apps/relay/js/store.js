@@ -51,7 +51,7 @@ const ST = {
 
   /* ----- what is saved, per kind ----- */
   chatBody(c) {
-    return { title: c.title, created: c.created, updated: c.updated || Date.now(), parent: c.parent || null, model: c.model, mode: c.mode, thinking: !!c.thinking,
+    return { title: c.title, created: c.created, updated: c.updated || Date.now(), parent: c.parent || null, model: c.model, mode: c.mode, level: c.level || '',
       branch: c.branch || 0, branchSeq: c.branchSeq || 0, auto: !!c.auto, count: c.msgs.length, last: lastLine(c).slice(0, 160) };
   },
   saveChat(c) { if (!c || c.type !== 'chat') return; c.updated = Date.now(); return this.save(this.path('chats', c.id), this.chatBody(c)); },

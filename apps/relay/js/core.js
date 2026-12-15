@@ -10,15 +10,53 @@
   'use strict';
 
   /* ---------- sessions ---------- */
-  const PROMPT_VERSION = 1;
-  // The composer's Model control → the server's tiers.
+  const PROMPT_VERSION = 2;
+  // A chat's model is a tier (fast, balanced, deep → the server's quick,
+  // default, complex) or a model reference "provider/id" from limits().models.
   const TIERS = { fast: 'quick', balanced: 'default', deep: 'complex' };
   const TIER_LABEL = { quick: 'Fast', default: 'Balanced', complex: 'Deep' };
-  // relay:p<P>:<chat>:<tier>:<think>:b<branch> (design 7.1). Settings are fixed
-  // when a session opens, so everything that changes them is in the key.
-  function sessionKey(chatId, model, thinking, branch) {
-    const tier = TIERS[model] || 'default';
-    return ['relay', 'p' + PROMPT_VERSION, chatId, tier, thinking ? 'std' : 'low', 'b' + (branch || 0)].join(':');
+  // A chat's thinking level: '' (auto: the server's default for the model) or
+  // one of the levels its model lists.
+  const LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'];
+  // relay:p<P>:<chat>:<tier or model>:<level>:b<branch> (design 7.1). Settings
+  // are fixed when a session opens, so everything that changes them is in the key.
+  function sessionKey(chatId, model, level, branch) {
+    return ['relay', 'p' + PROMPT_VERSION, chatId, TIERS[model] || model || 'default', level || 'auto', 'b' + (branch || 0)].join(':');
+  }
+  const isTier = model => Object.prototype.hasOwnProperty.call(TIERS, model);
+  const refOf = e => e.provider + '/' + e.id;
+  // The limits() entry behind a chat's model choice, or null.
+  function modelEntry(models, model) {
+    const list = models || [];
+    if (isTier(model)) return list.find(m => m.tier === TIERS[model]) || list.find(m => m.tier === 'all') || null;
+    return list.find(m => refOf(m) === model) || null;
+  }
+  // The thinking levels a model offers ([] for one without reasoning).
+  const levelsOf = e => (e && e.reasoning !== false && Array.isArray(e.thinkingLevels) ? e.thinkingLevels.filter(l => LEVELS.includes(l)) : []);
+  // A level the model accepts, else '' (auto).
+  function fitLevel(models, model, level) {
+    return level && levelsOf(modelEntry(models, model)).includes(level) ? level : '';
+  }
+  // agent.open() options for a choice. A model reference may carry any of the
+  // model's levels as "provider/id:level"; effort only takes low|medium|high,
+  // so a level travels in the reference. A tier with a level names the tier's
+  // model. A reference the server does not list falls back to the default tier
+  // (the server would do the same, silently): missing says so.
+  function openOptions(models, model, level) {
+    const e = modelEntry(models, model), lv = fitLevel(models, model, level);
+    if (isTier(model)) {
+      const o = { modelTier: TIERS[model] };
+      if (lv && e && e.tier !== 'all') o.model = refOf(e) + ':' + lv;
+      return { opts: o, entry: e, level: lv, missing: false };
+    }
+    if (!e && (models || []).length) return { opts: { modelTier: 'default' }, entry: modelEntry(models, 'balanced'), level: '', missing: true };
+    return { opts: { modelTier: 'default', model: model + (lv ? ':' + lv : '') }, entry: e, level: lv, missing: false };
+  }
+  // How a choice reads in the composer: "Balanced · deepseek-4.1-flash", "GPT-6 Astra".
+  function modelLabel(models, model) {
+    const e = modelEntry(models, model);
+    if (isTier(model)) return TIER_LABEL[TIERS[model]] + (e && e.tier !== 'all' ? ' · ' + (e.name || e.id) : '');
+    return e ? e.name || e.id : String(model || '').split('/').pop();
   }
 
   /* ---------- bytes ---------- */
@@ -503,7 +541,7 @@
   ];
 
   return {
-    PROMPT_VERSION, TIERS, TIER_LABEL, sessionKey, SYSTEM,
+    PROMPT_VERSION, TIERS, TIER_LABEL, LEVELS, sessionKey, isTier, modelEntry, levelsOf, fitLevel, openOptions, modelLabel, SYSTEM,
     byteLen, fitBytes, cut, toYAML, partialJsonString, diffCounts,
     WIDGET_KINDS, normalizeWidget, normalizeFields,
     TOOL_SPECS, TOOL_BY_NAME, buildContext, describeObject, seedContext,

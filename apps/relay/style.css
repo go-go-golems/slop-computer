@@ -363,3 +363,9 @@ pre.src{margin:0;padding:8px 10px;font:400 11px/1.55 var(--c);white-space:pre-wr
 #mdl.off{color:var(--accent);border-color:var(--accent)}
 .artsc{display:flex;flex-direction:column;overflow:hidden}
 .artf{flex:1 1 auto;width:100%;min-height:0;border:0;background:#fff;display:block}
+.menu.mp{width:380px;max-width:calc(100vw - 16px);max-height:min(70vh,560px)}
+.menu.mp input{margin:6px 10px 4px;flex:none}
+.menu.mp .list{overflow:auto;min-height:0;flex:1;display:flex;flex-direction:column}
+.menu button.on{background:var(--fill)}
+.comp .mpick{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.comp select.lvl{height:24px;padding:0 4px;font-size:10.5px}

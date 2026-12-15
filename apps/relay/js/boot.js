@@ -5,7 +5,9 @@ function restoreWorkspace(data) {
   for (const d of data.chats) {
     seq = Math.max(seq, idNum(d.id));
     S.objs.set(d.id, { id: d.id, type: 'chat', title: d.title || 'Chat', msgs: [], events: [], queue: [], attach: [], run: null, parent: d.parent || null,
-      created: d.created || Date.now(), updated: d.updated, t0: now(), model: d.model || 'balanced', mode: d.mode || 'auto', thinking: d.thinking !== false,
+      created: d.created || Date.now(), updated: d.updated, t0: now(), model: d.model || 'balanced', mode: d.mode || 'auto',
+      // before per-model levels a chat had thinking on (auto) or off (low effort)
+      level: typeof d.level === 'string' ? d.level : d.thinking === false ? 'low' : '',
       auto: !!d.auto, branch: d.branch || 0, branchSeq: d.branchSeq || 0, count: d.count || 0, last: d.last || '', persisted: true, loaded: false });
   }
   for (const d of data.objs) {
