@@ -1166,6 +1166,22 @@ image to PNG; an artifact to HTML. Files go through `downloads.save`, and the
 copy dialog is the fallback when `downloads` is `null`. jsPDF is vendored into
 `vendor/` and loaded on demand from the app's own files instead of a CDN.
 
+Since SLOP3-047, **HTML** on a chat, widget, doc, artifact or image tab saves an
+*interactive* file: a read-only Relay in one HTML document. `exportBundle(root)`
+in `export.js` collects what the tab shows (a chat brings its messages on
+every branch, the widgets, artifacts, docs and images its parts name, and its
+subagent chats), serializes them with the same `chatBody`, `msgBody` and
+`objBody` functions the database uses, turns `/_blob/` images into `data:`
+URLs, and writes them as escaped JSON (`RelayCore.embedJson`) next to the
+app's own `core`, `ui`, `chat`, `views` and `images` scripts, fetched from the
+running app. `js/viewer.js` replaces `store`, `agent`, `tools`, `export` and
+`boot`: it sets `READONLY = true`, defines stand-ins for the names the
+renderers use from those files, and opens the exported tile. `READONLY` hides
+every control that changes something (the composer, Regenerate, Retry,
+approvals, choices, New chat, starters). The old static snapshot is still
+there as **HTML, no scripts**. The design is
+`ttmp/2026/12/15/SLOP3-047--.../design-doc/01-...md`, on main.
+
 ## 8. Decisions
 
 **D1. Mount on the live host `apps.slop.f.scapegoat.dev/relay`.**
