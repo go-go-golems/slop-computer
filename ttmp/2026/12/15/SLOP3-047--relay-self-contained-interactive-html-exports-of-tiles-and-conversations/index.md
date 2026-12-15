@@ -1,7 +1,7 @@
 ---
 Title: 'Relay: self-contained interactive HTML exports of tiles and conversations'
 Ticket: SLOP3-047
-Status: active
+Status: complete
 Topics:
     - apps
     - frontend
@@ -14,7 +14,7 @@ Owners: []
 RelatedFiles: []
 ExternalSources: []
 Summary: ""
-LastUpdated: 2026-12-15T10:00:11.82216801-05:00
+LastUpdated: 2026-12-15T17:31:05.264836782-05:00
 WhatFor: ""
 WhenToUse: ""
 ---

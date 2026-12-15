@@ -6,4 +6,4 @@
 - [x] Phase 2: Relay actor: share records, decide, invites, claim reactor, app.json rules; unit tests <!-- t:h9ua -->
 - [x] Phase 3: Relay page: bundleData/restoreBundle + validation, shared and landing modes, share dialog, Shares view, publish/update/follow <!-- t:bfm6 -->
 - [x] Phase 4: end-to-end tests (guest, member, people, invites, reset, update, stop, crafted share) <!-- t:t77z -->
-- [ ] Phase 5: README, SLOP3-046 guide, deploy to slop.f <!-- t:tdqa -->
+- [x] Phase 5: README, SLOP3-046 guide, deploy to slop.f <!-- t:tdqa -->

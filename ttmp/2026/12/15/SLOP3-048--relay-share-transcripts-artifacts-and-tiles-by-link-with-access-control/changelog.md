@@ -13,3 +13,7 @@ Implemented sharing: platform ctx.visitor.email and slop.pageUrl() (58e6f9fa), R
 - /home/manuel/code/wesen/slop-worktrees/slop3-046/apps/relay/actor.js — the share actions
 - /home/manuel/code/wesen/slop-worktrees/slop3-046/apps/relay/js/share.js — the owner's and the viewer's pages
 - /home/manuel/code/wesen/slop-worktrees/slop3-046/apps/relay/share/access.js — who may open what
+
+## 2026-12-15
+
+Closed: sharing by link merged with PR #70 (e2061c4f); slop.f runs the platform additions (ctx.visitor.email, slop.pageUrl) and Relay with its actor.

@@ -1,7 +1,7 @@
 ---
 Title: 'relay-share: a separate, view-only app for opening Relay''s shares, so Relay stays closed'
 Ticket: SLOP3-049
-Status: active
+Status: complete
 Topics:
     - apps
     - access
@@ -13,7 +13,7 @@ Owners: []
 RelatedFiles: []
 ExternalSources: []
 Summary: ""
-LastUpdated: 2026-12-15T11:48:47.781197876-05:00
+LastUpdated: 2026-12-15T17:31:06.840724768-05:00
 WhatFor: ""
 WhenToUse: ""
 ---

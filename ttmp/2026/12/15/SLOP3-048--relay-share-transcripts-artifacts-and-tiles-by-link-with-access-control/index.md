@@ -1,7 +1,7 @@
 ---
 Title: 'Relay: share transcripts, artifacts and tiles by link, with access control'
 Ticket: SLOP3-048
-Status: active
+Status: complete
 Topics:
     - apps
     - access
@@ -15,7 +15,7 @@ Owners: []
 RelatedFiles: []
 ExternalSources: []
 Summary: ""
-LastUpdated: 2026-12-15T11:05:38.445583496-05:00
+LastUpdated: 2026-12-15T17:31:06.041474083-05:00
 WhatFor: ""
 WhenToUse: ""
 ---

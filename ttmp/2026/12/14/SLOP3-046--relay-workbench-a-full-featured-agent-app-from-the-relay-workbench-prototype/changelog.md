@@ -29,3 +29,7 @@ Phases 6-9: images (pixels to all three vision tiers; stats fallback), subagents
 ## 2026-12-14
 
 PR #70 opened: https://github.com/go-go-golems/slop-computer/pull/70 (branch task/slop3-046-relay-workbench); follow-ups go on this PR
+
+## 2026-12-15
+
+Closed: Relay is merged (PR #70, e2061c4f) and runs on slop.f; review fixes in 32fa9da1 and 7d1ce04c.

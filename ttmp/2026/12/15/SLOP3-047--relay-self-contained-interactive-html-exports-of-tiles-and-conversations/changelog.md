@@ -16,3 +16,7 @@ Implemented: READONLY + js/viewer.js, exportBundle and the HTML / HTML, no scrip
 
 - /home/manuel/code/wesen/slop-worktrees/slop3-046/apps/relay/js/viewer.js — the read-only Relay of an export
 - /home/manuel/code/wesen/slop-worktrees/slop3-047-docs/ttmp/2026/12/15/SLOP3-047--relay-self-contained-interactive-html-exports-of-tiles-and-conversations/scripts/02-export-e2e.mjs — end-to-end export test
+
+## 2026-12-15
+
+Closed: interactive HTML exports merged with PR #70 (e2061c4f); export e2e 24/24.

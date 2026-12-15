@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "digest": "4c532d04a4453901b4c5b43a5058afff83c51f9a702f69ab6d92bc4f6593673c",
+  "request": {
+    "ticket": "SLOP3-049",
+    "status": "complete",
+    "intent": "",
+    "entry": "Closed: relay-share merged with PR #70 (e2061c4f) and live on slop.f at /relay-share; relay has no guest grant."
+  },
+  "receipt": {
+    "sequence": 1,
+    "operation_id": "close-84cdbc949528ecf58f95f92d15633f4e",
+    "state": "committed",
+    "created_at": "2026-12-15T22:31:06.840800057Z",
+    "changed_paths": [
+      "changelog.md",
+      "index.md"
+    ],
+    "before": {
+      "changelog.md": "7af69d2fb678bdc8e7bc623978b07d8ad7477345ce1c8f7c2c2cf256add8c363",
+      "index.md": "f80c38de084c6f149d2bdad688893f927817d969ff722e0b892be6b334eff60c"
+    },
+    "after": {
+      "changelog.md": "172ba9ba86b494f41e200f93ceb7dea7c1a382a1b4437dcc5e8afcfd7d1a58ee",
+      "index.md": "105dff51c4c9a1551d15f6201e8ed25d4983ae0346a593fde2b975e74b2fc231"
+    }
+  },
+  "changes": [
+    {
+      "path": "changelog.md",
+      "before": "7af69d2fb678bdc8e7bc623978b07d8ad7477345ce1c8f7c2c2cf256add8c363",
+      "after": "IyBDaGFuZ2Vsb2cKCiMjIDIwMjYtMTItMTUKCi0gSW5pdGlhbCB3b3Jrc3BhY2UgY3JlYXRlZAoKIyMgMjAyNi0xMi0xNQoKVGlja2V0IGFuZCBpbnRlcm4gZ3VpZGU6IHJlbGF5LXNoYXJlIG9wZW5zIFJlbGF5J3Mgc2hhcmVzIGZyb20gaXRzIG93biBzdG9yZTsgcmVsYXkgdHJ1c3RzIG9uZSBkZXNpZ25hdGVkIHZpZXdlciBzdG9yZSwgdGFrZXMgdGhlIHZpc2l0b3IncyBpZCBmcm9tIGNhdXNlIGFuZCBhdWRpZW5jZS9lbWFpbCBmcm9tIHRoZSB2aWV3ZXIuIFBsYXRmb3JtIGJlaGF2aW91ciBwcm9iZWQgb24gdGhlIHRlc3Qgc2VydmVyLgoKIyMgMjAyNi0xMi0xNQoKSW1wbGVtZW50ZWQgYW5kIHB1Ymxpc2hlZDogcmVsYXkgYWN0b3IgdHJ1c3RzIGEgZGVzaWduYXRlZCB2aWV3ZXIgKGZiZWVhMTdkKSwgcmVsYXktc2hhcmUgYW5kIHRoZSB2aWV3ZXItY29kZSBzcGxpdCAoNzJmZmE1MjMpLCBkb2NzLmpzIGZvciBFeHBvcnQgaW4gcmVsYXktc2hhcmUgKDk5ODEwMzliKSwgZGlhbG9nL1JFQURNRS9ndWlkZSAoOWI2Y2VjYzIpLiBFMkUgNDMvNDM7IFNMT1AzLTA0OCAzNy8zNywgUmVsYXkgNDQvNDQsIGV4cG9ydHMgMjQvMjQsIHVuaXQgMzgvMzguIE9uIHNsb3AuZjogcmVsYXktc2hhcmUgbW91bnRlZCBhdCAvcmVsYXktc2hhcmUsIHJlbGF5IGhhcyBubyBndWVzdCBncmFudDsgYSBndWVzdCBvcGVuZWQgYSBzaGFyZSB0aGVyZS4gRmluZGluZzogLS1hc3NldHMgc2VydmVzIHVwbG9hZHMgdG8gcGFnZXMgb25seSBvbiBwcmVmaXggYmluZGluZ3MuCgojIyAyMDI2LTEyLTE1CgpDbG9zZWQ6IHJlbGF5LXNoYXJlIG1lcmdlZCB3aXRoIFBSICM3MCAoZTIwNjFjNGYpIGFuZCBsaXZlIG9uIHNsb3AuZiBhdCAvcmVsYXktc2hhcmU7IHJlbGF5IGhhcyBubyBndWVzdCBncmFudC4K"
+    },
+    {
+      "path": "index.md",
+      "before": "f80c38de084c6f149d2bdad688893f927817d969ff722e0b892be6b334eff60c",
+      "after": "LS0tClRpdGxlOiAncmVsYXktc2hhcmU6IGEgc2VwYXJhdGUsIHZpZXctb25seSBhcHAgZm9yIG9wZW5pbmcgUmVsYXknJ3Mgc2hhcmVzLCBzbyBSZWxheSBzdGF5cyBjbG9zZWQnClRpY2tldDogU0xPUDMtMDQ5ClN0YXR1czogY29tcGxldGUKVG9waWNzOgogICAgLSBhcHBzCiAgICAtIGFjY2VzcwogICAgLSBhdXRoegogICAgLSBhY3RvcnMKRG9jVHlwZTogaW5kZXgKSW50ZW50OiBsb25nLXRlcm0KT3duZXJzOiBbXQpSZWxhdGVkRmlsZXM6IFtdCkV4dGVybmFsU291cmNlczogW10KU3VtbWFyeTogIiIKTGFzdFVwZGF0ZWQ6IDIwMjYtMTItMTVUMTc6MzE6MDYuODQwNzI0NzY4LTA1OjAwCldoYXRGb3I6ICIiCldoZW5Ub1VzZTogIiIKLS0tCgojIHJlbGF5LXNoYXJlOiBhIHNlcGFyYXRlLCB2aWV3LW9ubHkgYXBwIGZvciBvcGVuaW5nIFJlbGF5J3Mgc2hhcmVzLCBzbyBSZWxheSBzdGF5cyBjbG9zZWQKCiMjIE92ZXJ2aWV3Cgo8IS0tIFByb3ZpZGUgYSBicmllZiBvdmVydmlldyBvZiB0aGUgdGlja2V0LCBpdHMgZ29hbHMsIGFuZCBjdXJyZW50IHN0YXR1cyAtLT4KCiMjIEtleSBMaW5rcwoKLSAqKlJlbGF0ZWQgRmlsZXMqKjogU2VlIGZyb250bWF0dGVyIFJlbGF0ZWRGaWxlcyBmaWVsZAotICoqRXh0ZXJuYWwgU291cmNlcyoqOiBTZWUgZnJvbnRtYXR0ZXIgRXh0ZXJuYWxTb3VyY2VzIGZpZWxkCgojIyBTdGF0dXMKCkN1cnJlbnQgc3RhdHVzOiAqKmFjdGl2ZSoqCgojIyBUb3BpY3MKCi0gYXBwcwotIGFjY2VzcwotIGF1dGh6Ci0gYWN0b3JzCgojIyBUYXNrcwoKU2VlIFt0YXNrcy5tZF0oLi90YXNrcy5tZCkgZm9yIHRoZSBjdXJyZW50IHRhc2sgbGlzdC4KCiMjIENoYW5nZWxvZwoKU2VlIFtjaGFuZ2Vsb2cubWRdKC4vY2hhbmdlbG9nLm1kKSBmb3IgcmVjZW50IGNoYW5nZXMgYW5kIGRlY2lzaW9ucy4KCiMjIFN0cnVjdHVyZQoKLSBkZXNpZ24vIC0gQXJjaGl0ZWN0dXJlIGFuZCBkZXNpZ24gZG9jdW1lbnRzCi0gcmVmZXJlbmNlLyAtIFByb21wdCBwYWNrcywgQVBJIGNvbnRyYWN0cywgY29udGV4dCBzdW1tYXJpZXMKLSBwbGF5Ym9va3MvIC0gQ29tbWFuZCBzZXF1ZW5jZXMgYW5kIHRlc3QgcHJvY2VkdXJlcwotIHNjcmlwdHMvIC0gVGVtcG9yYXJ5IGNvZGUgYW5kIHRvb2xpbmcKLSB2YXJpb3VzLyAtIFdvcmtpbmcgbm90ZXMgYW5kIHJlc2VhcmNoCi0gYXJjaGl2ZS8gLSBEZXByZWNhdGVkIG9yIHJlZmVyZW5jZS1vbmx5IGFydGlmYWN0cwo="
+    }
+  ]
+}

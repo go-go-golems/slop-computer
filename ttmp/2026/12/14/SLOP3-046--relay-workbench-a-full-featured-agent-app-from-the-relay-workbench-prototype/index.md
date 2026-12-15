@@ -1,7 +1,7 @@
 ---
 Title: 'Relay workbench: a full-featured agent app from the relay-workbench prototype'
 Ticket: SLOP3-046
-Status: active
+Status: complete
 Topics:
     - apps
     - agent
@@ -13,7 +13,7 @@ Owners: []
 RelatedFiles: []
 ExternalSources: []
 Summary: ""
-LastUpdated: 2026-12-14T20:49:42.600093654-05:00
+LastUpdated: 2026-12-15T17:31:04.537758448-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
