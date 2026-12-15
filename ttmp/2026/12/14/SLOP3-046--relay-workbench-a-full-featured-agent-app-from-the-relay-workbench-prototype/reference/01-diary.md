@@ -564,3 +564,89 @@ tests.
 
 - Batch 1 tokens (in/out): widgets 11,517/1,198; artifact 60,413/23,558; doc
   77,468/12,156.
+
+## Step 5: the user's first test on slop.f, and real-model batch 2
+
+The user tried Relay on slop.f. The choice buttons under a reply could not be
+clicked: they were greyed out (their screenshot shows the `offer_choices` card,
+then three disabled buttons). This step fixed that and ran the second batch of
+real-model starters (two chats at a time on the HTTP/1.1 test server).
+
+The user also corrected me on vision. I had said the slop.f tiers had no
+vision model. In fact all three read images, and the server's `limits()`
+reported `images: true` for each all along. That note was fixed in commit
+05482e83.
+
+### Prompt Context
+
+**User prompts (verbatim):**
+- "what models are you testing against?"
+- "deepseek-4.1-flash is vision model"
+- "in fact all 3 are"
+- "can i test the server somewhere?"
+- "[Image #1] i have the issue that i can't click any of the choices offered"
+
+**Assistant interpretation:** answer, correct the record, fix the bug and
+deploy the fix.
+
+### What I did
+
+- Answered with the tier table:
+  - Fast is `lunaroute/glm-5.3-flash:low`;
+  - Balanced is `lunaroute/deepseek-4.1-flash:medium`;
+  - Deep is `openai-codex/gpt-6-astra:high`.
+  Every real run so far was on Balanced.
+- Checked `scripts/01-event-probe/fixtures/pi.json`. All three tiers have
+  `images: true`, so `seesImages` was true and images went as pixels. Corrected
+  the guide (section 11) and the Step 4 note.
+- The choices bug:
+  - `chat.js` draws `choices` buttons with
+    `disabled: p.picked != null || !!c.run`.
+  - Parts are redrawn only when `p.v` changes, and `finishRun` didn't bump the
+    part. The buttons kept the state they were drawn with mid-run until a
+    reload.
+  - `refreshChoices(c)` now bumps every unpicked choices part when a run starts
+    and when it ends.
+  - Two e2e checks added: the buttons are enabled after the reply, and a click
+    sends the option's message. 36/36.
+  - Pushed to slop.f (b328b0f2).
+- Batch 2 (form, agents, imgedit, code, ask, plot): all `done`, no page
+  errors, 1,370 s in total, two at a time.
+
+### What worked
+
+- Vision, real model: on imgedit the model read the poster's text from the
+  pixels and noticed the crop had cut the word "Field".
+- Plot: `run_js` → `render_svg` → `analyze_image`, then a check table against
+  known sine/cosine values.
+- Ask mode: the runner approved each step; artifact, doc and eight sections.
+- Subagents: three children, one at a time (HTTP/1.1 budget), all done.
+
+### What didn't work
+
+- The choice buttons on slop.f, as above.
+- One `show_widget` call in the agents run had no `kind`: `kind must be one of
+  chart, stats, table, meter, calc, pricing; got undefined`. The model read the
+  error and its next call was right, which is the behaviour the error message
+  is there for.
+- The agents run spawned a second round of three "compact" subagents. The
+  first answers were about 6,000 characters each and the model asked for
+  shorter ones. That cost more, but the tool behaved correctly.
+
+### What I learned
+
+- A redraw-on-version renderer needs every state its drawing reads (`c.run`
+  here) to bump the parts that read it. I checked the other parts that read
+  `c.run`:
+  - The message footer (Regenerate, Copy) is rebuilt on every render, so it
+    was fine.
+  - A `fail` part's Retry button had the same bug: it is pushed in
+    `finishRun` before `c.run` clears. `refreshChoices` bumps it too.
+
+### What should be done in the future
+
+- Real runs on Fast and Deep (batch 3, running).
+
+### Code review instructions
+
+- `apps/relay/js/agent.js` `refreshChoices`; `chat.js` `choices` renderer.

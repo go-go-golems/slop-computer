@@ -239,10 +239,10 @@ function workspaceObjects() {
   return [...S.objs.values()].filter(o => o.type !== 'chat').sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0));
 }
 
-// Choice buttons are disabled while the chat runs; a part is redrawn only when
-// its version changes, so bump them whenever a run starts or ends.
+// Choice and Retry buttons are disabled while the chat runs; a part is redrawn
+// only when its version changes, so bump them whenever a run starts or ends.
 function refreshChoices(c) {
-  for (const m of c.msgs) for (const b of m.branches) for (const p of b) if (p.t === 'choices' && p.picked == null) bump(p);
+  for (const m of c.msgs) for (const b of m.branches) for (const p of b) if ((p.t === 'choices' && p.picked == null) || (p.t === 'fail' && p.retry)) bump(p);
 }
 async function startRun(c, o) {
   let m = o.msg;
