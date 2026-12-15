@@ -446,7 +446,7 @@ that the model calls; section 7.3 defines each one.
 | `a.form(spec)` | tool `ask_user` | `execute` waits until the person submits |
 | `a.confirm(spec)` | tool `confirm` | `execute` waits for Approve / Decline |
 | `a.choices(options)` | tool `offer_choices` | non-blocking; buttons send a message |
-| `a.showImages`, `tool({images})` | tools `view_image`, `edit_image`, `render_svg` | they return `agent.imageResult`, so the model sees the images |
+| `a.showImages`, `tool({images})` | tools `analyze_image`, `edit_image`, `render_svg` | they return `agent.imageResult`, so the model sees the images |
 | `a.agents(specs)` | tool `spawn_subagents` | each subagent is a child chat with its own session |
 | `a.fail(title, msg)` | `ChatRunFailed`, or a rejected `send` | the `fail` part with Retry |
 | `a.note`, `a.receipt` | the page itself (Stop, queue, read-only blocks) | |
@@ -788,8 +788,7 @@ including `run_js` and `spawn_subagents`, waits for Run this step in Ask mode.
 | `ask_user` | no | `{title, fields: [{name, label, type, options?, value?}], submit?}` | the submitted values as JSON, or `declined` |
 | `confirm` | no | `{title, items?: [string]}` | `approved` or `declined` |
 | `offer_choices` | no | `{options: [{label, message}]}` | `shown <n> choices` |
-| `view_image` | no | `{id}` | `imageResult` with that image |
-| `analyze_image` | no | `{id}` | size, ratio, brightness, contrast, palette (YAML) |
+| `analyze_image` | no | `{id}` | `imageResult`: the image itself, plus size, ratio, brightness, contrast and palette as YAML |
 | `edit_image` | yes | `{id, op: 'crop'\|'grayscale'\|'posterize'\|'invert'\|'resize', arg?}` | `imageResult` with the new image, and its id |
 | `render_svg` | yes | `{title, svg, width?}` | `imageResult` with the PNG rendered from the SVG, and its id |
 | `spawn_subagents` | no | `{tasks: [{title, prompt}]}` (at most 4) | each subagent's final answer |
@@ -803,8 +802,10 @@ Why this set:
   correct patch (decision D6).
 - **The model can see what it made.** `render_svg` and `edit_image` return the
   image through `imageResult`, so the model can check its own plot or crop in
-  the next round. `view_image` re-shows an earlier image without uploading it
-  again.
+  the next round. `analyze_image` re-shows an earlier image with its
+  measurements.
+- **At most 16.** `agent.limits().tools.maxCount` is 16 on these servers
+  (phase 1), which is why `view_image` was folded into `analyze_image`.
 - **Errors are answers.** A tool that throws reaches the model as `error:
   <message>` and the model carries on (`31-capability-agent.md`, "Tools").
   Validation errors are written for the model: `props.rows must be a non-empty
@@ -1163,7 +1164,7 @@ Preview becomes the sandboxed iframe.
 code versions and the workspace; reload restores the dock.
 
 **Phase 6: images.** Uploads to assets, samples, sending images,
-`view_image`, `analyze_image`, `edit_image`, `render_svg`.
+`analyze_image`, `edit_image`, `render_svg`.
 
 **Phase 7: subagents, regenerate, tier switch, starters.**
 

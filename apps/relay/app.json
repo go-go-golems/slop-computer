@@ -1,0 +1,12 @@
+{
+  "title": "Relay",
+  "type": "relay",
+  "page": "index.html",
+  "capabilities": {
+    "db": {},
+    "user": {},
+    "agent": {},
+    "assets": {},
+    "downloads": true
+  }
+}

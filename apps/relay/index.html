@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="hd">
+  <button class="ib" id="sbt" title="Show or hide the sidebar (Ctrl+\)" aria-label="Toggle sidebar">≡</button>
+  <b class="brand">Relay</b><span class="dim hide-n">workbench</span>
+  <span class="sp"></span>
+  <span class="pill" id="mdl" title="Connecting to the model…">model…</span>
+  <span class="pill" id="st"><span id="stt">idle</span></span>
+  <button class="btn" id="lay">▦<span class="hide-n"> Layout</span> ▾</button>
+  <button class="btn" id="pk">Search<span class="dim hide-n">&nbsp;⌘K</span></button>
+</header>
+<aside id="sb"></aside>
+<main id="dock"><div class="emptyd">Loading the workbench…</div></main>
+<div id="toasts" aria-live="polite"></div>
+<!-- classic scripts share one global scope; order matters, and only boot.js starts anything -->
+<script src="js/core.js"></script>
+<script>const STARTERS = RelayCore.STARTERS;</script>
+<script src="js/ui.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/views.js"></script>
+<script src="js/images.js"></script>
+<script src="js/export.js"></script>
+<script src="js/store.js"></script>
+<script src="js/agent.js"></script>
+<script src="js/tools.js"></script>
+<script src="js/boot.js"></script>
+</body>
+</html>
