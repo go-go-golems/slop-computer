@@ -109,6 +109,16 @@ try {
   m = await last();
   check('ask_user returns the answers', /where\\?":\\?"Berlin/.test(m.parts.at(-1).md || ''), m.parts.at(-1).md);
 
+  // 7b. choices: enabled once the reply ends, a click sends the option's message
+  await send('/tool offer_choices {"options":[{"label":"Pick me","message":"picked the first option"},{"label":"Other","message":"the other one"}]}');
+  await idle();
+  const btn = V().locator('button', { hasText: 'Pick me' }).last();
+  check('choice buttons are enabled after the reply', await btn.isEnabled());
+  await btn.click();
+  await idle();
+  const sent = await frame.evaluate(id => { const c = window.__relay.S.objs.get(id); const u = c.msgs.filter(m => m.role === 'user').at(-1); return u.branches[0].map(p => p.md).join(''); }, cid);
+  check('clicking a choice sends its message', sent === 'picked the first option', sent);
+
   // 8. run_js in a worker over the workspace
   await send('/tool run_js {"code":"console.log(\'hi\'); return { artifacts: env.artifacts.list().length, docs: env.docs.list().length, net: await fetch(\'/x\').then(() => \'open\', e => e.message) }"}');
   await idle();

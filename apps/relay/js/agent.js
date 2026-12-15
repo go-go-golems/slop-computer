@@ -239,6 +239,11 @@ function workspaceObjects() {
   return [...S.objs.values()].filter(o => o.type !== 'chat').sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0));
 }
 
+// Choice buttons are disabled while the chat runs; a part is redrawn only when
+// its version changes, so bump them whenever a run starts or ends.
+function refreshChoices(c) {
+  for (const m of c.msgs) for (const b of m.branches) for (const p of b) if (p.t === 'choices' && p.picked == null) bump(p);
+}
 async function startRun(c, o) {
   let m = o.msg;
   const images = (o.images || []).map(id => S.objs.get(id)).filter(Boolean);
@@ -248,6 +253,7 @@ async function startRun(c, o) {
   } else { m.status = 'streaming'; m.model = c.model; }
   const run = new Run(c, m);
   c.run = run; AG.runs.set(c.id, run);
+  refreshChoices(c);
   touch(c.id); updateStatus();
   let off = null;
   try {
@@ -330,6 +336,7 @@ function finishRun(c, run) {
   m.modelName = run.reducer.model || m.modelName || '';
   if (c.run === run) c.run = null;
   if (AG.runs.get(c.id) === run) AG.runs.delete(c.id);
+  refreshChoices(c);
   ST.timers.has('msg:' + c.id + ':' + m.id) && clearTimeout(ST.timers.get('msg:' + c.id + ':' + m.id));
   ST.saveMsg(c, m); ST.saveChat(c);
   touch(c.id); emit('objs'); updateStatus();
