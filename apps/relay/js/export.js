@@ -312,7 +312,7 @@ async function bundleData(root, { images = 'inline' } = {}) {
   const objBodies = [];
   let imageBytes = 0;
   for (const o of objs) {
-    const b = { id: o.id, ...ST.objBody(o) };
+    const b = { id: o.id, ...DOCS.obj(o) };
     if (o.type === 'image') {
       if (images === 'assets' && o.asset) b.src = '/_blob/' + o.asset;
       else if (images === 'assets' && !String(o.src || '').startsWith('data:image/')) b.src = /^\/_blob\//.test(o.src || '') ? o.src : '';
@@ -323,7 +323,7 @@ async function bundleData(root, { images = 'inline' } = {}) {
   }
   const root_ = S.objs.get(root.ref);
   const data = { v: 1, app: 'relay', exportedAt: Date.now(), title: root_?.title || 'Relay', root: { view: root.view, ref: root.ref || null },
-    chats: chats.map(c => ({ id: c.id, ...ST.chatBody(c), msgs: c.msgs.map(m => ST.msgBody(c, m)) })),
+    chats: chats.map(c => ({ id: c.id, ...DOCS.chat(c), msgs: c.msgs.map(m => DOCS.msg(c, m)) })),
     objs: objBodies, code,
     models: (AG.limits?.models || []).map(({ provider, id, name }) => ({ provider, id, name })) };
   return { data, imageBytes, ids: [...chats.map(c => c.id), ...objs.map(o => o.id)] };

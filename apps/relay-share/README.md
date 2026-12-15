@@ -33,12 +33,18 @@ node apps/relay-share/build.mjs                        # apps/relay-share/dist: 
 slop store new relay-share
 slop push apps/relay-share/dist --store relay-share
 slop mount set <apps host> /relay-share relay-share
-slop bind set relay-share relay relay --assets          # reach relay; draw its images
+slop bind set relay-share relay relay --prefix shares --assets   # reach relay; draw its images (see below)
 slop grant set relay store:relay-share view            # call relay's view actions as itself
 slop grant set relay-share @guest view                 # anyone may open the viewer
 slop policy set relay-share user.email @member on      # forward a member's verified email
 slop call relay share.viewer '{"store":"relay-share","url":"https://<apps host>/relay-share"}'
 ```
+
+The binding needs a `--prefix`: a sandbox origin serves a bound store's
+uploads (`/_blob/<id>`) only through bindings that map into its pages' db
+(`DB.Space` skips the others), whatever `slop bind set --help` says about
+`--assets` alone. `shares` is actor-only on relay (rule `self`), so the
+alias `relay/…` gives the viewer's pages nothing to read.
 
 Relay then needs no `@guest` grant. Owners' links point at the viewer; a
 Relay without `share.viewer` opens links itself, as before. To disconnect:

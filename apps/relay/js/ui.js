@@ -506,7 +506,7 @@ function applyLayout(id) {
   renderDock();
 }
 /* ---------- a bundle: an export's or a share's objects (SLOP3-047/048) ----------
- * The database's document shapes (ST.chatBody, msgBody, objBody) back into
+ * The database's document shapes (DOCS in docs.js) back into
  * objects. A bundle is somebody else's content, drawn in this origin: ids,
  * types, widget kinds, image sources and the shapes the renderers index into
  * are checked here; text is escaped by the renderers. Returns how many

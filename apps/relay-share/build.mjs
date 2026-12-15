@@ -16,9 +16,9 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const relay = join(here, '..', 'relay');
 export const OWN = { 'app.json': 'app.json', 'actor.js': 'actor.js', 'index.html': 'index.html', 'js/boot.js': 'boot.js' };
-// What the HTML export embeds (export.js VIEWER_FILES), plus export.js
-// (Export ▾ in the shared view), shareview.js and the vendored jsPDF.
-export const FROM_RELAY = ['style.css', 'js/core.js', 'js/ui.js', 'js/chat.js', 'js/views.js', 'js/images.js', 'js/export.js',
+// What the HTML export embeds (export.js VIEWER_FILES), plus docs.js and
+// export.js (Export ▾ in the shared view), shareview.js and the vendored jsPDF.
+export const FROM_RELAY = ['style.css', 'js/core.js', 'js/ui.js', 'js/chat.js', 'js/views.js', 'js/images.js', 'js/docs.js', 'js/export.js',
   'js/standins.js', 'js/viewer.js', 'js/shareview.js', 'vendor/jspdf.umd.min.js', 'vendor/jspdf.LICENSE'];
 
 export function build(out = join(here, 'dist')) {

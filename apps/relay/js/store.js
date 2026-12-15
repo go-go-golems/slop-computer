@@ -49,45 +49,13 @@ const ST = {
   },
   flushSoon() { for (const [k, t] of this.timers) { clearTimeout(t); } this.timers.clear(); },
 
-  /* ----- what is saved, per kind ----- */
-  chatBody(c) {
-    return { title: c.title, created: c.created, updated: c.updated || Date.now(), parent: c.parent || null, model: c.model, mode: c.mode, level: c.level || '',
-      branch: c.branch || 0, branchSeq: c.branchSeq || 0, auto: !!c.auto, count: c.msgs.length, last: lastLine(c).slice(0, 160) };
-  },
+  /* ----- what is saved, per kind: the shapes are DOCS (docs.js) ----- */
+  chatBody: c => DOCS.chat(c), msgBody: (c, m) => DOCS.msg(c, m), objBody: o => DOCS.obj(o),
   saveChat(c) { if (!c || c.type !== 'chat') return; c.updated = Date.now(); return this.save(this.path('chats', c.id), this.chatBody(c)); },
-  partBody(p) {
-    const o = {};
-    for (const [k, v] of Object.entries(p)) {
-      if (k.startsWith('_') || k === 'after' || k === 'v' || k === 'raw' || k === 'streamed' || k === 'open' || typeof v === 'function') continue;
-      o[k] = v;
-    }
-    if (o.t === 'tool') { if (typeof o.output === 'string') o.output = RelayCore.cut(o.output, 4000); if (typeof o.input === 'string') o.input = RelayCore.cut(o.input, 12000); delete o.args; }
-    return o;
-  },
-  msgBody(c, m) {
-    const body = { chat: c.id, n: m.n ?? c.msgs.indexOf(m), role: m.role, status: m.status === 'streaming' ? 'stopped' : m.status, bi: m.bi,
-      branches: m.branches.map(b => b.map(p => this.partBody(p))), created: m.created || Date.now(),
-      ms: m.ms || 0, inTok: m.inTok || 0, tokens: m.tokens || 0, modelName: m.modelName || '', model: m.model || '', prompt: m.prompt || '', images: m.images || [], agent: m.agent || null, branchOf: m.branchOf || null };
-    // keep every message document well under the 256 KiB limit
-    let s = JSON.stringify(body);
-    if (s.length > 200000) {
-      for (const b of body.branches) for (const p of b) { if (p.t === 'tool') { p.input = RelayCore.cut(p.input, 1000); p.output = RelayCore.cut(p.output, 1000); } if (p.t === 'text' && p.md.length > 60000) p.md = RelayCore.cut(p.md, 60000); }
-      body.cut = true;
-    }
-    return body;
-  },
   // A message no longer in its chat (Clear while it ran, a pending debounced
   // save) is not written: that would bring a deleted document back.
   saveMsg(c, m) { if (!c.msgs.includes(m)) return Promise.resolve(); return this.save(this.path('msgs', c.id + '.' + (m.n ?? c.msgs.indexOf(m))), this.msgBody(c, m)); },
   saveMsgSoon(c, m) { this.soon('msg:' + c.id + ':' + m.id, 1500, () => this.saveMsg(c, m)); },
-  objBody(o) {
-    const base = { type: o.type, title: o.title, chat: o.chat || null, created: o.created || Date.now(), updated: Date.now() };
-    if (o.type === 'artifact') return { ...base, versions: o.versions.map((v, i) => ({ n: i + 1, note: v.note || '', lines: v.lines ?? String(v.code || '').split('\n').length, at: v.at || Date.now() })) };
-    if (o.type === 'doc') return { ...base, rev: o.rev, at: o.at || '', sections: o.sections.map(s => ({ id: s.id, h: s.h, intent: s.intent || '', body: s.body || '', state: s.state === 'writing' ? 'done' : s.state })) };
-    if (o.type === 'widget') return { ...base, kind: o.kind, props: o.props, state: o.state || {}, location: 'inline' };
-    if (o.type === 'image') return { ...base, asset: o.asset || null, w: o.w, h: o.h, bytes: o.bytes, mime: o.mime || '', source: o.source || '', desc: o.desc || null };
-    return base;
-  },
   saveObj(o) { if (!o || o.type === 'chat') return; return this.save(this.path('objs', o.id), this.objBody(o)); },
   saveObjSoon(o) { this.soon('obj:' + o.id, 1000, () => this.saveObj(o)); },
   saveCode(a, n, code) { return this.save(this.path('code', a.id + '.' + n), { code }); },

@@ -71,7 +71,7 @@ test('standins.js and viewer.js stand in for every left-out name the renderers u
 // Relay's boot.
 test('standins.js stands in for every name relay-share\'s page uses', () => {
   const own = path.join(__dirname, '..', '..', 'relay-share', 'boot.js');
-  const src = Object.fromEntries(['ui', 'chat', 'views', 'images', 'export', 'shareview'].map(f => [f, read(f)]));
+  const src = Object.fromEntries(['ui', 'chat', 'views', 'images', 'docs', 'export', 'shareview'].map(f => [f, read(f)]));
   src['relay-share/boot'] = fs.readFileSync(own, 'utf8');
   const missing = uncovered(src, Object.keys(src), ['store', 'agent', 'tools', 'share', 'boot'], ['standins']);
   assert.deepEqual(missing, [], 'standins.js must define: ' + missing.join('; '));
