@@ -76,7 +76,9 @@ const ST = {
     }
     return body;
   },
-  saveMsg(c, m) { return this.save(this.path('msgs', c.id + '.' + (m.n ?? c.msgs.indexOf(m))), this.msgBody(c, m)); },
+  // A message no longer in its chat (Clear while it ran, a pending debounced
+  // save) is not written: that would bring a deleted document back.
+  saveMsg(c, m) { if (!c.msgs.includes(m)) return Promise.resolve(); return this.save(this.path('msgs', c.id + '.' + (m.n ?? c.msgs.indexOf(m))), this.msgBody(c, m)); },
   saveMsgSoon(c, m) { this.soon('msg:' + c.id + ':' + m.id, 1500, () => this.saveMsg(c, m)); },
   objBody(o) {
     const base = { type: o.type, title: o.title, chat: o.chat || null, created: o.created || Date.now(), updated: Date.now() };
@@ -106,13 +108,20 @@ const ST = {
     // snapshots are frozen: clone before the page edits anything
     return structuredClone({ workspace: ws.exists ? ws.data() : null, chats: chats.docs.map(d => ({ id: d.id, ...d.data() })), objs: objs.docs.map(d => ({ id: d.id, ...d.data() })) });
   },
-  async loadMsgs(c) {
-    if (!this.ok || c.loaded) return;
-    c.loaded = true;
-    const q = await this.db.collection(this.path('msgs')).where('chat', '==', c.id).limit(1000).get();
-    const msgs = q.docs.map(d => structuredClone(d.data())).sort((a, b) => a.n - b.n);
-    c.msgs = msgs.map(m => ({ ...m, id: 'm' + c.id + '.' + m.n, branches: m.branches.map(b => b.map(p => ({ ...p, v: 1, _c: c.id, id: p.id || uid('p') }))) }));
-    touch(c.id); emit('objs');
+  // One load per chat at a time; c.loaded only after it succeeded. Until then
+  // nothing may append to c.msgs (sendUser waits for this), or a new message
+  // would be saved over a stored one and then dropped when the load lands.
+  loadMsgs(c) {
+    if (!this.ok || c.loaded) return Promise.resolve();
+    return c._loadingMsgs ||= (async () => {
+      try {
+        const q = await this.db.collection(this.path('msgs')).where('chat', '==', c.id).limit(1000).get();
+        const msgs = q.docs.map(d => structuredClone(d.data())).sort((a, b) => a.n - b.n);
+        c.msgs = msgs.map(m => ({ ...m, id: 'm' + c.id + '.' + m.n, branches: m.branches.map(b => b.map(p => ({ ...p, v: 1, _c: c.id, id: p.id || uid('p') }))) }));
+        c.loaded = true;
+        touch(c.id); emit('objs');
+      } finally { c._loadingMsgs = null; }
+    })();
   },
   async loadCode(a, i) {
     const v = a.versions[i];

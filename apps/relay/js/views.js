@@ -166,7 +166,8 @@ VIEWS.artifact = t => {
   function draw(force) {
     const n = a.versions.length, i = idx(), v = a.versions[i];
     const md_ = mode || 'preview';
-    if (typeof v.code !== 'string') { ST.loadCode(a, i); if (i > 0 && md_ === 'diff') ST.loadCode(a, i - 1); }
+    if (typeof v.code !== 'string') ST.loadCode(a, i);
+    if (md_ === 'diff' && i > 0 && typeof a.versions[i - 1].code !== 'string') ST.loadCode(a, i - 1);   // independently of v
     const ready = typeof v.code === 'string' && (md_ !== 'diff' || typeof a.versions[i - 1]?.code === 'string');
     const k = [n, i, md_, ready, v.code?.length].join(':');
     ttl.textContent = a.title;

@@ -145,7 +145,8 @@ function emptyState(c) {
     AG.available && h('div', { class: 'sugg' }, picks.map(s => h('button', { onclick: () => runStarter(c, s.id) }, h('b', null, s.title), h('span', null, s.blurb)))));
 }
 function clearChat(c) {
-  if (c.run) stopChat(c);
+  c.queue = [];                     // nothing queued is sent into the cleared chat
+  if (c.run) stopChat(c);           // its last save is skipped: the message is no longer in c.msgs
   const n = c.msgs.length;
   for (let i = 0; i < Math.max(n, c.count || 0); i++) ST.remove(ST.path('msgs', c.id + '.' + i));
   c.msgs = []; c.events = []; c.t0 = now(); c.count = 0;

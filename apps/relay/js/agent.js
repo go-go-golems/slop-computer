@@ -194,6 +194,12 @@ class Run {
 
 /* ----- sending ----- */
 function sendUser(c, text, starterId, att) {
+  if (c.persisted && !c.loaded) {   // its stored messages first (see ST.loadMsgs)
+    const a = att ?? c.attach.splice(0);
+    ST.loadMsgs(c).then(() => { if (c.loaded) sendUser(c, text, starterId, a); else { c.attach.push(...a); touch(c.id); toast('This chat\'s messages are not available here, so nothing was sent', true); } },
+      e => { c.attach.push(...a); touch(c.id); toast('This chat could not be loaded, so nothing was sent: ' + (e.code || e.message), true); });
+    return;
+  }
   if (c.run) { c.queue.push({ text, starterId, att: att ?? c.attach.splice(0) }); touch(c.id); toast('Queued: it is sent when this reply ends'); return; }
   const st = starterId ? RC.STARTERS.find(s => s.id === starterId) : null;
   if (st?.mode) c.mode = st.mode;

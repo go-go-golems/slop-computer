@@ -232,19 +232,44 @@ try {
   }, cid);
   check('every export produces a file', exportsRun.failed.length === 0 && exportsRun.saved.length >= 15, exportsRun.failed.join(' | ') || exportsRun.saved.length + ' files: ' + exportsRun.saved.join(', '));
 
+  // 9i. Clear while a reply runs: nothing comes back (PR #70 review)
+  const storedMsgs = id => frame.evaluate(async id => (await window.__relay.ST.db.collection(window.__relay.ST.path('msgs')).where('chat', '==', id).get()).docs.length, id);
+  const slow = await frame.evaluate(() => { const c = newChat(); c.title = 'clear while running'; sendUser(c, '/sleep 4000 slow reply'); return c.id; });
+  await frame.waitForFunction(id => !!window.__relay.S.objs.get(id).run, slow, { timeout: 10000 });
+  await frame.evaluate(id => clearChat(window.__relay.S.objs.get(id)), slow);
+  await page.waitForTimeout(6000);   // past the run's end and the 1.5 s debounced saves
+  const left = await storedMsgs(slow);
+  check('Clear during a run leaves no stored messages', left === 0, left + ' message documents left');
+  // leave another chat in front, so the test chat is not loaded at the next boot
+  await frame.evaluate(id => openTab('chat', id), slow);
+
   // 10. reload: everything comes back from db
   const count = id => ({ objs: [...window.__relay.S.objs.values()].filter(o => o.chat === id).map(o => o.type).sort().join(','), msgs: window.__relay.S.objs.get(id)?.msgs.length || 0 });
   const before = await frame.evaluate(count, cid);
+  const firstText = await frame.evaluate(id => window.__relay.S.objs.get(id).msgs[0].branches[0].map(p => p.md).join(''), cid);
   await page.waitForTimeout(2500);   // debounced saves
   await page.reload();
   frame = await appFrame(page);
   await ready();
+  // send before the chat's messages are loaded (PR #70 review): it must wait
+  const early = await frame.evaluate(id => { const c = window.__relay.S.objs.get(id); const was = c.loaded; sendUser(c, 'sent before its messages loaded'); return was; }, cid);
   // messages load when a chat's view first renders: bring the test chat to the front
   await frame.evaluate(id => openTab('chat', id), cid);
-  await frame.waitForFunction(id => { const c = window.__relay.S.objs.get(id); return c && c.loaded && c.msgs.length; }, cid, { timeout: 15000 }).catch(() => {});
+  await frame.waitForFunction(id => { const c = window.__relay.S.objs.get(id); return c && c.loaded && c.msgs.length && !c.run && c.msgs.at(-1).role === 'agent'; }, cid, { timeout: 20000 }).catch(() => {});
   const after = await frame.evaluate(count, cid);
   check('reload restores the objects', before.objs === after.objs, before.objs + ' → ' + after.objs);
-  check('reload restores the messages', before.msgs === after.msgs, before.msgs + ' → ' + after.msgs);
+  check('a send before the load waits, and keeps both', early === false && after.msgs === before.msgs + 2, 'loaded when sent: ' + early + ' · ' + before.msgs + ' → ' + after.msgs);
+  await page.waitForTimeout(2000);
+  const kept = await frame.evaluate(async id => { const ST = window.__relay.ST; const d = await ST.db.doc(ST.path('msgs', id + '.0')).get(); return d.exists ? d.data().branches[0].map(p => p.md).join('') : null; }, cid);
+  check('the first stored message is not overwritten', kept === firstText, JSON.stringify(kept).slice(0, 80));
+  const stored = await storedMsgs(cid);
+  check('every message is stored', stored === before.msgs + 2, stored + ' stored, ' + (before.msgs + 2) + ' expected');
+  // Diff after a reload loads the previous version on its own (PR #70 review)
+  await frame.evaluate(id => openTab('artifact', id), aid);
+  await frame.locator('.view:visible .bar button', { hasText: 'Diff' }).first().click();
+  const diffOk = await frame.locator('.view:visible .code .add').first().waitFor({ timeout: 10000 }).then(() => true, () => false);
+  check('Diff after a reload renders', diffOk);
+  await frame.evaluate(id => openTab('chat', id), cid);
   check('the restored widget renders', await V().locator('.wg .stat').count() === 2);
   await page.screenshot({ path: shots + '/05-reloaded.png' });
 
