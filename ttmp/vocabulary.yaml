@@ -75,6 +75,8 @@ topics:
       description: Image input, processing, storage and multimodal output
     - slug: desktop
       description: 'Desktop packaging: the local app shell, tray, process supervision'
+    - slug: page-runtime
+      description: 'The page runtime: window.claude, claude.use and the capabilities a page sees'
 docTypes:
     - slug: design-doc
       description: Structured rationale and architecture notes

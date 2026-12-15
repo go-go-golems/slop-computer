@@ -1,0 +1,3217 @@
+{
+ "label": "pi",
+ "limits": {
+  "allowed": true,
+  "available": true,
+  "maxPromptBytes": 262144,
+  "modelTiers": [
+   "inherit",
+   "quick",
+   "default",
+   "complex"
+  ],
+  "models": [
+   {
+    "provider": "lunaroute",
+    "id": "glm-5.3-flash",
+    "name": "glm-5.3-flash",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true,
+    "tier": "quick"
+   },
+   {
+    "provider": "lunaroute",
+    "id": "deepseek-4.1-flash",
+    "name": "deepseek-4.1-flash",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true,
+    "tier": "default"
+   },
+   {
+    "provider": "openai-codex",
+    "id": "gpt-6-astra",
+    "name": "GPT-6 Astra",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true,
+    "tier": "complex"
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-fable-5",
+    "name": "Claude Fable 5",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-fable-5-1",
+    "name": "Claude Fable 5.1",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-fable-5-2",
+    "name": "Claude Fable 5.2",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-haiku-4-5",
+    "name": "Claude Haiku 4.5 (latest)",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-haiku-4-5-20251001",
+    "name": "Claude Haiku 4.5",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-haiku-5-5",
+    "name": "Claude Haiku 5.5",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-opus-4-5",
+    "name": "Claude Opus 4.5 (latest)",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-opus-4-5-20251101",
+    "name": "Claude Opus 4.5",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-opus-4-6",
+    "name": "Claude Opus 4.6",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-opus-4-7",
+    "name": "Claude Opus 4.7",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-opus-4-8",
+    "name": "Claude Opus 4.8",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-opus-5",
+    "name": "Claude Opus 5",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-opus-5-5",
+    "name": "Claude Opus 5.5",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-sonnet-4-6",
+    "name": "Claude Sonnet 4.6",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-sonnet-5",
+    "name": "Claude Sonnet 5",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "anthropic",
+    "id": "claude-sonnet-5-5",
+    "name": "Claude Sonnet 5.5",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "bling",
+    "id": "Flint-v1.1-NVFP4",
+    "name": "Flint v1.1 NVFP4 (bling)",
+    "reasoning": false,
+    "images": false
+   },
+   {
+    "provider": "bling",
+    "id": "Inkling-2-Mini",
+    "name": "Inkling 2 Mini + Inco (bling)",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": false
+   },
+   {
+    "provider": "bling",
+    "id": "Qwen3.5-4B",
+    "name": "Qwen3.5 4B Q4_K_M (bling)",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "high",
+     "xhigh"
+    ],
+    "images": false
+   },
+   {
+    "provider": "bling",
+    "id": "Qwen3.6-35B-A3B",
+    "name": "Qwen3.6 35B-A3B UD-IQ4_XS (bling)",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "high",
+     "xhigh"
+    ],
+    "images": false
+   },
+   {
+    "provider": "bling",
+    "id": "q4",
+    "name": "Qwen4 35B-A3B NVFP4 + DFlash2 (bling)",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "high",
+     "xhigh"
+    ],
+    "images": false
+   },
+   {
+    "provider": "kimi-coding",
+    "id": "k3",
+    "name": "Kimi K3",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "high"
+    ],
+    "images": true
+   },
+   {
+    "provider": "kimi-coding",
+    "id": "k3-256k",
+    "name": "Kimi K3-256K",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "high"
+    ],
+    "images": true
+   },
+   {
+    "provider": "kimi-coding",
+    "id": "k3.1-pro",
+    "name": "Kimi K3.1 Pro",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "high"
+    ],
+    "images": true
+   },
+   {
+    "provider": "kimi-coding",
+    "id": "k3.1-pro-highspeed",
+    "name": "Kimi K3.1 Pro Highspeed",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "high"
+    ],
+    "images": true
+   },
+   {
+    "provider": "kimi-coding",
+    "id": "kimi-for-coding",
+    "name": "Kimi K2.8 Preview",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "high"
+    ],
+    "images": true
+   },
+   {
+    "provider": "kimi-coding",
+    "id": "kimi-for-coding-highspeed",
+    "name": "Kimi For Coding HighSpeed",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "lunaroute",
+    "id": "deepseek-4.1-flash-background",
+    "name": "deepseek-4.1-flash-background",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "lunaroute",
+    "id": "deepseek-v4-flash",
+    "name": "DeepSeek-V4-Flash (realtime)",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "xhigh"
+    ],
+    "images": false
+   },
+   {
+    "provider": "lunaroute",
+    "id": "deepseek-v4-flash-ballast",
+    "name": "DeepSeek-V4-Flash (realtime)",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "xhigh"
+    ],
+    "images": false
+   },
+   {
+    "provider": "lunaroute",
+    "id": "glm-5.2-nvfp4",
+    "name": "GLM-5.2 test",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": false
+   },
+   {
+    "provider": "lunaroute",
+    "id": "glm-5.2-vision",
+    "name": "glm-5.2-vision",
+    "reasoning": false,
+    "images": true
+   },
+   {
+    "provider": "lunaroute",
+    "id": "glm-5.2-vision-background",
+    "name": "glm-5.2-vision-background",
+    "reasoning": false,
+    "images": false
+   },
+   {
+    "provider": "lunaroute",
+    "id": "glm-5.2-vision-ballast",
+    "name": "glm-5.2-vision-ballast",
+    "reasoning": false,
+    "images": true
+   },
+   {
+    "provider": "lunaroute",
+    "id": "glm-5.3",
+    "name": "glm-5.3",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "lunaroute",
+    "id": "glm-5.3-background",
+    "name": "glm-5.3-background",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "lunaroute",
+    "id": "glm-5.3-flash-background",
+    "name": "glm-5.3-flash-background",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "lunaroute",
+    "id": "glm-5.3-vision",
+    "name": "glm-5.3-vision",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "lunaroute",
+    "id": "glm-5.3-vision-background",
+    "name": "glm-5.3-vision-background",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "lunaroute",
+    "id": "inkling-nvfp4",
+    "name": "inkling-nvfp4",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "lunaroute",
+    "id": "muse-spark-open",
+    "name": "muse-spark-open",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "lunaroute",
+    "id": "muse-spark-open-background",
+    "name": "muse-spark-open-background",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "minimax",
+    "id": "MiniMax-M2.7",
+    "name": "MiniMax-M2.7",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": false
+   },
+   {
+    "provider": "minimax",
+    "id": "MiniMax-M2.7-highspeed",
+    "name": "MiniMax-M2.7-highspeed",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": false
+   },
+   {
+    "provider": "minimax",
+    "id": "MiniMax-M3",
+    "name": "MiniMax-M3",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "minimax",
+    "id": "MiniMax-M3.1-Flash",
+    "name": "MiniMax-M3.1-Flash",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "minimax",
+    "id": "MiniMax-M4",
+    "name": "MiniMax-M4",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "openai-codex",
+    "id": "gpt-5.6-luna",
+    "name": "GPT-5.6 Luna",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "openai-codex",
+    "id": "gpt-5.6-sol",
+    "name": "GPT-5.6 Sol",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "openai-codex",
+    "id": "gpt-5.6-terra",
+    "name": "GPT-5.6 Terra",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "openai-codex",
+    "id": "gpt-6-luna",
+    "name": "GPT-6 Luna",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "openai-codex",
+    "id": "gpt-6-sol",
+    "name": "GPT-6 Sol",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "openai-codex",
+    "id": "gpt-6.1-sol",
+    "name": "GPT-6.1 Sol",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "openai-codex",
+    "id": "gpt-6.1-terra",
+    "name": "GPT-6.1 Terra",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "openai-codex",
+    "id": "gpt-6.2-astra",
+    "name": "GPT-6.2 Astra",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "openai-codex",
+    "id": "gpt-6.2-sol",
+    "name": "GPT-6.2 Sol",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "openai-codex",
+    "id": "gpt-6.3-astra",
+    "name": "GPT-6.3 Astra",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": true
+   },
+   {
+    "provider": "zai",
+    "id": "glm-4.7",
+    "name": "GLM-4.7",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": false
+   },
+   {
+    "provider": "zai",
+    "id": "glm-5-turbo",
+    "name": "GLM-5-Turbo",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "images": false
+   },
+   {
+    "provider": "zai",
+    "id": "glm-5.2",
+    "name": "GLM-5.2",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "high"
+    ],
+    "images": false
+   },
+   {
+    "provider": "zai",
+    "id": "glm-5.2-highspeed",
+    "name": "GLM-5.2 Highspeed",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "high"
+    ],
+    "images": false
+   },
+   {
+    "provider": "zai",
+    "id": "glm-5.3",
+    "name": "GLM-5.3",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "high"
+    ],
+    "images": false
+   },
+   {
+    "provider": "zai",
+    "id": "glm-5.3-flash",
+    "name": "GLM-5.3-Flash",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "high"
+    ],
+    "images": true
+   },
+   {
+    "provider": "zai",
+    "id": "glm-5.3-highspeed",
+    "name": "GLM-5.3 Highspeed",
+    "reasoning": true,
+    "thinkingLevels": [
+     "off",
+     "low",
+     "high"
+    ],
+    "images": false
+   }
+  ],
+  "remaining": null,
+  "tools": {
+   "maxCount": 16
+  }
+ },
+ "results": [
+  {
+   "key": "p:pi:text",
+   "prompt": "Say hello in five words.",
+   "ms": 20958,
+   "res": {
+    "fresh": true,
+    "result": {
+     "text": "Hello there, my friend.",
+     "truncated": false
+    }
+   }
+  },
+  {
+   "key": "p:pi:tool",
+   "prompt": "Call probe_echo with text \"hi\", then tell me what it returned. Be brief.",
+   "ms": 45653,
+   "res": {
+    "fresh": true,
+    "result": {
+     "text": "It returned: `echo: hi`",
+     "truncated": false
+    }
+   }
+  },
+  {
+   "key": "p:pi:long",
+   "prompt": "Call probe_long with title \"Page\" and code set to a complete small HTML page of about 25 lines (a heading, a list of five items, a footer). Then answer \"done\".",
+   "ms": 63762,
+   "res": {
+    "fresh": true,
+    "result": {
+     "text": "done",
+     "truncated": false
+    }
+   }
+  },
+  {
+   "key": "p:pi:think",
+   "prompt": "Think step by step: which is larger, 17*23 or 19*21? Answer with the number only.",
+   "opts": {
+    "tier": "complex"
+   },
+   "ms": 11004,
+   "res": {
+    "fresh": true,
+    "result": {
+     "text": "399",
+     "truncated": false
+    }
+   }
+  }
+ ],
+ "calls": [
+  {
+   "tool": "probe_echo",
+   "input": {
+    "text": "hi"
+   },
+   "callId": "call_resp_a7d509d2cfe137b726319c66_0",
+   "at": 42027
+  },
+  {
+   "tool": "probe_long",
+   "title": "Page",
+   "len": 503,
+   "callId": "call_resp_a60a7322645049703de37c4c_0",
+   "at": 105227
+  }
+ ],
+ "log": [
+  {
+   "at": 293,
+   "key": "p:pi:text:1797300143342",
+   "name": "ChatUserMessageAccepted",
+   "ordinal": "3",
+   "payload": {
+    "atMs": "1797300143413",
+    "content": "Say hello in five words.",
+    "messageId": "chat-msg-ebbdfe63-1772-4c41-951f-d2a9b118f6dd-user",
+    "role": "user",
+    "status": "accepted",
+    "text": "Say hello in five words."
+   }
+  },
+  {
+   "at": 294,
+   "key": "p:pi:text:1797300143342",
+   "name": "ChatRunStarted",
+   "ordinal": "4",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-ebbdfe63-1772-4c41-951f-d2a9b118f6dd",
+     "sessionId": "3374a54a-5aa6-4b19-bae9-817a0d897f0e"
+    },
+    "messageId": "chat-msg-ebbdfe63-1772-4c41-951f-d2a9b118f6dd",
+    "model": "lunaroute/deepseek-4.1-flash",
+    "prompt": "Say hello in five words.",
+    "startedAtMs": "1797300143414"
+   }
+  },
+  {
+   "at": 20601,
+   "key": "p:pi:text:1797300143342",
+   "name": "ChatTextPatch",
+   "ordinal": "7",
+   "payload": {
+    "atMs": "1797300163721",
+    "correlation": {
+     "providerCallId": "openai_responses:51615f2f-c32b-421e-84b9-cddd40bb4b12:provider-call:0",
+     "runId": "51615f2f-c32b-421e-84b9-cddd40bb4b12",
+     "segmentId": "openai_responses:resp_fcb731e53f3a9b96a1768882:item:msg_resp_fcb731e53f3a9b96a1768882_0",
+     "sessionId": "3374a54a-5aa6-4b19-bae9-817a0d897f0e",
+     "turnId": "b5d6c43b-37af-4034-8e8a-b359c2a02421"
+    },
+    "messageId": "chat-msg-ebbdfe63-1772-4c41-951f-d2a9b118f6dd:text:openai_responses:resp_fcb731e53f3a9b96a1768882:item:msg_resp_fcb731e53f3a9b96a1768882_0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "prompt": "Say hello in five words.",
+    "role": "assistant",
+    "status": "streaming",
+    "streamId": "chat-msg-ebbdfe63-1772-4c41-951f-d2a9b118f6dd:text:openai_responses:resp_fcb731e53f3a9b96a1768882:item:msg_resp_fcb731e53f3a9b96a1768882_0",
+    "text": "Hello there"
+   }
+  },
+  {
+   "at": 20776,
+   "key": "p:pi:text:1797300143342",
+   "name": "ChatTextPatch",
+   "ordinal": "8",
+   "payload": {
+    "atMs": "1797300163897",
+    "correlation": {
+     "providerCallId": "openai_responses:51615f2f-c32b-421e-84b9-cddd40bb4b12:provider-call:0",
+     "runId": "51615f2f-c32b-421e-84b9-cddd40bb4b12",
+     "segmentId": "openai_responses:resp_fcb731e53f3a9b96a1768882:item:msg_resp_fcb731e53f3a9b96a1768882_0",
+     "sessionId": "3374a54a-5aa6-4b19-bae9-817a0d897f0e",
+     "turnId": "b5d6c43b-37af-4034-8e8a-b359c2a02421"
+    },
+    "messageId": "chat-msg-ebbdfe63-1772-4c41-951f-d2a9b118f6dd:text:openai_responses:resp_fcb731e53f3a9b96a1768882:item:msg_resp_fcb731e53f3a9b96a1768882_0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "11",
+    "prompt": "Say hello in five words.",
+    "role": "assistant",
+    "status": "streaming",
+    "streamId": "chat-msg-ebbdfe63-1772-4c41-951f-d2a9b118f6dd:text:openai_responses:resp_fcb731e53f3a9b96a1768882:item:msg_resp_fcb731e53f3a9b96a1768882_0",
+    "text": ", my"
+   }
+  },
+  {
+   "at": 20835,
+   "key": "p:pi:text:1797300143342",
+   "name": "ChatTextPatch",
+   "ordinal": "9",
+   "payload": {
+    "atMs": "1797300163955",
+    "correlation": {
+     "providerCallId": "openai_responses:51615f2f-c32b-421e-84b9-cddd40bb4b12:provider-call:0",
+     "runId": "51615f2f-c32b-421e-84b9-cddd40bb4b12",
+     "segmentId": "openai_responses:resp_fcb731e53f3a9b96a1768882:item:msg_resp_fcb731e53f3a9b96a1768882_0",
+     "sessionId": "3374a54a-5aa6-4b19-bae9-817a0d897f0e",
+     "turnId": "b5d6c43b-37af-4034-8e8a-b359c2a02421"
+    },
+    "messageId": "chat-msg-ebbdfe63-1772-4c41-951f-d2a9b118f6dd:text:openai_responses:resp_fcb731e53f3a9b96a1768882:item:msg_resp_fcb731e53f3a9b96a1768882_0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "15",
+    "prompt": "Say hello in five words.",
+    "role": "assistant",
+    "status": "streaming",
+    "streamId": "chat-msg-ebbdfe63-1772-4c41-951f-d2a9b118f6dd:text:openai_responses:resp_fcb731e53f3a9b96a1768882:item:msg_resp_fcb731e53f3a9b96a1768882_0",
+    "text": " friend."
+   }
+  },
+  {
+   "at": 20869,
+   "key": "p:pi:text:1797300143342",
+   "name": "ChatTextSegmentFinished",
+   "ordinal": "10",
+   "payload": {
+    "atMs": "1797300163989",
+    "content": "Hello there, my friend.",
+    "correlation": {
+     "providerCallId": "openai_responses:51615f2f-c32b-421e-84b9-cddd40bb4b12:provider-call:0",
+     "runId": "51615f2f-c32b-421e-84b9-cddd40bb4b12",
+     "segmentId": "openai_responses:resp_fcb731e53f3a9b96a1768882:item:msg_resp_fcb731e53f3a9b96a1768882_0",
+     "sessionId": "3374a54a-5aa6-4b19-bae9-817a0d897f0e",
+     "turnId": "b5d6c43b-37af-4034-8e8a-b359c2a02421"
+    },
+    "final": true,
+    "finishReason": "completed",
+    "messageId": "chat-msg-ebbdfe63-1772-4c41-951f-d2a9b118f6dd:text:openai_responses:resp_fcb731e53f3a9b96a1768882:item:msg_resp_fcb731e53f3a9b96a1768882_0",
+    "prompt": "Say hello in five words.",
+    "role": "assistant",
+    "status": "finished",
+    "text": "Hello there, my friend."
+   }
+  },
+  {
+   "at": 20871,
+   "key": "p:pi:text:1797300143342",
+   "name": "ChatProviderCallFinished",
+   "ordinal": "11",
+   "payload": {
+    "correlation": {
+     "providerCallId": "openai_responses:51615f2f-c32b-421e-84b9-cddd40bb4b12:provider-call:0",
+     "runId": "51615f2f-c32b-421e-84b9-cddd40bb4b12",
+     "sessionId": "3374a54a-5aa6-4b19-bae9-817a0d897f0e",
+     "turnId": "b5d6c43b-37af-4034-8e8a-b359c2a02421"
+    },
+    "durationMs": "20576",
+    "finishClass": "completed",
+    "messageId": "chat-msg-ebbdfe63-1772-4c41-951f-d2a9b118f6dd",
+    "usage": {
+     "inputTokens": 400,
+     "outputTokens": 8
+    }
+   }
+  },
+  {
+   "at": 20874,
+   "key": "p:pi:text:1797300143342",
+   "name": "ChatRunFinished",
+   "ordinal": "12",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-ebbdfe63-1772-4c41-951f-d2a9b118f6dd",
+     "sessionId": "3374a54a-5aa6-4b19-bae9-817a0d897f0e"
+    },
+    "finishedAtMs": "1797300163995",
+    "messageId": "chat-msg-ebbdfe63-1772-4c41-951f-d2a9b118f6dd",
+    "status": "finished"
+   }
+  },
+  {
+   "at": 21191,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatUserMessageAccepted",
+   "ordinal": "3",
+   "payload": {
+    "atMs": "1797300164312",
+    "content": "Call probe_echo with text \"hi\", then tell me what it returned. Be brief.",
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9-user",
+    "role": "user",
+    "status": "accepted",
+    "text": "Call probe_echo with text \"hi\", then tell me what it returned. Be brief."
+   }
+  },
+  {
+   "at": 21191,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatRunStarted",
+   "ordinal": "4",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb"
+    },
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "model": "lunaroute/deepseek-4.1-flash",
+    "prompt": "Call probe_echo with text \"hi\", then tell me what it returned. Be brief.",
+    "startedAtMs": "1797300164312"
+   }
+  },
+  {
+   "at": 41288,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatToolCallStarted",
+   "ordinal": "6",
+   "payload": {
+    "correlation": {
+     "providerCallId": "openai_responses:751868c3-231f-4872-b6d1-3bb34f68f880:provider-call:0",
+     "runId": "751868c3-231f-4872-b6d1-3bb34f68f880",
+     "segmentId": "openai_responses:resp_a7d509d2cfe137b726319c66:item:fc_resp_a7d509d2cfe137b726319c66_0",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb",
+     "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0",
+     "turnId": "018afeb0-51f1-4bb2-a61f-4fe6af9ad091"
+    },
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "status": "pending",
+    "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0",
+    "toolName": "probe_echo"
+   }
+  },
+  {
+   "at": 41322,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "7",
+   "payload": {
+    "arguments": "{",
+    "correlation": {
+     "providerCallId": "openai_responses:751868c3-231f-4872-b6d1-3bb34f68f880:provider-call:0",
+     "runId": "751868c3-231f-4872-b6d1-3bb34f68f880",
+     "segmentId": "openai_responses:resp_a7d509d2cfe137b726319c66:item:fc_resp_a7d509d2cfe137b726319c66_0",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb",
+     "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0",
+     "turnId": "018afeb0-51f1-4bb2-a61f-4fe6af9ad091"
+    },
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "status": "streaming_args",
+    "streamId": "call_resp_a7d509d2cfe137b726319c66_0",
+    "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0"
+   }
+  },
+  {
+   "at": 41323,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "8",
+   "payload": {
+    "arguments": "\"",
+    "correlation": {
+     "providerCallId": "openai_responses:751868c3-231f-4872-b6d1-3bb34f68f880:provider-call:0",
+     "runId": "751868c3-231f-4872-b6d1-3bb34f68f880",
+     "segmentId": "openai_responses:resp_a7d509d2cfe137b726319c66:item:fc_resp_a7d509d2cfe137b726319c66_0",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb",
+     "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0",
+     "turnId": "018afeb0-51f1-4bb2-a61f-4fe6af9ad091"
+    },
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "1",
+    "status": "streaming_args",
+    "streamId": "call_resp_a7d509d2cfe137b726319c66_0",
+    "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0"
+   }
+  },
+  {
+   "at": 41438,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "9",
+   "payload": {
+    "arguments": "text\"",
+    "correlation": {
+     "providerCallId": "openai_responses:751868c3-231f-4872-b6d1-3bb34f68f880:provider-call:0",
+     "runId": "751868c3-231f-4872-b6d1-3bb34f68f880",
+     "segmentId": "openai_responses:resp_a7d509d2cfe137b726319c66:item:fc_resp_a7d509d2cfe137b726319c66_0",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb",
+     "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0",
+     "turnId": "018afeb0-51f1-4bb2-a61f-4fe6af9ad091"
+    },
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "2",
+    "status": "streaming_args",
+    "streamId": "call_resp_a7d509d2cfe137b726319c66_0",
+    "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0"
+   }
+  },
+  {
+   "at": 41438,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "10",
+   "payload": {
+    "arguments": ": ",
+    "correlation": {
+     "providerCallId": "openai_responses:751868c3-231f-4872-b6d1-3bb34f68f880:provider-call:0",
+     "runId": "751868c3-231f-4872-b6d1-3bb34f68f880",
+     "segmentId": "openai_responses:resp_a7d509d2cfe137b726319c66:item:fc_resp_a7d509d2cfe137b726319c66_0",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb",
+     "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0",
+     "turnId": "018afeb0-51f1-4bb2-a61f-4fe6af9ad091"
+    },
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "7",
+    "status": "streaming_args",
+    "streamId": "call_resp_a7d509d2cfe137b726319c66_0",
+    "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0"
+   }
+  },
+  {
+   "at": 41476,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "11",
+   "payload": {
+    "arguments": "\"",
+    "correlation": {
+     "providerCallId": "openai_responses:751868c3-231f-4872-b6d1-3bb34f68f880:provider-call:0",
+     "runId": "751868c3-231f-4872-b6d1-3bb34f68f880",
+     "segmentId": "openai_responses:resp_a7d509d2cfe137b726319c66:item:fc_resp_a7d509d2cfe137b726319c66_0",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb",
+     "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0",
+     "turnId": "018afeb0-51f1-4bb2-a61f-4fe6af9ad091"
+    },
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "9",
+    "status": "streaming_args",
+    "streamId": "call_resp_a7d509d2cfe137b726319c66_0",
+    "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0"
+   }
+  },
+  {
+   "at": 41477,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "12",
+   "payload": {
+    "arguments": "hi",
+    "correlation": {
+     "providerCallId": "openai_responses:751868c3-231f-4872-b6d1-3bb34f68f880:provider-call:0",
+     "runId": "751868c3-231f-4872-b6d1-3bb34f68f880",
+     "segmentId": "openai_responses:resp_a7d509d2cfe137b726319c66:item:fc_resp_a7d509d2cfe137b726319c66_0",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb",
+     "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0",
+     "turnId": "018afeb0-51f1-4bb2-a61f-4fe6af9ad091"
+    },
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "10",
+    "status": "streaming_args",
+    "streamId": "call_resp_a7d509d2cfe137b726319c66_0",
+    "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0"
+   }
+  },
+  {
+   "at": 41477,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "13",
+   "payload": {
+    "arguments": "\"",
+    "correlation": {
+     "providerCallId": "openai_responses:751868c3-231f-4872-b6d1-3bb34f68f880:provider-call:0",
+     "runId": "751868c3-231f-4872-b6d1-3bb34f68f880",
+     "segmentId": "openai_responses:resp_a7d509d2cfe137b726319c66:item:fc_resp_a7d509d2cfe137b726319c66_0",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb",
+     "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0",
+     "turnId": "018afeb0-51f1-4bb2-a61f-4fe6af9ad091"
+    },
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "12",
+    "status": "streaming_args",
+    "streamId": "call_resp_a7d509d2cfe137b726319c66_0",
+    "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0"
+   }
+  },
+  {
+   "at": 41590,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "14",
+   "payload": {
+    "arguments": "}",
+    "correlation": {
+     "providerCallId": "openai_responses:751868c3-231f-4872-b6d1-3bb34f68f880:provider-call:0",
+     "runId": "751868c3-231f-4872-b6d1-3bb34f68f880",
+     "segmentId": "openai_responses:resp_a7d509d2cfe137b726319c66:item:fc_resp_a7d509d2cfe137b726319c66_0",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb",
+     "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0",
+     "turnId": "018afeb0-51f1-4bb2-a61f-4fe6af9ad091"
+    },
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "13",
+    "status": "streaming_args",
+    "streamId": "call_resp_a7d509d2cfe137b726319c66_0",
+    "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0"
+   }
+  },
+  {
+   "at": 42024,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatToolCallRequested",
+   "ordinal": "15",
+   "payload": {
+    "correlation": {
+     "providerCallId": "openai_responses:751868c3-231f-4872-b6d1-3bb34f68f880:provider-call:0",
+     "runId": "751868c3-231f-4872-b6d1-3bb34f68f880",
+     "segmentId": "openai_responses:resp_a7d509d2cfe137b726319c66:item:fc_resp_a7d509d2cfe137b726319c66_0",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb",
+     "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0",
+     "turnId": "018afeb0-51f1-4bb2-a61f-4fe6af9ad091"
+    },
+    "input": "{\"text\": \"hi\"}",
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "status": "pending",
+    "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0",
+    "toolName": "probe_echo"
+   }
+  },
+  {
+   "at": 42026,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatProviderCallFinished",
+   "ordinal": "16",
+   "payload": {
+    "correlation": {
+     "providerCallId": "openai_responses:751868c3-231f-4872-b6d1-3bb34f68f880:provider-call:0",
+     "runId": "751868c3-231f-4872-b6d1-3bb34f68f880",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb",
+     "turnId": "018afeb0-51f1-4bb2-a61f-4fe6af9ad091"
+    },
+    "durationMs": "20834",
+    "finishClass": "tool_calls_pending",
+    "hasToolCalls": true,
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "usage": {
+     "inputTokens": 413,
+     "outputTokens": 41
+    }
+   }
+  },
+  {
+   "at": 42027,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatFrontendToolCallRequested",
+   "ordinal": "17",
+   "payload": {
+    "atMs": "1797300185148",
+    "executor": {
+     "assignmentId": "2f31126f-1b43-47f0-9ae0-8f08a91586a6",
+     "clientInstanceId": "page-1pqwqgk2",
+     "connectionId": "c-8m28k8ik"
+    },
+    "input": {
+     "text": "hi"
+    },
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "mode": "TOOL_EXECUTION_MODE_FRONTEND_AUTO",
+    "status": "requested",
+    "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0",
+    "toolName": "probe_echo"
+   }
+  },
+  {
+   "at": 42028,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatFrontendToolResultReceived",
+   "ordinal": "18",
+   "payload": {
+    "atMs": "1797300185150",
+    "executor": {
+     "assignmentId": "2f31126f-1b43-47f0-9ae0-8f08a91586a6",
+     "clientInstanceId": "page-1pqwqgk2",
+     "connectionId": "c-8m28k8ik"
+    },
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "result": "echo: hi",
+    "status": "success",
+    "toolCallId": "call_resp_a7d509d2cfe137b726319c66_0",
+    "toolName": "probe_echo"
+   }
+  },
+  {
+   "at": 66369,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatTextPatch",
+   "ordinal": "21",
+   "payload": {
+    "atMs": "1797300209491",
+    "correlation": {
+     "providerCallId": "openai_responses:751868c3-231f-4872-b6d1-3bb34f68f880:provider-call:1",
+     "runId": "751868c3-231f-4872-b6d1-3bb34f68f880",
+     "segmentId": "openai_responses:resp_ade583e41ab135db70f876de:item:msg_resp_ade583e41ab135db70f876de_0",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb",
+     "turnId": "018afeb0-51f1-4bb2-a61f-4fe6af9ad091"
+    },
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9:text:openai_responses:resp_ade583e41ab135db70f876de:item:msg_resp_ade583e41ab135db70f876de_0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "prompt": "Call probe_echo with text \"hi\", then tell me what it returned. Be brief.",
+    "role": "assistant",
+    "status": "streaming",
+    "streamId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9:text:openai_responses:resp_ade583e41ab135db70f876de:item:msg_resp_ade583e41ab135db70f876de_0",
+    "text": "It returned:"
+   }
+  },
+  {
+   "at": 66487,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatTextPatch",
+   "ordinal": "22",
+   "payload": {
+    "atMs": "1797300209608",
+    "correlation": {
+     "providerCallId": "openai_responses:751868c3-231f-4872-b6d1-3bb34f68f880:provider-call:1",
+     "runId": "751868c3-231f-4872-b6d1-3bb34f68f880",
+     "segmentId": "openai_responses:resp_ade583e41ab135db70f876de:item:msg_resp_ade583e41ab135db70f876de_0",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb",
+     "turnId": "018afeb0-51f1-4bb2-a61f-4fe6af9ad091"
+    },
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9:text:openai_responses:resp_ade583e41ab135db70f876de:item:msg_resp_ade583e41ab135db70f876de_0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "12",
+    "prompt": "Call probe_echo with text \"hi\", then tell me what it returned. Be brief.",
+    "role": "assistant",
+    "status": "streaming",
+    "streamId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9:text:openai_responses:resp_ade583e41ab135db70f876de:item:msg_resp_ade583e41ab135db70f876de_0",
+    "text": " `echo: hi`"
+   }
+  },
+  {
+   "at": 66521,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatTextSegmentFinished",
+   "ordinal": "23",
+   "payload": {
+    "atMs": "1797300209641",
+    "content": "It returned: `echo: hi`",
+    "correlation": {
+     "providerCallId": "openai_responses:751868c3-231f-4872-b6d1-3bb34f68f880:provider-call:1",
+     "runId": "751868c3-231f-4872-b6d1-3bb34f68f880",
+     "segmentId": "openai_responses:resp_ade583e41ab135db70f876de:item:msg_resp_ade583e41ab135db70f876de_0",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb",
+     "turnId": "018afeb0-51f1-4bb2-a61f-4fe6af9ad091"
+    },
+    "final": true,
+    "finishReason": "completed",
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9:text:openai_responses:resp_ade583e41ab135db70f876de:item:msg_resp_ade583e41ab135db70f876de_0",
+    "prompt": "Call probe_echo with text \"hi\", then tell me what it returned. Be brief.",
+    "role": "assistant",
+    "status": "finished",
+    "text": "It returned: `echo: hi`"
+   }
+  },
+  {
+   "at": 66524,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatProviderCallFinished",
+   "ordinal": "24",
+   "payload": {
+    "correlation": {
+     "providerCallId": "openai_responses:751868c3-231f-4872-b6d1-3bb34f68f880:provider-call:1",
+     "runId": "751868c3-231f-4872-b6d1-3bb34f68f880",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb",
+     "turnId": "018afeb0-51f1-4bb2-a61f-4fe6af9ad091"
+    },
+    "durationMs": "24494",
+    "finishClass": "completed",
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "usage": {
+     "cachedTokens": 454,
+     "inputTokens": 469,
+     "outputTokens": 10
+    }
+   }
+  },
+  {
+   "at": 66528,
+   "key": "p:pi:tool:1797300164302",
+   "name": "ChatRunFinished",
+   "ordinal": "25",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+     "sessionId": "f9f36fcc-aa06-4fbd-9670-6bc9169227fb"
+    },
+    "finishedAtMs": "1797300209649",
+    "messageId": "chat-msg-e9e8cb5a-a0c2-4f6b-acb5-de3d30b362e9",
+    "status": "finished"
+   }
+  },
+  {
+   "at": 66852,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatUserMessageAccepted",
+   "ordinal": "3",
+   "payload": {
+    "atMs": "1797300209973",
+    "content": "Call probe_long with title \"Page\" and code set to a complete small HTML page of about 25 lines (a heading, a list of five items, a footer). Then answer \"done\".",
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0-user",
+    "role": "user",
+    "status": "accepted",
+    "text": "Call probe_long with title \"Page\" and code set to a complete small HTML page of about 25 lines (a heading, a list of five items, a footer). Then answer \"done\"."
+   }
+  },
+  {
+   "at": 66852,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatRunStarted",
+   "ordinal": "4",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "model": "lunaroute/deepseek-4.1-flash",
+    "prompt": "Call probe_long with title \"Page\" and code set to a complete small HTML page of about 25 lines (a heading, a list of five items, a footer). Then answer \"done\".",
+    "startedAtMs": "1797300209973"
+   }
+  },
+  {
+   "at": 99591,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolCallStarted",
+   "ordinal": "6",
+   "payload": {
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "status": "pending",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolName": "probe_long"
+   }
+  },
+  {
+   "at": 99704,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "7",
+   "payload": {
+    "arguments": "{",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 99705,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "8",
+   "payload": {
+    "arguments": "\"title\"",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "1",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 99743,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "9",
+   "payload": {
+    "arguments": ": ",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "8",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 99744,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "10",
+   "payload": {
+    "arguments": "\"",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "10",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 99744,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "11",
+   "payload": {
+    "arguments": "Page",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "11",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 99860,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "12",
+   "payload": {
+    "arguments": "\"",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "15",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 99973,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "13",
+   "payload": {
+    "arguments": ", ",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "16",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 99974,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "14",
+   "payload": {
+    "arguments": "\"code",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "18",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 100008,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "15",
+   "payload": {
+    "arguments": "\"",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "23",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 100008,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "16",
+   "payload": {
+    "arguments": ": ",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "24",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 100124,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "17",
+   "payload": {
+    "arguments": "\"",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "26",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 100126,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "18",
+   "payload": {
+    "arguments": "<",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "27",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 100127,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "19",
+   "payload": {
+    "arguments": "!DOCTYPE html>\\n<html",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "28",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 100163,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "20",
+   "payload": {
+    "arguments": " lang=\\\"en\\\">\\n<head",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "49",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 100278,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "21",
+   "payload": {
+    "arguments": ">\\n  <meta charset",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "69",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 100395,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "22",
+   "payload": {
+    "arguments": "=\\\"utf",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "87",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 100554,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "23",
+   "payload": {
+    "arguments": "-8\\\">\\n  <",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "93",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 100556,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "24",
+   "payload": {
+    "arguments": "title>Page</title",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "103",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 100591,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "25",
+   "payload": {
+    "arguments": ">\\n  <style>\\n",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "120",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 100719,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "26",
+   "payload": {
+    "arguments": "    body { font-family",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "134",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 100828,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "27",
+   "payload": {
+    "arguments": ": sans-serif; margin",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "156",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 100866,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "28",
+   "payload": {
+    "arguments": ": 2rem;",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "176",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 100993,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "29",
+   "payload": {
+    "arguments": " }\\n    footer { margin",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "183",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 101029,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "30",
+   "payload": {
+    "arguments": "-top: 2rem",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "206",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103135,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "31",
+   "payload": {
+    "arguments": "; color: #666",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "216",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103184,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "32",
+   "payload": {
+    "arguments": "; }\\n  </style",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "229",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103217,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "33",
+   "payload": {
+    "arguments": ">\\n</head>\\n<body",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "243",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103257,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "34",
+   "payload": {
+    "arguments": ">\\n  <h1",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "260",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103314,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "35",
+   "payload": {
+    "arguments": ">Probe Page",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "268",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103544,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "36",
+   "payload": {
+    "arguments": "</h1>\\n ",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "279",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103604,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "37",
+   "payload": {
+    "arguments": " <p>A",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "287",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103644,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "38",
+   "payload": {
+    "arguments": " small sample",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "292",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103685,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "39",
+   "payload": {
+    "arguments": " page with",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "305",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103722,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "40",
+   "payload": {
+    "arguments": " a list of five items",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "315",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103809,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "41",
+   "payload": {
+    "arguments": ".</p>\\n  <",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "336",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103809,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "42",
+   "payload": {
+    "arguments": "ul>\\n    <li",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "346",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103844,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "43",
+   "payload": {
+    "arguments": ">First item</li",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "358",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103878,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "44",
+   "payload": {
+    "arguments": ">\\n    <li>",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "373",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103929,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "45",
+   "payload": {
+    "arguments": "Second item</li>\\n",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "384",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 103979,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "46",
+   "payload": {
+    "arguments": "    <li>Third",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "402",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 104122,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "47",
+   "payload": {
+    "arguments": " item</li>\\n   ",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "415",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 104186,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "48",
+   "payload": {
+    "arguments": " <li>Fourth item",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "430",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 104279,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "49",
+   "payload": {
+    "arguments": "</li>\\n    <",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "446",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 104318,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "50",
+   "payload": {
+    "arguments": "li>Fifth item</",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "458",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 104318,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "51",
+   "payload": {
+    "arguments": "li>\\n  </ul",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "473",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 104417,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "52",
+   "payload": {
+    "arguments": ">\\n  <footer>\\n",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "484",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 104509,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "53",
+   "payload": {
+    "arguments": "    <p>&",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "499",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 104552,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "54",
+   "payload": {
+    "arguments": "copy; 2024",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "507",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 104792,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "55",
+   "payload": {
+    "arguments": " Probe</",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "517",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 104792,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "56",
+   "payload": {
+    "arguments": "p>\\n  </footer",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "525",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 104952,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "57",
+   "payload": {
+    "arguments": ">\\n</body>\\n</",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "539",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 105075,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "58",
+   "payload": {
+    "arguments": "html>",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "553",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 105076,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "59",
+   "payload": {
+    "arguments": "\"",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "558",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 105076,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolArgumentsPatch",
+   "ordinal": "60",
+   "payload": {
+    "arguments": "}",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "559",
+    "status": "streaming_args",
+    "streamId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0"
+   }
+  },
+  {
+   "at": 105224,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatToolCallRequested",
+   "ordinal": "61",
+   "payload": {
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_a60a7322645049703de37c4c:item:fc_resp_a60a7322645049703de37c4c_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "input": "{\"title\": \"Page\", \"code\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n  <meta charset=\\\"utf-8\\\">\\n  <title>Page</title>\\n  <style>\\n    body { font-family: sans-serif; margin: 2rem; }\\n    footer { margin-top: 2rem; color: #666; }\\n  </style>\\n</head>\\n<body>\\n  <h1>Probe Page</h1>\\n  <p>A small sample page with a list of five items.</p>\\n  <ul>\\n    <li>First item</li>\\n    <li>Second item</li>\\n    <li>Third item</li>\\n    <li>Fourth item</li>\\n    <li>Fifth item</li>\\n  </ul>\\n  <footer>\\n    <p>&copy; 2024 Probe</p>\\n  </footer>\\n</body>\\n</html>\"}",
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "status": "pending",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolName": "probe_long"
+   }
+  },
+  {
+   "at": 105225,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatProviderCallFinished",
+   "ordinal": "62",
+   "payload": {
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:0",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "durationMs": "38371",
+    "finishClass": "tool_calls_pending",
+    "hasToolCalls": true,
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "usage": {
+     "inputTokens": 434,
+     "outputTokens": 235
+    }
+   }
+  },
+  {
+   "at": 105227,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatFrontendToolCallRequested",
+   "ordinal": "63",
+   "payload": {
+    "atMs": "1797300248347",
+    "executor": {
+     "assignmentId": "9f5ce7cc-c57a-4c6c-b61b-d1e759930302",
+     "clientInstanceId": "page-k6pqfet3",
+     "connectionId": "c-s3k4qv7o"
+    },
+    "input": {
+     "code": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <title>Page</title>\n  <style>\n    body { font-family: sans-serif; margin: 2rem; }\n    footer { margin-top: 2rem; color: #666; }\n  </style>\n</head>\n<body>\n  <h1>Probe Page</h1>\n  <p>A small sample page with a list of five items.</p>\n  <ul>\n    <li>First item</li>\n    <li>Second item</li>\n    <li>Third item</li>\n    <li>Fourth item</li>\n    <li>Fifth item</li>\n  </ul>\n  <footer>\n    <p>&copy; 2024 Probe</p>\n  </footer>\n</body>\n</html>",
+     "title": "Page"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "mode": "TOOL_EXECUTION_MODE_FRONTEND_AUTO",
+    "status": "requested",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolName": "probe_long"
+   }
+  },
+  {
+   "at": 105229,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatFrontendToolResultReceived",
+   "ordinal": "64",
+   "payload": {
+    "atMs": "1797300248350",
+    "executor": {
+     "assignmentId": "9f5ce7cc-c57a-4c6c-b61b-d1e759930302",
+     "clientInstanceId": "page-k6pqfet3",
+     "connectionId": "c-s3k4qv7o"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "result": "got 503 characters",
+    "status": "success",
+    "toolCallId": "call_resp_a60a7322645049703de37c4c_0",
+    "toolName": "probe_long"
+   }
+  },
+  {
+   "at": 130283,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatTextPatch",
+   "ordinal": "67",
+   "payload": {
+    "atMs": "1797300273403",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:1",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_b1ef1cf6e1443d786b5ccdc9:item:msg_resp_b1ef1cf6e1443d786b5ccdc9_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0:text:openai_responses:resp_b1ef1cf6e1443d786b5ccdc9:item:msg_resp_b1ef1cf6e1443d786b5ccdc9_0",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "prompt": "Call probe_long with title \"Page\" and code set to a complete small HTML page of about 25 lines (a heading, a list of five items, a footer). Then answer \"done\".",
+    "role": "assistant",
+    "status": "streaming",
+    "streamId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0:text:openai_responses:resp_b1ef1cf6e1443d786b5ccdc9:item:msg_resp_b1ef1cf6e1443d786b5ccdc9_0",
+    "text": "done"
+   }
+  },
+  {
+   "at": 130284,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatTextSegmentFinished",
+   "ordinal": "68",
+   "payload": {
+    "atMs": "1797300273404",
+    "content": "done",
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:1",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "segmentId": "openai_responses:resp_b1ef1cf6e1443d786b5ccdc9:item:msg_resp_b1ef1cf6e1443d786b5ccdc9_0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "final": true,
+    "finishReason": "completed",
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0:text:openai_responses:resp_b1ef1cf6e1443d786b5ccdc9:item:msg_resp_b1ef1cf6e1443d786b5ccdc9_0",
+    "prompt": "Call probe_long with title \"Page\" and code set to a complete small HTML page of about 25 lines (a heading, a list of five items, a footer). Then answer \"done\".",
+    "role": "assistant",
+    "status": "finished",
+    "text": "done"
+   }
+  },
+  {
+   "at": 130285,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatProviderCallFinished",
+   "ordinal": "69",
+   "payload": {
+    "correlation": {
+     "providerCallId": "openai_responses:fd161406-5d14-4ad4-87c4-f4ba2d16d06f:provider-call:1",
+     "runId": "fd161406-5d14-4ad4-87c4-f4ba2d16d06f",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70",
+     "turnId": "baf15169-0959-430b-8846-dd966654f633"
+    },
+    "durationMs": "25054",
+    "finishClass": "completed",
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "usage": {
+     "cachedTokens": 454,
+     "inputTokens": 685,
+     "outputTokens": 3
+    }
+   }
+  },
+  {
+   "at": 130291,
+   "key": "p:pi:long:1797300209953",
+   "name": "ChatRunFinished",
+   "ordinal": "70",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+     "sessionId": "081934ba-1cb6-4930-84af-3d8d740c1a70"
+    },
+    "finishedAtMs": "1797300273412",
+    "messageId": "chat-msg-39e71c9c-2911-4f53-9de2-2fd68355caf0",
+    "status": "finished"
+   }
+  },
+  {
+   "at": 130602,
+   "key": "p:pi:think:1797300273715",
+   "name": "ChatUserMessageAccepted",
+   "ordinal": "3",
+   "payload": {
+    "atMs": "1797300273723",
+    "content": "Think step by step: which is larger, 17*23 or 19*21? Answer with the number only.",
+    "messageId": "chat-msg-44c469c9-54f2-4dd8-a554-79b9d5c43ea3-user",
+    "role": "user",
+    "status": "accepted",
+    "text": "Think step by step: which is larger, 17*23 or 19*21? Answer with the number only."
+   }
+  },
+  {
+   "at": 130602,
+   "key": "p:pi:think:1797300273715",
+   "name": "ChatRunStarted",
+   "ordinal": "4",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-44c469c9-54f2-4dd8-a554-79b9d5c43ea3",
+     "sessionId": "e34162f3-b68b-4e1a-b4e8-a80df9a7fd42"
+    },
+    "messageId": "chat-msg-44c469c9-54f2-4dd8-a554-79b9d5c43ea3",
+    "model": "openai-codex/gpt-6-astra",
+    "prompt": "Think step by step: which is larger, 17*23 or 19*21? Answer with the number only.",
+    "startedAtMs": "1797300273723"
+   }
+  },
+  {
+   "at": 141066,
+   "key": "p:pi:think:1797300273715",
+   "name": "ChatReasoningPatch",
+   "ordinal": "7",
+   "payload": {
+    "atMs": "1797300284187",
+    "correlation": {
+     "providerCallId": "openai_responses:c16e18f8-c80e-4786-b95c-dde9cd66cee3:provider-call:0",
+     "runId": "c16e18f8-c80e-4786-b95c-dde9cd66cee3",
+     "segmentId": "openai_responses:resp_07391f7fbaf551b0016b20a032d3f487d29f4ba034af0baa93:item:rs_07391f7fbaf551b0016b20a033c0b487d2b512bf438d09eb46",
+     "sessionId": "e34162f3-b68b-4e1a-b4e8-a80df9a7fd42",
+     "turnId": "15299240-594a-4372-ad61-be154547e8dd"
+    },
+    "messageId": "chat-msg-44c469c9-54f2-4dd8-a554-79b9d5c43ea3:thinking:openai_responses:resp_07391f7fbaf551b0016b20a032d3f487d29f4ba034af0baa93:item:rs_07391f7fbaf551b0016b20a033c0b487d2b512bf438d09eb46",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "parentMessageId": "chat-msg-44c469c9-54f2-4dd8-a554-79b9d5c43ea3",
+    "role": "thinking",
+    "source": "summary",
+    "status": "streaming",
+    "streamId": "chat-msg-44c469c9-54f2-4dd8-a554-79b9d5c43ea3:thinking:openai_responses:resp_07391f7fbaf551b0016b20a032d3f487d29f4ba034af0baa93:item:rs_07391f7fbaf551b0016b20a033c0b487d2b512bf438d09eb46",
+    "text": "**Locating products 391, 399**"
+   }
+  },
+  {
+   "at": 141067,
+   "key": "p:pi:think:1797300273715",
+   "name": "ChatReasoningSegmentFinished",
+   "ordinal": "8",
+   "payload": {
+    "atMs": "1797300284188",
+    "correlation": {
+     "providerCallId": "openai_responses:c16e18f8-c80e-4786-b95c-dde9cd66cee3:provider-call:0",
+     "runId": "c16e18f8-c80e-4786-b95c-dde9cd66cee3",
+     "segmentId": "openai_responses:resp_07391f7fbaf551b0016b20a032d3f487d29f4ba034af0baa93:item:rs_07391f7fbaf551b0016b20a033c0b487d2b512bf438d09eb46",
+     "sessionId": "e34162f3-b68b-4e1a-b4e8-a80df9a7fd42",
+     "turnId": "15299240-594a-4372-ad61-be154547e8dd"
+    },
+    "messageId": "chat-msg-44c469c9-54f2-4dd8-a554-79b9d5c43ea3:thinking:openai_responses:resp_07391f7fbaf551b0016b20a032d3f487d29f4ba034af0baa93:item:rs_07391f7fbaf551b0016b20a033c0b487d2b512bf438d09eb46",
+    "parentMessageId": "chat-msg-44c469c9-54f2-4dd8-a554-79b9d5c43ea3",
+    "role": "thinking",
+    "source": "summary",
+    "status": "finished"
+   }
+  },
+  {
+   "at": 141067,
+   "key": "p:pi:think:1797300273715",
+   "name": "ChatTextPatch",
+   "ordinal": "10",
+   "payload": {
+    "atMs": "1797300284188",
+    "correlation": {
+     "providerCallId": "openai_responses:c16e18f8-c80e-4786-b95c-dde9cd66cee3:provider-call:0",
+     "runId": "c16e18f8-c80e-4786-b95c-dde9cd66cee3",
+     "segmentId": "openai_responses:resp_07391f7fbaf551b0016b20a032d3f487d29f4ba034af0baa93:item:msg_07391f7fbaf551b0016b20a0342cb087d2b4f2d55a2bf6f835",
+     "sessionId": "e34162f3-b68b-4e1a-b4e8-a80df9a7fd42",
+     "turnId": "15299240-594a-4372-ad61-be154547e8dd"
+    },
+    "messageId": "chat-msg-44c469c9-54f2-4dd8-a554-79b9d5c43ea3:text:openai_responses:resp_07391f7fbaf551b0016b20a032d3f487d29f4ba034af0baa93:item:msg_07391f7fbaf551b0016b20a0342cb087d2b4f2d55a2bf6f835",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "prompt": "Think step by step: which is larger, 17*23 or 19*21? Answer with the number only.",
+    "role": "assistant",
+    "status": "streaming",
+    "streamId": "chat-msg-44c469c9-54f2-4dd8-a554-79b9d5c43ea3:text:openai_responses:resp_07391f7fbaf551b0016b20a032d3f487d29f4ba034af0baa93:item:msg_07391f7fbaf551b0016b20a0342cb087d2b4f2d55a2bf6f835",
+    "text": "399"
+   }
+  },
+  {
+   "at": 141181,
+   "key": "p:pi:think:1797300273715",
+   "name": "ChatTextSegmentFinished",
+   "ordinal": "11",
+   "payload": {
+    "atMs": "1797300284302",
+    "content": "399",
+    "correlation": {
+     "providerCallId": "openai_responses:c16e18f8-c80e-4786-b95c-dde9cd66cee3:provider-call:0",
+     "runId": "c16e18f8-c80e-4786-b95c-dde9cd66cee3",
+     "segmentId": "openai_responses:resp_07391f7fbaf551b0016b20a032d3f487d29f4ba034af0baa93:item:msg_07391f7fbaf551b0016b20a0342cb087d2b4f2d55a2bf6f835",
+     "sessionId": "e34162f3-b68b-4e1a-b4e8-a80df9a7fd42",
+     "turnId": "15299240-594a-4372-ad61-be154547e8dd"
+    },
+    "final": true,
+    "finishReason": "completed",
+    "messageId": "chat-msg-44c469c9-54f2-4dd8-a554-79b9d5c43ea3:text:openai_responses:resp_07391f7fbaf551b0016b20a032d3f487d29f4ba034af0baa93:item:msg_07391f7fbaf551b0016b20a0342cb087d2b4f2d55a2bf6f835",
+    "prompt": "Think step by step: which is larger, 17*23 or 19*21? Answer with the number only.",
+    "role": "assistant",
+    "status": "finished",
+    "text": "399"
+   }
+  },
+  {
+   "at": 141192,
+   "key": "p:pi:think:1797300273715",
+   "name": "ChatProviderCallFinished",
+   "ordinal": "12",
+   "payload": {
+    "correlation": {
+     "providerCallId": "openai_responses:c16e18f8-c80e-4786-b95c-dde9cd66cee3:provider-call:0",
+     "runId": "c16e18f8-c80e-4786-b95c-dde9cd66cee3",
+     "sessionId": "e34162f3-b68b-4e1a-b4e8-a80df9a7fd42",
+     "turnId": "15299240-594a-4372-ad61-be154547e8dd"
+    },
+    "durationMs": "10587",
+    "finishClass": "completed",
+    "messageId": "chat-msg-44c469c9-54f2-4dd8-a554-79b9d5c43ea3",
+    "usage": {
+     "inputTokens": 211,
+     "outputTokens": 20
+    }
+   }
+  },
+  {
+   "at": 141294,
+   "key": "p:pi:think:1797300273715",
+   "name": "ChatRunFinished",
+   "ordinal": "13",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-44c469c9-54f2-4dd8-a554-79b9d5c43ea3",
+     "sessionId": "e34162f3-b68b-4e1a-b4e8-a80df9a7fd42"
+    },
+    "finishedAtMs": "1797300284415",
+    "messageId": "chat-msg-44c469c9-54f2-4dd8-a554-79b9d5c43ea3",
+    "status": "finished"
+   }
+  }
+ ]
+}

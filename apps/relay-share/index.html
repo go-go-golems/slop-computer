@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay · shared</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="hd">
+  <button class="ib" id="sbt" title="Show or hide the sidebar (Ctrl+\)" aria-label="Toggle sidebar">≡</button>
+  <b class="brand">Relay</b>
+  <span class="sp"></span>
+  <span class="pill" id="st" style="display:none"><span id="stt"></span></span>
+  <button class="btn" id="lay" style="display:none"></button>
+  <button class="btn" id="pk">Search<span class="dim hide-n">&nbsp;⌘K</span></button>
+</header>
+<aside id="sb"></aside>
+<main id="dock"><div class="emptyd">Opening…</div></main>
+<div id="toasts" aria-live="polite"></div>
+<!-- Relay's renderers (copied by build.mjs), then the viewer's side of sharing; only boot.js starts anything -->
+<script src="js/core.js"></script>
+<script>const STARTERS = RelayCore.STARTERS;</script>
+<script src="js/ui.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/views.js"></script>
+<script src="js/images.js"></script>
+<script src="js/docs.js"></script>
+<script src="js/export.js"></script>
+<script src="js/standins.js"></script>
+<script src="js/shareview.js"></script>
+<script src="js/boot.js"></script>
+</body>
+</html>

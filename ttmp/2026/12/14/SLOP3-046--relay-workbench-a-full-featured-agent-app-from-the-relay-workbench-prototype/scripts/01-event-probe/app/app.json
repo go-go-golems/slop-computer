@@ -1,0 +1,2 @@
+{ "title": "Relay event probe", "type": "relay-probe", "page": "index.html",
+  "capabilities": { "agent": {}, "user": {} } }

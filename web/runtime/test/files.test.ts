@@ -14,6 +14,7 @@ mock.module("../src/transport.ts", {
     post: () => {},
     request: async () => ({}),
     rpc: async (method: string, p: any) => replies[method](p),
+    state: { pageUrl: "" },
   },
 });
 const { files } = await import("../src/caps.ts");

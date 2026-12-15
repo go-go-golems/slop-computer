@@ -86,6 +86,10 @@ export function ask(type: string, payload: Record<string, unknown>, transfer?: T
 
 let secret = "";
 let viewId = "";
+// The page's public address, as the shell shows it (origin and path, no
+// query or fragment): what a link to this page is built from. The frame
+// cannot read it itself (another origin, Referrer-Policy same-origin).
+let pageUrl = "";
 let waitingView: Array<(ok: boolean) => void> = [];
 
 window.addEventListener("message", (e) => {
@@ -96,6 +100,7 @@ window.addEventListener("message", (e) => {
     const changed = viewId !== "" && m.view !== viewId;
     secret = m.secret;
     viewId = m.view;
+    if (typeof m.page === "string" && /^https?:\/\/[^\s?#]+$/.test(m.page)) pageUrl = m.page;
     waitingView.splice(0).forEach((w) => w(true));
     if (changed) {
       remoteRevs.clear(); // a new view names the stores it follows anew
@@ -162,6 +167,9 @@ export const state = {
   },
   get terminal() {
     return terminal;
+  },
+  get pageUrl() {
+    return pageUrl;
   },
 };
 

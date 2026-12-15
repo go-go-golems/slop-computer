@@ -1,0 +1,19 @@
+{
+  "title": "Relay",
+  "type": "relay",
+  "page": "index.html",
+  "actor": "actor.js",
+  "capabilities": {
+    "db": {
+      "rules": [
+        { "path": "shares", "read": "self", "write": "self" },
+        { "path": "invites", "read": "self", "write": "self" },
+        { "path": "config", "read": "self", "write": "self" }
+      ]
+    },
+    "user": { "scopes": ["profile", "email"] },
+    "agent": {},
+    "assets": {},
+    "downloads": true
+  }
+}

@@ -1,0 +1,943 @@
+{
+ "label": "fake",
+ "limits": {
+  "allowed": true,
+  "available": true,
+  "maxPromptBytes": 262144,
+  "modelTiers": [
+   "inherit",
+   "quick",
+   "default",
+   "complex"
+  ],
+  "models": [
+   {
+    "provider": "test",
+    "id": "fake",
+    "name": "Deterministic test model",
+    "reasoning": false,
+    "images": true,
+    "tier": "all"
+   }
+  ],
+  "remaining": null,
+  "tools": {
+   "maxCount": 16
+  }
+ },
+ "results": [
+  {
+   "key": "p:fake:text",
+   "prompt": "hello there",
+   "ms": 333,
+   "res": {
+    "fresh": true,
+    "result": {
+     "text": "echo: hello there",
+     "truncated": false
+    }
+   }
+  },
+  {
+   "key": "p:fake:tool",
+   "prompt": "/tool probe_echo {\"text\":\"hi\"}",
+   "ms": 419,
+   "res": {
+    "fresh": true,
+    "result": {
+     "text": "probe_echo returned: \"echo: hi\"",
+     "truncated": false
+    }
+   }
+  },
+  {
+   "key": "p:fake:long",
+   "prompt": "/tool probe_long {\"title\":\"T\",\"code\":\"<!doctype html><html><body><p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n</body></html>\"}",
+   "ms": 333,
+   "res": {
+    "fresh": true,
+    "result": {
+     "text": "probe_long returned: \"got 101 characters\"",
+     "truncated": false
+    }
+   }
+  },
+  {
+   "key": "p:fake:missing",
+   "prompt": "/tool nope {}",
+   "ms": 368,
+   "res": {
+    "fresh": true,
+    "result": {
+     "text": "nope returned: error: tool not found: nope",
+     "truncated": false
+    }
+   }
+  }
+ ],
+ "calls": [
+  {
+   "tool": "probe_echo",
+   "input": {
+    "text": "hi"
+   },
+   "callId": "call_fe81bcd3",
+   "at": 652
+  },
+  {
+   "tool": "probe_long",
+   "title": "T",
+   "len": 101,
+   "callId": "call_b61182cd",
+   "at": 981
+  }
+ ],
+ "log": [
+  {
+   "at": 234,
+   "key": "p:fake:text:1797300137998",
+   "name": "ChatUserMessageAccepted",
+   "ordinal": "3",
+   "payload": {
+    "atMs": "1797300138023",
+    "content": "hello there",
+    "messageId": "chat-msg-b6924db7-b757-4d04-8eac-3f3bb4f5ab7b-user",
+    "role": "user",
+    "status": "accepted",
+    "text": "hello there"
+   }
+  },
+  {
+   "at": 235,
+   "key": "p:fake:text:1797300137998",
+   "name": "ChatRunStarted",
+   "ordinal": "4",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-b6924db7-b757-4d04-8eac-3f3bb4f5ab7b",
+     "sessionId": "77692e26-a58d-4073-b753-9e06d5080984"
+    },
+    "messageId": "chat-msg-b6924db7-b757-4d04-8eac-3f3bb4f5ab7b",
+    "model": "fake:scripted",
+    "prompt": "hello there",
+    "startedAtMs": "1797300138024"
+   }
+  },
+  {
+   "at": 236,
+   "key": "p:fake:text:1797300137998",
+   "name": "ChatTextPatch",
+   "ordinal": "6",
+   "payload": {
+    "atMs": "1797300138025",
+    "correlation": {
+     "segmentId": "e2eb6e5b-45c6-4609-8c9e-b72c5dabbf3e"
+    },
+    "messageId": "chat-msg-b6924db7-b757-4d04-8eac-3f3bb4f5ab7b:text:e2eb6e5b-45c6-4609-8c9e-b72c5dabbf3e",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "prompt": "hello there",
+    "role": "assistant",
+    "sequence": "1",
+    "status": "streaming",
+    "streamId": "chat-msg-b6924db7-b757-4d04-8eac-3f3bb4f5ab7b:text:e2eb6e5b-45c6-4609-8c9e-b72c5dabbf3e",
+    "text": "echo: "
+   }
+  },
+  {
+   "at": 236,
+   "key": "p:fake:text:1797300137998",
+   "name": "ChatTextPatch",
+   "ordinal": "7",
+   "payload": {
+    "atMs": "1797300138026",
+    "correlation": {
+     "segmentId": "e2eb6e5b-45c6-4609-8c9e-b72c5dabbf3e"
+    },
+    "messageId": "chat-msg-b6924db7-b757-4d04-8eac-3f3bb4f5ab7b:text:e2eb6e5b-45c6-4609-8c9e-b72c5dabbf3e",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "6",
+    "prompt": "hello there",
+    "role": "assistant",
+    "sequence": "2",
+    "status": "streaming",
+    "streamId": "chat-msg-b6924db7-b757-4d04-8eac-3f3bb4f5ab7b:text:e2eb6e5b-45c6-4609-8c9e-b72c5dabbf3e",
+    "text": "hello "
+   }
+  },
+  {
+   "at": 236,
+   "key": "p:fake:text:1797300137998",
+   "name": "ChatTextPatch",
+   "ordinal": "8",
+   "payload": {
+    "atMs": "1797300138026",
+    "correlation": {
+     "segmentId": "e2eb6e5b-45c6-4609-8c9e-b72c5dabbf3e"
+    },
+    "messageId": "chat-msg-b6924db7-b757-4d04-8eac-3f3bb4f5ab7b:text:e2eb6e5b-45c6-4609-8c9e-b72c5dabbf3e",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "12",
+    "prompt": "hello there",
+    "role": "assistant",
+    "sequence": "3",
+    "status": "streaming",
+    "streamId": "chat-msg-b6924db7-b757-4d04-8eac-3f3bb4f5ab7b:text:e2eb6e5b-45c6-4609-8c9e-b72c5dabbf3e",
+    "text": "there"
+   }
+  },
+  {
+   "at": 237,
+   "key": "p:fake:text:1797300137998",
+   "name": "ChatTextSegmentFinished",
+   "ordinal": "9",
+   "payload": {
+    "atMs": "1797300138026",
+    "content": "echo: hello there",
+    "correlation": {
+     "segmentId": "e2eb6e5b-45c6-4609-8c9e-b72c5dabbf3e"
+    },
+    "final": true,
+    "finishReason": "stop",
+    "messageId": "chat-msg-b6924db7-b757-4d04-8eac-3f3bb4f5ab7b:text:e2eb6e5b-45c6-4609-8c9e-b72c5dabbf3e",
+    "prompt": "hello there",
+    "role": "assistant",
+    "status": "finished",
+    "text": "echo: hello there"
+   }
+  },
+  {
+   "at": 237,
+   "key": "p:fake:text:1797300137998",
+   "name": "ChatProviderCallFinished",
+   "ordinal": "10",
+   "payload": {
+    "correlation": {},
+    "messageId": "chat-msg-b6924db7-b757-4d04-8eac-3f3bb4f5ab7b",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 18,
+     "outputTokens": 3
+    }
+   }
+  },
+  {
+   "at": 239,
+   "key": "p:fake:text:1797300137998",
+   "name": "ChatRunFinished",
+   "ordinal": "11",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-b6924db7-b757-4d04-8eac-3f3bb4f5ab7b",
+     "sessionId": "77692e26-a58d-4073-b753-9e06d5080984"
+    },
+    "finishedAtMs": "1797300138029",
+    "messageId": "chat-msg-b6924db7-b757-4d04-8eac-3f3bb4f5ab7b",
+    "status": "finished"
+   }
+  },
+  {
+   "at": 650,
+   "key": "p:fake:tool:1797300138333",
+   "name": "ChatUserMessageAccepted",
+   "ordinal": "3",
+   "payload": {
+    "atMs": "1797300138440",
+    "content": "/tool probe_echo {\"text\":\"hi\"}",
+    "messageId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264-user",
+    "role": "user",
+    "status": "accepted",
+    "text": "/tool probe_echo {\"text\":\"hi\"}"
+   }
+  },
+  {
+   "at": 651,
+   "key": "p:fake:tool:1797300138333",
+   "name": "ChatRunStarted",
+   "ordinal": "4",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264",
+     "sessionId": "beb4465a-462d-4b62-86ed-01908ee6805c"
+    },
+    "messageId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264",
+    "model": "fake:scripted",
+    "prompt": "/tool probe_echo {\"text\":\"hi\"}",
+    "startedAtMs": "1797300138440"
+   }
+  },
+  {
+   "at": 651,
+   "key": "p:fake:tool:1797300138333",
+   "name": "ChatProviderCallFinished",
+   "ordinal": "5",
+   "payload": {
+    "correlation": {},
+    "hasToolCalls": true,
+    "messageId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 19,
+     "outputTokens": 5
+    }
+   }
+  },
+  {
+   "at": 652,
+   "key": "p:fake:tool:1797300138333",
+   "name": "ChatFrontendToolCallRequested",
+   "ordinal": "6",
+   "payload": {
+    "atMs": "1797300138441",
+    "executor": {
+     "assignmentId": "01fb407a-ee04-42bc-b4ca-e9d51ec5f471",
+     "clientInstanceId": "page-ky5bbn7p",
+     "connectionId": "c-ir2dpaey"
+    },
+    "input": {
+     "text": "hi"
+    },
+    "messageId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264",
+    "mode": "TOOL_EXECUTION_MODE_FRONTEND_AUTO",
+    "status": "requested",
+    "toolCallId": "call_fe81bcd3",
+    "toolName": "probe_echo"
+   }
+  },
+  {
+   "at": 654,
+   "key": "p:fake:tool:1797300138333",
+   "name": "ChatFrontendToolResultReceived",
+   "ordinal": "7",
+   "payload": {
+    "atMs": "1797300138443",
+    "executor": {
+     "assignmentId": "01fb407a-ee04-42bc-b4ca-e9d51ec5f471",
+     "clientInstanceId": "page-ky5bbn7p",
+     "connectionId": "c-ir2dpaey"
+    },
+    "messageId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264",
+    "result": "echo: hi",
+    "status": "success",
+    "toolCallId": "call_fe81bcd3",
+    "toolName": "probe_echo"
+   }
+  },
+  {
+   "at": 654,
+   "key": "p:fake:tool:1797300138333",
+   "name": "ChatTextPatch",
+   "ordinal": "9",
+   "payload": {
+    "atMs": "1797300138444",
+    "correlation": {
+     "segmentId": "ba30d1c7-c163-43cf-b6a9-341f2bced123"
+    },
+    "messageId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264:text:ba30d1c7-c163-43cf-b6a9-341f2bced123",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "prompt": "/tool probe_echo {\"text\":\"hi\"}",
+    "role": "assistant",
+    "sequence": "1",
+    "status": "streaming",
+    "streamId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264:text:ba30d1c7-c163-43cf-b6a9-341f2bced123",
+    "text": "probe_echo "
+   }
+  },
+  {
+   "at": 655,
+   "key": "p:fake:tool:1797300138333",
+   "name": "ChatTextPatch",
+   "ordinal": "10",
+   "payload": {
+    "atMs": "1797300138444",
+    "correlation": {
+     "segmentId": "ba30d1c7-c163-43cf-b6a9-341f2bced123"
+    },
+    "messageId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264:text:ba30d1c7-c163-43cf-b6a9-341f2bced123",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "11",
+    "prompt": "/tool probe_echo {\"text\":\"hi\"}",
+    "role": "assistant",
+    "sequence": "2",
+    "status": "streaming",
+    "streamId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264:text:ba30d1c7-c163-43cf-b6a9-341f2bced123",
+    "text": "returned: "
+   }
+  },
+  {
+   "at": 655,
+   "key": "p:fake:tool:1797300138333",
+   "name": "ChatTextPatch",
+   "ordinal": "11",
+   "payload": {
+    "atMs": "1797300138444",
+    "correlation": {
+     "segmentId": "ba30d1c7-c163-43cf-b6a9-341f2bced123"
+    },
+    "messageId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264:text:ba30d1c7-c163-43cf-b6a9-341f2bced123",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "21",
+    "prompt": "/tool probe_echo {\"text\":\"hi\"}",
+    "role": "assistant",
+    "sequence": "3",
+    "status": "streaming",
+    "streamId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264:text:ba30d1c7-c163-43cf-b6a9-341f2bced123",
+    "text": "\"echo: "
+   }
+  },
+  {
+   "at": 655,
+   "key": "p:fake:tool:1797300138333",
+   "name": "ChatTextPatch",
+   "ordinal": "12",
+   "payload": {
+    "atMs": "1797300138445",
+    "correlation": {
+     "segmentId": "ba30d1c7-c163-43cf-b6a9-341f2bced123"
+    },
+    "messageId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264:text:ba30d1c7-c163-43cf-b6a9-341f2bced123",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "28",
+    "prompt": "/tool probe_echo {\"text\":\"hi\"}",
+    "role": "assistant",
+    "sequence": "4",
+    "status": "streaming",
+    "streamId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264:text:ba30d1c7-c163-43cf-b6a9-341f2bced123",
+    "text": "hi\""
+   }
+  },
+  {
+   "at": 655,
+   "key": "p:fake:tool:1797300138333",
+   "name": "ChatTextSegmentFinished",
+   "ordinal": "13",
+   "payload": {
+    "atMs": "1797300138445",
+    "content": "probe_echo returned: \"echo: hi\"",
+    "correlation": {
+     "segmentId": "ba30d1c7-c163-43cf-b6a9-341f2bced123"
+    },
+    "final": true,
+    "finishReason": "stop",
+    "messageId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264:text:ba30d1c7-c163-43cf-b6a9-341f2bced123",
+    "prompt": "/tool probe_echo {\"text\":\"hi\"}",
+    "role": "assistant",
+    "status": "finished",
+    "text": "probe_echo returned: \"echo: hi\""
+   }
+  },
+  {
+   "at": 656,
+   "key": "p:fake:tool:1797300138333",
+   "name": "ChatProviderCallFinished",
+   "ordinal": "14",
+   "payload": {
+    "correlation": {},
+    "messageId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 26,
+     "outputTokens": 4
+    }
+   }
+  },
+  {
+   "at": 658,
+   "key": "p:fake:tool:1797300138333",
+   "name": "ChatRunFinished",
+   "ordinal": "15",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264",
+     "sessionId": "beb4465a-462d-4b62-86ed-01908ee6805c"
+    },
+    "finishedAtMs": "1797300138448",
+    "messageId": "chat-msg-6f2c1911-fa80-4e73-a8a8-d2cd6455d264",
+    "status": "finished"
+   }
+  },
+  {
+   "at": 980,
+   "key": "p:fake:long:1797300138752",
+   "name": "ChatUserMessageAccepted",
+   "ordinal": "3",
+   "payload": {
+    "atMs": "1797300138769",
+    "content": "/tool probe_long {\"title\":\"T\",\"code\":\"<!doctype html><html><body><p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n</body></html>\"}",
+    "messageId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3-user",
+    "role": "user",
+    "status": "accepted",
+    "text": "/tool probe_long {\"title\":\"T\",\"code\":\"<!doctype html><html><body><p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n</body></html>\"}"
+   }
+  },
+  {
+   "at": 980,
+   "key": "p:fake:long:1797300138752",
+   "name": "ChatRunStarted",
+   "ordinal": "4",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3",
+     "sessionId": "69653396-4858-4098-b609-87ad44f39a0e"
+    },
+    "messageId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3",
+    "model": "fake:scripted",
+    "prompt": "/tool probe_long {\"title\":\"T\",\"code\":\"<!doctype html><html><body><p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n</body></html>\"}",
+    "startedAtMs": "1797300138769"
+   }
+  },
+  {
+   "at": 981,
+   "key": "p:fake:long:1797300138752",
+   "name": "ChatProviderCallFinished",
+   "ordinal": "5",
+   "payload": {
+    "correlation": {},
+    "hasToolCalls": true,
+    "messageId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 48,
+     "outputTokens": 5
+    }
+   }
+  },
+  {
+   "at": 981,
+   "key": "p:fake:long:1797300138752",
+   "name": "ChatFrontendToolCallRequested",
+   "ordinal": "6",
+   "payload": {
+    "atMs": "1797300138771",
+    "executor": {
+     "assignmentId": "453e3ab9-2bb3-439c-95d2-d70140db7723",
+     "clientInstanceId": "page-4wio8pe4",
+     "connectionId": "c-xo7x5063"
+    },
+    "input": {
+     "code": "<!doctype html><html><body><p>line</p>\n<p>line</p>\n<p>line</p>\n<p>line</p>\n<p>line</p>\n</body></html>",
+     "title": "T"
+    },
+    "messageId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3",
+    "mode": "TOOL_EXECUTION_MODE_FRONTEND_AUTO",
+    "status": "requested",
+    "toolCallId": "call_b61182cd",
+    "toolName": "probe_long"
+   }
+  },
+  {
+   "at": 984,
+   "key": "p:fake:long:1797300138752",
+   "name": "ChatFrontendToolResultReceived",
+   "ordinal": "7",
+   "payload": {
+    "atMs": "1797300138772",
+    "executor": {
+     "assignmentId": "453e3ab9-2bb3-439c-95d2-d70140db7723",
+     "clientInstanceId": "page-4wio8pe4",
+     "connectionId": "c-xo7x5063"
+    },
+    "messageId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3",
+    "result": "got 101 characters",
+    "status": "success",
+    "toolCallId": "call_b61182cd",
+    "toolName": "probe_long"
+   }
+  },
+  {
+   "at": 984,
+   "key": "p:fake:long:1797300138752",
+   "name": "ChatTextPatch",
+   "ordinal": "9",
+   "payload": {
+    "atMs": "1797300138773",
+    "correlation": {
+     "segmentId": "f33dbc47-0cea-4cf1-8391-ef178ea7bc34"
+    },
+    "messageId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3:text:f33dbc47-0cea-4cf1-8391-ef178ea7bc34",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "prompt": "/tool probe_long {\"title\":\"T\",\"code\":\"<!doctype html><html><body><p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n</body></html>\"}",
+    "role": "assistant",
+    "sequence": "1",
+    "status": "streaming",
+    "streamId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3:text:f33dbc47-0cea-4cf1-8391-ef178ea7bc34",
+    "text": "probe_long "
+   }
+  },
+  {
+   "at": 984,
+   "key": "p:fake:long:1797300138752",
+   "name": "ChatTextPatch",
+   "ordinal": "10",
+   "payload": {
+    "atMs": "1797300138774",
+    "correlation": {
+     "segmentId": "f33dbc47-0cea-4cf1-8391-ef178ea7bc34"
+    },
+    "messageId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3:text:f33dbc47-0cea-4cf1-8391-ef178ea7bc34",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "11",
+    "prompt": "/tool probe_long {\"title\":\"T\",\"code\":\"<!doctype html><html><body><p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n</body></html>\"}",
+    "role": "assistant",
+    "sequence": "2",
+    "status": "streaming",
+    "streamId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3:text:f33dbc47-0cea-4cf1-8391-ef178ea7bc34",
+    "text": "returned: "
+   }
+  },
+  {
+   "at": 985,
+   "key": "p:fake:long:1797300138752",
+   "name": "ChatTextPatch",
+   "ordinal": "11",
+   "payload": {
+    "atMs": "1797300138774",
+    "correlation": {
+     "segmentId": "f33dbc47-0cea-4cf1-8391-ef178ea7bc34"
+    },
+    "messageId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3:text:f33dbc47-0cea-4cf1-8391-ef178ea7bc34",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "21",
+    "prompt": "/tool probe_long {\"title\":\"T\",\"code\":\"<!doctype html><html><body><p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n</body></html>\"}",
+    "role": "assistant",
+    "sequence": "3",
+    "status": "streaming",
+    "streamId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3:text:f33dbc47-0cea-4cf1-8391-ef178ea7bc34",
+    "text": "\"got "
+   }
+  },
+  {
+   "at": 985,
+   "key": "p:fake:long:1797300138752",
+   "name": "ChatTextPatch",
+   "ordinal": "12",
+   "payload": {
+    "atMs": "1797300138775",
+    "correlation": {
+     "segmentId": "f33dbc47-0cea-4cf1-8391-ef178ea7bc34"
+    },
+    "messageId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3:text:f33dbc47-0cea-4cf1-8391-ef178ea7bc34",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "26",
+    "prompt": "/tool probe_long {\"title\":\"T\",\"code\":\"<!doctype html><html><body><p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n</body></html>\"}",
+    "role": "assistant",
+    "sequence": "4",
+    "status": "streaming",
+    "streamId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3:text:f33dbc47-0cea-4cf1-8391-ef178ea7bc34",
+    "text": "101 "
+   }
+  },
+  {
+   "at": 986,
+   "key": "p:fake:long:1797300138752",
+   "name": "ChatTextPatch",
+   "ordinal": "13",
+   "payload": {
+    "atMs": "1797300138775",
+    "correlation": {
+     "segmentId": "f33dbc47-0cea-4cf1-8391-ef178ea7bc34"
+    },
+    "messageId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3:text:f33dbc47-0cea-4cf1-8391-ef178ea7bc34",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "30",
+    "prompt": "/tool probe_long {\"title\":\"T\",\"code\":\"<!doctype html><html><body><p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n</body></html>\"}",
+    "role": "assistant",
+    "sequence": "5",
+    "status": "streaming",
+    "streamId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3:text:f33dbc47-0cea-4cf1-8391-ef178ea7bc34",
+    "text": "characters\""
+   }
+  },
+  {
+   "at": 987,
+   "key": "p:fake:long:1797300138752",
+   "name": "ChatTextSegmentFinished",
+   "ordinal": "14",
+   "payload": {
+    "atMs": "1797300138776",
+    "content": "probe_long returned: \"got 101 characters\"",
+    "correlation": {
+     "segmentId": "f33dbc47-0cea-4cf1-8391-ef178ea7bc34"
+    },
+    "final": true,
+    "finishReason": "stop",
+    "messageId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3:text:f33dbc47-0cea-4cf1-8391-ef178ea7bc34",
+    "prompt": "/tool probe_long {\"title\":\"T\",\"code\":\"<!doctype html><html><body><p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n<p>line</p>\\n</body></html>\"}",
+    "role": "assistant",
+    "status": "finished",
+    "text": "probe_long returned: \"got 101 characters\""
+   }
+  },
+  {
+   "at": 987,
+   "key": "p:fake:long:1797300138752",
+   "name": "ChatProviderCallFinished",
+   "ordinal": "15",
+   "payload": {
+    "correlation": {},
+    "messageId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 58,
+     "outputTokens": 5
+    }
+   }
+  },
+  {
+   "at": 991,
+   "key": "p:fake:long:1797300138752",
+   "name": "ChatRunFinished",
+   "ordinal": "16",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3",
+     "sessionId": "69653396-4858-4098-b609-87ad44f39a0e"
+    },
+    "finishedAtMs": "1797300138780",
+    "messageId": "chat-msg-198641be-0dee-4e49-bbd6-ca40f6193ab3",
+    "status": "finished"
+   }
+  },
+  {
+   "at": 1306,
+   "key": "p:fake:missing:1797300139084",
+   "name": "ChatUserMessageAccepted",
+   "ordinal": "3",
+   "payload": {
+    "atMs": "1797300139095",
+    "content": "/tool nope {}",
+    "messageId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0-user",
+    "role": "user",
+    "status": "accepted",
+    "text": "/tool nope {}"
+   }
+  },
+  {
+   "at": 1306,
+   "key": "p:fake:missing:1797300139084",
+   "name": "ChatRunStarted",
+   "ordinal": "4",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0",
+     "sessionId": "01ac8003-e89b-4f55-aea8-ed128ff74257"
+    },
+    "messageId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0",
+    "model": "fake:scripted",
+    "prompt": "/tool nope {}",
+    "startedAtMs": "1797300139095"
+   }
+  },
+  {
+   "at": 1306,
+   "key": "p:fake:missing:1797300139084",
+   "name": "ChatProviderCallFinished",
+   "ordinal": "5",
+   "payload": {
+    "correlation": {},
+    "hasToolCalls": true,
+    "messageId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 15,
+     "outputTokens": 5
+    }
+   }
+  },
+  {
+   "at": 1307,
+   "key": "p:fake:missing:1797300139084",
+   "name": "ChatTextPatch",
+   "ordinal": "7",
+   "payload": {
+    "atMs": "1797300139097",
+    "correlation": {
+     "segmentId": "a9743aa4-046d-4c9a-97d4-38e70485b809"
+    },
+    "messageId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0:text:a9743aa4-046d-4c9a-97d4-38e70485b809",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "prompt": "/tool nope {}",
+    "role": "assistant",
+    "sequence": "1",
+    "status": "streaming",
+    "streamId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0:text:a9743aa4-046d-4c9a-97d4-38e70485b809",
+    "text": "nope "
+   }
+  },
+  {
+   "at": 1307,
+   "key": "p:fake:missing:1797300139084",
+   "name": "ChatTextPatch",
+   "ordinal": "8",
+   "payload": {
+    "atMs": "1797300139097",
+    "correlation": {
+     "segmentId": "a9743aa4-046d-4c9a-97d4-38e70485b809"
+    },
+    "messageId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0:text:a9743aa4-046d-4c9a-97d4-38e70485b809",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "5",
+    "prompt": "/tool nope {}",
+    "role": "assistant",
+    "sequence": "2",
+    "status": "streaming",
+    "streamId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0:text:a9743aa4-046d-4c9a-97d4-38e70485b809",
+    "text": "returned: "
+   }
+  },
+  {
+   "at": 1307,
+   "key": "p:fake:missing:1797300139084",
+   "name": "ChatTextPatch",
+   "ordinal": "9",
+   "payload": {
+    "atMs": "1797300139097",
+    "correlation": {
+     "segmentId": "a9743aa4-046d-4c9a-97d4-38e70485b809"
+    },
+    "messageId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0:text:a9743aa4-046d-4c9a-97d4-38e70485b809",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "15",
+    "prompt": "/tool nope {}",
+    "role": "assistant",
+    "sequence": "3",
+    "status": "streaming",
+    "streamId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0:text:a9743aa4-046d-4c9a-97d4-38e70485b809",
+    "text": "error: "
+   }
+  },
+  {
+   "at": 1308,
+   "key": "p:fake:missing:1797300139084",
+   "name": "ChatTextPatch",
+   "ordinal": "10",
+   "payload": {
+    "atMs": "1797300139097",
+    "correlation": {
+     "segmentId": "a9743aa4-046d-4c9a-97d4-38e70485b809"
+    },
+    "messageId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0:text:a9743aa4-046d-4c9a-97d4-38e70485b809",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "22",
+    "prompt": "/tool nope {}",
+    "role": "assistant",
+    "sequence": "4",
+    "status": "streaming",
+    "streamId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0:text:a9743aa4-046d-4c9a-97d4-38e70485b809",
+    "text": "tool "
+   }
+  },
+  {
+   "at": 1308,
+   "key": "p:fake:missing:1797300139084",
+   "name": "ChatTextPatch",
+   "ordinal": "11",
+   "payload": {
+    "atMs": "1797300139098",
+    "correlation": {
+     "segmentId": "a9743aa4-046d-4c9a-97d4-38e70485b809"
+    },
+    "messageId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0:text:a9743aa4-046d-4c9a-97d4-38e70485b809",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "27",
+    "prompt": "/tool nope {}",
+    "role": "assistant",
+    "sequence": "5",
+    "status": "streaming",
+    "streamId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0:text:a9743aa4-046d-4c9a-97d4-38e70485b809",
+    "text": "not "
+   }
+  },
+  {
+   "at": 1308,
+   "key": "p:fake:missing:1797300139084",
+   "name": "ChatTextPatch",
+   "ordinal": "12",
+   "payload": {
+    "atMs": "1797300139098",
+    "correlation": {
+     "segmentId": "a9743aa4-046d-4c9a-97d4-38e70485b809"
+    },
+    "messageId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0:text:a9743aa4-046d-4c9a-97d4-38e70485b809",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "31",
+    "prompt": "/tool nope {}",
+    "role": "assistant",
+    "sequence": "6",
+    "status": "streaming",
+    "streamId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0:text:a9743aa4-046d-4c9a-97d4-38e70485b809",
+    "text": "found: "
+   }
+  },
+  {
+   "at": 1308,
+   "key": "p:fake:missing:1797300139084",
+   "name": "ChatTextPatch",
+   "ordinal": "13",
+   "payload": {
+    "atMs": "1797300139098",
+    "correlation": {
+     "segmentId": "a9743aa4-046d-4c9a-97d4-38e70485b809"
+    },
+    "messageId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0:text:a9743aa4-046d-4c9a-97d4-38e70485b809",
+    "mode": "CHAT_STREAM_PATCH_MODE_APPEND",
+    "offset": "38",
+    "prompt": "/tool nope {}",
+    "role": "assistant",
+    "sequence": "7",
+    "status": "streaming",
+    "streamId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0:text:a9743aa4-046d-4c9a-97d4-38e70485b809",
+    "text": "nope"
+   }
+  },
+  {
+   "at": 1309,
+   "key": "p:fake:missing:1797300139084",
+   "name": "ChatTextSegmentFinished",
+   "ordinal": "14",
+   "payload": {
+    "atMs": "1797300139098",
+    "content": "nope returned: error: tool not found: nope",
+    "correlation": {
+     "segmentId": "a9743aa4-046d-4c9a-97d4-38e70485b809"
+    },
+    "final": true,
+    "finishReason": "stop",
+    "messageId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0:text:a9743aa4-046d-4c9a-97d4-38e70485b809",
+    "prompt": "/tool nope {}",
+    "role": "assistant",
+    "status": "finished",
+    "text": "nope returned: error: tool not found: nope"
+   }
+  },
+  {
+   "at": 1309,
+   "key": "p:fake:missing:1797300139084",
+   "name": "ChatProviderCallFinished",
+   "ordinal": "15",
+   "payload": {
+    "correlation": {},
+    "messageId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 25,
+     "outputTokens": 7
+    }
+   }
+  },
+  {
+   "at": 1360,
+   "key": "p:fake:missing:1797300139084",
+   "name": "ChatRunFinished",
+   "ordinal": "16",
+   "payload": {
+    "correlation": {
+     "runId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0",
+     "sessionId": "01ac8003-e89b-4f55-aea8-ed128ff74257"
+    },
+    "finishedAtMs": "1797300139149",
+    "messageId": "chat-msg-12f8158e-5a82-4625-8631-3bf4b5f690b0",
+    "status": "finished"
+   }
+  }
+ ]
+}

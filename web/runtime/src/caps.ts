@@ -3,7 +3,7 @@
 // consent.ts.
 import type { Grant } from "./consent.ts";
 import { limits } from "./limits.ts";
-import { ask, post, request as fetchView, rpc, type Hello } from "./transport.ts";
+import { ask, post, request as fetchView, rpc, state, type Hello } from "./transport.ts";
 import { bytes, fail, freeze } from "./util.ts";
 
 // --- user -------------------------------------------------------------------
@@ -325,6 +325,9 @@ export function slop(h: Hello) {
     visitor: async () => (h.me as Record<string, unknown>).visitor ?? null,
     signIn: () => post({ type: "signin" }),
     subscribeUrl: () => String(cfg.subscribeUrl ?? ""),
+    // the address the visitor opened this page at (origin and path), for
+    // links to it; "" until the shell has said (an older shell never does)
+    pageUrl: () => state.pageUrl,
   });
 }
 

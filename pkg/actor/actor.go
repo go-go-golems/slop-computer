@@ -39,13 +39,19 @@ var (
 
 // Visitor is who an event acts for, as ctx.visitor shows them.
 type Visitor struct {
-	ID         string   `json:"id,omitempty"`
-	Name       string   `json:"name"`
-	Audience   string   `json:"audience"`
-	Level      string   `json:"level"`
-	Guest      bool     `json:"guest"`
-	Subscribed bool     `json:"subscribed"`
-	LLM        *llm.LLM `json:"llm,omitempty"`
+	ID         string `json:"id,omitempty"`
+	Name       string `json:"name"`
+	Audience   string `json:"audience"`
+	Level      string `json:"level"`
+	Guest      bool   `json:"guest"`
+	Subscribed bool   `json:"subscribed"`
+	// Email is the signed-in person's email. Seen drops it; a handler
+	// sees it (ctx.visitor.email) only when its app declares the user
+	// email scope and the user.email policy cell is on for the visitor's
+	// audience: the rule that already lets the app's page show it
+	// (SLOP3-048).
+	Email string   `json:"email,omitempty"`
+	LLM   *llm.LLM `json:"llm,omitempty"`
 	// Cause is, when the store acts as itself (a reactor, or another
 	// store's call made as itself), the id of whoever made it act:
 	// provenance, never authority (SLOP3-028 §10.5).
@@ -969,6 +975,7 @@ func (a *Actor) crashed() {
 // server half, and apps key their data on it. The store acting as itself
 // (alarms, reactors, setup) is not a person and is shown as it is.
 func (v Visitor) Seen(caps rt.Caps, page bool) Visitor {
+	v.Email = "" // only ctxObject adds it back, under the email scope and policy
 	if strings.HasPrefix(v.ID, "store:") {
 		return v
 	}
@@ -991,6 +998,9 @@ func (a *Actor) ctxObject(ev *event) *goja.Object {
 	vm := a.vm
 	o := vm.NewObject()
 	seen := ev.visitor.Seen(a.run.Manifest.Caps, false)
+	if a.run.Manifest.Caps.Scopes["email"] && a.m.allowedFor(a.run.App, "user.email", ev.visitor.Audience) {
+		seen.Email = ev.visitor.Email
+	}
 	seen.Via = viaOf(ev, seen, a.run.App)
 	seen.Claims = claimsOf(seen, a.run.App)
 	vis := a.toJS(seen)

@@ -129,3 +129,47 @@ func TestUserSearchByEmailNeedsPolicy(t *testing.T) {
 		t.Fatalf("with the user.email policy on: %v", got)
 	}
 }
+
+// SLOP3-048: an actor sees the person's email (ctx.visitor.email) under the
+// rule that lets its page show it: the email scope and the user.email cell
+// for their audience. Never without either, never for a guest, and never in
+// what the page itself receives (hello's visitor).
+func TestActorSeesEmailOnlyWithScopeAndPolicy(t *testing.T) {
+	h := newHarness(t)
+	admin := h.tokenFor("admin@example.com", "read", "write", "admin")
+	live := h.cfg.Hosts.Live[0]
+	privacyApp(t, h, admin, "mailer", `{"user":{"scopes":["profile","email"]}}`)
+	privacyApp(t, h, admin, "nomail", `{"user":{"scopes":["profile"]}}`)
+	tok := h.tokenFor("ivy.private@example.com")
+	email := func(app string) any {
+		return h.call(tok, "actor.call", map[string]any{"store": app, "action": "who"}).(map[string]any)["email"]
+	}
+	if got := email("mailer"); got != nil {
+		t.Fatalf("scope declared, cell off: ctx.visitor.email = %v", got)
+	}
+	h.call(admin, "policy.set", map[string]any{"app": "mailer", "capability": "user.email", "audience": "@member", "value": "on"})
+	if got := email("mailer"); got != "ivy.private@example.com" {
+		t.Fatalf("scope declared, cell on: ctx.visitor.email = %v", got)
+	}
+	if got := email("nomail"); got != nil {
+		t.Fatalf("no email scope: ctx.visitor.email = %v", got)
+	}
+	// a guest has no email to show, whatever the cell says
+	h.call(admin, "grant.set", map[string]any{"store": "mailer", "subject": "@guest", "level": "view"})
+	h.call(admin, "policy.set", map[string]any{"app": "mailer", "capability": "user.email", "audience": "@guest", "value": "on"})
+	if got := h.call(admin, "actor.call", map[string]any{"store": "mailer", "action": "who", "as": "anonymous"}).(map[string]any)["email"]; got != nil {
+		t.Fatalf("a guest: ctx.visitor.email = %v", got)
+	}
+	// the page's own copy of the visitor never carries it
+	h.call(admin, "mount.set", map[string]any{"host": live, "path": "/mailer", "store": "mailer"})
+	b := h.browser()
+	b.signIn("ivy.private@example.com")
+	s := h.site(live)
+	signInSite(t, h, s, b, live, "/mailer")
+	_, v := openView(s, live, "/mailer", "")
+	hello := openStream(t, s, v).next(t, "hello", 2*time.Second)
+	vis, _ := hello["me"].(map[string]any)["visitor"].(map[string]any)
+	if _, ok := vis["email"]; ok {
+		t.Fatalf("hello's visitor carries the email: %v", vis)
+	}
+}

@@ -1,0 +1,98 @@
+import sys, time
+from playwright.sync_api import sync_playwright
+
+URL = 'file:///home/claude/proto/index.html'
+OUT = '/home/claude/proto/shots/'
+errors = []
+
+def run(page, sid, steps=()):
+    page.click('.sbtop .btn.pri')
+    page.wait_for_timeout(80)
+    page.keyboard.type('/' + sid)
+    page.wait_for_timeout(60)
+    page.keyboard.press('Enter')
+    for sel in steps:
+        page.wait_for_selector(sel, timeout=8000)
+        page.click(sel)
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        if page.inner_text('#stt') == 'idle':
+            break
+        page.wait_for_timeout(100)
+    else:
+        print('TIMEOUT waiting for', sid)
+    page.wait_for_timeout(150)
+
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    page = b.new_page(viewport={'width': 1440, 'height': 900})
+    page.on('console', lambda m: m.type == 'error' and errors.append(m.text))
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(URL)
+    page.wait_for_timeout(1200)
+    page.screenshot(path=OUT + '01-boot.png')
+    # widget drag out to the right edge of the dock
+    grip = page.locator('.wg .grip').nth(2)
+    grip.scroll_into_view_if_needed(); page.wait_for_timeout(100)
+    gb = grip.bounding_box()
+    page.mouse.move(gb['x'] + 5, gb['y'] + 5); page.mouse.down()
+    page.mouse.move(gb['x'] + 40, gb['y'] + 40, steps=5)
+    page.mouse.move(1380, 300, steps=10)
+    page.wait_for_timeout(100)
+    page.screenshot(path=OUT + '02-dragging.png')
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    page.screenshot(path=OUT + '03-widget-tile.png')
+    page.click('#spd button:has-text("Max")')
+    run(page, 'research')
+    run(page, 'quick')
+    page.click('.mf button:has-text("Regenerate")')
+    page.wait_for_timeout(400)
+    run(page, 'eval'); run(page, 'fix'); run(page, 'parallel'); run(page, 'pricing'); run(page, 'think'); run(page, 'long')
+    run(page, 'ask', ['.tool.ask .btn.pri'])
+    run(page, 'form', ['.frm .btn.pri'])
+    run(page, 'choices', ['.msg.agent .row .btn:has-text("As a table")'])
+    run(page, 'artifact')
+    page.screenshot(path=OUT + '04-artifact.png')
+    run(page, 'artedit')
+    page.click('.view .bar .seg button:has-text("Diff")')
+    page.wait_for_timeout(100)
+    page.screenshot(path=OUT + '05b-diff.png')
+    page.click('.view .bar .seg button:has-text("Code")')
+    page.wait_for_timeout(200)
+    page.screenshot(path=OUT + '05-diff.png')
+    run(page, 'doc')
+    page.screenshot(path=OUT + '06-doc.png')
+    run(page, 'conflict')
+    run(page, 'dashboard')
+    run(page, 'cleanup', ['.ask .btn.pri'])
+    run(page, 'publish', ['.ask .btn.pri'])
+    run(page, 'agents')
+    page.screenshot(path=OUT + '07-agents.png')
+    run(page, 'errors')
+    page.click('.fail .btn')
+    page.wait_for_timeout(600)
+    run(page, 'kitchen', ['.ask .btn.pri'])
+    page.screenshot(path=OUT + '08-kitchen.png')
+    page.click('#lay'); page.click('.menu button:has-text("Workbench")'); page.wait_for_timeout(300)
+    page.screenshot(path=OUT + '09-bench.png')
+    # slow speed: stop and queue
+    page.click('#spd button:has-text("1×")')
+    page.click('.sbtop .btn.pri'); page.wait_for_timeout(120); page.keyboard.type('/long'); page.keyboard.press('Enter')
+    page.wait_for_timeout(1500)
+    page.keyboard.type('now chart it'); page.keyboard.press('Enter')
+    page.wait_for_timeout(300)
+    page.screenshot(path=OUT + '10-streaming.png')
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(2500)
+    page.keyboard.press('Control+k'); page.wait_for_timeout(200)
+    page.keyboard.type('run doc')
+    page.screenshot(path=OUT + '11-palette.png')
+    page.keyboard.press('Escape')
+    page.emulate_media(color_scheme='dark'); page.wait_for_timeout(300)
+    page.screenshot(path=OUT + '12-dark.png')
+    page.set_viewport_size({'width': 400, 'height': 820}); page.wait_for_timeout(400)
+    page.screenshot(path=OUT + '13-narrow.png')
+    b.close()
+print('errors:', len(errors))
+for e in errors[:20]: print(' ', e)
