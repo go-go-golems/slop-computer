@@ -1,0 +1,93 @@
+// SLOP3-048: sharing's rules (share/access.js), the table of design 6.2 and
+// the invite rules of 6.3, without a server. Run: node --test apps/relay/test/*.test.js
+const test = require('node:test');
+const assert = require('node:assert');
+const crypto = require('node:crypto');
+const A = require('../share/access.js');
+
+const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
+const KEY = 'a'.repeat(32), NOW = 1_800_000_000_000;
+const OWNER = { id: 'usr_owner01', audience: 'member', email: 'own@example.com' };
+const BEA = { id: 'usr_bea0001', audience: 'member', email: 'Bea@Example.com' };
+const CAL = { id: 'usr_cal0001', audience: 'member', email: 'cal@example.com' };
+const GUEST = { id: 'vis_guest01', audience: 'guest', email: '' };
+const PENDING = { id: 'usr_pend001', audience: 'guest', email: 'pend@example.com' };
+const share = o => A.flatten({ id: 'sh' + '0'.repeat(32), owner: OWNER.id, v: 1, chunks: 1, general: 'restricted', people: [], keyHash: sha(KEY), expiresAt: 0, root: { view: 'chat', ref: 'c1' }, ...o });
+const verdict = (s, v, key) => { const d = A.decide(s, v, key, NOW, sha); return d.ok ? d.as : '✖ ' + d.why; };
+
+test('the access table (design 6.2)', () => {
+  const restricted = share({ general: 'restricted', people: [{ email: 'bea@example.com' }] });
+  const members = share({ general: 'members' });
+  const anyone = share({ general: 'anyone' });
+  const rows = [
+    // visitor, share, key → verdict
+    [OWNER, restricted, null, 'owner'], [OWNER, anyone, 'b'.repeat(32), 'owner'],
+    [BEA, restricted, null, 'person'],                   // listed by email, matched case-insensitively
+    [CAL, restricted, null, '✖ gone'], [CAL, restricted, KEY, '✖ not_listed'],
+    [CAL, members, KEY, 'link'], [CAL, anyone, KEY, 'link'], [CAL, anyone, null, '✖ gone'], [CAL, anyone, 'b'.repeat(32), '✖ gone'],
+    [GUEST, restricted, KEY, '✖ sign_in'], [GUEST, members, KEY, '✖ sign_in'], [GUEST, anyone, KEY, 'link'], [GUEST, anyone, null, '✖ sign_in'],
+    [PENDING, members, KEY, '✖ sign_in'],                 // a pending account is not signed in for sharing
+  ];
+  for (const [v, s, key, want] of rows) assert.equal(verdict(s, v, key), want, `${v.id} on ${s.general} with ${key ? 'a key' : 'no key'}`);
+});
+
+test('expiry, nothing published, a missing share', () => {
+  assert.equal(verdict(share({ general: 'anyone', expiresAt: NOW - 1 }), CAL, KEY), '✖ gone');
+  assert.equal(verdict(share({ general: 'anyone', expiresAt: NOW - 1 }), OWNER, null), 'owner');   // the owner still sees it
+  assert.equal(verdict(share({ general: 'anyone', v: 0 }), CAL, KEY), '✖ empty');
+  assert.equal(verdict(null, CAL, KEY), '✖ gone');
+  assert.equal(verdict(share({ general: 'anyone' }), CAL, 'not hex at all'), '✖ gone');
+});
+
+test('a visitor with no email is never matched by an email entry', () => {
+  const s = share({ people: [{ email: 'bea@example.com' }] });
+  assert.equal(verdict(s, { ...BEA, email: '' }, null), '✖ gone');
+});
+
+test('settings: defaults, validation, people kept and merged', () => {
+  const r = A.settings({ root: { view: 'chat', ref: 'c1a' } }, null, NOW);
+  assert.deepEqual(r.fields, { title: 'Shared from Relay', general: 'restricted', expiresAt: 0, follow: false, people: [] });
+  for (const [bad, msg] of [
+    [{ root: { view: 'inspector', ref: 'c1' } }, /root.view/], [{ root: { view: 'chat', ref: '../x' } }, /root.ref/],
+    [{ root: { view: 'chat', ref: 'c1' }, general: 'public' }, /general/], [{ root: { view: 'chat', ref: 'c1' }, expiresAt: NOW - 5 }, /past/],
+    [{ root: { view: 'chat', ref: 'c1' }, people: [{ email: 'nope' }] }, /not an email/], [{ root: { view: 'chat', ref: 'c1' }, people: [{ id: 'dlg_x' }] }, /usr_/],
+    [{ root: { view: 'chat', ref: 'c1' }, title: 'x'.repeat(201) }, /200/],
+  ]) assert.match(A.settings(bad, null, NOW).error || '', msg, JSON.stringify(bad));
+  const prev = share({ people: [{ id: 'usr_bea0001', via: 'inv_abc', at: 5, name: 'Bea' }] });
+  const u = A.settings({ people: [{ id: 'usr_bea0001' }, { email: ' Cal@Example.COM ' }, { email: 'cal@example.com' }] }, prev, NOW);
+  assert.deepEqual(u.fields.people, [{ id: 'usr_bea0001', via: 'inv_abc', at: 5, name: 'Bea' }, { email: 'cal@example.com', via: 'owner', at: NOW, name: '' }]);
+  assert.equal(u.root, prev.root);                            // the root never changes
+  assert.deepEqual(Object.keys(A.settings({ general: 'anyone' }, prev, NOW).fields), ['general']);   // an update changes only what it names
+});
+
+test('redeem: uses, a second open, expiry, guests, the wrong share', () => {
+  const s = share({ general: 'restricted' });
+  const inv = { share: s.id, ref: 'inv_1', uses: 1, used: 0, expiresAt: 0, guests: false, by: [] };
+  const r1 = A.redeem(inv, s, BEA, NOW);
+  assert.equal(r1.result, 'ok');
+  assert.deepEqual(r1.s.peopleIds, ['usr_bea0001']);
+  assert.equal(r1.inv.used, 1);
+  assert.equal(verdict(r1.s, BEA, null), 'person');
+  assert.equal(A.redeem(r1.inv, r1.s, BEA, NOW).changed, false);      // opening it again uses nothing
+  assert.equal(A.redeem(r1.inv, r1.s, CAL, NOW).result, 'used_up');
+  assert.equal(A.redeem({ ...inv, expiresAt: NOW }, s, CAL, NOW).result, 'expired');
+  assert.equal(A.redeem(inv, s, GUEST, NOW).result, 'sign_in_invite');
+  assert.equal(A.redeem({ ...inv, guests: true }, s, GUEST, NOW).result, 'ok');
+  assert.equal(A.redeem({ ...inv, share: 'sh' + '1'.repeat(32) }, s, BEA, NOW).result, 'invalid');
+  assert.equal(A.redeem(null, s, BEA, NOW).result, 'invalid');
+  assert.equal(A.redeem({ ...inv, uses: 0, used: 99 }, s, CAL, NOW).result, 'ok');   // 0 uses: unbounded
+});
+
+test('what viewers and owners see never includes the key hash', () => {
+  const s = share({ general: 'anyone' });
+  assert.ok(!('keyHash' in A.publicView(s)) && !('owner' in A.publicView(s)));
+  assert.ok(!('keyHash' in A.ownerView(s, [])));
+  assert.ok(!JSON.stringify(A.ownerView(s, [{ ref: 'inv_x', by: ['usr_a'], share: s.id }])).includes(sha(KEY)));
+});
+
+test('invite settings', () => {
+  assert.deepEqual(A.inviteSettings({}, NOW), { uses: 1, expiresAt: NOW + 168 * 3600e3, guests: false, note: '' });
+  assert.equal(A.inviteSettings({ hours: 0, uses: 0 }, NOW).expiresAt, 0);
+  assert.match(A.inviteSettings({ uses: -1 }, NOW).error, /uses/);
+  assert.match(A.inviteSettings({ hours: 1e9 }, NOW).error, /hours/);
+});
