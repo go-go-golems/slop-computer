@@ -801,3 +801,81 @@ every model and every level it accepts.
 
 - `apps/relay/js/core.js` `openOptions`; `js/chat.js` `openModelPicker`; the
   composer's `sync`.
+
+## Step 8: the bling models on slop.f
+
+The user expected pi's new bling models (for example `bling/q4`, Qwen4
+35B-A3B) in Relay's picker. Fixing that took two server-side changes and no
+change to Relay's code:
+- slop.f loads pi's model catalog only at startup, so it needed a restart.
+- bling's API is plain HTTP on a LAN address, which geppetto's outbound-URL
+  guard refuses. bling now has an HTTPS address on the tailnet.
+
+### Prompt Context
+
+**User prompts (verbatim):**
+- "ok don't you see the bling moels on there, like qwen4 q4 ? they should be
+  in pi now"
+- "ok restart it"
+- the pasted Relay error ("model: connection base URL policy: http scheme is
+  not allowed (runtime_error)") with "where is that coming from?"
+- "you can use its tailscale name or i think bling.scapegoat.dev or something?"
+- "ok"
+- "i started it"
+
+### What I did
+
+- slop.f's journal showed "Pi models ready (Geppetto): 61" at its Dec 13 start.
+  `~/.pi/agent/models.json` changed on Dec 14 at 20:12, and a server started
+  later listed 67. With the user's OK: `systemctl --user restart
+  slop-f.service`, which loaded 67, and all five apps answered 200.
+- Traced the error:
+  - `geppetto/pkg/security/outbound_url.go` refuses `http` (and private or
+    loopback IPs) unless allowed;
+  - pi's `bindConnection` allows them only with `pi.WithLocalProviders()`;
+  - slop's `pkg/host/host.go` never passes that option (only tests do), and
+    `slop.yaml` has no setting for it.
+- Both suggested names resolve to bling's Tailscale IP, 100.117.186.55, which
+  the guard allows (100.64/10 is not "private"). But nothing served there: the
+  API (`lunatic-local`) listens only on 192.168.0.93:18672, and bling had no
+  `tailscale serve`.
+- With the user's OK I tried `tailscale serve` over SSH. It was refused
+  ("serve config denied"), and sudo on bling needs a password, so the user ran
+  `sudo tailscale serve --bg --https=443 http://192.168.0.93:18672`.
+- `https://bling.tail879302.ts.net/v1/models` returned 200 (`["q4"]`) after the
+  first certificate fetch.
+- Backed up `~/.pi/agent/models.json` to
+  `models.json.bak-2026-12-14-bling-https`. Then replaced bling's `baseUrl` in
+  both places it occurs (the provider, and a per-model override on `q4`).
+  `diff` shows only those two lines changed.
+- Restarted slop-f.service (67 models, all apps 200).
+- Verified on the local pi server, which reads the same file:
+  - `widgets@bling/q4`: done in 45 s;
+  - `table@bling/q4:low`: done in 49 s;
+  - every tool call `ok`, no page errors.
+
+### What didn't work
+
+- `tailscale serve` as the user: `sending serve config: Access denied: serve
+  config denied`. On bling, `sudo -n true` gives "a password is required", so
+  that step was left to the user.
+- The first HTTPS request failed verification (`ssl_verify=1`) while Tailscale
+  fetched the certificate. The next try returned 200.
+- The old URL appeared twice in `models.json`. I stopped and inspected before
+  replacing; both were bling's.
+
+### What I learned
+
+- `bling.scapegoat.dev` resolves to the same Tailscale IP, but the `tailscale
+  serve` certificate covers only `bling.tail879302.ts.net`, so that is the
+  name to use.
+- A model can be in `limits().models` and still fail at call time: the URL
+  policy is checked when the connection is bound, not when the catalog is
+  listed.
+
+### What should be done in the future
+
+- slop could have an admin opt-in, `pi.local_providers`, that passes
+  `pi.WithLocalProviders()`, for LAN providers without HTTPS.
+- slop.f reloads pi's catalog only on restart. A reload (signal or admin verb)
+  would avoid restarts.
