@@ -164,6 +164,7 @@ const TOOLS = {
     const st = await analyzeImage(im);
     card.images = [im.id];
     const text = 'image ' + im.id + ' "' + im.title + '"\n' + statsYaml(st);
+    if (!seesImages(run.c)) return { output: text, result: text + '\n(the model behind this chat cannot see images; these statistics are all it gets)' };
     let blob = null; try { blob = await blobOf(im); } catch {}
     return { output: text, result: blob && AG.agent ? AG.agent.imageResult(text, [blob]) : text };
   },
@@ -189,8 +190,8 @@ const TOOLS = {
     card.images = [ni.id];
     run.insertAfter(ctx.callId, { t: 'images', ids: [ni.id], caption: op + (op === 'crop' || op === 'posterize' || op === 'resize' ? ' (' + (typeof a === 'object' ? (a.aspect ? 'square' : arg) : a) + ')' : '') + ' of ' + im.title });
     const text = 'new image ' + ni.id + ' "' + ni.title + '" ' + ni.w + 'x' + ni.h + ' (' + op + ' of ' + im.id + ')';
-    const blob = await blobOf(ni);
-    return { output: text, result: AG.agent.imageResult(text, [blob]) };
+    if (!seesImages(run.c)) return { output: text };
+    return { output: text, result: AG.agent.imageResult(text, [await blobOf(ni)]) };
   },
 
   async render_svg(run, input, ctx, card) {
@@ -203,6 +204,7 @@ const TOOLS = {
     card.images = [ni.id];
     run.insertAfter(ctx.callId, { t: 'images', ids: [ni.id], caption: ni.title });
     const text = 'new image ' + ni.id + ' "' + ni.title + '" ' + ni.w + 'x' + ni.h;
+    if (!seesImages(run.c)) return { output: text };
     return { output: text, result: AG.agent.imageResult(text, [await blobOf(ni)]) };
   },
 

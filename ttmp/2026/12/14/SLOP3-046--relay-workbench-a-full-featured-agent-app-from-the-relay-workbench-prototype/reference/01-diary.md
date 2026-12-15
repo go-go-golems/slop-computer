@@ -279,3 +279,148 @@ ChatTextSegmentFinished ChatProviderCallFinished ChatRunFinished`.
 Same, fake: `ChatUserMessageAccepted ChatRunStarted ChatProviderCallFinished
 ChatFrontendToolCallRequested ChatFrontendToolResultReceived ChatTextPatch×4
 ChatTextSegmentFinished ChatProviderCallFinished ChatRunFinished`.
+
+## Step 3: Phases 2 to 4, the port, the agent core and the tools
+
+This step turned the prototype into `apps/relay`: the dock, transcript, widgets,
+docs, images and exports carried over almost unchanged, and the fake runtime
+(scenarios, keyword routing, the speed control, the built-in mortgage and
+dashboard "artifacts") was replaced by four new files that talk to slop.
+`core.js` holds everything that can be tested without a browser; `agent.js`
+owns sessions and runs; `tools.js` implements the 16 tools; `store.js` keeps
+the workspace under `data/users/<uid>/relay`.
+
+The fake-engine end-to-end test passes 21 of 21 checks. The checks cover
+widgets, errors, the artifact frame's isolation, v2 and its diff, Ask and
+Decline, Read-only, forms, run_js, unknown ids and a reload. Commits: 7f58bf0b
+(the port), 52bb875a (e2e and fixes).
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1.
+
+**Assistant interpretation:** implement the phases of the design guide,
+committing at working boundaries.
+
+**Inferred user intent:** a Relay that really runs on the agent capability, not
+a reskinned mock.
+
+### What I did
+
+- `js/core.js` (UMD, so node and the page share it):
+  - tool specs;
+  - system prompt;
+  - session keys `relay:p1:<chat>:<tier>:<std|low>:b<n>`;
+  - `buildContext` / `seedContext` under the byte caps;
+  - `partialJsonString` for streamed tool arguments;
+  - widget normalizers (model-facing props → the prototype renderers' shapes);
+  - `RunReducer` (events → transcript parts);
+  - the 13 starters.
+- `test/core.test.js` replays the recorded fake and pi streams: 15 tests.
+- `js/agent.js`:
+  - one session per (chat, tier, thinking, branch), at most 6 open;
+  - a `Run` per send, which owns the parts, the reducer and `callTool`;
+  - the mode gate: Read-only blocks `writes` tools, Ask waits on the card;
+  - `ERR_TEXT` maps error codes to sentences;
+  - regenerate starts a new branch (a fresh server conversation, seeded with
+    the transcript before the message).
+- `js/tools.js`, the 16 tools:
+  - `run_js` runs in a Blob Worker per call. A prelude replaces
+    fetch/XHR/WebSocket/importScripts. The call has a 10 s timeout and gets the
+    abort signal.
+  - `render_svg` rasterizes the SVG via an `<img>` and a canvas.
+  - `spawn_subagents` creates child chats that run in parallel and returns
+    their answers as YAML.
+- `js/store.js` and `js/boot.js`:
+  - capabilities are opened in parallel;
+  - the workspace is restored and dangling tabs are pruned;
+  - debounced saves.
+- Edits to the ported files:
+  - the artifact view is an `iframe sandbox="allow-scripts allow-forms"` with
+    `srcdoc` and lazy code loading;
+  - the chat's composer persists Mode, Model and Thinking;
+  - Clear deletes message docs and starts a new branch;
+  - artifact export is the app's own HTML (an opaque frame can't be
+    snapshotted);
+  - jsPDF 2.5.1 is vendored with its MIT license.
+- Tests under `scripts/05-relay-e2e/`:
+  - `boot.mjs`: a boot check.
+  - `e2e-fake.mjs`: 21 checks driven by fake-engine `/tool` scripts.
+  - `e2e-real.mjs`: runs starters on a real model and records results and
+    screenshots.
+
+### Why
+
+- Classic scripts in one global scope keep the prototype code as it was (no
+  module rewrite). The price is that names must not collide; a grep over the
+  top-level declarations found none.
+- The tool → page contract `{output, result}` separates what the card shows from
+  what the model reads (an image result for `analyze_image` and `edit_image`).
+
+### What worked
+
+- Boot on the fake server: no page errors, model "on", default layout.
+- `node --test apps/relay/test/core.test.js`: 15/15.
+- `e2e-fake.mjs 18361`: 21/21. The artifact frame reports "isolated":
+  `parent.document` throws, as an opaque origin should.
+
+### What didn't work
+
+- First e2e run, 19/21:
+  - ask_user's check regex expected unescaped JSON; the fake engine echoes
+    escaped quotes. This was a test bug.
+  - run_js: the prelude made `fetch` throw synchronously, so
+    `fetch().then(...)` threw instead of rejecting. Also, a thrown error's stack
+    (blob URL lines) went to the model. Fixed: `fetch` returns a rejected
+    promise, and errors are reported as `Name: message (line n)` plus console
+    output.
+- Second run, 11/16: the test used page-wide selectors. With data from the
+  first run, the saved chats opened as more tabs, so selectors matched two
+  elements (`strict mode violation: locator('form.frm select') resolved to 2
+  elements`). Fixed by giving each test run its own chat, scoping selectors to
+  the visible chat view, and naming the artifact per run.
+- Third run crashed: `TypeError: Cannot add property 1, object is not
+  extensible`. The db snapshot data is frozen, and `restoreWorkspace` mutated
+  the saved tree. Fixed: `loadAll` returns a `structuredClone`.
+
+### What I learned
+
+- db snapshot data (`d.data()`) is frozen; anything the page edits must be
+  cloned.
+- The fake engine's tool echo makes it a good harness: the final text contains
+  the exact tool result the model would read.
+
+### What was tricky to build
+
+- Ask mode with streamed arguments: the card exists (state `input`) before
+  `execute` is called, so the approval buttons appear on the card that already
+  shows the arguments. `waitFor` resolves on the button or on abort.
+- Restoring layout: the tabs in the saved tree may point to deleted objects.
+  `removeTabFromTree` on each before the first render, and a fresh default
+  layout if no tile is left.
+
+### What warrants a second pair of eyes
+
+- `tools.js` `write_doc_section` trims the section body to fit the doc under the
+  256 KiB document limit; it cuts from the end of that section only.
+- `clearChat` deletes `msgs/<chat>.<n>` for every n up to the count it knows;
+  a count that is out of date leaves orphans (harmless, never loaded: messages
+  are queried by chat and only kept if they match).
+
+### What should be done in the future
+
+- Real-model starters (running now), images, subagents, deploy.
+
+### Code review instructions
+
+- Start with `apps/relay/js/agent.js` (`Run.callTool`, `startRun`), then
+  `js/tools.js`, then `js/core.js` `RunReducer`.
+- Validate: `node --test apps/relay/test/core.test.js`; with a fake server on
+  18361, `scripts/03-setup-app.sh 18361 apps/relay relay /relay` then
+  `PW_DIR=… node scripts/05-relay-e2e/e2e-fake.mjs 18361 <shots>`.
+
+### Technical details
+
+- App manifest: capabilities `db {}`, `user {}`, `agent {}`, `assets {}`,
+  `downloads true`; page `index.html`; scripts in order core, ui, chat, views,
+  images, export, store, agent, tools, boot.

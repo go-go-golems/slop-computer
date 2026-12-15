@@ -20,6 +20,13 @@ function tierModel(tier) {
   const m = AG.limits?.models?.find(x => x.tier === tier) || AG.limits?.models?.find(x => x.tier === 'all');
   return m ? m.id || m.name : '';
 }
+// Whether the model behind a chat's tier reads images (limits().models[].images).
+// Unknown counts as yes: the server is the judge and says images_unavailable.
+function seesImages(c) {
+  const tier = RelayCore.TIERS[c?.model] || 'default';
+  const m = AG.limits?.models?.find(x => x.tier === tier) || AG.limits?.models?.find(x => x.tier === 'all');
+  return !m || m.images !== false;
+}
 function renderModelStatus() {
   const el = $('#mdl'); if (!el) return;
   el.classList.toggle('off', !AG.available);
@@ -213,14 +220,16 @@ async function startRun(c, o) {
     const { s, fresh } = await sessionFor(c);
     run.session = s;
     off = s.on(ev => run.onEvent(ev));
-    let context = RC.buildContext({ mode: c.mode, objects: workspaceObjects(), attached: images });
+    const sees = seesImages(c);
+    let context = RC.buildContext({ mode: c.mode, objects: workspaceObjects(), attached: images,
+      extra: images.length && !sees ? 'The model behind this chat cannot see images: the attached images are not in this message. Use analyze_image to read their size, colours and brightness, and say plainly that you cannot see what they depict.' : '' });
     const earlier = transcriptBefore(c, m).filter(t => t.text || t.tools.length);
     // the message being answered is the last user message before m: leave it out of the seed
     if (earlier.length && earlier[earlier.length - 1].role === 'user' && o.prompt && earlier[earlier.length - 1].text === o.prompt) earlier.pop();
     if (fresh && earlier.length) { context = RC.seedContext(earlier, context, 60000); logEv(c, m, 'session_seeded', { messages: earlier.length, bytes: RC.byteLen(context) }, 'meta', 'fresh session · sent ' + earlier.length + ' earlier messages'); }
     logEv(c, m, 'message_send', { key: RC.sessionKey(c.id, c.model, c.thinking, c.branch || 0), fresh, images: images.length, contextBytes: RC.byteLen(context) }, 'meta', (fresh ? 'new session' : 'session') + ' · ' + (RC.TIER_LABEL[RC.TIERS[c.model]] || c.model) + (images.length ? ' · ' + images.length + (images.length > 1 ? ' images' : ' image') : ''));
     const blobs = [];
-    for (const im of images) { try { blobs.push(await blobOf(im)); } catch (e) { toast(e.message, true); } }
+    if (sees) for (const im of images) { try { blobs.push(await blobOf(im)); } catch (e) { toast(e.message, true); } }
     const prompt = o.prompt && o.prompt.trim() ? o.prompt : 'Look at the attached ' + (images.length > 1 ? 'images' : 'image') + '.';
     const r = await s.send(prompt, { context, images: blobs.length ? blobs : undefined, signal: run.ctl.signal });
     run.truncated = r.truncated;
