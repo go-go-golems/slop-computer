@@ -43,6 +43,40 @@ in `ttmp/2026/12/14/SLOP3-046--…/design-doc/01-…md`.
   calculator whose sliders still move; an artifact with every version, Code
   and Diff. **HTML, no scripts** is the static snapshot, for places that strip
   scripts.
+- **Share** a chat or a tile (the chat bar's **⤴ Share**, a tab's ⋯ menu, or
+  the palette) to give people a link that opens it in Relay, read-only and
+  working like the tile. Choose who can open it: **only people added** (by
+  email, or through **invite links** that add whoever opens them), **signed-in
+  people with the link**, or **anyone with the link**, guests included. Set an
+  expiry, **Reset link** (the old one stops working), **Update now** (a share
+  is a snapshot), **Keep the shared copy updated while I work**, or **Stop
+  sharing**. The **Shares** view lists what you share and what is shared with
+  you. Images in a share stay reachable by people who opened it, even after
+  you stop sharing.
+
+## Sharing
+
+A share is a record of Relay's actor (`actor.js`, `shares/<id>`, readable
+only by the actor) that says who may open a snapshot the owner's page wrote
+under the owner's own `data/users/<uid>/relay/shared/`. The actor reads that
+snapshot for each visitor it admits. Links carry their secret in the
+fragment (`#share=<id>&key=<hex>`), which never reaches a server; the actor
+keeps only its SHA-256. The rules are in `share/access.js` (`decide`,
+`redeem`, `settings`). The design is
+`ttmp/2026/12/15/SLOP3-048--…/design-doc/01-…md`.
+
+What a server needs for it:
+
+```
+slop grant set relay @guest view                 # visitors may open Relay: shared links, the landing page
+slop policy set relay user.email @member on      # people added by email are matched by their sign-in email
+slop grant set relay @member interact            # optional: every member may use Relay itself
+```
+
+Without `@guest view`, only people who may open Relay can follow a link.
+Without `user.email`, people added by email cannot open a share (invite links
+still work). A visitor who may open Relay but not use it (`view`) sees a
+landing page with what is shared with them.
 
 ## Capabilities
 
@@ -50,7 +84,8 @@ in `ttmp/2026/12/14/SLOP3-046--…/design-doc/01-…md`.
 |---|---|
 | `agent` | one session per (chat, tier, thinking, version); 16 page tools |
 | `db` | the workspace under `data/users/<uid>/relay/…`: private to each person |
-| `user` | the uid that names the workspace |
+| `user` | the uid that names the workspace; `profile` for the owner's name on a share, `email` to match people added by email |
+| actor | shares: who may open what (`actor.js`, `share/access.js`) |
 | `assets` | uploaded and generated images (`/_blob/<id>`) |
 | `downloads` | exports |
 
@@ -61,6 +96,8 @@ sample <who> on`.
 
 ```
 app.json            manifest
+actor.js            the actor: share records, invites, who may open what
+share/access.js     sharing's rules as pure functions (the actor and the tests load them)
 index.html          the shell; classic scripts, in order
 style.css           the prototype's stylesheet, plus a few rules for the artifact frame
 js/core.js          pure logic, shared with node: tool specs, system prompt,
@@ -77,10 +114,11 @@ js/viewer.js        only in an exported file: read-only stand-ins for store,
 js/store.js         persistence: db documents, debounced saves, assets
 js/agent.js         sessions, runs, modes, errors, regenerate
 js/tools.js         the 16 tools' execute functions, the run_js worker, SVG rasterizing
-js/boot.js          capabilities, restore, default layout
+js/share.js         sharing: the dialog, the Shares view, publishing, the shared view and landing page
+js/boot.js          capabilities, restore, default layout; a #share=… link boots the shared view
 vendor/             jsPDF 2.5.1 (MIT)
 test/               node tests for core.js against recorded event streams,
-                    and viewer.test.js for the exported file
+                    viewer.test.js for the exported file, share.test.js for sharing's rules
 ```
 
 ## Developing

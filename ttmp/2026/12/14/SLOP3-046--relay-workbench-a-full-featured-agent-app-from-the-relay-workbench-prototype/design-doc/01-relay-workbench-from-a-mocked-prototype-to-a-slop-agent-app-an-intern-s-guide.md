@@ -1182,6 +1182,27 @@ approvals, choices, New chat, starters). The old static snapshot is still
 there as **HTML, no scripts**. The design is
 `ttmp/2026/12/15/SLOP3-047--.../design-doc/01-...md`, on main.
 
+### 7.13 Sharing (SLOP3-048)
+
+A person can share a chat or a tile by link (the chat bar's **⤴ Share**, a
+tab's ⋯ menu). Relay now has an actor (`actor.js`): a share is a record
+there (`shares/<id>`, which only the actor reads or writes) saying who may
+open a snapshot the owner's page wrote to
+`data/users/<owner>/relay/shared/<id>.<v>.<n>`. The snapshot is the export
+bundle of 7.12, with images by asset. The actor reads it for the visitors it
+admits, which a page could never do: `data/users/<id>/` is private to pages,
+but an actor reads its own store's private paths.
+
+Access is decided by `share/access.js` `decide`: the owner; people listed by
+account or verified email (`ctx.visitor.email`, a platform addition of
+SLOP3-048); anyone signed in with the link's key; or anyone with the key,
+guests included. Invite links add whoever opens them to the list. A link
+(`#share=<id>&key=<hex>`) boots Relay into a read-only shared view
+(`js/share.js` `bootShared`), and visitors who may open Relay but not use it
+get a landing page. The full design, for an intern, is
+`ttmp/2026/12/15/SLOP3-048--relay-share-transcripts-artifacts-and-tiles-by-link-with-access-control/design-doc/01-sharing-relay-transcripts-artifacts-and-tiles-links-people-and-access-an-intern-s-guide.md`
+(on main).
+
 ## 8. Decisions
 
 **D1. Mount on the live host `apps.slop.f.scapegoat.dev/relay`.**
