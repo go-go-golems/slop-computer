@@ -198,6 +198,11 @@ function renderMsg(c, m, n) {
       !READONLY && h('button', { onclick: () => openTab('inspector', c.id, { side: true }) }, 'Events')]);
   }
 }
+// A chat's server conversation is keyed by model, thinking level and branch.
+// After a switch, going back to a model used before would resume its old
+// conversation, which never saw the turns in between: start a new one
+// instead, which the next message seeds with the whole transcript.
+function newConversation(c) { c.branchSeq = (c.branchSeq || 0) + 1; c.branch = c.branchSeq; }
 function renderPart(c, m, p) {
   const R = Object.hasOwn(PARTS, p.t) ? PARTS[p.t] : null; if (!R) return h('div', { class: 'note' }, '[' + p.t + ']');
   try { return R(c, m, p); }
@@ -252,6 +257,7 @@ const PARTS = {
     const el = h('div', { class: 'wg' }, h('div', { class: 'wh' }, h('span', { class: 'g' }, '◇'), h('b', null, w.title), h('span', null, w.kind), h('span', { class: 'sp' }), grip,
       h('button', { class: 'grip', title: 'Open in a tile beside the chat', onclick: () => { w.location = 'tile'; bump(p); openTab('widget', w.id, { side: true }); } }, '↗ tile')), body);
     WIDGETS[w.kind](body, w, 'inline');
+    persistWidget(body, w);
     return el;
   },
   artifact(c, m, p) {
@@ -416,11 +422,12 @@ function composer(c) {
   });
   const mode = seg([['auto', 'Auto'], ['ask', 'Ask'], ['read', 'Read-only']], c.mode, v => { c.mode = v; ST.saveChat(c); sync(); });
   // Model and Thinking are part of the session key: a change starts a new server
-  // conversation, which is given the chat so far (design 7.1).
+  // conversation, which is given the chat so far (design 7.1); newConversation
+  // makes that so when going back to a model used before, too.
   const model = h('button', { type: 'button', class: 'btn sm mpick', title: 'Choose the model: a tier, or any model this server offers',
-    onclick: e => openModelPicker(e.currentTarget, c.model, v => { c.model = v; c.level = RelayCore.fitLevel(AG.limits?.models, v, c.level); ST.saveChat(c); sync(); }) });
+    onclick: e => openModelPicker(e.currentTarget, c.model, v => { if (v === c.model) return; c.model = v; c.level = RelayCore.fitLevel(AG.limits?.models, v, c.level); newConversation(c); ST.saveChat(c); sync(); }) });
   const think = h('select', { class: 'lvl', title: 'Thinking: auto is the server\'s default for this model', 'aria-label': 'Thinking level',
-    onchange: () => { c.level = think.value; ST.saveChat(c); } });
+    onchange: () => { if (think.value === c.level) return; c.level = think.value; newConversation(c); ST.saveChat(c); } });
   let shownMode = c.mode, levelsKey = null;
   const el = h('div', { class: 'comp', 'data-chat': c.id }, slash, file, h('div', { class: 'in' }, att, ta,
     h('div', { class: 'row' }, plus, h('span', { class: 'ctl-l' }, 'Mode'), mode, h('span', { class: 'ctl-l hide-n' }, 'Model'), model, h('span', { class: 'mdl' }, think), meta, h('span', { class: 'sp2' }), send)));

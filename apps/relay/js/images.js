@@ -13,7 +13,7 @@ function loadImg(src) {
 function canvas(w, hh) { const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w)); cv.height = Math.max(1, Math.round(hh)); return [cv, cv.getContext('2d')]; }
 function cvOut(cv, kind) { const png = kind === 'png' || (kind !== 'jpeg' && cv.width * cv.height <= 600000); return { src: cv.toDataURL(png ? 'image/png' : 'image/jpeg', .9), w: cv.width, h: cv.height }; }
 const bytesOf = src => Math.round((src.length - src.indexOf(',') - 1) * 3 / 4);
-const mimeOf = src => src.slice(5, src.indexOf(';')) || 'image/png';
+const mimeOf = src => (/^data:([a-z]+\/[a-z0-9.+-]+)[;,]/i.exec(src || '') || [])[1] || 'image/png';   // a /_blob/ URL says nothing: PNG
 const fmtBytes = n => n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
 const imgTokens = im => Math.min(1600, Math.ceil(im.w * im.h / 750));
 const pct = v => Math.round(v * 100) + '%';

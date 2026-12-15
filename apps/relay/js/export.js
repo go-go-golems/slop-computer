@@ -398,7 +398,9 @@ const EXPORTS = {
     return L;
   },
   image(t) {
-    const im = S.objs.get(t.ref), mt = mimeOf(im.src), ext = mt.includes('jpeg') ? 'jpg' : mt.split('/')[1] || 'png', b = slug(im.title);
+    // an asset-backed image (after a reload) has a /_blob/ src: its saved mime says what it is
+    const im = S.objs.get(t.ref), mt = im.mime || mimeOf(im.src), sub = mt.split('/')[1] || '', b = slug(im.title);
+    const ext = /jpe?g/.test(sub) ? 'jpg' : /^(png|gif|webp)$/.test(sub) ? sub : 'png';
     return [
       { label: 'HTML', ext: 'html', sub: 'the image tile', on: job('HTML', async () => { const html = await exportBundle({ view: 'image', ref: im.id }); if (html) await saveFile(b + '.html', html); }) },
       { label: ext.toUpperCase(), ext, sub: 'the original, ' + fmtBytes(im.bytes), on: job(ext.toUpperCase(), async () => saveFile(b + '.' + ext, dataUrlBytes(await dataUrlOf(im.src)))) },

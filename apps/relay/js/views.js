@@ -10,6 +10,12 @@ function slider(id, label, st, k, o, after) {
 function segCtl(label, st, k, opts, after) {
   return h('div', { class: 'ctrl' }, h('span', { class: 'l' }, label), seg(opts.map(o => [o, String(o)]), st[k], v => { st[k] = v; after(); }));
 }
+// What a person changes in a widget (sliders, choices, sorting) is its
+// state: save it, debounced, wherever the widget is drawn in a workspace.
+function persistWidget(el, w) {
+  const save = () => { if (!READONLY) ST.saveObjSoon(w); };
+  for (const ev of ['input', 'change', 'click']) el.addEventListener(ev, save);
+}
 function statsEl(items, wide) {
   return h('div', { class: 'stats' + (wide ? ' wide' : '') }, items.map(s => h('div', { class: 'stat' }, h('span', { class: 'l' }, s.l), h('span', { class: 'n' }, s.n), s.d && h('span', { class: 'd' }, s.d))));
 }
@@ -134,6 +140,7 @@ VIEWS.widget = t => {
     h('div', { class: 'sc prev' }, body));
   w.location = 'tile'; if (w.part) bump(w.part);
   WIDGETS[w.kind](body, w, 'tile');
+  persistWidget(body, w);
   return { el };
 };
 
