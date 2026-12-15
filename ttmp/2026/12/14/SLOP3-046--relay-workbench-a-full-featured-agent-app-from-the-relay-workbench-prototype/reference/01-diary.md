@@ -168,3 +168,114 @@ Second-pass review notes (recorded before revising):
 5. No system prompt outline and no example `context`; both added to 7.3.
 6. Regenerate was named but not explained; 7.1 now walks it through. Budget
    refresh after each run added to section 6.
+
+## Step 2: Phase 1, the events of a real run
+
+I built a throwaway probe app, ran it on two disposable local servers (the fake
+engine and the real pi backend with slop.f's models), and recorded every agent
+event of eight runs as fixtures. The recordings answered the open questions of
+the design, and corrected one of its claims: on pi, text segments do not name
+their run.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+**Assistant interpretation:** Phase 1 of the plan: verify the event contract before building on it.
+**Inferred user intent:** A working app; this step removes guesswork from the reducer.
+**Commit (code):** see the commit after this entry ("SLOP3-046: phase 1 event probe, fixtures, test scripts").
+
+### What I did
+
+- `scripts/01-event-probe/app/` (`app.json`, `index.html`): opens a session with
+  `probe_echo` and `probe_long`, logs every `session.on` event and each
+  `execute`'s `ctx`, exposed as `window.__probe.run(key, prompt, opts)`.
+- `scripts/02-serve.sh fake|pi`: a disposable `slop serve --local` on 18361
+  (fake) or 18362 (pi, the slop.f tier models), state under `$RELAY_TEST`.
+- `scripts/03-setup-app.sh <port> <dir> <store> <path>`: CLI login with an
+  isolated `XDG_CONFIG_HOME`, push, mount, `policy set … sample @admin on`.
+- `scripts/04-browser.mjs`: playwright-core helpers (launch the cached
+  Chromium, sign in at `/_site/login`, find the `.sbx.` frame).
+- `scripts/01-event-probe/drive.mjs`: runs four prompts per server and writes
+  `fixtures/fake.json` and `fixtures/pi.json`.
+- Installed `playwright-core@1.57.0` into the scratchpad (not the repo); the
+  Chromium build was already in `~/.cache/ms-playwright`.
+
+### Why
+
+- The reducer is the core of the app; building it on unverified event shapes
+  would have produced bugs visible only with a real model.
+
+### What worked
+
+- Fake: 4/4 runs, ~0.3 s each. Pi: 4/4 runs: text 21 s, one tool call 46 s,
+  long-argument tool call 64 s, reasoning on `complex` 11 s.
+- `ctx.callId` equals the events' `toolCallId` on both engines
+  (`call_fe81bcd3`; `call_resp_a7d509d2cfe137b726319c66_0`).
+- pi streams tool arguments: the 25-line HTML argument came as 54
+  `ChatToolArgumentsPatch` events (APPEND mode).
+- Reasoning on `complex` (gpt-6-astra): `ChatReasoningPatch` +
+  `ChatReasoningSegmentFinished`, with `parentMessageId` = the run id.
+
+### What didn't work
+
+- First push: `error: permission_denied: only admins change app code (this store
+  holds app.json; decision D9)`; then `--scopes read,write,admin` →
+  `invalid_argument: scopes must be chosen from: read, write`. Cause: the server
+  had no `admin_emails`; adding it to the config did not help because
+  `admin@example.com` had already signed in (admin is assigned at first
+  sign-in). Fix: wipe the disposable data dirs, `admin_emails` in the config from
+  the start (now in `02-serve.sh`).
+- The first CLI login on a test server printed "is the default server" — that
+  would have changed the real `~/.config/slop` default; avoided by the isolated
+  `XDG_CONFIG_HOME` (real `credentials.json` mtime unchanged, Dec 13).
+- A filesystem-wide `find / -name playwright-core` ran past 120 s and was stopped.
+
+### What I learned
+
+- The fake engine sends no `ChatToolCall*` events, only
+  `ChatFrontendToolCallRequested`/`…ResultReceived`.
+- pi sends no `…SegmentStarted`; the first patch opens a segment.
+  `ChatTextSegmentFinished` has the final text in `content`;
+  `ChatReasoningSegmentFinished` has none.
+- On pi a text segment's `messageId` is the provider's item id
+  (`openai_responses:resp_…:item:msg_…`) and carries neither `parentMessageId`
+  nor the chat run id; `correlation.runId` is an inference-run uuid, not the chat
+  run. The design's `parentOf` rule was wrong for pi; 7.2 now uses a negative
+  rule (drop only events that name another run).
+- `limits()` on these servers: `{allowed, available, maxPromptBytes: 262144,
+  modelTiers: [inherit, quick, default, complex], models: [...], remaining:
+  null, tools: {maxCount: 16}}`. **`tools.maxCount` is 16**: the catalog has 17
+  tools, one too many.
+
+### What was tricky to build
+
+- Signing in a browser on a `--local` server: the live host's
+  `/_site/login?return=/probe` redirects to the main host's handoff and a
+  form (`#email`, a button) posting to `/auth/local`; after it, the shell frames
+  the app on a `*.sbx.localhost` origin, so the driver waits for that frame.
+
+### What warrants a second pair of eyes
+
+- The negative belonging rule relies on one run at a time per session.
+
+### What should be done in the future
+
+- Cut the tool catalog to at most 16 (merge `view_image` into `analyze_image`,
+  which can return the image too).
+
+### Code review instructions
+
+- `RELAY_TEST=… SLOP_BIN=… scripts/02-serve.sh pi` (background), then
+  `scripts/03-setup-app.sh 18362 scripts/01-event-probe/app probe /probe`, then
+  `PW_DIR=<dir with playwright-core> node scripts/01-event-probe/drive.mjs 18362 pi out.json`.
+
+### Technical details
+
+Event order, pi, one tool call:
+`ChatUserMessageAccepted ChatRunStarted ChatToolCallStarted
+ChatToolArgumentsPatch×8 ChatToolCallRequested ChatProviderCallFinished
+ChatFrontendToolCallRequested ChatFrontendToolResultReceived ChatTextPatch×2
+ChatTextSegmentFinished ChatProviderCallFinished ChatRunFinished`.
+Same, fake: `ChatUserMessageAccepted ChatRunStarted ChatProviderCallFinished
+ChatFrontendToolCallRequested ChatFrontendToolResultReceived ChatTextPatch×4
+ChatTextSegmentFinished ChatProviderCallFinished ChatRunFinished`.

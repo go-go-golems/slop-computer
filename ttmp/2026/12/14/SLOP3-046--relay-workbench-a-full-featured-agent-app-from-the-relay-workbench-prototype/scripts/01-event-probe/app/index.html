@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Relay event probe</title>
+<pre id="out">booting…</pre>
+<script>
+// SLOP3-046 phase 1: record every agent event of a run, and the ctx each
+// page tool's execute receives. Driven by Playwright through window.__probe.
+const out = document.getElementById('out');
+const log = [];
+const calls = [];
+const t0 = Date.now();
+const tools = [
+  { name: 'probe_echo', description: 'Echoes its input back. Use it when asked to probe.',
+    inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'any text' } }, required: ['text'] },
+    execute: async (input, ctx) => { calls.push({ tool: 'probe_echo', input, callId: ctx.callId, at: Date.now() - t0 }); return 'echo: ' + input.text; } },
+  { name: 'probe_long', description: 'Takes a long text argument (for example a whole HTML page) and returns its length.',
+    inputSchema: { type: 'object', properties: { title: { type: 'string' }, code: { type: 'string', description: 'a long text' } }, required: ['title', 'code'] },
+    execute: async (input, ctx) => { calls.push({ tool: 'probe_long', title: input.title, len: String(input.code || '').length, callId: ctx.callId, at: Date.now() - t0 }); return 'got ' + String(input.code || '').length + ' characters'; } },
+];
+window.__probe = {
+  ready: false, log, calls,
+  async run(key, prompt, opts = {}) {
+    const agent = this.agent;
+    const s = await agent.open(key, { title: key, system: opts.system || 'You are a probe. Follow the instructions exactly.', modelTier: opts.tier || 'default', effort: opts.effort, tools });
+    const off = s.on(ev => log.push({ at: Date.now() - t0, key, name: ev.name, ordinal: ev.ordinal, payload: ev.payload }));
+    let result, error;
+    try { result = await s.send(prompt, { context: opts.context, onText: () => {} }); }
+    catch (e) { error = { code: e.code, message: e.message, text: e.text }; }
+    await new Promise(r => setTimeout(r, 300));
+    off(); s.close();
+    return { fresh: s.fresh, result, error };
+  },
+};
+(async () => {
+  const agent = await claude.use('agent');
+  window.__probe.agent = agent;
+  window.__probe.limits = agent && await agent.limits();
+  window.__probe.ready = true;
+  out.textContent = JSON.stringify({ agent: !!agent, limits: window.__probe.limits }, null, 2);
+})();
+</script>

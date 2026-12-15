@@ -710,20 +710,28 @@ class RunReducer {
 The details the reducer must get right:
 
 - **Belonging.** The page learns its run id only from events (`send` does not
-  return it). While a run of this chat is active, the first `ChatRunStarted`
-  on the chat's session sets `runId`; afterwards events whose `messageId` (or,
-  for text segments, `parentOf(segmentId)`, the part before `:text:`) is
-  another run are ignored. Another tab sending on the same session is the case
-  this protects against. How reasoning segment ids name their run is not
-  documented; phase 1 reads it from a recorded stream, and until then the
-  reducer accepts every reasoning event that arrives while its run is active.
-- **Segments.** Each `…SegmentStarted` creates a new part; patches with an
-  append mode add text, other modes replace it (`timeline.ts`'s
-  `applyPatch`); `…Finished` with a `text` field sets the final text and ends
-  the caret.
+  return it): the first `ChatRunStarted` on the chat's session while a run is
+  active sets `runId`. The phase 1 recordings (`scripts/01-event-probe/
+  fixtures/`) show which events name their run: run, provider and tool events
+  carry it as `messageId`; reasoning events carry it as `parentMessageId`; text
+  segments on the fake engine use `<run>:text:<n>`, but **on pi a text segment's
+  `messageId` is a provider id** (`openai_responses:resp_…:item:msg_…`) with no
+  run reference. So the rule is negative: an event is dropped only when it names
+  *another* run (a `chat-msg-…` `messageId` or `parentMessageId` that is not
+  `runId`, or a `…:text:` id whose prefix is not `runId`); everything else that
+  arrives while the run is active belongs to it. Because each session belongs
+  to one chat and runs one message at a time, the only stream this can
+  misattribute is a second tab sending on the same session, which the page
+  refuses anyway (`run_active`).
+- **Segments.** A part is keyed by the segment's `messageId`. The first event
+  of a segment creates the part (pi sends no `…SegmentStarted`; patches come
+  first); `CHAT_STREAM_PATCH_MODE_APPEND` patches add text, other modes replace
+  it (`timeline.ts`'s `applyPatch`); `ChatTextSegmentFinished` carries the
+  final text in `content` and ends the caret; `ChatReasoningSegmentFinished`
+  carries no text, so the accumulated text stays.
 - **Tool order.** A tool part is created on the first event that names its
-  call (`ChatToolCallStarted` normally, `ChatFrontendToolCallRequested` if the
-  backend does not send the former). Parts appear in creation order, so a step
+  call: `ChatToolCallStarted` on pi, `ChatFrontendToolCallRequested` on the
+  fake engine (which sends no `ChatToolCall*` events at all). Parts appear in creation order, so a step
   card sits between the text before and after it.
 - **Two writers, one card.** The runtime calls `execute` from its own handler
   of `ChatFrontendToolCallRequested`; Relay's listener sees the same event.
@@ -739,9 +747,9 @@ The details the reducer must get right:
   `create_artifact`, `update_artifact` and `write_doc_section`, reads the
   partially received string field (`code`, `markdown`) with
   `partialJsonString(raw, 'code')` so the artifact's Code view and the doc
-  section fill in while the model writes. If the backend does not stream
-  arguments, the object appears complete when the tool runs. Whether the pi
-  backend streams them is verified in phase 1 (section 9).
+  section fill in while the model writes. Phase 1 confirmed pi streams them (a
+  25-line HTML argument arrived as 54 patches); the fake engine does not, and
+  there the object appears complete when the tool runs.
 - **Events tile.** Every event is also logged to `chat.events` as `{t, type,
   cat, msg, data, sum}`, so the existing inspector keeps working. Categories:
   reasoning and text events are `stream`, tool events `tool`, parts created by
@@ -1215,8 +1223,10 @@ Later versions are `slop push` again; open views reload on the new snapshot.
 
 ## 12. Risks and open questions
 
-- **Argument streaming on pi** (phase 1). Without it, artifacts and doc
-  sections appear when complete instead of streaming. Not blocking.
+- **Model latency.** Phase 1 runs on the local pi server took 11 to 64 s per
+  message (`deepseek-4.1-flash` spends ~20 s per round with tools). The UI must
+  make a long wait legible: the step card shows streaming arguments, and the
+  header shows the running count.
 - **Tool-use quality of the configured models.** `deepseek-4.1-flash` and
   `glm-5.3-flash` must call tools with valid JSON. The validation messages are
   written to let a model correct itself; the Deep tier is the fallback.
