@@ -879,3 +879,72 @@ change to Relay's code:
   `pi.WithLocalProviders()`, for LAN providers without HTTPS.
 - slop.f reloads pi's catalog only on restart. A reload (signal or admin verb)
   would avoid restarts.
+
+## Step 9: the code review on PR #70
+
+The Codex review on PR #70 (at a43f36d4) raised three findings: one P1 and two
+P2. All three were real, and all three are fixed. Each has a regression check
+in the fake e2e, and each check fails on the previous code. Commit 32fa9da1,
+live on slop.f (rev 116).
+
+### Prompt Context
+
+**User prompt (verbatim):** "address the code review issues found on the PR
+as well"
+
+**Assistant interpretation:** fix every finding of the PR review, with tests.
+
+### What I did
+
+- Read the findings: `gh api repos/go-go-golems/slop-computer/pulls/70/comments`.
+- **P1, `store.js` `loadMsgs`:** it set `c.loaded = true` before its query
+  returned. A send in that window appended to the empty `c.msgs`, saved itself
+  as `msgs/<chat>.0` over the stored first message, and was then dropped when
+  the load replaced `c.msgs`.
+  - Fix: one in-flight load promise per chat (`c._loadingMsgs`), and `loaded`
+    set only after success.
+  - `sendUser` on a persisted, unloaded chat waits for the load, then sends.
+    If the load fails, it keeps the attachments, says so and sends nothing.
+    If storage is off, it doesn't loop.
+- **P2, `chat.js` `clearChat`:** `stopChat` only starts cancelling, so
+  `finishRun`'s `ST.saveMsg` (and debounced saves) wrote deleted documents
+  back.
+  - Fix: `ST.saveMsg` skips a message that is no longer in `c.msgs`.
+  - Clear also empties `c.queue`.
+- **P2, `views.js` artifact Diff:** the previous version was requested only
+  inside `if (typeof v.code !== 'string')`. After a reload, Preview had loaded
+  the current version, so Diff never asked for the previous one.
+  - Fix: request it whenever Diff needs it.
+- e2e checks (fake engine), 44/44:
+  - 9i: Clear during a 4 s run leaves 0 message documents;
+  - after the reload: a send to the unloaded chat waits, keeps both turns
+    (40 → 42), stored message 0 is unchanged, and all 42 are stored;
+  - Diff of a two-version artifact renders after the reload.
+
+### What worked
+
+- Stashing only `apps/relay/js` and rerunning showed all five new checks
+  failing on the old code (39/44):
+  - "1 message documents left";
+  - "40 → 40";
+  - stored message 0 had become "sent before its messages loaded";
+  - "40 stored, 42 expected";
+  - Diff never rendered.
+
+### What didn't work
+
+- The first version of the early-send check passed for the wrong reason. The
+  test chat was in front before the reload, so boot loaded it. Its count
+  check failed ("40 → 42" but `early` was true). The test now leaves another
+  chat in front, and records "loaded when sent: false".
+
+### What warrants a second pair of eyes
+
+- `saveMsg`'s `c.msgs.includes(m)` guard also covers a message removed any
+  other way. Nothing removes single messages today.
+
+### Code review instructions
+
+- `apps/relay/js/store.js` `loadMsgs` and `saveMsg`; `agent.js` `sendUser`;
+  `chat.js` `clearChat`; `views.js` artifact `draw`.
+- e2e sections 9i and 10 in `scripts/05-relay-e2e/e2e-fake.mjs`.
