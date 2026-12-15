@@ -65,18 +65,30 @@ keeps only its SHA-256. The rules are in `share/access.js` (`decide`,
 `redeem`, `settings`). The design is
 `ttmp/2026/12/15/SLOP3-048--…/design-doc/01-…md`.
 
-What a server needs for it:
+A server can let people open links in one of two ways.
+
+**With relay-share (recommended).** A second app,
+[`apps/relay-share`](../relay-share/README.md), opens the links from its own
+store, so `relay` keeps only the grants its owner wants (no `@guest`). Its
+actor forwards `share.open`, `share.chunk` and `share.withMe` to this actor,
+which trusts the one store an admin names with `share.viewer`. Links then
+point at the viewer (`…/relay-share#share=…`). Its README has the setup; the
+design is `ttmp/2026/12/15/SLOP3-049--…/design-doc/01-…md`.
+
+**Relay opens its own links.** Without a viewer:
 
 ```
 slop grant set relay @guest view                 # visitors may open Relay: shared links, the landing page
 slop policy set relay user.email @member on      # people added by email are matched by their sign-in email
-slop grant set relay @member interact            # optional: every member may use Relay itself
 ```
 
 Without `@guest view`, only people who may open Relay can follow a link.
 Without `user.email`, people added by email cannot open a share (invite links
 still work). A visitor who may open Relay but not use it (`view`) sees a
 landing page with what is shared with them.
+
+Either way, `slop grant set relay @member interact` lets every member use
+Relay itself.
 
 ## Capabilities
 
@@ -109,12 +121,14 @@ js/views.js         artifact (sandboxed iframe), doc, widget, library, events, s
 js/images.js        image ops on a canvas, pixel statistics, sample images
 js/export.js        Markdown/HTML/SVG/PNG/PDF exports (jsPDF is vendored);
                     exportBundle builds the interactive HTML file
-js/viewer.js        only in an exported file: read-only stand-ins for store,
-                    agent and tools, and the boot that shows the exported tile
+js/viewer.js        only in an exported file: export.js's stand-ins, the embedded data, and the boot that shows the exported tile
 js/store.js         persistence: db documents, debounced saves, assets
 js/agent.js         sessions, runs, modes, errors, regenerate
 js/tools.js         the 16 tools' execute functions, the run_js worker, SVG rasterizing
-js/share.js         sharing: the dialog, the Shares view, publishing, the shared view and landing page
+js/share.js         sharing, the owner's side: the dialog, the Shares view, publishing, links
+js/shareview.js     sharing, the viewer's side: the shared view, messages, the landing page (relay-share runs it too)
+js/docs.js          the database's document shapes (what is saved; the export bundle and shares are built from them)
+js/standins.js      stand-ins for store, agent, tools and sharing where only the renderers run (exports, relay-share)
 js/boot.js          capabilities, restore, default layout; a #share=… link boots the shared view
 vendor/             jsPDF 2.5.1 (MIT)
 test/               node tests for core.js against recorded event streams,

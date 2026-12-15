@@ -1203,6 +1203,13 @@ get a landing page. The full design, for an intern, is
 `ttmp/2026/12/15/SLOP3-048--relay-share-transcripts-artifacts-and-tiles-by-link-with-access-control/design-doc/01-sharing-relay-transcripts-artifacts-and-tiles-links-people-and-access-an-intern-s-guide.md`
 (on main).
 
+Links can also open in a separate store, **relay-share** (SLOP3-049,
+`apps/relay-share`). It runs Relay's renderers with `js/standins.js` and
+`js/shareview.js`, and its actor forwards the three view actions to
+Relay's, as itself. Relay trusts it once an admin names it
+(`share.viewer`), so `relay` needs no `@guest` grant. The design is
+`ttmp/2026/12/15/SLOP3-049--relay-share-a-separate-view-only-app-for-opening-relay-s-shares-so-relay-stays-closed/design-doc/01-relay-share-opening-relay-s-shares-from-a-separate-view-only-store-an-intern-s-guide.md`.
+
 ## 8. Decisions
 
 **D1. Mount on the live host `apps.slop.f.scapegoat.dev/relay`.**

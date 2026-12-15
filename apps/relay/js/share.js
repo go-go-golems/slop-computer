@@ -144,7 +144,8 @@ function openShareDialog(t) {
     };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
     body.append(h('div', { class: 'shd-k' }, 'People'), h('div', { class: 'row' }, inp, h('button', { class: 'btn', onclick: add }, 'Add')));
-    if (!SHARE.email) body.append(h('div', { class: 'note' }, 'Matching people by email is off on this server (the user.email policy), so people added by email cannot open it yet: use an invite link.'));
+    // with a viewer store (SLOP3-049) it matches emails, under its own user.email policy, which Relay cannot see
+    if (!SHARE.email && !SHARE.viewer) body.append(h('div', { class: 'note' }, 'Matching people by email is off on this server (the user.email policy), so people added by email cannot open it yet: use an invite link.'));
     const plist = h('div', { class: 'shd-l' });
     for (const p of draft.people) plist.append(h('div', { class: 'shd-r' },
       h('span', null, p.email || p.name || 'Someone', p.id && !p.email ? h('span', { class: 'dim' }, ' · by an invite link') : ''),
