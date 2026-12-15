@@ -710,3 +710,94 @@ screenshot shows.
 
 - `apps/relay/js/export.js` `pageCss`; `apps/relay/js/views.js` `lineChart`;
   e2e 9h.
+
+## Step 7: any model, any thinking level
+
+The user asked for a full choice of models and thinking levels, based on the
+model list. They weren't sure whether `use('agent')` already had a model
+query API. It has everything needed:
+- `agent.limits().models` lists every model a session may use, with
+  `thinkingLevels`.
+- `agent.open()` takes `model`.
+
+So this was an app change only. Relay now has a filterable model picker and a
+per-model Thinking menu. Commit c58e35a3, live on slop.f.
+
+### Prompt Context
+
+**User prompt (verbatim):** "allow full choice of models and thinking levels
+(based on the model list, i'm not sure if use(agent) already has a model query
+api or so"
+
+**Assistant interpretation:** find what the capability offers, then expose
+every model and every level it accepts.
+
+### What I did
+
+- Read the path from the page to the provider:
+  - `web/runtime/src/agent.ts` `OpenOptions` has `modelTier`, `model` and
+    `effort`, sent as session labels;
+  - `pkg/doors/pages/agent/agent.go:277` reads them into `llm.Options`;
+  - `pkg/llm/gepp/sample.go` `pick` looks the model up among
+    `dir.Available()`, and falls back to the tier if it isn't there;
+  - `backend.go` `lookup` accepts `provider/id:level` with any pi level;
+  - `pkg/llm/validate.go` allows `effort` only as `low|medium|high`;
+  - `Backend.Models()` (= `limits().models`) is the tier models, then every
+    available model: the same set `pick` accepts.
+- `core.js` (tested):
+  - `LEVELS`, `modelEntry`, `levelsOf`, `fitLevel`;
+  - `openOptions`, which turns a chat's choice into `open()` options. A level
+    travels in the reference; a tier with a level names the tier's model;
+  - `modelLabel`;
+  - `sessionKey(chat, model, level, branch)`: `relay:p2:…`.
+- A chat's `thinking: boolean` became `level`. Saved chats migrate:
+  `thinking: false` becomes `low`, anything else becomes auto.
+- Composer: a model button that opens `openModelPicker`, and a Thinking
+  `<select>` with auto plus the model's levels. The picker lists the tiers,
+  then all models by provider with "reads images · thinking …", and has a
+  filter box (Enter picks the first match).
+- `placeMenu` factored out of `openMenu` so the picker reuses it.
+- e2e (40/40):
+  - the picker lists 3 tiers plus every model, and filtering to nothing shows
+    nothing;
+  - a chosen model gets its own session key (`…:test/fake:auto:…`);
+  - the composer names the chosen model.
+
+### What worked
+
+- On the pi server the picker lists 67 models. Choosing "opus" in the filter
+  gave "Claude Opus 4.5 (latest)" with Thinking auto, off, minimal, low,
+  medium, high and xhigh.
+- Real runs:
+  - `widgets@balanced:off` ran on lunaroute/deepseek-4.1-flash (18 s);
+  - `widgets@lunaroute/glm-5.3:low` ran on lunaroute/glm-5.3 (18 s);
+  - `widgets@openai-codex/gpt-5.6-luna:minimal` ran on
+    openai-codex/gpt-5.6-luna (29 s).
+  The last two are no tier's model, so the choice is honored.
+
+### What didn't work
+
+- The e2e's Escape press: `TypeError: Cannot read properties of undefined
+  (reading 'press')`. A Playwright `Frame` has no `keyboard`. The test now
+  presses Escape on the filter input.
+- `balanced:off` still streamed reasoning (2048, 499, 266 and 350 characters).
+  The level reached the server, but geppetto's pi `thinking.go` sends no
+  reasoning setting for `off` on the OpenAI Responses API (`if off { return c
+  }`), so deepseek's default applies. This is recorded in the guide. Relay
+  can't do better from the page.
+
+### What I learned
+
+- `low` and `minimal` do apply: under 60 characters of reasoning each, against
+  thousands at auto.
+
+### What warrants a second pair of eyes
+
+- A tier with a level opens on the tier's *current* model by reference. If the
+  admin later changes the tier, that chat stays on the old model until its
+  level changes or a new chat starts.
+
+### Code review instructions
+
+- `apps/relay/js/core.js` `openOptions`; `js/chat.js` `openModelPicker`; the
+  composer's `sync`.
