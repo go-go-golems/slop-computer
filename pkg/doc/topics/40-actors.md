@@ -667,3 +667,24 @@ Actors run on goja, an ECMAScript engine in Go, not Node.js or a browser.
 - `slop help llm-access` — policy cells, the `llm` table and budgets
 - `slop help store-data` — documents, tables, the log, alarms from the CLI
 - `slop help access-control` — levels, grants and groups
+
+## Desktop Linux directory metadata
+
+A Slop Desktop owner can opt into scoped metadata by setting
+`actors.hostfs.root` to a fresh label and `actors.hostfs.path` to a clean
+absolute directory outside the private profile. Use loopback, desktop
+authentication and a dedicated private store. Revoke before changing
+directories. Never reuse a label for different data. Review the app code
+before granting, including its data sharing and network access.
+
+    slop app trust ncdu hostfs --config '{"root":"lab","store":"ncdu1","version":1}'
+
+With that grant, snapshot 1 in ncdu1 can await
+`use('hostfs').walk('.', '')` for one directory page. Pass the returned
+`next` back with the same relative directory until empty. For each directory
+child start a new walk with its relative path. Each entry gives name, kind,
+size and alloc in bytes, mtime in Unix seconds, nlink, linkKey and err.
+No byte reads, link following, mount crossings or writes are supported.
+Only one request may be outstanding per actor. A walk observes live changes.
+`slop app untrust ncdu hostfs` withdraws access. Already stored results
+survive revocation and are readable by future code in the same store.

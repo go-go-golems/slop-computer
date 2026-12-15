@@ -1,4 +1,4 @@
-/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:fea55316f5285c7d9a167fc992ac7fe94ba9594a09dd0e75db4a7d801327ca71 */
+/* slop page runtime declarations (window.claude), built from web/runtime: do not edit. source sha256:e308d8a20bc6ddf5068c8d56e90971668d892ca8a1eb34fb58d4ddc71e2849f6 */
 // window.claude: claude.use(name) resolves a capability's namespace, or null.
 // claude.use<Actions>("slop") types the actor's actions by the app's contract.
 declare module "slop:page/limits" {
@@ -324,6 +324,7 @@ declare module "slop:page/images" {
 }
 declare module "slop:page/agent" {
     import type { Grant } from "slop:page/consent";
+    import { type Answer } from "slop:page/chatapp/index";
     const TOOL_IMAGES: unique symbol;
     type ImageResult = {
         [TOOL_IMAGES]: true;
@@ -359,6 +360,8 @@ declare module "slop:page/agent" {
         context?: string;
         /** Images sent with this message, prepared as bounded JPEGs in the browser. */
         images?: Blob | Blob[] | FileList;
+        /** Ordered parts for this send, including provider reasoning and tool calls. */
+        onAnswer?: (answer: Answer) => void;
         onText?: (u: {
             text: string;
             delta: string;
@@ -403,6 +406,8 @@ declare module "slop:page/agent" {
         imageResult(value: unknown, images: Blob | Blob[] | FileList): ImageResult;
         /** Resumes the session with this key, or creates it with these settings. */
         open(key: string, o?: OpenOptions): Promise<Session>;
+        /** Read the persisted turns without attaching a stream or registering tools. */
+        transcript(id: string): Promise<import("chatapp").Turn[]>;
         /** The person's sessions in this app. */
         list(): Promise<any>;
         limits(): Promise<any>;

@@ -1,4 +1,4 @@
-/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:fea55316f5285c7d9a167fc992ac7fe94ba9594a09dd0e75db4a7d801327ca71 */
+/* slop page runtime (window.claude), built from web/runtime: do not edit. source sha256:e308d8a20bc6ddf5068c8d56e90971668d892ca8a1eb34fb58d4ddc71e2849f6 */
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -2472,6 +2472,7 @@
         cancelled: new Promise((r) => onCancel = r),
         cancel: () => onCancel(),
         text: "",
+        onAnswer: o.onAnswer,
         onText: o.onText,
         resolve: resolve2,
         reject
@@ -2563,6 +2564,11 @@
     if (!run || !run.id || !__privateGet(this, _chat)) return;
     const a = __privateGet(this, _chat).timeline.answer(run.id);
     if (!a) return;
+    try {
+      run.onAnswer?.(a);
+    } catch (err) {
+      console.error(err);
+    }
     if (a.text !== run.text) {
       const before = run.text;
       run.text = a.text;
@@ -2611,6 +2617,14 @@
           }
         }
         return new Session2(info, tools2, fresh, grant);
+      },
+      /** Read the persisted turns without attaching a stream or registering tools. */
+      async transcript(id) {
+        if (!id || id === "." || id === "..") throw fail("invalid_request", "a session id is required");
+        const { snapshot } = await api2("GET", "/sessions/" + encodeURIComponent(id));
+        const timeline = new Timeline();
+        timeline.reset(snapshot);
+        return freeze(timeline.answers());
       },
       /** The person's sessions in this app. */
       async list() {

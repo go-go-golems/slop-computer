@@ -29,6 +29,7 @@ import (
 	officedoor "github.com/go-go-golems/slop-computer/pkg/doors/office"
 	"github.com/go-go-golems/slop-computer/pkg/doors/pages"
 	"github.com/go-go-golems/slop-computer/pkg/doors/web"
+	"github.com/go-go-golems/slop-computer/pkg/hostfs"
 	"github.com/go-go-golems/slop-computer/pkg/httpx"
 	"github.com/go-go-golems/slop-computer/pkg/identity"
 	"github.com/go-go-golems/slop-computer/pkg/ids"
@@ -44,8 +45,9 @@ import (
 
 // Server holds the doors and what they share.
 type Server struct {
-	Cfg *config.Config
-	Sys *sysdb.DB
+	root *hostfs.Root
+	Cfg  *config.Config
+	Sys  *sysdb.DB
 	// system.db's domains: the kernel's, or built over Sys without one.
 	People   *identity.Accounts
 	Registry *registry.Registry
@@ -81,6 +83,20 @@ func Build(ctx context.Context, cfg *config.Config, sys *sysdb.DB, env *commands
 	}
 	if err := s.setupLLM(ctx); err != nil {
 		return nil, err
+	}
+	if h := cfg.Actors.HostFS; h.Root != "" || h.Path != "" {
+		addr, _, err := net.SplitHostPort(cfg.Listen)
+		if err != nil || !net.ParseIP(addr).IsLoopback() || !cfg.DesktopMode() || h.Root == "" {
+			return nil, fmt.Errorf("hostfs requires desktop mode, loopback and a root label")
+		}
+		if err := cfg.CheckDesktop(); err != nil {
+			return nil, err
+		}
+		s.root, err = hostfs.Open(h.Path)
+		if err != nil {
+			return nil, err
+		}
+		env.A.InstallHostFS(h.Root, s.root)
 	}
 	return s, nil
 }
@@ -288,6 +304,12 @@ func (s *Server) mainRoutes(m *http.ServeMux) {
 // slop serve binds first so that it can write --pidfile once the port is
 // bound (SLOP3-037).
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
+	if s.root != nil {
+		defer s.root.Close()
+		if a, ok := ln.Addr().(*net.TCPAddr); !ok || !a.IP.IsLoopback() {
+			return fmt.Errorf("hostfs requires loopback")
+		}
+	}
 	srv := &http.Server{Handler: s, ReadHeaderTimeout: 10 * time.Second}
 	if s.Env.Eval != nil {
 		c := s.Env.Eval.Config()

@@ -115,6 +115,7 @@ Sends one message and resolves when the run ends.
 | --- | --- |
 | `context` | Text added after the message, for this message only: the live state of the page, or the earlier conversation of a `fresh` session. At most 65,536 bytes. |
 | `images` | A Blob, array of Blobs, or FileList: at most four, at most 8 MiB combined after preparation. |
+| `onAnswer` | Receives the current answer on timeline updates, including reconnects. Render `answer.parts` in order, keyed by kind and id. Text and provider thinking use `part.text`. Tools use `part.name`, `input`, `status` and `result`. This callback never executes tools. |
 | `onText` | `({text, delta}) => void`, the answer so far (assign `text`) |
 | `signal` | An `AbortSignal`: stops the run; `send` rejects `cancelled` |
 
@@ -137,6 +138,13 @@ Members marked *async* return a promise: `await` them.
 | `on(fn)` | Calls `fn(event)` for every event (`ChatRunStarted`, `ChatTextPatch`, `ChatFrontendToolCallRequested`, `ChatRunFinished`, `ChatRunStopped`, …); returns an unsubscribe function |
 | `close()` | Ends this page's event stream. A run in progress keeps going on the server. Later `send`s reject `cancelled`. |
 | `delete()` *async* | Closes and deletes the session and its history |
+
+### agent.transcript(id)
+
+Pass the session id from `agent.list()`. The promise resolves to an ordered
+array of `{question, answer}` pairs from the saved snapshot. Either side may
+be null. The answer has the same ordered parts as `onAnswer`. Reading a
+transcript opens no event stream, registers no tools and makes no model call.
 
 ### agent.list() and agent.limits()
 
