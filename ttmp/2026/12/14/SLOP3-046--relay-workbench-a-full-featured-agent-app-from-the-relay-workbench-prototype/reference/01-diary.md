@@ -650,3 +650,63 @@ deploy the fix.
 ### Code review instructions
 
 - `apps/relay/js/agent.js` `refreshChoices`; `chat.js` `choices` renderer.
+
+## Step 6: exports on slop.f, chart axes, and the last real runs
+
+The user exported a chart widget opened as a tile on slop.f, and it failed. The
+toast said "Export failed: can't access property "textContent", $(...) is
+null". The same screenshot showed a chart with all 23 hour labels crowded on
+the x axis and the series name drawn twice. Both are fixed, and every export
+of every object type is now under test.
+
+Commits: e985cbc3 (Retry redraw), f7076a2b (exports, chart).
+
+### Prompt Context
+
+**User prompt (verbatim):** "taking a widget, exporting as tile, then export
+as html or pdf or so does not seem to work well. [Image #2] [Image #3] (on
+slop.f)"
+
+**Assistant interpretation:** find why exports fail, and fix what the chart
+screenshot shows.
+
+### What I did
+
+- `export.js`: `pageCss = () => $('style').textContent`. The prototype had its
+  CSS inline. Relay links `style.css`, so `$('style')` is null and every
+  snapshot export threw. It now reads `document.styleSheets[*].cssRules`.
+- `views.js` `lineChart`:
+  - an x label every k-th point, keeping about 56 px apart;
+  - no y clamp at 0 when values go negative (tides);
+  - the end-of-line name only with two or more series.
+- e2e check 9h: overrides `saveFile` and `toast`, runs every item of
+  `EXPORTS.chat/widget(chart)/widget(stats)/doc/artifact/image`, and fails on a
+  red toast or an empty file. Result: 24 files, 37/37.
+- Batch 3, real models:
+  - vision on Balanced: 65 s; the model described the harbour sample's sunset,
+    ridges and boat from its pixels;
+  - widgets on Fast (glm-5.3-flash): 11 s;
+  - widgets on Deep (gpt-6-astra): 34 s;
+  - all `ok`.
+- Pushed to slop.f after each fix.
+
+### What didn't work
+
+- The first run of the new export check timed out: `locator.fill: Timeout
+  30000ms exceeded`. Check 9f had brought three other chats to the front, so
+  the test chat's composer was hidden. The test now reopens its chat first.
+
+### What I learned
+
+- The fake e2e covered the PDF path (9g) but no snapshot export. An export
+  test has to run all of them; one per family isn't enough.
+
+### What warrants a second pair of eyes
+
+- `pageCss` reads every same-origin stylesheet. A cross-origin one would throw
+  on `cssRules`, which is why each sheet is read inside a try/catch.
+
+### Code review instructions
+
+- `apps/relay/js/export.js` `pageCss`; `apps/relay/js/views.js` `lineChart`;
+  e2e 9h.

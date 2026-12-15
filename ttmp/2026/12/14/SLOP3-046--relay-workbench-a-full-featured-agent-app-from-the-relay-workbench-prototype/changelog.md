@@ -16,3 +16,12 @@ Phases 2-5: apps/relay ported onto the agent capability (core.js, agent.js, tool
 
 - /home/manuel/code/wesen/slop-worktrees/slop3-046/apps/relay/js/agent.js — sessions, runs, modes
 - /home/manuel/code/wesen/slop-worktrees/slop3-046/apps/relay/js/tools.js — the 16 tools
+
+## 2026-12-14
+
+Phases 6-9: images (pixels to all three vision tiers; stats fallback), subagents with a connection budget, regenerate and tier seeding, exports fixed (missing <style>) and checked end to end, chart axis fixes, choices/Retry redraw; fake e2e 37/37; real runs on Fast, Balanced and Deep; live on apps.slop.f.scapegoat.dev/relay
+
+### Related Files
+
+- /home/manuel/code/wesen/slop-worktrees/slop3-046/apps/relay/js/export.js — exports
+- /home/manuel/code/wesen/slop-worktrees/slop3-046/ttmp/2026/12/14/SLOP3-046--relay-workbench-a-full-featured-agent-app-from-the-relay-workbench-prototype/scripts/05-relay-e2e/e2e-fake.mjs — 37 browser checks
