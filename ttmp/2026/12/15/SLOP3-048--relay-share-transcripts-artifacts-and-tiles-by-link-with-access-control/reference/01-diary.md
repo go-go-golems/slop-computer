@@ -12,7 +12,13 @@ Topics:
 DocType: reference
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-046/apps/relay/actor.js
+      Note: the actor
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-046/pkg/host/user_privacy_test.go
+      Note: TestActorSeesEmailOnlyWithScopeAndPolicy
+    - Path: repo://ttmp/2026/12/15/SLOP3-048--relay-share-transcripts-artifacts-and-tiles-by-link-with-access-control/scripts/02-share-e2e.mjs
+      Note: end-to-end sharing test
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-15T11:08:20.265849814-05:00
@@ -160,3 +166,254 @@ links.
 ### Code review instructions
 
 - Read the guide, sections 2, 6, 10 and 11 first.
+
+## Step 2: the platform additions, the actor, the page, the tests
+
+This step built the design in four code commits on PR #70's branch
+(`task/slop3-046-relay-workbench`):
+
+| Commit | What |
+| --- | --- |
+| 58e6f9fa | platform: `ctx.visitor.email`, `slop.pageUrl()` |
+| 1f693711 | the actor and `share/access.js` |
+| aa2fb407 | the page |
+| 6e2692e7 | the README and the SLOP3-046 guide, 7.13 |
+
+Tests:
+
+- the end-to-end script (`scripts/02-share-e2e.mjs`): 37/37;
+- Relay's suite: 44/44; the SLOP3-047 export test: 24/24;
+- unit tests: 30/30;
+- the new host test fails without the actor change.
+
+Relay with its actor is on slop.f (rev 196). The server there still runs the
+Dec 9 binary, so Relay uses its fallbacks there (see "What should be done").
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1 ("then implement, commit at
+appropriate intervals and keep a detailed diary …").
+
+**Assistant interpretation:** implement phases 1 to 5 of the guide, on the
+open PR, with tests.
+
+**Inferred user intent:** working sharing in Relay, safe to open to people
+without accounts.
+
+**Commit (code):** 58e6f9fa, 1f693711, aa2fb407, 6e2692e7.
+
+### What I did
+
+**Phase 1, the platform (58e6f9fa).**
+
+- `pkg/actor`:
+  - `Visitor.Email` is filled in `VisitorOf` for signed-in people only, and
+    dropped by `Seen`.
+  - `ctxObject` puts it back when the app declares the `email` scope and the
+    `user.email` cell is on for the visitor's audience (new
+    `Manager.allowedFor`).
+- `pkg/host/user_privacy_test.go`: `TestActorSeesEmailOnlyWithScopeAndPolicy`
+  covers the scope without the cell, the cell, no scope, a guest with the
+  cell on for `@guest`, and that the page's hello never carries the email.
+- `shell.js` `give()` sends `page: location.origin + location.pathname` with
+  the view.
+- `transport.ts` keeps it only from the parent origin, and only if it is a
+  plain http(s) address without `?` or `#`. `caps.ts` adds `pageUrl()`.
+- `web/runtime/test/pageurl.test.ts`; the built `claude.js` and
+  `page.d.ts`.
+- Docs: `actors` (ctx table), `capability-user`, `capability-slop` (a
+  `pageUrl()` section).
+
+**Phase 2, the actor (1f693711).**
+
+- `apps/relay/share/access.js`: `decide`, `redeem`, `settings`, `flatten`,
+  `publicView`, `ownerView`, `inviteSettings`, `FAIL`; CommonJS.
+- `apps/relay/actor.js`:
+  - the share actions: `save`, `publish`, `mine`, `remove`, `invite`,
+    `uninvite`, `open`, `chunk`, `withMe`;
+  - a `claim` reactor that moves a guest's place on people lists to their
+    account.
+- `app.json`:
+  - `actor`;
+  - rules `read: self, write: self` on `shares` and `invites`;
+  - user scopes `profile` and `email`.
+- `test/share.test.js`: the access table of guide 6.2, expiry,
+  email-less visitors, settings validation and merging, redeem, views
+  without the hash, invite settings.
+
+**Phase 3, the page (aa2fb407).**
+
+- `core.js`: `chunkText`, `parseShareHash`, `shareHash`, `safeUrl`,
+  `IMG_SRC`, `OBJ_ID`.
+- `ui.js`:
+  - `restoreBundle` (moved from `viewer.js`'s `restoreExport`) validates
+    ids, types, widget kinds, image sources and shapes;
+  - the tab ⤴ mark; palette entries;
+  - `updateStatus` tolerates a missing status pill.
+- `chat.js`:
+  - the chat bar's Share button, which follows `shares` events;
+  - `renderPart` catches a throwing part;
+  - the sources part's `href` goes through `safeUrl`.
+- `export.js`: `bundleData(root, {images})` factored out of `exportBundle`;
+  `tabMenu` offers Share….
+- `js/share.js` (new): the dialog, the Shares view, `publishShare`, follow,
+  `stopSharing`, `bootShared`, `bootLanding`, and the `notice` and `landing`
+  views.
+- `boot.js`:
+  - `#share=` boots the shared view;
+  - a `view`-level visitor gets the landing page;
+  - `hashchange` reloads when the fragment names another share;
+  - `initSharing` runs after restore.
+- `viewer.js`:
+  - uses `restoreBundle`;
+  - gets stand-ins for `shareOf`, `shareable` and `openShareDialog`, since
+    `viewer.test.js` now counts `share.js` as left out of an export.
+
+**Phase 4, the tests.**
+
+- `scripts/02-share-e2e.mjs` covers the design's list:
+  - anyone with the link, members only, people by email, an invite with one
+    use, Reset link, update, the Shares view, Stop sharing;
+  - a crafted share;
+  - a guest who signs in from the shared view and lands back on the same
+    link.
+
+**Phase 5.**
+
+- README "Sharing" section (what it is, and the three server settings).
+- SLOP3-046 guide 7.13.
+- `slop push` to slop.f; checked `share.save`/`share.remove` there from the
+  CLI.
+
+### Why
+
+- Each kind of thing got its own commit (platform, actor, page) so that
+  review can follow the boundary the design draws.
+- `restoreBundle` moved into `ui.js` because both the export file and the
+  shared view need it. That is also why its validation protects both.
+
+### What worked
+
+- The actor ran first time on the test server.
+  - `require('./share/access.js')`, `use('crypto')` and reading the owner's
+    private chunk all worked.
+  - From the CLI: a share opened `--as anonymous` with its key (`as: link`).
+    Without the key or with a wrong one it answered
+    `audience_required: Sign in to open this.`
+- `slop explain can relay --path shares/<id> --op read` says `view < self`
+  for anonymous and `@member`, and `owner < self` for the store's owner
+  writing `invites/x`. `slop docs get relay shares/<id>` answers `not_found`.
+- E2E highlights:
+  - the guest's calculator moved from $1,610 to $5,368;
+  - the artifact ran and the image was drawn from `/_blob/…`;
+  - the `</script>` text stayed text;
+  - a guest who signed in from the "Sign in to open this" message came back
+    to the same `#share=…`. The login URL was
+    `…/auth/login?return=…%2Frelay%2523share%253D…`.
+- The crafted share drew 2 messages: escaped markup, a sources link without
+  `href`, `[__proto__]`, the widget dropped, the image without a source, and
+  "a choices part that could not be drawn". `__pwned` stayed undefined.
+- The copy-link fallback (no `pageUrl`) puts the link in the shell's address
+  bar and keeps the owner's workspace open.
+
+### What didn't work
+
+- `go test ./pkg/host -run TestActorSeesEmail…` first failed with
+  `policy.set … 400 … nomail does not declare user.email, so it cannot be
+  turned on`. The test tried to turn off a cell the app does not declare; I
+  removed that line, since the cell is off anyway.
+- `pnpm test` failed with `SyntaxError: The requested module
+  './transport.ts' does not provide an export named 'state'` in
+  `test/files.test.ts`. Its `mock.module` of `transport.ts` lacked the new
+  import; I added `state: { pageUrl: "" }` to the mock.
+- E2E, first run: 10/13.
+  - The chat bar did not show "⤴ Shared": the bar is built once per view.
+    It now listens to `shares`.
+  - "members-only asks to sign in" failed. `page.goto` to a URL differing
+    only in the fragment is a same-document navigation, and shared mode
+    ignored hash changes. Now a fragment naming *another* share reloads
+    Relay, and the test opens `about:blank` first.
+- `TypeError: u.includes is not a function`: Playwright's `waitForURL`
+  predicate receives a `URL`. Fixed in the test.
+- `page.waitForURL: Timeout 15000ms exceeded` after clicking Sign in. A
+  debug script showed it does navigate, to the main host's `/auth/login`,
+  not `/_site/login`. Fixed in the test. The same script showed that the
+  hidden sidebar still held the workbench's starters in shared mode, so
+  `readOnlyMode` now redraws it.
+- Run 4 gave 34/37, with three failures:
+  - The used-up invite showed the generic "This link does not work".
+    Invitation reasons are now the headline.
+  - Bea's landing page showed "Nothing open". Something redrew the dock
+    after `bootLanding` replaced its children. Both the landing page and
+    the viewer's messages are now views (tabs), which survive a redraw.
+  - "No chunks left" failed because `stopSharing` did not await its
+    removals, and because the check counted leftovers from my own smoke
+    tests. It now awaits them, and the test counts only its own shares'
+    chunks.
+- The dead-link message repeated its heading ("This link does not work This
+  link does not work: …"). The actor's message is now "It was removed, it
+  expired, or the link is incomplete."
+
+### What I learned
+
+- An actor's `db` reads its own store's `data/users/<id>/…`. That is what
+  makes per-person private data shareable without copying it out of the
+  owner's space.
+- The shell's sign-in for a live host goes through the main host
+  (`/auth/login` → `/auth/handoff`), and it keeps the fragment all the way.
+
+### What was tricky to build
+
+- Shared mode runs inside the full Relay page, with every script loaded. It
+  must never touch the visitor's own workspace.
+  - `readOnlyMode` sets `ST.ok = false` before anything could save.
+  - It replaces `ST.loadCode`/`loadMsgs`, removes the workbench-only header
+    items, and redraws the sidebar under `READONLY`.
+  - The page never calls `ST.init`, so the visitor's documents are never
+    loaded.
+- The dock is redrawn from several places (opening a tab, layout, resize).
+  Anything written straight into `dockEl` can vanish, hence the `notice`
+  and `landing` views.
+
+### What warrants a second pair of eyes
+
+- `restoreBundle` is now the boundary for content from other people, in the
+  viewer's own origin. Review its checks against every renderer that
+  indexes into objects (`a.versions[…]`, `d.sections`, `p.options`), and the
+  `try/catch` in `renderPart`.
+- `share.open` writes on every open (the `opens` counter), so a guest's open
+  is a commit, and makes the guest "someone who did something" for the
+  claim. That is intended, but it is a write per view.
+- `Visitor.Email`: any future code that marshals a `Visitor` without `Seen`
+  would expose it.
+
+### What should be done in the future
+
+- slop.f still needs three things before sharing is useful there. Each
+  changes access or restarts a shared service, so the user decides:
+  - a server binary from this branch, for `pageUrl` and `ctx.visitor.email`;
+  - `slop grant set relay @guest view`;
+  - `slop policy set relay user.email @member on`.
+- The guide's section 16: remix, comments, a gallery, hiding reasoning,
+  share-scoped images.
+
+### Code review instructions
+
+- Platform: `git show 58e6f9fa`, then
+  `go test -tags sqlite_fts5 ./pkg/host -run TestActorSeesEmail` and
+  `cd web/runtime && pnpm test`.
+- Actor: `apps/relay/share/access.js` (read `decide` against the guide's
+  table), then `apps/relay/actor.js`. `node --test apps/relay/test/*.test.js`.
+- Page: `apps/relay/js/share.js`, `restoreBundle` in `ui.js`, `boot.js`.
+- E2E: start a fake server (SLOP3-046 `scripts/02-serve.sh fake`,
+  `03-setup-app.sh`), then `slop grant set relay @guest view` and
+  `slop policy set relay user.email @member on`, then
+  `RELAY_HELPERS=… PW_DIR=… node scripts/02-share-e2e.mjs 18361 <out>`.
+
+### Technical details
+
+- Link: `<pageUrl>#share=sh<32 hex>&key=<32 hex>`; restricted shares:
+  `#share=<id>`; invites: `#share=<id>&invite=<32 hex>`.
+- Chunks: `data/users/<owner>/relay/shared/<id>.<v>.<n>` `{s, n, of, v}`,
+  80,000 UTF-16 units each, at most 64.
+- The owner's copy of a key: `data/users/<owner>/relay/shares/<id>` `{key, at}`.
