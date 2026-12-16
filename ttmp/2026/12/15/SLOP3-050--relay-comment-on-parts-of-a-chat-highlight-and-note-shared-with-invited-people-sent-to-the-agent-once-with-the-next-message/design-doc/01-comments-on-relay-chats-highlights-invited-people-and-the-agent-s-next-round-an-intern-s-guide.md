@@ -16,10 +16,14 @@ RelatedFiles:
       Note: 'sendUser/startRun: where pending comments join the context and are marked sent'
     - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-050/apps/relay/js/chat.js
       Note: renderMsg and the text parts that carry highlights
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-050/apps/relay/js/comments.js
+      Note: anchors, highlights, the Comments view, the owner's sync
     - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-050/apps/relay/js/shareview.js
       Note: the shared view where invited people comment
     - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-050/apps/relay/js/tools.js
       Note: run_js env, which gains env.comments
+    - Path: repo://ttmp/2026/12/15/SLOP3-050--relay-comment-on-parts-of-a-chat-highlight-and-note-shared-with-invited-people-sent-to-the-agent-once-with-the-next-message/scripts/01-comments-e2e.mjs
+      Note: the end-to-end test (34 checks)
 ExternalSources: []
 Summary: Highlight text in a Relay chat and leave a comment. The owner's comments live in their workspace; people invited to a share comment through Relay's actor. Every comment not yet sent goes to the agent once, with the owner's next message, and is marked as sent. run_js can query comments through env.comments.
 LastUpdated: 2026-12-15T21:16:25.267862831-05:00
@@ -344,52 +348,72 @@ The composer shows **💬 N comments go with your next message** when N > 0.
 ### 8.2 Sending
 
 ```text
-sendUser(c, text):
-   ...
+sendUser(c, text):                          js/agent.js
    um = push user message
-   await syncRemarks({ timeout: 3 s })   // invited people's newest comments (failures: carry on)
-   ids = pending(c).map(id)
-   um.comments = ids                     // shown under the user message; saved with it (DOCS.msg)
-   startRun(c, {prompt: text, comments: ids})
+   startRun(c, {prompt: text, images, from: um})
 
-startRun(c, o):
-   context = RC.buildContext({..., comments: o.comments → RC.commentsBlock(list, c)})
-   r = await s.send(prompt, {context})
-   on success: for id of o.comments: comment.sent = {n: um.n, at: now}; save
-   on error or stop: nothing changes; they stay pending
+startRun(c, o):                             after a slot and the session are ready
+   if o.from:  await syncBeforeSend()       // share.remarks, at most 3 s; failures carry on
+               cms = cmPending(c.id)        // the chat's comments not sent yet, in chat order
+   else if o.again: cms = o.again's comments   // Regenerate: those of the message it answers
+   cb = RC.commentsBlock(cms.map(cmForModel))  // {text, included}
+   run.from = o.from; run.comments = ids of cms[cb.included]
+   context = RC.buildContext({..., extra: [images note, cb.text]})
+   await s.send(prompt, {context})
+
+Run.onEvent(ev):
+   if ev is ChatUserMessageAccepted or ChatRunStarted (of this run): run.heard = true
+
+finishRun(c, run):
+   if run.from and run.comments and run.heard:
+       markSent(c, run.comments, run.from)  // k.sent = {n: um.n, at}; um.comments = ids; both saved
 ```
+
+"Sent" means "the server took the message with its context", not "the
+answer finished". A send refused before that (`run_active`, a closed
+session) or stopped before it went out leaves the comments pending. A run
+that fails after the server accepted the message has delivered them: they
+are marked sent, and **Send again** sends one again on purpose.
 
 `RC.commentsBlock` (pure, unit-tested) writes:
 
 ```text
-[comments] 3 comments on earlier parts of this chat, written since the last message; consider them with this message:
+[comments] 3 comments on parts of this chat, written since the last message; consider them with this message:
 1. On your message 4, about «priced for teams» (…Pro tier at $49 is ⟨priced for teams⟩ of 5–20 people…):
-   Manuel: too vague: say 5–20 seats
+   The person: too vague: say 5–20 seats
 2. On your message 4, about «annual discount»:
-   Bea (invited): 20% is too much for year one
+   Bea (invited to this chat): 20% is too much for year one
 3. On the person's message 3, about «three tiers»:
-   Manuel: make it four, with a free tier
-(run_js: env.comments.list() returns every comment of this workspace, sent or not.)
+   The person: make it four, with a free tier
+(These are comments from people on parts of this chat. run_js: env.comments.list() returns every comment, sent or not.)
 ```
 
-- It is capped at 12,000 bytes; when it's longer, the newest comments are
-  kept whole and the rest are summarised as "… and 5 more (env.comments)".
-- "Your message" means the agent's, "the person's" the owner's.
+- It is capped at 12,000 bytes. Comments are taken in chat order while they
+  fit; the rest stay pending for a later message ("… and 5 more, sent with a
+  later message"). A single comment larger than the budget still goes
+  alone, so that it never blocks every later message.
+- "Your message" means the agent's, "the person's" the owner's. The owner's
+  own comments are "The person" (the model knows them by that name); invited
+  people's carry their profile name.
+- The system prompt (`RC.SYSTEM`) says what a `[comments]` block is.
+  `PROMPT_VERSION` went from 2 to 3, so existing chats start new server
+  conversations (seeded with their transcript).
 
 ### 8.3 Queued messages and failures
 
 - `sendUser` while a run is going **queues** the text (`c.queue`).
   Pending comments are collected when the queued message is actually sent,
   so a comment written while the agent answers goes with the next message.
-- Only a send that returns marks comments sent. If the server refuses
-  (budget, an error) or the person stops the run, the comments stay
-  pending and go with the next try.
+- Only a message the server accepted marks comments sent (8.2). If the
+  person stops before it goes out, the comments stay pending and go with
+  the next try.
 
 ### 8.4 Fresh sessions (R6)
 
 `transcriptBefore` adds, under each user message that carried comments, a
-`[comments]` line listing them (quote and text). A seeded session therefore
-knows what earlier messages were about.
+`[comments sent with this message]` line (`RC.commentsInTranscript`: author,
+message, quote, text). `RC.seedContext` puts it under that message. A seeded
+session therefore knows what earlier messages were about.
 
 ## 9. run_js: `env.comments`
 
@@ -564,7 +588,33 @@ When the owner deletes a copied comment, the page also calls
 - Letting the owner pick which pending comments go with a message (today:
   all, and Delete or "keep for later" can be added).
 
-## 17. References
+## 17. As built: what changed from the plan
+
+- **Where the comments are collected.** In `startRun`, after the session is
+  ready (8.2), not in `sendUser`. So a comment written while waiting for a
+  free slot still goes.
+- **When they count as sent.** On `ChatUserMessageAccepted` (or
+  `ChatRunStarted`) of the run, recorded as `run.heard`, rather than "the
+  send returned". The server can accept a message and then fail; the model
+  has seen the comments by then.
+- **Edit.** Editing a comment makes it pending again: the agent has not
+  seen the new text.
+- **No direct reach into sharing.** `comments.js` loads in Relay, in its
+  exports and in relay-share, and the latter two have no `share.js` (exports
+  have no `shareview.js` either). So `share.js` hands it `CM.home` (the actor)
+  and `CM.homeShares()`, and `shareview.js` hands it `CM.share`, `CM.slop` and
+  `CM.owner`. `viewer.test.js` checks this statically: every name the
+  shipped files use is declared by a shipped file or a stand-in.
+- **The highlight class** is `mark.cmk`. `.cm` already styles artifact cards.
+- **The workspace load** reads at most 1,000 comments (`limit is 1-1000`
+  on the database).
+- **`env.comments.list`** also filters by `message`. Each entry has `found`
+  (whether the highlight was found the last time the chat was drawn; null if
+  it was not drawn).
+- **The Comments view** loads a chat's messages if they aren't loaded,
+  so it can say whose message each comment is on.
+
+## 18. References
 
 - `apps/relay/js/agent.js`: `sendUser`, `startRun`, `transcriptBefore`.
 - `apps/relay/js/core.js`: `buildContext`, `seedContext`, `TOOL_SPECS` (`run_js`).
