@@ -154,3 +154,55 @@ Compare the JSON fixture with Notes and run `make desktop-api`. Read the host as
 ### Technical details
 
 The declared feature is plural `widgets`. The kind is singular `widget`. Both evaluators must agree on these names.
+
+## Step 4. Route approved summaries through the scene
+
+Starting at `6ebd7104` I connected the new plan kind to a catalog that owns current routes and publishes only display data. A real Electron smoke run exercised an actor update through to the serialized card and back into Notes via a synthetic system URL event.
+
+### Prompt context
+
+See step 1. The author should be able to present an app summary and open its source page while keeping existing platform behavior intact.
+
+### What I did
+
+- Added the catalog, feature recheck, exact link grammar, and current installation lookup. Wired the handler before Electron ready and deferred delivery until both startup navigation and host startup finish.
+- Added recording-sink tests to the real scene, plus a smoke sink in the existing test mode. The recording sink prevents the test profile from writing production data.
+- Checked the bridge prerequisites with clang and Swift. The SDK accepted the SwiftUI widget, and a locally linked Node-API addon loaded from Node.
+
+### Why
+
+A URL can come from any application. A digest identifies a current card but grants no execution authority. Navigation uses the host's existing `ui.open` method. The map carries the route separately so the extension never handles app-supplied destinations.
+
+### What worked
+
+- `node --test src/main/desktop/widgets.test.ts` from desktop passed both tests. Two stores, one denied installation, a burst of scalar changes, plan-only properties, stale links and a failing sink were exercised.
+- `make desktop-test && make desktop-smoke` completed successfully after the fixture correction. The smoke log included `widget snapshot followed the actor and its URL opened Notes` and `smoke: ok`. Restart retained the identifier. Removal published an empty list.
+- `swiftc -application-extension -parse-as-library -typecheck` on the two extension sources targeting macOS 14 succeeded with Swift 6.1.2. Loading the addon returned a function and publishing outside an entitled bundle threw the expected App Group error.
+
+### What didn't work
+
+The initial `make desktop-test` reported `+ undefined` instead of the expected pending features in host.test.ts:255. The fixture tried to replace a literal ending in `"files"]`. Adding widgets after files meant it never requested dock. I changed the fixture to parse the JSON and append dock before pushing the new version.
+
+### What I learned
+
+The sign-in page and installed programs finish independently. Waiting for plans alone can let initial window navigation overwrite a widget click.
+
+### What was tricky to build
+
+The scene's callbacks are synchronous. Microtask batching reads the current map when it runs. Closing drains the empty state and fences deferred work so a replaced host cannot overwrite the next host's catalog.
+
+### What warrants a second pair of eyes
+
+Check the distinction between a synthesized Electron URL event and Launch Services delivering one at cold launch. The latter still requires the installed signed bundle.
+
+### What should be done in the future
+
+Package the native artifacts and exercise the Swift decoder with data from the TypeScript producer.
+
+### Code review instructions
+
+Trace `widgetKey` through `flushWidget` and `openWidget`. Compare `widgetCatalog` with the fixture in `widgets.test.ts` and the isolated sink in `desktop/test/smoke.mjs`.
+
+### Technical details
+
+The identifier is the lowercase SHA-256 digest of store, colon and full node ID. Equal JSON avoids redundant publication. The last success marker advances only after a successful synchronous write.

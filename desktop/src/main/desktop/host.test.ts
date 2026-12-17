@@ -247,7 +247,9 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     // a new snapshot that asks for more waits, and the status says so
     const v2 = join(root, 'notes-v2');
     cpSync(join(repo, 'apps/examples/desktop-notes'), v2, { recursive: true });
-    writeFileSync(join(v2, 'app.json'), readFileSync(join(v2, 'app.json'), 'utf8').replace('"files"]', '"files", "dock"]'));
+    const manifest = JSON.parse(readFileSync(join(v2, 'app.json'), 'utf8'));
+    manifest.capabilities.desktop.features.push('dock');
+    writeFileSync(join(v2, 'app.json'), JSON.stringify(manifest, null, 2));
     writeFileSync(join(v2, 'desktop.js'), readFileSync(join(v2, 'desktop.js'), 'utf8').replace("  d.window('quick')", "  d.dock().badge(unread);\n  d.window('quick')"));
     slop('push', v2, '--store', 'notes7');
     await host.checkUpdates();

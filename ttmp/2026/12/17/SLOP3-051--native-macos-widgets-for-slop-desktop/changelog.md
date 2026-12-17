@@ -15,3 +15,9 @@ Operation: `design`
 Add the declarative widget grammar and Notes example with Node and Go parity
 
 Operation: `plans`
+
+## 2026-12-17
+
+Publish approved widget cards from the scene and resolve current app links
+
+Operation: `catalog`
