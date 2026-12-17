@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "digest": "6a522b4afabc60dc2dcfdcbf11d2b7d7fdcc077c060643c4020dc9ff6df17250",
+  "request": {
+    "ticket": "SLOP3-051",
+    "operation_id": "publication",
+    "summary": "Publish Slop PR 71 and vault report PR 17, record the macOS baseline failures",
+    "phase": "checkpoint",
+    "next": "Verify signed gallery installation on a full Xcode Mac",
+    "task_ids": [
+      "x2ic"
+    ],
+    "evidence": null,
+    "expected": null
+  },
+  "receipt": {
+    "sequence": 5,
+    "operation_id": "publication",
+    "state": "committed",
+    "created_at": "2026-12-17T21:19:59.942279Z",
+    "changed_paths": [
+      "tasks.md",
+      "changelog.md"
+    ],
+    "before": {
+      "changelog.md": "e0b42e0672902d4d1f1230caa2e91dd56f6fd0ba29d2dc47be02f31c578775d9",
+      "tasks.md": "981009a409f75f09ce5c61df2d7a713d64e98578019eb3c722a21ff850f685b6"
+    },
+    "after": {
+      "changelog.md": "0ae9c2c3b8c4641e90d4e1405bd784f2965997ac2e5552db2ec45735ab12892e",
+      "tasks.md": "50dc8fb342c3350d390436c2e2b49797e75c09810493c50ac38d459c21d652e3"
+    }
+  },
+  "changes": [
+    {
+      "path": "tasks.md",
+      "before": "981009a409f75f09ce5c61df2d7a713d64e98578019eb3c722a21ff850f685b6",
+      "after": "IyBUYXNrcwoKIyMgVE9ETwotIFt4XSBUcmFjZSBEZXNrdG9wIE5vdGVzLCBwcm9iZSB0aGUgbmF0aXZlIGJvdW5kYXJ5IGFuZCB3cml0ZSB0aGUgaW50ZXJuIGd1aWRlIDwhLS0gdDp0aG9oIC0tPgotIFt4XSBWYWxpZGF0ZSB0aGUgdGlja2V0IGFuZCBkZWxpdmVyIHRoZSBndWlkZSB0byByZU1hcmthYmxlIDwhLS0gdDp5eHduIC0tPgotIFt4XSBFeHRlbmQgdGhlIG1hbmlmZXN0IGFuZCBzaWduYWwgZ3JhbW1hciB3aXRoIGEgTm90ZXMgZXhhbXBsZSBhbmQgcGFyaXR5IHRlc3RzIDwhLS0gdDpnNW0yIC0tPgotIFt4XSBQdWJsaXNoIGFwcHJvdmVkIHNjZW5lIGRhdGEgYW5kIGhhbmRsZSBjb2xkIGFuZCB3YXJtIHdpZGdldCBsaW5rcyA8IS0tIHQ6NW1zbiAtLT4KLSBbeF0gQnVpbGQgdGhlIFN3aWZ0VUkgZXh0ZW5zaW9uLCBBcHAgR3JvdXAgYnJpZGdlIGFuZCBtYWNPUyBwYWNrYWdpbmcgPCEtLSB0OjBlYWYgLS0+Ci0gW3hdIFJ1biBpbnRlZ3JhdGlvbiBjaGVja3MsIGRvY3VtZW50IHJlbGVhc2UgZ2F0ZXMgYW5kIHB1Ymxpc2ggdGhlIHByb2plY3QgcmVwb3J0IGFuZCBQUnMgPCEtLSB0OngyaWMgLS0+Ci0gWyBdIFZlcmlmeSBnYWxsZXJ5IHBsYWNlbWVudCwgdXBkYXRlcyBhbmQgcmVtb3ZhbCBvbiBhIHNpZ25lZCBtYWNPUyBpbnN0YWxsIDwhLS0gdDp6YXBwIC0tPgo="
+    },
+    {
+      "path": "changelog.md",
+      "before": "e0b42e0672902d4d1f1230caa2e91dd56f6fd0ba29d2dc47be02f31c578775d9",
+      "after": "IyBDaGFuZ2Vsb2cKCiMjIDIwMjYtMTItMTcKCi0gSW5pdGlhbCB3b3Jrc3BhY2UgY3JlYXRlZAoKIyMgMjAyNi0xMi0xNwoKRG9jdW1lbnQgdGhlIHNpZ25hbCBwYXRoLCBuYXRpdmUgZGVzaWduIGFuZCB2ZXJpZmllZCBjbG91ZCB1cGxvYWQKCk9wZXJhdGlvbjogYGRlc2lnbmAKCiMjIDIwMjYtMTItMTcKCkFkZCB0aGUgZGVjbGFyYXRpdmUgd2lkZ2V0IGdyYW1tYXIgYW5kIE5vdGVzIGV4YW1wbGUgd2l0aCBOb2RlIGFuZCBHbyBwYXJpdHkKCk9wZXJhdGlvbjogYHBsYW5zYAoKIyMgMjAyNi0xMi0xNwoKUHVibGlzaCBhcHByb3ZlZCB3aWRnZXQgY2FyZHMgZnJvbSB0aGUgc2NlbmUgYW5kIHJlc29sdmUgY3VycmVudCBhcHAgbGlua3MKCk9wZXJhdGlvbjogYGNhdGFsb2dgCgojIyAyMDI2LTEyLTE3CgpBZGQgdGhlIFN3aWZ0VUkgYXBwIGV4dGVuc2lvbiwgbmF0aXZlIHB1Ymxpc2hlciBhbmQgb3B0LWluIHNpZ25pbmcgd29ya2Zsb3cgd2l0aCBjcm9zcy1sYW5ndWFnZSB0ZXN0cwoKT3BlcmF0aW9uOiBgbmF0aXZlYAoKIyMgMjAyNi0xMi0xNwoKUHVibGlzaCBTbG9wIFBSIDcxIGFuZCB2YXVsdCByZXBvcnQgUFIgMTcsIHJlY29yZCB0aGUgbWFjT1MgYmFzZWxpbmUgZmFpbHVyZXMKCk9wZXJhdGlvbjogYHB1YmxpY2F0aW9uYAo="
+    }
+  ]
+}

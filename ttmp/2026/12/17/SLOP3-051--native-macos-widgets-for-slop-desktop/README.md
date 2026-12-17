@@ -1,21 +1,5 @@
 # Native macOS widgets for Slop Desktop
 
-This is the document workspace for ticket SLOP3-051.
-
-## Structure
-
-- **design/**: Design documents and architecture notes
-- **reference/**: Reference documentation and API contracts
-- **playbooks/**: Operational playbooks and procedures
-- **scripts/**: Utility scripts and automation
-- **sources/**: External sources and imported documents
-- **various/**: Scratch or meeting notes, working notes
-- **archive/**: Optional space for deprecated or reference-only artifacts
-
-## Getting Started
-
-Use docmgr commands to manage this workspace:
-
-- Add documents: `docmgr doc add --ticket SLOP3-051 --doc-type design-doc --title "My Design"`
-- Import sources: `docmgr import file --ticket SLOP3-051 --file /path/to/doc.md`
-- Update metadata: `docmgr meta update --ticket SLOP3-051 --field Status --value review`
+Open the [ticket index](index.md) for the guide, investigation diary and release checks.
+The implementation spans the shared plan, Electron scene and Swift extension.
+Use the [desktop build instructions](../../../../../desktop/README.md) for signed packaging.

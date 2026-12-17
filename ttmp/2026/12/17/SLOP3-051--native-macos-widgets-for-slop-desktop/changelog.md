@@ -27,3 +27,9 @@ Operation: `catalog`
 Add the SwiftUI app extension, native publisher and opt-in signing workflow with cross-language tests
 
 Operation: `native`
+
+## 2026-12-17
+
+Publish Slop PR 71 and vault report PR 17, record the macOS baseline failures
+
+Operation: `publication`

@@ -259,3 +259,54 @@ Start with `widgets/fixture.mjs` and `Check.swift`, then `Catalog.swift`, `Publi
 ### Technical details
 
 The provider uses a single timeline entry and `.never`. The containing process requests reloads by kind after successful replacement. This leaves the refresh time under system control.
+
+## Step 6. Check the whole repository and publish the report and pull requests
+
+I compared the full test results against the upstream revision and opened a PR for each repository. The native feature work ends at `f409aa55`. The independent vault article is at `390e9643`. This entry records the remaining release gate and the evidence for keeping CLI migration outside this change.
+
+### Prompt context
+
+See step 1. The requested outcome includes reviewable commits, a detailed technical report in go-go-parc, fork pushes and upstream PRs.
+
+### What I did
+
+- Ran `go test -tags sqlite_fts5 ./...` twice to recover the failure details. Used `git archive 1a652532` in a temporary directory with a separate HOME for the test process to check the same two tests before any widget changes.
+- Reviewed the report against the earlier desktop report, clarified the WidgetKit lifecycle and distinguished the storage limit from the SwiftUI line limit. Parsed the YAML frontmatter, checked the existing wikilink and compared the example JSON programmatically to the scene export.
+- Pushed `report/slop3-051-widgetkit` to manuel-tulip/go-go-parc and `task/slop3-051-widgetkit` to manuel-tulip/slop-computer. Opened [report PR 17](https://github.com/go-go-golems/go-go-parc/pull/17) and [implementation PR 71](https://github.com/go-go-golems/slop-computer/pull/71).
+
+### Why
+
+A repository-wide failure deserves a baseline comparison before treating it as a regression or changing an unrelated package. The vault branch starts at its own upstream main to keep the article separate from earlier reports.
+
+### What worked
+
+The full run passed 34 Go packages including host, desktopapi and doc. The same two alias failures reproduced in the isolated baseline. The desktop, authoring and native checks are recorded in steps 3 through 5.
+
+### What didn't work
+
+- `TestAliasesAreBoundToTheirServer` reported `alias_test.go:106: the unknown-command fallback: false, unknown command "pb" for "slop"`. `TestMigrateAliases` reported `alias_test.go:191: migrated: map[], <nil>`. Both appeared on this branch and upstream.
+- The vault PR connector result was ambiguous. A branch lookup found no existing PR. `gh pr create` succeeded. The Slop connector returned `fork_collab Fork collab can't be granted by someone without permission`. Repeating the request without granting maintainers write access to the fork succeeded.
+
+### What I learned
+
+`cmd/slop/cmds/alias_test.go` creates old aliases beneath XDG_CONFIG_HOME. `appverbs.go` reads beneath `os.UserConfigDir()`, which uses HOME/Library/Application Support on Darwin in this Go installation. The tests set different directories for the reader and writer.
+
+### What was tricky to build
+
+A release-level claim requires separate evidence for each boundary. The article's JSON snippet matches the tested record. The unsigned layout probe used an extension fixture and cannot prove gallery discovery. Both PRs retain that distinction.
+
+### What warrants a second pair of eyes
+
+The remaining task `zapp` requires signed execution. Verify credentials and entitlements locally without adding any signing material to Git.
+
+### What should be done in the future
+
+Run the release checklist on a signing Mac. Correct alias fixture isolation separately from the widget work.
+
+### Code review instructions
+
+Begin with the ticket index, follow the three code commits and use the package checks in desktop/README.md. The vault PR contains one new note.
+
+### Technical details
+
+The baseline command inside the extracted tree was `go test -tags sqlite_fts5 -exec "env HOME=$baseline" ./cmd/slop/cmds -run '^(TestMigrateAliases|TestAliasesAreBoundToTheirServer)$'`. It failed at the same two assertions. No CLI test or production alias files were changed.
