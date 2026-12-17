@@ -21,3 +21,9 @@ Operation: `plans`
 Publish approved widget cards from the scene and resolve current app links
 
 Operation: `catalog`
+
+## 2026-12-17
+
+Add the SwiftUI app extension, native publisher and opt-in signing workflow with cross-language tests
+
+Operation: `native`

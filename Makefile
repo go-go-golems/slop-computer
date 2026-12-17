@@ -107,8 +107,18 @@ desktop-bin:
 	GOWORK=off CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -tags $(TAGS) -ldflags "$(DESKTOP_LDFLAGS)" -o desktop/resources/bin/arm64/slop ./cmd/slop
 	GOWORK=off CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 CC="clang -arch x86_64" go build -trimpath -tags $(TAGS) -ldflags "$(DESKTOP_LDFLAGS)" -o desktop/resources/bin/x64/slop ./cmd/slop
 
-desktop: desktop-bin
-	cd desktop && npm ci --no-audit --no-fund && node node_modules/electron/install.js && node build.mjs && npx electron-builder --config electron-builder.yml --mac --arm64 --x64
+.PHONY: desktop-prepare desktop-widgets desktop-widget-test
+desktop-prepare: desktop-bin
+	cd desktop && npm ci --no-audit --no-fund && node node_modules/electron/install.js && node build.mjs
+
+desktop: desktop-prepare
+	cd desktop && npx electron-builder --config electron-builder.yml --mac --arm64 --x64
+
+desktop-widgets: desktop-prepare
+	cd desktop && bash widgets/package.sh
+
+desktop-widget-test:
+	cd desktop && bash widgets/test.sh
 
 desktop-test: build
 	cd desktop && npm ci --no-audit --no-fund && npx tsc -p tsconfig.json && node --test "src/**/*.test.ts"

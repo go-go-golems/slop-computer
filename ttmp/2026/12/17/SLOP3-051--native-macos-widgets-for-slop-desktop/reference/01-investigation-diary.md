@@ -206,3 +206,56 @@ Trace `widgetKey` through `flushWidget` and `openWidget`. Compare `widgetCatalog
 ### Technical details
 
 The identifier is the lowercase SHA-256 digest of store, colon and full node ID. Equal JSON avoids redundant publication. The last success marker advances only after a successful synchronous write.
+
+## Step 5. Compile the native components and inspect the package layout
+
+With host integration at `e255b6a2`, I added the WidgetKit target and an in-process Node-API bridge. I could compile and link both sides on this Mac. The SDK tests cover the actual shared data representation and local atomic replacement. The signed extension and macOS discovery remain a release check.
+
+### Prompt context
+
+See step 1. The goal is one native extension usable by multiple installed apps, with the existing package available to people without signing prerequisites.
+
+### What I did
+
+- Added `desktop/widgets` with a SwiftUI view, configurable App Entity query, timeline provider, shared data model and Foundation group lookup.
+- Added the Node-API C entry point and Swift publisher. Generated separate host and sandboxed extension entitlements from one group name. Kept Electron helper entitlements unchanged.
+- Added a Release Xcode project, build overlay, developer test and package targets. Documented them in desktop/README.md and updated the embedded desktop help page.
+
+### Why
+
+The existing packaging configuration builds without Xcode. A separate widget target makes the Apple toolchain and signing requirements explicit without forcing them onto every build. Using a native module keeps the reload call inside the containing application.
+
+### What worked
+
+- `CLANG_MODULE_CACHE_PATH="$TMPDIR/slop-widget-cache" make desktop-widget-test` passed. The TypeScript scene exported a 191-byte UTF-8 record containing café and 東京. Swift verified the metric, link and list, read back replacement and removal from inside the reload callback, and observed no callback after an intentionally failed write.
+- `lipo -archs desktop/release/widget-test/SlopWidgets.node` printed `x86_64 arm64`. A probe using `ELECTRON_RUN_AS_NODE=1` loaded the module with Electron 45.5.0 and verified that an unconfigured process could not publish. Electron also logged `task_name_for_pid: (os/kern) failure (5)` in the sandbox.
+- `plutil -lint` accepted the project, extension Info.plist and generated entitlement plists. `bash -n widgets/package.sh` passed from desktop.
+- An isolated unsigned layout probe used electron-builder 26.18.1, a local Electron distribution, a test group and the locally linked executable inside a temporary extension directory. `CSC_IDENTITY_AUTO_DISCOVERY=false node_modules/.bin/electron-builder --config release/widget-test/probe.json --mac dir --arm64 --publish never` inherited electron-builder.yml. I verified the executable under PlugIns, addon and slop under Resources, AtomApplication, the test group, scheme and minimum version in the resulting bundle. This used existing staged slop binaries only to check file placement.
+
+### What didn't work
+
+The first native test reported `lipo: unknown architecture specification flag: release/widget-test/SlopWidgets.node in specifying -verify_arch operation`. The command consumes all remaining arguments as architectures. I placed the input file before `-verify_arch` in both scripts. See step 1 for the missing full Xcode diagnostic.
+
+### What I learned
+
+A directly linked Swift executable can validate the Swift sources but omits the App Intents metadata extraction step. The packaging script checks for that metadata before signing. The layout probe is deliberately excluded from release artifacts.
+
+### What was tricky to build
+
+Both targets need the same App Group and distinct entitlements. The extension needs the sandbox, while V8 needs JIT in Electron. The overlay excludes the signed extension from re-signing by the outer packager.
+
+### What warrants a second pair of eyes
+
+Verify the two signed bundles on a full Xcode Mac, particularly App Intents discovery, cold navigation and whether a saved selection survives a period with no running installation.
+
+### What should be done in the future
+
+Run `make desktop-widgets` with a signing identity and follow the README release checklist. Verify a notarized artifact before distribution.
+
+### Code review instructions
+
+Start with `widgets/fixture.mjs` and `Check.swift`, then `Catalog.swift`, `Publisher.swift` and `SlopWidgets.swift`. Run the native target from the repository root. Inspect `config.py` and `package.sh` together.
+
+### Technical details
+
+The provider uses a single timeline entry and `.never`. The containing process requests reloads by kind after successful replacement. This leaves the refresh time under system control.
