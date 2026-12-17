@@ -103,3 +103,54 @@ The receipt confirms cloud delivery. Device synchronization and appearance were 
 ### Remaining requirements and next action
 
 Implement the feature on the ticket branch. Keep the signed gallery test separate from source and runtime tests.
+
+## Step 3. Make a widget part of the shared plan
+
+After the design commit `56d6dc6c` I added a widget root, optional display fields and a required title. Notes binds the metric directly to the existing unread signal. The page live layer cannot override any of the fields.
+
+### Prompt context
+
+See step 1. The goal is an author API usable without Swift per app.
+
+### What I did
+
+- Extended `DesktopFeatures`, `FEATURES`, `KINDS`, `RENDERED` and the builder. Reused `value`, `setter`, `ident` and `buildChild` with a flat node.
+- Added approval text and updated the example and its expected feature lists. Added negative builder tests and a host assertion for the new consumer.
+- Regenerated the parity fixture and both embedded assets. Moved generation before testing in the Make recipe.
+
+### Why
+
+The same functions can check literal values and signal outputs. A second component tree inside a widget would duplicate the dependency tracking and introduce unsupported layouts.
+
+### What worked
+
+`make desktop-api` passed 32 tests including the testing kit and Node parity. The fixture shows `state:unread` connected directly to `widget:unread`. `go test -tags sqlite_fts5 ./pkg/desktopapi -run TestPlan` was covered by the combined targeted run.
+
+### What didn't work
+
+- `UPDATE_GOLDEN=1 node --test test/parity.test.ts` initially reported `widget.content needs a function that builds it, not an object`. I had swapped the callback and node arguments to `buildChild`. Reordered them and reran.
+- `node --test "test/*.test.ts"` under web/desktop-api reported `capabilities.desktop.features: unknown "widgets"` from the previous generated testing kit. Rebuilding before testing fixed this for subsequent grammar edits too.
+
+### What I learned
+
+A build step supplies an import used by the tests. A successful TypeScript check alone did not exercise the shipped JavaScript.
+
+### What was tricky to build
+
+The widget uses the same object for the callback and root, so the builder records direct property references. The absence of child nodes is intentional.
+
+### What warrants a second pair of eyes
+
+Check that the consent list mentions widget exposure even when a store already has windows.
+
+### What should be done in the future
+
+Install the scene adapter, test removal, then build the extension.
+
+### Code review instructions
+
+Compare the JSON fixture with Notes and run `make desktop-api`. Read the host assertion beside the tray assertion.
+
+### Technical details
+
+The declared feature is plural `widgets`. The kind is singular `widget`. Both evaluators must agree on these names.

@@ -9,3 +9,9 @@
 Document the signal path, native design and verified cloud upload
 
 Operation: `design`
+
+## 2026-12-17
+
+Add the declarative widget grammar and Notes example with Node and Go parity
+
+Operation: `plans`

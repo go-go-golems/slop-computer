@@ -58,6 +58,15 @@ export default (d, p) => {
       rt.notify(`Imported ${ev.files.length} note${ev.files.length === 1 ? '' : 's'}`);
     });
 
+  d.widget('unread')
+    .title('Desktop Notes')
+    .families('small', 'medium')
+    .content(w => {
+      w.heading('Unread notes');
+      w.metric(unread);
+      w.link('Open Notes', '/');
+    });
+
   d.window('quick')
     .page('/quick')
     .title('Quick note')

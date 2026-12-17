@@ -83,7 +83,7 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
   let host2: DesktopHost | null = null;
   try {
     const inst = await host.install('notes7');
-    assert.deepEqual(ui.shift(), 'approve notes7 drop,files,notifications,shortcuts,tray,windows admin');
+    assert.deepEqual(ui.shift(), 'approve notes7 drop,files,notifications,shortcuts,tray,widgets,windows admin');
     assert.equal(installations.url('notes7'), `http://apps.localhost:${s.port}/desktop/notes7`);
     // its delegate is a root of the owner, not a child of the CLI login
     const who = await callVerb(s.port, installations.secret('notes7'), 'whoami', {});
@@ -100,6 +100,7 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     // an actor call changes a state value; the follower brings it to the tray
     slop('call', 'notes7', 'add', '{"text":"hello"}');
     await until('the badge', () => host.scene.effective('notes7', 'tray:notes').badge === 1);
+    assert.equal(host.scene.effective('notes7', 'widget:unread').metric, 1);
     assert.equal(host.scene.effective('notes7', 'tray:notes').tooltip, 'Notes: 1 unread');
     assert.equal(host.scene.effective('notes7', 'tray:notes/menu/5').enabled, true);
 
@@ -146,7 +147,7 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     const bridge = new LiveBridge(host);
     const b = (view: string, op: Record<string, unknown>, sender = 1) => bridge.handle({ store: 'notes7', view, op }, sender);
     assert.deepEqual(await b('v1', { op: 'hello' }), {
-      result: { installed: true, features: ['drop', 'files', 'notifications', 'shortcuts', 'tray', 'windows'], ids: { window: ['quick'], tray: ['notes'] } },
+      result: { installed: true, features: ['drop', 'files', 'notifications', 'shortcuts', 'tray', 'widgets', 'windows'], ids: { window: ['quick'], tray: ['notes'] } },
     });
     assert.deepEqual(await bridge.handle({ store: 'other', view: 'v9', op: { op: 'hello' } }, 1), { result: { installed: false, features: [] } });
     assert.deepEqual(await b('v1', { op: 'set', menu: '#markRead', props: { label: 'Read all' } }), { result: null });
@@ -251,7 +252,7 @@ test('install the example, follow the store, handle events', { skip, timeout: 18
     slop('push', v2, '--store', 'notes7');
     await host.checkUpdates();
     const pending = host.statuses().find((x) => x.store === 'notes7')!.pending;
-    assert.deepEqual(pending?.features, ['dock', 'drop', 'files', 'notifications', 'shortcuts', 'tray', 'windows']);
+    assert.deepEqual(pending?.features, ['dock', 'drop', 'files', 'notifications', 'shortcuts', 'tray', 'widgets', 'windows']);
     assert.equal(host.statuses().find((x) => x.store === 'notes7')!.snapshot, 1, 'the running version stays');
 
     // approving an update that changes the level gives the app a delegate

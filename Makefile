@@ -59,7 +59,7 @@ bench:
 # and the testing kit) → pkg/desktopapi/assets/desktop-api.js, which
 # `slop desktop plan` runs in goja. Slop Desktop bundles the sources itself.
 desktop-api:
-	cd web/desktop-api && npm ci --no-audit --no-fund && npx tsc -p tsconfig.json && node --test "test/*.test.ts" && node build.mjs
+	cd web/desktop-api && npm ci --no-audit --no-fund && npx tsc -p tsconfig.json && node build.mjs && node --test "test/*.test.ts"
 
 # slop's eval sandbox (SLOP3-027 G3b): web/sandbox (QuickJS in a worker, and
 # the page's side) → apps/grove/sandbox/{worker.js,host.js}.

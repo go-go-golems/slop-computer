@@ -240,3 +240,13 @@ test('every feature-carrying kind plans with all features declared', () => {
   assert.match((w.props.title as any).$instance, /^λ\d+$/);
   assert.deepEqual(w.props.hideOn, ['blur']);
 });
+
+test('widgets are feature gated and validate card fields at build time', () => {
+  const card = (d: any) => d.widget('count').title('Tasks').content((w: any) => w.metric(0));
+  assert.match(err(() => plan(card, { features: [] })).message, /needs the feature "widgets"/);
+  assert.match(err(() => plan((d: any) => d.widget('a'))).message, /no title/);
+  assert.match(err(() => plan((d: any) => d.widget('a').families('large'))).message, /small, medium/);
+  assert.match(err(() => plan((d: any) => d.widget('a').metric({}))).message, /metric/);
+  assert.match(err(() => plan((d: any) => d.widget('a').link('go', 'https:\/\/example.org'))).message, /route/);
+  assert.match(err(() => plan((d: any) => d.widget('a').content(async () => {}))).message, /Promise/);
+});

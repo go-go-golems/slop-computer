@@ -63,6 +63,7 @@ const FEATURE_TEXT: Record<string, string> = {
   files: 'opening and saving files you pick',
   drop: 'files and text you drop on its icons',
   dock: 'a badge on the dock icon',
+  widgets: 'publish summaries in the macOS widget picker, on the desktop and in Notification Center',
   timers: 'work on a schedule while Slop Desktop runs',
 };
 

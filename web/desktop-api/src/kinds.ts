@@ -169,9 +169,19 @@ export interface KindSpec {
  * desktop/electron-builder.yml); d.files.associate only routes these. */
 export const FILE_TYPES = ['md', 'txt', 'json', 'csv', 'pdf', 'png', 'jpg', 'eml', 'ics'];
 
-export const FEATURES = ['tray', 'menu', 'windows', 'shortcuts', 'notifications', 'files', 'drop', 'dock', 'timers'];
+export const FEATURES = ['tray', 'menu', 'windows', 'shortcuts', 'notifications', 'files', 'drop', 'dock', 'timers', 'widgets'];
 
 export const KINDS: Record<string, KindSpec> = {
+  widget: {
+    feature: 'widgets',
+    props: {
+      title: fixed(str), heading: fixed(str), list: fixed(strings), label: fixed(str), route: fixed(route),
+      metric: fixed(t('a number or string', v => typeof v === 'string' ? null : num.check(v))),
+      families: fixed(listOf('small', 'medium')),
+    },
+    events: [],
+    required: ['title'],
+  },
   tray: {
     feature: 'tray',
     props: { icon: asset, tooltip: nullable(str), label: nullable(str), badge, status: nullable(oneOf('idle', 'busy', 'error', 'attention')), visible: bool },
@@ -222,7 +232,7 @@ export const KINDS: Record<string, KindSpec> = {
 };
 
 /** The native object kinds a host renders (the others are data or sugar). */
-export const RENDERED = ['tray', 'menu', 'item', 'separator', 'menubar', 'window', 'shortcut', 'drop', 'files', 'dock'];
+export const RENDERED = ['tray', 'menu', 'item', 'separator', 'menubar', 'window', 'shortcut', 'drop', 'files', 'dock', 'widget'];
 
 /** propWhy says why v is wrong for kind.prop (the type's reason), or null.
  * One rule for every layer: the builder, the engine, the scene and the

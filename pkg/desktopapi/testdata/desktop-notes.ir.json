@@ -9,6 +9,7 @@
     "files",
     "shortcuts",
     "tray",
+    "widgets",
     "windows"
   ],
   "nodes": [
@@ -240,6 +241,23 @@
       }
     },
     {
+      "id": "widget:unread",
+      "kind": "widget",
+      "props": {
+        "title": "Desktop Notes",
+        "families": [
+          "small",
+          "medium"
+        ],
+        "heading": "Unread notes",
+        "metric": {
+          "$state": "unread"
+        },
+        "label": "Open Notes",
+        "route": "/"
+      }
+    },
+    {
       "id": "window:quick",
       "kind": "window",
       "props": {
@@ -348,6 +366,10 @@
     [
       "sig:3",
       "tray:notes/menu/5"
+    ],
+    [
+      "state:unread",
+      "widget:unread"
     ],
     [
       "param:quickOpacity",

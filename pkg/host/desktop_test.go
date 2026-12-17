@@ -55,7 +55,7 @@ func TestAppDesktopVerb(t *testing.T) {
 	if out["entry"] != "desktop.js" || out["level"] != "admin" {
 		t.Fatalf("app.desktop = %v", out)
 	}
-	if got := out["features"].([]any); len(got) != 6 || got[0] != "drop" || got[1] != "files" {
+	if got := out["features"].([]any); len(got) != 7 || got[0] != "drop" || got[1] != "files" {
 		t.Fatalf("features = %v", got)
 	}
 	paths := []string{}
@@ -158,7 +158,7 @@ func TestDesktopCapabilityGrant(t *testing.T) {
 			if ok != c.want {
 				t.Fatalf("desktop granted = %v, want %v (caps %v)", ok, c.want, caps)
 			}
-			if ok && len(got["features"].([]any)) != 6 {
+			if ok && len(got["features"].([]any)) != 7 {
 				t.Fatalf("features = %v", got)
 			}
 		})
