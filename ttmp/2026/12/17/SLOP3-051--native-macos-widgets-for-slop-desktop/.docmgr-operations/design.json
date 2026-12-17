@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "digest": "ecdbdf1691858d9849123e7dc585b5c8dc45ac6326ed205fa2a2f9601872e9d8",
+  "request": {
+    "ticket": "SLOP3-051",
+    "operation_id": "design",
+    "summary": "Document the signal path, native design and verified cloud upload",
+    "phase": "checkpoint",
+    "next": "Implement widget plans and Notes",
+    "task_ids": [
+      "thoh",
+      "yxwn"
+    ],
+    "evidence": null,
+    "expected": null
+  },
+  "receipt": {
+    "sequence": 1,
+    "operation_id": "design",
+    "state": "committed",
+    "created_at": "2026-12-17T21:02:21.296034Z",
+    "changed_paths": [
+      "tasks.md",
+      "changelog.md"
+    ],
+    "before": {
+      "changelog.md": "bc2ed3368fb42181320338ea35261631d58b2338d38cb11934d7412bd2418202",
+      "tasks.md": "81496abc015e30db63294320eb92d7ac19badb72c26e08861584268f54da83da"
+    },
+    "after": {
+      "changelog.md": "92d4fa07a2faf6d3768e4568edbd3594cd05a8416230dde46c45c48f97d72e40",
+      "tasks.md": "52e23fb49073aec17f6fc91167b6209f17d56ba5991bf305c7c4ac2ff3cb7300"
+    }
+  },
+  "changes": [
+    {
+      "path": "tasks.md",
+      "before": "81496abc015e30db63294320eb92d7ac19badb72c26e08861584268f54da83da",
+      "after": "IyBUYXNrcwoKIyMgVE9ETwotIFt4XSBUcmFjZSBEZXNrdG9wIE5vdGVzLCBwcm9iZSB0aGUgbmF0aXZlIGJvdW5kYXJ5IGFuZCB3cml0ZSB0aGUgaW50ZXJuIGd1aWRlIDwhLS0gdDp0aG9oIC0tPgotIFt4XSBWYWxpZGF0ZSB0aGUgdGlja2V0IGFuZCBkZWxpdmVyIHRoZSBndWlkZSB0byByZU1hcmthYmxlIDwhLS0gdDp5eHduIC0tPgotIFsgXSBFeHRlbmQgdGhlIG1hbmlmZXN0IGFuZCBzaWduYWwgZ3JhbW1hciB3aXRoIGEgTm90ZXMgZXhhbXBsZSBhbmQgcGFyaXR5IHRlc3RzIDwhLS0gdDpnNW0yIC0tPgotIFsgXSBQdWJsaXNoIGFwcHJvdmVkIHNjZW5lIGRhdGEgYW5kIGhhbmRsZSBjb2xkIGFuZCB3YXJtIHdpZGdldCBsaW5rcyA8IS0tIHQ6NW1zbiAtLT4KLSBbIF0gQnVpbGQgdGhlIFN3aWZ0VUkgZXh0ZW5zaW9uLCBBcHAgR3JvdXAgYnJpZGdlIGFuZCBtYWNPUyBwYWNrYWdpbmcgPCEtLSB0OjBlYWYgLS0+Ci0gWyBdIFJ1biBpbnRlZ3JhdGlvbiBjaGVja3MsIGRvY3VtZW50IHJlbGVhc2UgZ2F0ZXMgYW5kIHB1Ymxpc2ggdGhlIHByb2plY3QgcmVwb3J0IGFuZCBQUnMgPCEtLSB0OngyaWMgLS0+Ci0gWyBdIFZlcmlmeSBnYWxsZXJ5IHBsYWNlbWVudCwgdXBkYXRlcyBhbmQgcmVtb3ZhbCBvbiBhIHNpZ25lZCBtYWNPUyBpbnN0YWxsIDwhLS0gdDp6YXBwIC0tPgo="
+    },
+    {
+      "path": "changelog.md",
+      "before": "bc2ed3368fb42181320338ea35261631d58b2338d38cb11934d7412bd2418202",
+      "after": "IyBDaGFuZ2Vsb2cKCiMjIDIwMjYtMTItMTcKCi0gSW5pdGlhbCB3b3Jrc3BhY2UgY3JlYXRlZAoKIyMgMjAyNi0xMi0xNwoKRG9jdW1lbnQgdGhlIHNpZ25hbCBwYXRoLCBuYXRpdmUgZGVzaWduIGFuZCB2ZXJpZmllZCBjbG91ZCB1cGxvYWQKCk9wZXJhdGlvbjogYGRlc2lnbmAK"
+    }
+  ]
+}
