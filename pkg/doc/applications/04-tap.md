@@ -225,3 +225,6 @@ calls the tool directly.
 node --test apps/tap/test/                                   # the DSL, handlers, every example board on demo data
 GOWORK=off go test -tags sqlite_fts5 -run TestTap ./pkg/host/
 ```
+
+The agent was tuned with persona runs over five versions; what they taught
+is in `slop help agent-api-playbook` and `slop help agent-persona-testing`.

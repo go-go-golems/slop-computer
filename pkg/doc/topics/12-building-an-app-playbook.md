@@ -199,7 +199,9 @@ model's words from the asker's.
   shown as a reason, not a crash.
 - **Answered by:** `capability-agent` (session rules, `limits()`, testing
   with `--llm fake`), `capability-sample`, `actors` ("sample from an actor"),
-  `llm-access`.
+  `llm-access`. An agent that acts on the app through tools:
+  `agent-api-playbook` (its workspace, results, errors and prompt) and
+  `agent-persona-testing` (measuring it before people use it).
 - **Pitfall:** the fake engine answers in one piece, so it never exercises
   intermediate streaming; test the streaming path with a fake `onText` in
   node, and try a real model on a staging server.
@@ -352,3 +354,5 @@ real browsers. Then go through "Before calling it production" in
 - `slop help llm-access` — who may call the model, and budgets
 - `slop help deploying-apps` — push, stores, mounts, policy, deploy scripts
 - `slop help chat` — the app this playbook was derived from
+- `slop help agent-api-playbook` — an agent's `run_js` tool: workspace, results, errors, prompt
+- `slop help agent-persona-testing` — measuring an agent with persona runs
