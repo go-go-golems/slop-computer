@@ -1,0 +1,591 @@
+/* Tap core: shared by the page (window.TapCore), the actor (require('./verbs/lib/core.js')),
+   the command-line verbs and the node tests. No DOM, no slop capabilities.
+
+   - durations, names, the YAML printer the agent reads
+   - symbolic expressions: a Proxy row whose property reads build SQL (⚙ build time)
+   - queries: immutable builders over events / derived rows, compiled to SQL + args
+   - handlers: compile a handler spec (lambdas as source) and run it over events (▶) */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.TapCore = factory();
+})(this, function () {
+  'use strict';
+
+  /* ---------- small utilities ---------- */
+  const DUR = { ms: 1, s: 1000, m: 60000, h: 3600000, d: 86400000 };
+  function dur(v, who) {
+    if (typeof v === 'number' && isFinite(v) && v >= 0) return v;
+    const m = /^\s*(\d+(?:\.\d+)?)\s*(ms|s|m|h|d)\s*$/.exec(String(v));
+    if (!m) throw new TypeError((who || 'duration') + '(' + JSON.stringify(v) + '): a duration is a number of ms or "500ms", "1s", "5m", "2h"');
+    return Math.round(Number(m[1]) * DUR[m[2]]);
+  }
+  function lev(a, b) {
+    const d = []; for (let i = 0; i <= a.length; i++) d[i] = [i];
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  }
+  function nearest(name, list) {
+    let best = null; for (const n of list) { const s = lev(String(name), n); if (!best || s < best[0]) best = [s, n]; }
+    return best && best[0] <= Math.max(2, Math.floor(String(name).length / 3)) ? best[1] : null;
+  }
+  const NAME = /^[a-z][a-z0-9_-]{0,63}$/;
+  const TYPE = /^[A-Za-z][A-Za-z0-9_.:-]{0,95}$/;
+  function globRe(g) { return new RegExp('^' + String(g).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$'); }
+  function typeMatcher(on) {
+    const list = (Array.isArray(on) ? on : [on]).map(String);
+    const res = list.map(globRe);
+    return (t) => res.some((r) => r.test(t));
+  }
+
+  /* ---------- YAML (what the agent and the CLI read) ---------- */
+  function yaml(v, depth, seen) {
+    depth = depth || 0; seen = seen || new Set();
+    const ind = '  '.repeat(depth);
+    const scalar = (x) => {
+      if (x === null || x === undefined) return 'null';
+      if (typeof x === 'number') return isFinite(x) ? String(Math.round(x * 1e4) / 1e4) : String(x);
+      if (typeof x === 'boolean') return String(x);
+      if (typeof x === 'function') return 'λ';
+      if (typeof x === 'string') {
+        if (x.indexOf('\n') >= 0) return '|\n' + x.split('\n').map((l) => ind + '  ' + l).join('\n');
+        return /^[\w .,:/()+\-·×→%'@#<>=µ]{0,160}$/.test(x) && x.trim() === x && x !== '' && !/^(true|false|null|-?\d)/.test(x) ? x : JSON.stringify(x);
+      }
+      return null;
+    };
+    const s = scalar(v); if (s !== null) return s;
+    if (v && v._isQuery) return yaml(v.describe(), depth, seen);
+    if (v && typeof v.toYAMLValue === 'function') return yaml(v.toYAMLValue(), depth, seen);
+    if (seen.has(v)) return '[circular]';
+    if (depth > 6) return Array.isArray(v) ? '[' + v.length + ' items]' : '{…}';
+    seen.add(v);
+    if (Array.isArray(v)) {
+      if (!v.length) return '[]';
+      if (v.every((x) => x === null || typeof x !== 'object')) return '[' + v.slice(0, 80).map((x) => scalar(x)).join(', ') + (v.length > 80 ? ', … ' + (v.length - 80) + ' more' : '') + ']';
+      const items = v.slice(0, 60).map((x) => ind + '- ' + yaml(x, depth + 1, seen).replace(/^\n/, '').replace(/^\s+/, ''));
+      if (v.length > 60) items.push(ind + '# … ' + (v.length - 60) + ' more');
+      return '\n' + items.join('\n');
+    }
+    const keys = Object.keys(v).filter((k) => k[0] !== '_');
+    if (!keys.length) return '{}';
+    const lines = keys.slice(0, 80).map((k) => {
+      const y = yaml(v[k], depth + 1, seen);
+      return y.charAt(0) === '\n' ? ind + k + ':' + y : ind + k + ': ' + y;
+    });
+    if (keys.length > 80) lines.push(ind + '# … ' + (keys.length - 80) + ' more keys');
+    return (depth ? '\n' : '') + lines.join('\n');
+  }
+
+  /* ---------- symbolic expressions (⚙ build time) ---------- */
+  // An expression is a plain node: {k: 'col'|'path'|'lit'|'param'|'op'|'fn'|'agg'|'bool'|'not'|'when'|'runStart', …}.
+  // E(node) wraps it in a Proxy: properties extend a JSON path, methods build bigger nodes.
+  const IS_EXPR = typeof Symbol === 'function' ? Symbol('tapExpr') : '__tapExpr';
+  const AGGS = ['count', 'countDistinct', 'avg', 'sum', 'min', 'max', 'p', 'last', 'first'];
+  const BINOPS = { gt: '>', gte: '>=', lt: '<', lte: '<=', eq: '=', ne: '!=', like: 'LIKE', glob: 'GLOB', add: '+', sub: '-', mul: '*', div: '/', mod: '%' };
+  const FNS = { round: 'round', lower: 'lower', upper: 'upper', abs: 'abs', length: 'length', num: 'num', int: 'int', str: 'str', coalesce: 'coalesce' };
+  const NUMBER_METHODS = ['toFixed', 'toPrecision', 'toLocaleString', 'toExponential'];
+  const STRING_METHODS = ['slice', 'substring', 'toLowerCase', 'toUpperCase', 'trim', 'split', 'startsWith', 'endsWith', 'includes', 'indexOf', 'replace', 'padStart', 'charAt'];
+
+  function lit(v) { return isExpr(v) ? v[IS_EXPR] : v && v._isParam ? { k: 'param', name: v.name } : { k: 'lit', v: v }; }
+  function isExpr(v) { return !!(v && (typeof v === 'object' || typeof v === 'function') && v[IS_EXPR]); }
+  function nodeOf(v) { return isExpr(v) ? v[IS_EXPR] : lit(v); }
+  function describeNode(n) {
+    if (!n) return '?';
+    switch (n.k) {
+      case 'col': return 'e.' + n.name;
+      case 'path': return (n.base === 'data' ? 'e.data' : 'e') + n.path.map((p) => typeof p === 'number' ? '[' + p + ']' : '.' + p).join('');
+      case 'param': return 'p.' + n.name;
+      default: return 'this expression';
+    }
+  }
+
+  function E(node, ctx) {
+    const target = function () {};
+    return new Proxy(target, {
+      get(_, name) {
+        if (name === IS_EXPR) return node;
+        if (name === 'then' || name === 'constructor' || name === 'toJSON' || name === 'asymmetricMatch' || name === 'nodeType' || name === '$$typeof') return name === 'toJSON' ? () => node : undefined;
+        if (typeof name === 'symbol') {
+          if (name === Symbol.toPrimitive) return () => { throw comparisonError(node); };
+          return undefined;
+        }
+        if (name === 'valueOf' || name === 'toString') return () => { throw comparisonError(node); };
+        if (NUMBER_METHODS.indexOf(name) >= 0) throw new TypeError(name + ' is a number method; ' + describeNode(node) + ' is a column here (⚙ build time). Format on the panel with .format(v => v.' + name + '(…)) (▶), or round in SQL with .round(n).');
+        if (STRING_METHODS.indexOf(name) >= 0 && node.k !== 'lit') throw new TypeError(name + ' is a string method; ' + describeNode(node) + ' is a column here (⚙ build time). Use .like(\'abc%\') or .lower() in SQL, or .map(r => …) on the rows (▶).');
+        if (BINOPS[name]) return (b) => E({ k: 'op', op: BINOPS[name], a: node, b: nodeOf(b) }, ctx);
+        if (FNS[name]) return function () { return E({ k: 'fn', fn: FNS[name], args: [node].concat(Array.prototype.slice.call(arguments).map(nodeOf)) }, ctx); };
+        if (name === 'in') return (list) => E({ k: 'in', a: node, list: list && list._isParam ? { k: 'param', name: list.name } : isExpr(list) ? nodeOf(list) : (Array.isArray(list) ? list : [list]).map(nodeOf) }, ctx);
+        if (name === 'between') return (lo, hi) => E({ k: 'between', a: node, lo: nodeOf(lo), hi: nodeOf(hi) }, ctx);
+        if (name === 'isNull') return () => E({ k: 'isNull', a: node }, ctx);
+        if (name === 'notNull') return () => E({ k: 'not', a: { k: 'isNull', a: node } }, ctx);
+        if (name === 'and' || name === 'or') return function () { return E({ k: 'bool', op: name.toUpperCase(), args: [node].concat(Array.prototype.slice.call(arguments).map(nodeOf)) }, ctx); };
+        if (name === 'not') return () => E({ k: 'not', a: node }, ctx);
+        if (name === 'p') return (pct) => { if (!(pct > 0 && pct <= 100)) throw new TypeError('p(n): a percentile between 1 and 100; got ' + JSON.stringify(pct)); return E({ k: 'agg', fn: 'p', pct: Number(pct), a: node }, ctx); };
+        if (AGGS.indexOf(name) >= 0) return () => E({ k: 'agg', fn: name, a: node }, ctx);
+        if (name === 'at' || name === '$') return (key) => E(extend(node, key, ctx), ctx);
+        // a property: one more step into the JSON
+        return E(extend(node, name, ctx), ctx);
+      },
+      apply() { throw new TypeError(describeNode(node) + ' is not a function: a column has methods like .gt(…), .eq(…), .avg(), .p(95).'); },
+      set() { throw new TypeError('expressions are immutable'); },
+    });
+  }
+  function extend(node, key, ctx) {
+    const k = /^\d+$/.test(String(key)) ? Number(key) : String(key);
+    if (node.k === 'path') return { k: 'path', base: node.base, path: node.path.concat([k]) };
+    if (node.k === 'col' && node.name === 'data') return { k: 'path', base: 'data', path: [k] };
+    throw new TypeError(describeNode(node) + ' has no field "' + key + '"' + (ctx && ctx.source === 'events' ? '; JSON fields are under e.data (e.data.' + key + ').' : '.'));
+  }
+  function comparisonError(node) {
+    return new TypeError(describeNode(node) + ' is a column while the query is built (⚙), not a value. Compare with a method: ' + describeNode(node) + '.gt(100), .eq(…), .in([…]). For JavaScript on real rows, use .filter(r => …) after .select(…) (▶).');
+  }
+
+  const EVENT_COLS = ['seq', 'ts', 'run', 'source', 'type', 'data'];
+  const DERIVED_COLS = ['view', 'key', 'seq', 'ts', 'run', 'data'];
+  // the symbolic row a query lambda receives
+  function row(source) {
+    const ctx = { source };
+    const cols = source === 'events' ? EVENT_COLS : DERIVED_COLS;
+    return new Proxy({}, {
+      get(_, name) {
+        if (typeof name === 'symbol') { if (name === Symbol.toPrimitive) return () => { throw new TypeError('a row is not a value while the query is built (⚙); read a column: e.data.lat_us'); }; return undefined; }
+        if (name === 'then' || name === 'toJSON') return undefined;
+        if (cols.indexOf(name) >= 0) return E({ k: 'col', name }, ctx);
+        if (source === 'derived') return E({ k: 'path', base: 'data', path: [String(name)] }, ctx);
+        const near = nearest(name, cols);
+        throw new TypeError('events have ' + cols.join(', ') + '; "' + name + '" is not one of them.' + (near ? ' Did you mean e.' + near + '?' : ' JSON fields are under e.data: e.data.' + name + '.'));
+      },
+    });
+  }
+  // the symbolic params a query lambda receives as its second argument
+  function paramsProxy(known) {
+    return new Proxy({}, {
+      get(_, name) {
+        if (typeof name === 'symbol' || name === 'then' || name === 'toJSON') return undefined;
+        if (known && known.indexOf(name) < 0) {
+          const near = nearest(name, known);
+          throw new TypeError('this board has no param "' + name + '".' + (near ? ' Did you mean p.' + near + '?' : ' Params: ' + (known.join(', ') || 'none') + '.'));
+        }
+        return E({ k: 'param', name: String(name) }, {});
+      },
+    });
+  }
+  const x = {
+    count: () => E({ k: 'agg', fn: 'count' }, {}),
+    countDistinct: (e) => E({ k: 'agg', fn: 'countDistinct', a: nodeOf(e) }, {}),
+    lit: (v) => E({ k: 'lit', v }, {}),
+    and: function () { return E({ k: 'bool', op: 'AND', args: Array.prototype.slice.call(arguments).map(nodeOf) }, {}); },
+    or: function () { return E({ k: 'bool', op: 'OR', args: Array.prototype.slice.call(arguments).map(nodeOf) }, {}); },
+    not: (a) => E({ k: 'not', a: nodeOf(a) }, {}),
+    when: (c, a, b) => E({ k: 'when', c: nodeOf(c), a: nodeOf(a), b: b === undefined ? { k: 'lit', v: 1 } : nodeOf(b) }, {}),
+    runStart: (r) => E({ k: 'runStart', run: nodeOf(r) }, {}),
+    now: () => E({ k: 'now' }, {}),
+  };
+
+  function hasAgg(n) {
+    if (!n || typeof n !== 'object') return false;
+    if (n.k === 'agg') return true;
+    return ['a', 'b', 'c', 'lo', 'hi', 'run'].some((k) => hasAgg(n[k])) || (n.args || []).some(hasAgg) || (Array.isArray(n.list) && n.list.some(hasAgg));
+  }
+  function paramsIn(n, out) {
+    out = out || [];
+    if (!n || typeof n !== 'object') return out;
+    if (n.k === 'param' && out.indexOf(n.name) < 0) out.push(n.name);
+    ['a', 'b', 'c', 'lo', 'hi', 'run', 'list'].forEach((k) => { if (n[k] && typeof n[k] === 'object') paramsIn(n[k], out); });
+    (n.args || []).forEach((a) => paramsIn(a, out));
+    if (Array.isArray(n.list)) n.list.forEach((a) => paramsIn(a, out));
+    return out;
+  }
+
+  /* ---------- SQL generation ---------- */
+  function jsonPath(path) {
+    return '$' + path.map((p) => typeof p === 'number' ? '[' + p + ']' : /^[A-Za-z_][A-Za-z0-9_]*$/.test(p) ? '.' + p : '."' + p.replace(/"/g, '') + '"').join('');
+  }
+  const q1 = (s) => "'" + String(s).replace(/'/g, "''") + "'";
+  function paramValue(name, cx) {
+    if (!cx.params || !(name in cx.params)) throw new TypeError('param "' + name + '" has no value; declare it on the board with .params(param.…(\'' + name + '\', …))');
+    return cx.params[name];
+  }
+  function sqlOf(n, cx) {
+    switch (n.k) {
+      case 'col': return n.name;
+      case 'path': return 'json_extract(' + n.base + ', ' + q1(jsonPath(n.path)) + ')';
+      case 'lit': {
+        let v = n.v; if (typeof v === 'boolean') v = v ? 1 : 0;
+        if (v === null || v === undefined) return 'NULL';
+        if (typeof v === 'object') v = JSON.stringify(v);
+        cx.args.push(v); return '?';
+      }
+      case 'param': {
+        let v = paramValue(n.name, cx); if (typeof v === 'boolean') v = v ? 1 : 0;
+        if (v === null || v === undefined) return 'NULL';
+        cx.args.push(v); return '?';
+      }
+      case 'op': return '(' + sqlOf(n.a, cx) + ' ' + n.op + ' ' + sqlOf(n.b, cx) + ')';
+      case 'in': {
+        let list = n.list;
+        if (list && list.k === 'param') list = [].concat(paramValue(list.name, cx)).map((v) => ({ k: 'lit', v }));
+        if (!list.length) return '0';
+        return '(' + sqlOf(n.a, cx) + ' IN (' + list.map((l) => sqlOf(l, cx)).join(', ') + '))';
+      }
+      case 'between': return '(' + sqlOf(n.a, cx) + ' BETWEEN ' + sqlOf(n.lo, cx) + ' AND ' + sqlOf(n.hi, cx) + ')';
+      case 'isNull': return '(' + sqlOf(n.a, cx) + ' IS NULL)';
+      case 'not': return '(NOT ' + sqlOf(n.a, cx) + ')';
+      case 'bool': return '(' + n.args.map((a) => sqlOf(a, cx)).join(' ' + n.op + ' ') + ')';
+      case 'when': return '(CASE WHEN ' + sqlOf(n.c, cx) + ' THEN ' + sqlOf(n.a, cx) + ' ELSE ' + sqlOf(n.b, cx) + ' END)';
+      case 'fn': {
+        const a = n.args.map((x) => sqlOf(x, cx));
+        if (n.fn === 'num') return 'CAST(' + a[0] + ' AS REAL)';
+        if (n.fn === 'int') return 'CAST(' + a[0] + ' AS INTEGER)';
+        if (n.fn === 'str') return 'CAST(' + a[0] + ' AS TEXT)';
+        return n.fn + '(' + a.join(', ') + ')';
+      }
+      case 'runStart': return '(SELECT min(ts) FROM events WHERE run = ' + sqlOf(n.run, cx) + ')';
+      case 'now': cx.args.push(cx.now || Date.now()); return '?';
+      case 'agg': throw new TypeError('an aggregate (' + n.fn + ') belongs in .agg({…}), not in .where or .select');
+      default: throw new TypeError('unknown expression ' + JSON.stringify(n.k));
+    }
+  }
+
+  /* ---------- queries ---------- */
+  const QUERY_METHODS = ['run', 'since', 'until', 'where', 'select', 'bucket', 'groupBy', 'agg', 'order', 'latest', 'limit', 'count', 'map', 'filter', 'id', 'doc', 'toSQL', 'explain', 'reads', 'describe', 'spec', 'version', 'rows'];
+  function Q(spec) {
+    const s = Object.freeze(Object.assign({ where: [], post: [], docs: [] }, spec));
+    const next = (patch) => Q(Object.assign({}, s, patch));
+    const known = () => s.knownParams || null;
+    const lam = (fn, what) => {
+      if (typeof fn !== 'function') throw new TypeError('query.' + what + '(fn): pass a lambda of the row, e => …; got ' + typeof fn);
+      return fn(row(s.source), paramsProxy(known()));
+    };
+    const api = {
+      _isQuery: true,
+      get _spec() { return s; },
+      run: (r) => next({ run: r && r._isParam ? { param: r.name } : r === undefined || r === null || r === '' ? null : { value: String(r) } }),
+      since: (d) => next({ since: d && d._isParam ? { param: d.name } : { ms: dur(d, 'since') } }),
+      until: (d) => next({ until: d && d._isParam ? { param: d.name } : { ms: dur(d, 'until') } }),
+      where: (fn) => {
+        const r = nodeOf(lam(fn, 'where'));
+        if (hasAgg(r)) throw new TypeError('where(…) filters rows; an aggregate like .avg() or .p(95) belongs in .agg({…})');
+        return next({ where: s.where.concat([r]) });
+      },
+      select: (fn) => {
+        const r = lam(fn, 'select');
+        const cols = isExpr(r) ? { v: nodeOf(r) } : mapObj(r, (v, k) => { if (!isExpr(v) && (v === null || typeof v === 'object' || typeof v === 'function')) throw new TypeError('select: "' + k + '" must be a column expression like e.data.' + k); return nodeOf(v); });
+        return next({ select: cols });
+      },
+      bucket: (d, o) => next({ bucket: { ms: dur(d, 'bucket'), by: o && o.by ? nodeOf(lam(o.by, 'bucket by')) : null } }),
+      groupBy: (fn) => {
+        const r = lam(fn, 'groupBy');
+        if (isExpr(r)) throw new TypeError('groupBy(e => ({ name: e.data.x })): return an object of named columns');
+        return next({ groupBy: mapObj(r, nodeOf) });
+      },
+      agg: (o) => {
+        if (!o || typeof o !== 'object') throw new TypeError('agg({ name: x.count(), p95: e => e.data.v.p(95) })');
+        const aggs = mapObj(o, (v, k) => {
+          const n = nodeOf(typeof v === 'function' && !isExpr(v) ? v(row(s.source), paramsProxy(known())) : v);
+          if (!hasAgg(n)) throw new TypeError('agg: "' + k + '" must be an aggregate: x.count(), e => e.data.' + k + '.avg(), .p(95), .max() …');
+          return n;
+        });
+        return next({ agg: aggs });
+      },
+      order: (f, dir) => next({ order: { by: typeof f === 'string' ? { k: 'out', name: f } : nodeOf(lam(f, 'order')), dir: String(dir || 'asc').toLowerCase() === 'desc' ? 'DESC' : 'ASC' } }),
+      latest: (n) => next({ latest: Math.max(1, Math.min(10000, Number(n) || 1)) }),
+      limit: (n) => next({ limit: Math.max(1, Math.min(10000, Number(n) || 1)) }),
+      count: () => next({ count: true }),
+      map: (fn) => { if (typeof fn !== 'function') throw new TypeError('map(r => …) takes a function of each row (▶ runtime)'); return next({ post: s.post.concat([{ op: 'map', fn }]) }); },
+      filter: (fn) => { if (typeof fn !== 'function') throw new TypeError('filter(r => …) takes a predicate of each row (▶ runtime)'); return next({ post: s.post.concat([{ op: 'filter', fn }]) }); },
+      id: (name) => next({ id: String(name) }),
+      doc: (d) => next({ docs: s.docs.concat([d]) }),
+      version: (v) => next({ version: v }),
+      params: (names) => next({ knownParams: names }),
+      toSQL: (params, opts) => compile(s, params || {}, opts),
+      explain: (params, opts) => {
+        const c = compile(s, params || {}, opts);
+        return { sql: c.sql, args: c.args, reads: c.reads, params: c.params, post: s.post.map((p) => p.op), percentiles: c.window ? 'nearest rank, in SQL (window functions)' : undefined };
+      },
+      reads: () => reads(s),
+      describe: () => ({ query: s.source === 'events' ? 'events(' + (s.types ? s.types.join(',') : '*') + ')' : 'derived(' + s.view + ')', id: s.id, run: s.run, since: s.since, count: s.count || undefined, latest: s.latest, limit: s.limit, select: s.select ? Object.keys(s.select) : undefined, agg: s.agg ? Object.keys(s.agg) : undefined, groupBy: s.groupBy ? Object.keys(s.groupBy) : undefined, bucket: s.bucket ? s.bucket.ms + 'ms' : undefined, post: s.post.length ? s.post.map((p) => p.op) : undefined }),
+      spec: () => s,
+    };
+    return new Proxy(api, {
+      get(t, name) {
+        if (typeof name === 'symbol' || name in t) return t[name];
+        if (name === 'then' || name === 'toJSON' || name === 'constructor' || name === 'asymmetricMatch' || name === 'nodeType' || name === '$$typeof' || name === 'inspect') return undefined;
+        const near = nearest(name, QUERY_METHODS);
+        throw new TypeError('query has no method "' + name + '".' + (near ? ' Did you mean "' + near + '"?' : ' Methods: ' + QUERY_METHODS.join(', ') + '.'));
+      },
+      set() { throw new TypeError('queries are immutable; every call returns a new one. Use q = q.since(…).'); },
+    });
+  }
+  function mapObj(o, f) { const r = {}; Object.keys(o).forEach((k) => { r[k] = f(o[k], k); }); return r; }
+  function events(types) {
+    let t = null;
+    if (types !== undefined && types !== null && types !== '*') {
+      t = (Array.isArray(types) ? types : [types]).map(String);
+      t.forEach((x) => { if (!/^[A-Za-z0-9_.:*?-]+$/.test(x)) throw new TypeError('events(' + JSON.stringify(x) + '): a type is a name like "mm.fault", or a glob like "mm.*"'); });
+    }
+    return Q({ source: 'events', types: t });
+  }
+  function derived(view) {
+    if (!/^[a-z][a-z0-9_.@-]{0,80}$/.test(String(view))) throw new TypeError('derived(' + JSON.stringify(view) + '): a view is a handler name like "faults-by-cpu"');
+    return Q({ source: 'derived', view: String(view) });
+  }
+  function reads(s) {
+    if (s.source === 'events') return { types: s.types || ['*'], views: [] };
+    return { types: [], views: [s.view.split('@')[0]] };
+  }
+  function srcFilter(s, cx) {
+    const w = [];
+    if (s.source === 'events') {
+      if (s.types) {
+        const exact = s.types.filter((t) => !/[*?]/.test(t)), globs = s.types.filter((t) => /[*?]/.test(t));
+        const parts = [];
+        if (exact.length) { parts.push('type IN (' + exact.map(() => '?').join(', ') + ')'); exact.forEach((t) => cx.args.push(t)); }
+        globs.forEach((g) => { parts.push('type GLOB ?'); cx.args.push(g); });
+        w.push(parts.length > 1 ? '(' + parts.join(' OR ') + ')' : parts[0]);
+      }
+    } else { w.push('view = ?'); cx.args.push(s.view); }
+    return w;
+  }
+  function runValue(s, cx) {
+    if (!s.run) return null;
+    const v = s.run.param ? paramValue(s.run.param, cx) : s.run.value;
+    return v === null || v === undefined || v === '' || v === '*' ? null : String(v);
+  }
+  function windowMs(w, cx) { return w.param ? dur(paramValue(w.param, cx), 'since') : w.ms; }
+  function qi(n) { return '"' + String(n).replace(/"/g, '') + '"'; }
+  // ' WHERE …' for the source, run, window and the query's own conditions; args into cx
+  function whereClause(s, cx, run, table) {
+    const where = srcFilter(s, cx);
+    if (run !== null) { where.push('run = ?'); cx.args.push(run); }
+    if (s.since || s.until) {
+      // relative to the newest row in scope, so a finished run still shows its last window
+      const acx = { args: [], params: cx.params };
+      const aw = srcFilter(s, acx); if (run !== null) { aw.push('run = ?'); acx.args.push(run); }
+      const anchor = '(SELECT max(ts) FROM ' + table + (aw.length ? ' WHERE ' + aw.join(' AND ') : '') + ')';
+      if (s.since) { where.push('ts >= ' + anchor + ' - ?'); cx.args.push.apply(cx.args, acx.args); cx.args.push(windowMs(s.since, cx)); }
+      if (s.until) { where.push('ts <= ' + anchor + ' - ?'); cx.args.push.apply(cx.args, acx.args); cx.args.push(windowMs(s.until, cx)); }
+    }
+    s.where.forEach((n) => where.push(sqlOf(n, cx)));
+    return where.length ? ' WHERE ' + where.join(' AND ') : '';
+  }
+  // compile(spec, params) → {sql, args, reads, params, window}. Each clause collects its own
+  // args, and they are joined in the order the clauses appear in the SQL text.
+  function compile(s, params, opts) {
+    const P = params || {}, now = opts && opts.now;
+    const mk = () => ({ args: [], params: P, now });
+    const table = s.source === 'events' ? 'events' : 'derived';
+    const run = runValue(s, mk());
+    const wh = mk(), W = whereClause(s, wh, run, table);
+    const used = []; s.where.forEach((n) => paramsIn(n, used));
+    if (s.run && s.run.param) used.push(s.run.param);
+    if (s.since && s.since.param) used.push(s.since.param);
+    let sql, args, window = false;
+    if (s.count) {
+      sql = 'SELECT count(*) AS v FROM ' + table + W; args = wh.args;
+    } else if (s.agg || s.bucket || s.groupBy) {
+      const sel = mk(), groups = [];
+      if (s.bucket) {
+        const by = s.bucket.by ? sqlOf(s.bucket.by, sel) : 'ts';
+        groups.push(['t', '((' + by + ') / ' + s.bucket.ms + ') * ' + s.bucket.ms]);
+        if (s.bucket.by) paramsIn(s.bucket.by, used);
+      }
+      if (s.groupBy) Object.keys(s.groupBy).forEach((k) => { groups.push([k, sqlOf(s.groupBy[k], sel)]); paramsIn(s.groupBy[k], used); });
+      const aggs = s.agg || { n: { k: 'agg', fn: 'count' } };
+      const keys = Object.keys(aggs);
+      keys.forEach((k) => paramsIn(aggs[k], used));
+      window = keys.some((k) => aggs[k].fn === 'p' || aggs[k].fn === 'last' || aggs[k].fn === 'first');
+      const gnames = groups.map((g) => qi(g[0]));
+      const order = s.order ? ' ORDER BY ' + (s.order.by.k === 'out' ? qi(s.order.by.name) : '1') + ' ' + s.order.dir : (groups.length ? ' ORDER BY ' + gnames.join(', ') : '');
+      const lim = s.limit ? ' LIMIT ' + s.limit : '';
+      if (!window) {
+        const cols = groups.map((g) => g[1] + ' AS ' + qi(g[0])).concat(keys.map((k) => aggSql(aggs[k], sel) + ' AS ' + qi(k)));
+        sql = 'SELECT ' + cols.join(', ') + ' FROM ' + table + W + (groups.length ? ' GROUP BY ' + gnames.join(', ') : '') + order + lim;
+        args = sel.args.concat(wh.args);
+      } else {
+        // percentiles (nearest rank) and first/last with window functions:
+        // b: group columns + one value column per aggregate; r: ranks; then GROUP BY
+        const vcols = [];
+        keys.forEach((k, j) => {
+          const n = aggs[k];
+          if (n.k !== 'agg') throw new TypeError('agg "' + k + '": with percentiles, each value is one aggregate (no arithmetic between them)');
+          if (n.a) vcols.push(sqlOf(n.a, sel) + ' AS v' + j);
+        });
+        const gi = groups.map((g, i) => 'g' + i);
+        const part = gi.length ? 'PARTITION BY ' + gi.join(', ') + ' ' : '';
+        const ranks = [];
+        keys.forEach((k, j) => {
+          const n = aggs[k];
+          if (n.fn === 'p') ranks.push('row_number() OVER (' + part + 'ORDER BY v' + j + ') AS rn' + j, 'count(v' + j + ') OVER (' + part.trim() + ') AS n' + j);
+          if (n.fn === 'last') ranks.push('row_number() OVER (' + part + 'ORDER BY seq DESC) AS rl' + j);
+          if (n.fn === 'first') ranks.push('row_number() OVER (' + part + 'ORDER BY seq ASC) AS rf' + j);
+        });
+        const finals = keys.map((k, j) => {
+          const n = aggs[k];
+          let e;
+          switch (n.fn) {
+            case 'p': e = 'min(CASE WHEN v' + j + ' IS NOT NULL AND rn' + j + ' * 100 >= ' + n.pct + ' * n' + j + ' THEN v' + j + ' END)'; break;
+            case 'last': e = 'max(CASE WHEN rl' + j + ' = 1 THEN v' + j + ' END)'; break;
+            case 'first': e = 'max(CASE WHEN rf' + j + ' = 1 THEN v' + j + ' END)'; break;
+            case 'count': e = n.a ? 'count(v' + j + ')' : 'count(*)'; break;
+            case 'countDistinct': e = 'count(DISTINCT v' + j + ')'; break;
+            default: e = n.fn + '(v' + j + ')';
+          }
+          return e + ' AS ' + qi(k);
+        });
+        const bcols = groups.map((g, i) => g[1] + ' AS g' + i).concat(vcols, ['seq']);
+        sql = 'WITH b AS (SELECT ' + bcols.join(', ') + ' FROM ' + table + W + '), ' +
+          'r AS (SELECT *' + (ranks.length ? ', ' + ranks.join(', ') : '') + ' FROM b) ' +
+          'SELECT ' + groups.map((g, i) => 'g' + i + ' AS ' + qi(g[0])).concat(finals).join(', ') + ' FROM r' +
+          (gi.length ? ' GROUP BY ' + gi.join(', ') : '') + order + lim;
+        args = sel.args.concat(wh.args);
+      }
+    } else {
+      const sel = mk(), ord = mk();
+      const cols = s.select ? Object.keys(s.select).map((k) => { paramsIn(s.select[k], used); return sqlOf(s.select[k], sel) + ' AS ' + qi(k); })
+        : (s.source === 'events' ? ['seq', 'ts', 'run', 'source', 'type', 'data'] : ['key', 'seq', 'ts', 'run', 'data']);
+      let tail;
+      if (s.latest) tail = ' ORDER BY seq DESC LIMIT ' + s.latest;
+      else {
+        tail = s.order ? ' ORDER BY ' + (s.order.by.k === 'out' ? qi(s.order.by.name) : sqlOf(s.order.by, ord)) + ' ' + s.order.dir : (s.source === 'events' ? ' ORDER BY seq' : '');
+        tail += ' LIMIT ' + (s.limit || 2000);
+      }
+      sql = 'SELECT ' + cols.join(', ') + ' FROM ' + table + W + tail;
+      args = sel.args.concat(wh.args, ord.args);
+    }
+    return { sql, args, reads: reads(s), params: used.filter((v, i) => used.indexOf(v) === i), window };
+  }
+  function aggSql(n, cx) {
+    if (n.k === 'op') return '(' + (n.a.k === 'agg' || n.a.k === 'op' ? aggSql(n.a, cx) : sqlOf(n.a, cx)) + ' ' + n.op + ' ' + (n.b.k === 'agg' || n.b.k === 'op' ? aggSql(n.b, cx) : sqlOf(n.b, cx)) + ')';
+    switch (n.fn) {
+      case 'count': return n.a ? 'count(' + sqlOf(n.a, cx) + ')' : 'count(*)';
+      case 'countDistinct': return 'count(DISTINCT ' + sqlOf(n.a, cx) + ')';
+      case 'avg': case 'sum': case 'min': case 'max': return n.fn + '(' + sqlOf(n.a, cx) + ')';
+      default: throw new TypeError('aggregate ' + n.fn + ' needs a window (p, first, last)');
+    }
+  }
+
+  // rows from the actor → the page's shape: data parsed, derived data flattened
+  function shapeRows(s, rows) {
+    return rows.map((r) => {
+      if (s.select || s.agg || s.bucket || s.groupBy || s.count) return r;
+      const o = Object.assign({}, r);
+      if (typeof o.data === 'string') { try { o.data = JSON.parse(o.data); } catch (e) { /* keep */ } }
+      if (s.source === 'derived' && o.data && typeof o.data === 'object') { const d = o.data; delete o.data; return Object.assign(d, o); }
+      return o;
+    });
+  }
+  function applyPost(s, rows, c) {
+    let out = rows;
+    for (const p of s.post) {
+      if (p.op === 'map') out = out.map((r, i) => p.fn(r, c, i));
+      else if (p.op === 'filter') out = out.filter((r, i) => p.fn(r, c, i));
+    }
+    return out;
+  }
+
+  /* ---------- handlers (▶ in the actor) ---------- */
+  // A spec is plain JSON with lambdas as source text:
+  // {name, kind: 'reduce'|'spans', on: [types], where?, key?, reduce?, init?, const?, version, retain?, doc?,
+  //  spans?: {start, end, by, fields, timeout}}
+  function compileFn(src, what, name) {
+    if (src === undefined || src === null) return null;
+    if (typeof src !== 'string') throw new TypeError(what + ' of handler ' + name + ' must be source text');
+    let f;
+    try { f = (new Function('"use strict"; return (' + src + ');'))(); }
+    catch (e) { throw new TypeError('handler ' + name + ': ' + what + ' does not parse: ' + e.message); }
+    if (typeof f !== 'function') throw new TypeError('handler ' + name + ': ' + what + ' must be a function, e => …');
+    return f;
+  }
+  function checkSpec(spec) {
+    if (!spec || typeof spec !== 'object') throw new TypeError('a handler spec is an object');
+    if (!NAME.test(String(spec.name || ''))) throw new TypeError('handler names are lowercase words with - or _ (faults-by-cpu); got ' + JSON.stringify(spec.name));
+    if (!spec.on || !(Array.isArray(spec.on) ? spec.on.length : spec.on)) throw new TypeError('handler ' + spec.name + ': .on(type) is required');
+    const kind = spec.kind || 'reduce';
+    if (kind === 'reduce' && !spec.reduce && !spec.row) throw new TypeError('handler ' + spec.name + ': .reduce((state, e, c) => …, init) is required');
+    if (kind === 'spans' && !(spec.spans && spec.spans.start && spec.spans.end)) throw new TypeError('handler ' + spec.name + ': spans need .start(type) and .end(type)');
+    return Object.assign({ kind, version: 1, const: {} }, spec, { on: [].concat(spec.on) });
+  }
+  function compileHandler(spec) {
+    spec = checkSpec(spec);
+    const fns = {
+      where: compileFn(spec.where, 'where', spec.name),
+      key: compileFn(spec.key, 'key', spec.name),
+      reduce: compileFn(spec.reduce, 'reduce', spec.name),
+      by: spec.spans ? compileFn(spec.spans.by, 'by', spec.name) : null,
+      fields: spec.spans ? compileFn(spec.spans.fields, 'fields', spec.name) : null,
+    };
+    return { spec, fns, match: typeMatcher(spec.on) };
+  }
+  // run a compiled handler over events (each {seq, ts, run, source, type, data}).
+  // io: {get(view, key) → state|undefined, put(view, key, data, ev), emit(type, data, ev), log(...)}
+  // view: the view this run writes (name, or name@version during a rebuild)
+  function runHandler(h, evs, io, view) {
+    const spec = h.spec, self = 'handler:' + spec.name;
+    let n = 0;
+    for (const e of evs) {
+      if (e.source === self || !h.match(e.type)) continue;
+      try { n += stepOne(e); } catch (err) { if (err && typeof err === 'object' && err.seq === undefined) { err.seq = e.seq; err.type = e.type; } throw err; }
+    }
+    return n;
+    function stepOne(e) {
+      const c = {
+        const: spec.const || {}, key: null, view,
+        emit: (type, data) => { if (!TYPE.test(String(type))) throw new TypeError('emit(type, data): a type like "alert.slow"'); io.emit(String(type), data === undefined ? {} : data, e, self); },
+        put: (part, key, data) => {
+          const v = part === spec.name || part === '' ? view : view.replace(/(@[^@]*)?$/, '') === spec.name && String(part).indexOf(spec.name + '.') === 0 ? String(part) + (view.indexOf('@') > 0 ? view.slice(view.indexOf('@')) : '') : null;
+          if (!v) throw new TypeError('put(view, …): handler ' + spec.name + ' may write the views ' + spec.name + ' and ' + spec.name + '.<part>; got ' + JSON.stringify(part));
+          io.put(v, String(key), data, e);
+        },
+        log: function () { io.log && io.log.apply(null, arguments); },
+      };
+      if (h.fns.where && !h.fns.where(e, c)) return 0;
+      if (spec.kind === 'spans') { spansStep(h, e, c, io, view); return 1; }
+      const key = h.fns.key ? h.fns.key(e, c) : '';
+      if (key === undefined || key === null) return 0;
+      c.key = String(key);
+      let st = io.get(view, c.key);
+      if (st === undefined || st === null) st = clone(spec.init === undefined ? null : spec.init);
+      const nx = h.fns.reduce(st, e, c);
+      if (nx === undefined) throw new TypeError('reduce returned undefined for key ' + c.key + '; return the new state (or null to delete it)');
+      io.put(view, c.key, nx, e);
+      return 1;
+    }
+  }
+  // spans: the state of a key is the open start event; a completed pair becomes a row
+  function spansStep(h, e, c, io, view) {
+    const sp = h.spec.spans, stateView = view.replace(/(@[^@]*)?$/, '.open$1');
+    const key = String(h.fns.by ? h.fns.by(e, c) : '');
+    c.key = key;
+    const open = io.get(stateView, key);
+    const isStart = globRe(sp.start).test(e.type), isEnd = globRe(sp.end).test(e.type);
+    if (isEnd && open && open.seq !== e.seq) {
+      const a = open, fields = h.fns.fields ? h.fns.fields(a, e, c) : {};
+      const t0 = fields.t0 !== undefined ? fields.t0 : a.ts, t1 = fields.t1 !== undefined ? fields.t1 : e.ts;
+      io.put(view, key + ':' + a.seq, Object.assign({ by: key, t0, t1, dur: t1 - t0, start: a.seq, end: e.seq }, fields), e);
+      io.put(stateView, key, null, e);
+    }
+    if (isStart) io.put(stateView, key, { seq: e.seq, ts: e.ts, run: e.run, type: e.type, data: e.data }, e);
+  }
+  function clone(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
+
+  // infer field shapes from sample data objects (for docs and autocomplete)
+  function inferFields(samples) {
+    const f = {};
+    for (const d of samples) {
+      if (!d || typeof d !== 'object') continue;
+      for (const k of Object.keys(d)) {
+        const v = d[k]; const t = v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v === 'number' ? (Number.isInteger(v) ? 'int' : 'number') : typeof v;
+        const e = f[k] || (f[k] = { type: t, n: 0, min: null, max: null, example: v });
+        e.n++;
+        if (e.type !== t) e.type = (e.type === 'int' || e.type === 'number') && (t === 'int' || t === 'number') ? 'number' : 'mixed';
+        if (typeof v === 'number') { e.min = e.min === null ? v : Math.min(e.min, v); e.max = e.max === null ? v : Math.max(e.max, v); }
+      }
+    }
+    Object.keys(f).forEach((k) => { if (f[k].min === null) { delete f[k].min; delete f[k].max; } if (typeof f[k].example === 'object') f[k].example = JSON.stringify(f[k].example).slice(0, 60); });
+    return f;
+  }
+
+  return { dur, nearest, lev, yaml, typeMatcher, globRe, E, row, paramsProxy, x, events, derived, Q, compile, shapeRows, applyPost, isExpr, nodeOf, compileHandler, checkSpec, runHandler, inferFields, NAME, TYPE };
+});

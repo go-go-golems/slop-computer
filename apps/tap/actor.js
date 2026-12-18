@@ -1,0 +1,391 @@
+// Tap's actor: the event log, read-only queries, event types and runs, and handlers.
+//
+// - push/batch (and POST /api/events) append to `events` and emit a room tick
+// - query runs SQL the page (or a verb) compiled, read-only (SELECT/WITH, rolled back)
+// - handlers: a reactor on table:events runs the live ones after each ingest commit;
+//   installs and rebuilds replay the log in chunks, one alarm turn per chunk, into
+//   view@<tag>, and swap the rows in when they catch up
+const sql = use('sql'), db = use('db'), room = use('room'), alarm = use('alarm');
+const C = require('./verbs/lib/core.js');
+const SC = require('./verbs/lib/scenarios.js');
+
+const CHUNK = 2000;            // events per handler turn
+const MAX_BATCH = 5000;        // events per push/batch call
+const MAX_DATA = 64 * 1024;    // bytes of one event's JSON
+
+function head() { const r = sql.one('SELECT max(seq) AS s FROM events'); return (r && r.s) || 0; }
+function openRun() { const r = sql.one('SELECT id FROM runs WHERE ended IS NULL ORDER BY started DESC LIMIT 1'); return r ? r.id : null; }
+function str(v, max) { return v === undefined || v === null ? '' : String(v).slice(0, max || 200); }
+
+/* ---------- ingest ---------- */
+function ingest(ctx, items, source) {
+  if (!Array.isArray(items) || !items.length) ctx.fail('invalid_argument', 'nothing to push: give {type, data} or a list of them');
+  if (items.length > MAX_BATCH) ctx.fail('invalid_argument', 'at most ' + MAX_BATCH + ' events per call; got ' + items.length);
+  const dflt = openRun();
+  const types = {};
+  let first = 0, last = 0;
+  items.forEach((it, i) => {
+    if (!it || typeof it !== 'object') ctx.fail('invalid_argument', 'event ' + i + ' is not an object');
+    const type = String(it.type || '');
+    if (!C.TYPE.test(type)) ctx.fail('invalid_argument', 'event ' + i + ': a type is a name like "mm.fault"; got ' + JSON.stringify(it.type));
+    let data = it.data === undefined ? {} : it.data;
+    if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { ctx.fail('invalid_argument', 'event ' + i + ': data is not JSON: ' + e.message); } }
+    const json = JSON.stringify(data);
+    if (json.length > MAX_DATA) ctx.fail('invalid_argument', 'event ' + i + ': data is ' + json.length + ' bytes; at most ' + MAX_DATA);
+    let ts = it.ts === undefined || it.ts === null ? ctx.now : Number(it.ts);
+    if (!isFinite(ts)) ctx.fail('invalid_argument', 'event ' + i + ': ts must be milliseconds');
+    const run = it.run === undefined || it.run === null || it.run === '' ? dflt : str(it.run, 80);
+    const r = sql.run('INSERT INTO events(ts, run, source, type, data) VALUES (?, ?, ?, ?, ?)', Math.round(ts), run, str(it.source || source, 80), type, json);
+    if (!first) first = r.lastRowid;
+    last = r.lastRowid;
+    types[type] = (types[type] || 0) + 1;
+  });
+  room.emit('tick', { seq: last, types: fitTypes(types) });
+  return { first, seq: last, n: items.length, types };
+}
+function fitTypes(t) { const k = Object.keys(t); if (k.length <= 40) return t; const o = {}; k.slice(0, 40).forEach((x) => { o[x] = t[x]; }); o['*'] = 1; return o; }
+
+/* ---------- read-only queries ---------- */
+const WRITES = /\b(insert|update|delete|replace|create|drop|alter|attach|detach|pragma|vacuum|reindex|analyze|savepoint|release|rollback|commit|begin)\b/i;
+function readOnly(ctx, text, args) {
+  const q = String(text || '').trim().replace(/;\s*$/, '');
+  const bare = q.replace(/'(?:[^']|'')*'/g, "''").replace(/"(?:[^"]|"")*"/g, '""').replace(/--[^\n]*/g, '');
+  if (!/^(select|with)\b/i.test(bare)) ctx.fail('invalid_argument', 'only SELECT (or WITH … SELECT) queries; got ' + q.slice(0, 40));
+  if (bare.indexOf(';') >= 0) ctx.fail('invalid_argument', 'one statement at a time');
+  if (WRITES.test(bare)) ctx.fail('invalid_argument', 'queries are read-only; this one contains ' + bare.match(WRITES)[0].toUpperCase());
+  let rows = null;
+  try {
+    sql.transaction(() => { rows = sql.all(q, ...(Array.isArray(args) ? args : [])); throw { tapRollback: true }; });
+  } catch (e) { if (!e || !e.tapRollback) ctx.fail('invalid_argument', 'query failed: ' + (e && e.message || e)); }
+  return rows;
+}
+
+/* ---------- types and runs ---------- */
+function typeDoc(type) { const s = db.doc('types/' + type).get(); return s.exists ? s.data() : null; }
+function types(ctx, a) {
+  const sample = Math.min(1000, Math.max(10, Number(a && a.sample) || 200));
+  const rows = sql.all('SELECT type, count(*) AS n, min(ts) AS first, max(ts) AS last, max(seq) AS seq FROM events GROUP BY type ORDER BY n DESC');
+  const newest = (sql.one('SELECT max(ts) AS t FROM events') || {}).t || 0;
+  const out = {};
+  for (const r of rows) {
+    const recent = sql.all('SELECT data FROM events WHERE type = ? ORDER BY seq DESC LIMIT ?', r.type, sample).map((x) => { try { return JSON.parse(x.data); } catch (e) { return null; } });
+    const lastMin = sql.one('SELECT count(*) AS n FROM events WHERE type = ? AND ts >= ?', r.type, newest - 60000).n;
+    const d = typeDoc(r.type) || {};
+    const inferred = C.inferFields(recent);
+    const fields = {};
+    Object.keys(inferred).forEach((k) => { fields[k] = Object.assign({}, inferred[k], d.fields && d.fields[k] ? { note: d.fields[k] } : {}); });
+    out[r.type] = { n: r.n, rate: Math.round(lastMin / 60 * 10) / 10, first: r.first, last: r.last, seq: r.seq, summary: d.summary || '', fields };
+  }
+  return out;
+}
+function runs() {
+  const ev = sql.all('SELECT run AS id, count(*) AS n, min(ts) AS started, max(ts) AS last, count(DISTINCT type) AS types FROM events WHERE run IS NOT NULL GROUP BY run ORDER BY started DESC');
+  const meta = {}; sql.all('SELECT id, title, started, ended, meta FROM runs').forEach((r) => { meta[r.id] = r; });
+  const out = ev.map((r) => Object.assign({}, r, meta[r.id] ? { title: meta[r.id].title, ended: meta[r.id].ended, open: meta[r.id].ended === null } : {}));
+  Object.keys(meta).forEach((id) => { if (!out.some((r) => r.id === id)) out.unshift({ id, n: 0, started: meta[id].started, title: meta[id].title, open: meta[id].ended === null }); });
+  return out;
+}
+
+/* ---------- handlers ---------- */
+const compiled = {};   // name → {key, h}: lives as long as this actor runtime
+function compiledFor(spec) {
+  const key = JSON.stringify(spec);
+  const c = compiled[spec.name + '@' + (spec.version || 1)];
+  if (c && c.key === key) return c.h;
+  const h = C.compileHandler(spec);
+  compiled[spec.name + '@' + (spec.version || 1)] = { key, h };
+  return h;
+}
+function hdoc(name) { const s = db.doc('handlers/' + name).get(); return s.exists ? s.data() : null; }
+function hset(name, d) { d.updated = Date.now(); db.doc('handlers/' + name).set(d); }
+function typeFilter(on, args) {
+  const exact = on.filter((t) => !/[*?]/.test(t)), globs = on.filter((t) => /[*?]/.test(t));
+  const parts = [];
+  if (exact.length) { parts.push('type IN (' + exact.map(() => '?').join(', ') + ')'); args.push(...exact); }
+  globs.forEach((g) => { parts.push('type GLOB ?'); args.push(g); });
+  return '(' + parts.join(' OR ') + ')';
+}
+function eventsAfter(on, cursor, limit) {
+  const args = [cursor];
+  const w = typeFilter(on, args);
+  args.push(limit);
+  return sql.all('SELECT seq, ts, run, source, type, data FROM events WHERE seq > ? AND ' + w + ' ORDER BY seq LIMIT ?', ...args)
+    .map((r) => { try { r.data = JSON.parse(r.data); } catch (e) { r.data = {}; } return r; });
+}
+// run one chunk of a handler into `view`; returns {n, last, more, changed}
+function chunk(spec, view, cursor, live) {
+  const h = compiledFor(spec);
+  const evs = eventsAfter(h.spec.on, cursor, CHUNK);
+  const cache = new Map(), dirty = new Map(), emits = [];
+  const io = {
+    get(v, k) {
+      const id = v + '\u0000' + k;
+      if (cache.has(id)) return cache.get(id);
+      const r = sql.one('SELECT data FROM derived WHERE view = ? AND key = ?', v, k);
+      const val = r ? JSON.parse(r.data) : undefined;
+      cache.set(id, val);
+      return val;
+    },
+    put(v, k, data, e) { const id = v + '\u0000' + k; cache.set(id, data); dirty.set(id, { v, k, data, e }); },
+    emit(type, data, e, src) { if (live) emits.push({ type, data, e, src }); },
+    log() {},
+  };
+  C.runHandler(h, evs, io, view);                         // throws with err.seq on a bad event
+  dirty.forEach((d) => {
+    if (d.data === null) sql.run('DELETE FROM derived WHERE view = ? AND key = ?', d.v, d.k);
+    else sql.run('INSERT INTO derived(view, key, data, seq, ts, run) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(view, key) DO UPDATE SET data = excluded.data, seq = excluded.seq, ts = excluded.ts, run = excluded.run',
+      d.v, d.k, JSON.stringify(d.data), d.e.seq, d.e.ts, d.e.run);
+  });
+  emits.forEach((m) => sql.run('INSERT INTO events(ts, run, source, type, data) VALUES (?, ?, ?, ?, ?)', m.e.ts, m.e.run, m.src, m.type, JSON.stringify(m.data)));
+  if (spec.retain && dirty.size) {
+    const ms = C.dur(spec.retain), newest = evs.length ? evs[evs.length - 1].ts : 0;
+    viewsOf(spec.name, view).forEach((v) => sql.run('DELETE FROM derived WHERE view = ? AND ts < ?', v, newest - ms));
+  }
+  const last = evs.length ? evs[evs.length - 1].seq : cursor;
+  return { n: evs.length, last: Math.max(last, evs.length < CHUNK ? head() : last), more: evs.length === CHUNK, changed: dirty.size, emitted: emits.length };
+}
+// the views a run into `view` writes: name and name.<part>, with view's @tag (or none)
+function viewsOf(name, view) {
+  const tag = view.slice(name.length);
+  return sql.all('SELECT DISTINCT view FROM derived WHERE view = ? OR view GLOB ?', name + tag, name + '.*' + tag)
+    .map((r) => r.view).filter((v) => tag ? v.slice(-tag.length) === tag : v.indexOf('@') < 0);
+}
+function fail(name, d, err) {
+  d.error = { seq: err && err.seq || null, type: err && err.type || null, message: String(err && err.message || err).slice(0, 500), at: Date.now() };
+  return d;
+}
+// the live pass, after each ingest commit (and after a swap)
+let liveHead = -1;   // the head the last live pass reached, in this runtime
+function runLive(ctx) {
+  const h0 = head();
+  if (h0 === liveHead) return;   // a reactor turn delivers every commit; one pass is enough
+  const views = {};
+  let budget = 6, again = false;
+  for (const s of db.collection('handlers').get().docs) {
+    const d = s.data();
+    if (!d || d.state !== 'live' || d.error) continue;
+    const c0 = d.cursor || 0;
+    try {
+      let r;
+      do {
+        r = chunk(d.spec, d.spec.name, d.cursor || 0, true);
+        d.cursor = r.last; d.processed = (d.processed || 0) + r.n;
+        if (r.changed) views[d.spec.name] = (views[d.spec.name] || 0) + r.changed;
+        if (r.emitted) again = true;
+      } while (r.more && --budget > 0);
+      if (r.more) again = true;
+    } catch (err) { fail(d.spec.name, d, err); }
+    if (d.cursor !== c0 || d.error) hset(d.spec.name, d);
+  }
+  liveHead = again ? -1 : head();
+  if (again) alarm.at(ctx.now, 'live', {});
+  if (Object.keys(views).length) room.emit('tick', { seq: head(), views });
+}
+// one chunk of a build (install or rebuild); swaps the rows in when it reaches the head
+function runBuilds(ctx) {
+  let more = false;
+  for (const s of db.collection('handlers').get().docs) {
+    const d = s.data();
+    if (d && d.build && !d.build.error && runBuild(ctx, d)) more = true;
+  }
+  if (more) alarm.at(ctx.now, 'build', {});
+}
+function runBuild(ctx, d) {
+  const name = d.spec.name, b = d.build, view = name + '@' + b.tag;
+  try {
+    const r = chunk(b.spec, view, b.cursor || 0, false);
+    b.cursor = r.last; b.processed = (b.processed || 0) + r.n; b.head = head();
+    if (r.more) { hset(name, d); room.emit('tick', { seq: b.head, handlers: { [name]: 'building' } }); return true; }
+    // caught up: replace the old rows with the new ones, in this turn
+    viewsOf(name, name).forEach((v) => sql.run('DELETE FROM derived WHERE view = ?', v));
+    viewsOf(name, view).forEach((v) => sql.run('UPDATE derived SET view = ? WHERE view = ?', v.slice(0, v.length - b.tag.length - 1), v));
+    d.spec = b.spec; d.version = b.spec.version; d.cursor = b.cursor; d.state = 'live'; d.error = null;
+    d.processed = b.processed; d.build = null; d.swapped = Date.now();
+    hset(name, d);
+    liveHead = -1;
+    room.emit('tick', { seq: head(), views: { [name]: 1 }, handlers: { [name]: 'live' } });
+  } catch (err) { b.error = fail(name, {}, err).error; hset(name, d); }
+  return false;
+}
+function dryRun(h, ctx) {
+  const args = [], w = typeFilter(h.spec.on, args);
+  const evs = sql.all('SELECT seq, ts, run, source, type, data FROM (SELECT * FROM events WHERE ' + w + ' ORDER BY seq DESC LIMIT 500) ORDER BY seq', ...args)
+    .map((r) => { try { r.data = JSON.parse(r.data); } catch (e) { r.data = {}; } return r; });
+  const st = new Map(); let emitted = 0;
+  const io = { get: (v, k) => st.get(v + '\u0000' + k), put: (v, k, d) => st.set(v + '\u0000' + k, d), emit: () => { emitted++; }, log() {} };
+  const n = C.runHandler(h, evs, io, h.spec.name);
+  return { events: evs.length, applied: n, keys: [...st.keys()].filter((k) => k.indexOf(h.spec.name + '\u0000') === 0).length, emitted };
+}
+function sameSpec(a, b) { const s = (x) => JSON.stringify(Object.assign({}, x, { doc: null })); return s(a) === s(b); }
+function install(ctx, a) {
+  let h;
+  try { h = C.compileHandler(a && a.spec); } catch (e) { ctx.fail('invalid_argument', 'install failed: ' + e.message); }
+  const spec = h.spec, name = spec.name;
+  let dry;
+  try { dry = dryRun(h, ctx); }
+  catch (e) {
+    const free = /(\w+) is not defined/.exec(String(e.message));
+    ctx.fail('invalid_argument', 'install failed: ' + (e.seq ? 'at seq ' + e.seq + ' (' + e.type + '): ' : '') + e.message +
+      (free ? '. Handlers run in the actor, so their lambdas cannot see the page\'s variables. Pass values with .const({ ' + free[1] + ': … }) and read c.const.' + free[1] + '.' : ''));
+  }
+  const d = hdoc(name);
+  const hd = head();
+  if (d && d.spec && sameSpec(d.spec, spec) && !(a && a.rebuild)) return { name, version: spec.version, unchanged: true, state: d.state, dryRun: dry };
+  if (d && d.spec && d.spec.version === spec.version && !sameSpec(d.spec, spec) && !(a && (a.keep || a.rebuild))) {
+    ctx.fail('failed_precondition', name + ' v' + spec.version + ' is installed with other code; its rows were made by that code. Bump .version(' + (spec.version + 1) + ') to rebuild, or .install({ keep: true }) to continue the old rows with the new code.');
+  }
+  if (d && a && a.keep) { d.spec = spec; d.error = null; hset(name, d); return { name, version: spec.version, kept: true, dryRun: dry }; }
+  const tag = String(spec.version) + (a && a.rebuild ? 'r' + (ctx.now % 100000) : '');
+  const nd = d || { state: 'building', cursor: 0, processed: 0, created: ctx.now };
+  nd.build = { spec, tag, cursor: 0, head: hd, processed: 0, started: ctx.now };
+  if (!d) nd.spec = spec;
+  nd.doc = spec.doc || nd.doc || null;
+  hset(name, nd);
+  alarm.at(ctx.now, 'build', {});
+  return { name, version: spec.version, building: true, of: hd, live: d ? d.state === 'live' : false, dryRun: dry };
+}
+function handlerList() {
+  return db.collection('handlers').get().docs.map((s) => {
+    const d = s.data();
+    const rows = sql.one('SELECT count(*) AS n FROM derived WHERE view = ?', d.spec.name).n;
+    return { name: d.spec.name, version: d.version || d.spec.version, state: d.build ? (d.state === 'live' ? 'live, rebuilding' : 'building') : d.state, kind: d.spec.kind, on: d.spec.on,
+      cursor: d.cursor || 0, lag: Math.max(0, head() - (d.cursor || 0)), processed: d.processed || 0, rows, error: d.error || null,
+      build: d.build ? { version: d.build.spec.version, cursor: d.build.cursor, head: d.build.head, error: d.build.error || null } : null, doc: d.doc || d.spec.doc || null, spec: d.spec };
+  });
+}
+
+/* ---------- the live simulator: demo telemetry, one slice a second ---------- */
+function simTick(ctx) {
+  let more = false;
+  for (const s of db.collection('sim').get().docs) {
+    const d = s.data();
+    if (!d || d.stopped) continue;
+    const sc = SC.scenarios[d.scenario];
+    const t1 = Math.min(ctx.now, d.until);
+    if (sc && t1 > d.last) {
+      d.tick = (d.tick || 0) + 1;
+      const evs = sc.step(SC.rng(d.seed * 7919 + d.tick), d.last, t1, d.st, d.opts || {}).map((e) => ({ ts: e.ts, type: e.type, data: e.data, run: d.run || undefined }));
+      if (evs.length) ingest(ctx, evs.slice(0, MAX_BATCH), 'sim');
+      d.last = t1; d.n = (d.n || 0) + evs.length;
+    }
+    if (t1 >= d.until || (sc && sc.done && sc.done(d.st))) { d.stopped = ctx.now; }
+    else more = true;
+    db.doc('sim/' + d.scenario).set(d);
+  }
+  if (more) alarm.at(ctx.now + 1000, 'sim', {});
+}
+
+defineActor({
+  actions: {
+    push: { requires: 'interact', run(ctx, a) { return ingest(ctx, [{ type: a && a.type, data: a && a.data, run: a && a.run, ts: a && a.ts }], a && a.source || 'cli'); } },
+    batch: { requires: 'interact', run(ctx, a) { return ingest(ctx, Array.isArray(a) ? a : a && a.events, a && a.source || 'cli'); } },
+    query: { requires: 'view', run(ctx, a) { return { rows: readOnly(ctx, a && a.sql, a && a.args) }; } },
+    types: { requires: 'view', run: (ctx, a) => types(ctx, a) },
+    peek: { requires: 'view', run(ctx, a) {
+      const n = Math.min(200, Math.max(1, Number(a && a.n) || 5));
+      const rows = a && a.type ? sql.all('SELECT seq, ts, run, source, type, data FROM events WHERE type = ? ORDER BY seq DESC LIMIT ?', String(a.type), n) : sql.all('SELECT seq, ts, run, source, type, data FROM events ORDER BY seq DESC LIMIT ?', n);
+      return rows.map((r) => { try { r.data = JSON.parse(r.data); } catch (e) { /* keep */ } return r; });
+    } },
+    tail: { requires: 'view', run(ctx, a) {
+      const args = [Number(a && a.after) || 0]; let w = 'seq > ?';
+      if (a && a.type) { w += ' AND ' + typeFilter([].concat(a.type), args); }
+      if (a && a.run) { w += ' AND run = ?'; args.push(String(a.run)); }
+      args.push(Math.min(1000, Number(a && a.n) || 50));
+      return sql.all('SELECT seq, ts, run, source, type, data FROM events WHERE ' + w + ' ORDER BY seq LIMIT ?', ...args).map((r) => { try { r.data = JSON.parse(r.data); } catch (e) { /* keep */ } return r; });
+    } },
+    head: { requires: 'view', run: () => ({ seq: head(), run: openRun() }) },
+    runs: { requires: 'view', run: () => runs() },
+    runStart: { requires: 'interact', run(ctx, a) {
+      const id = str(a && a.id, 80) || 'run-' + new Date(ctx.now).toISOString().slice(0, 19).replace(/[-:T]/g, '');
+      if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/.test(id)) ctx.fail('invalid_argument', 'a run id is a word like boot-17');
+      sql.run('UPDATE runs SET ended = ? WHERE ended IS NULL AND id != ?', ctx.now, id);
+      sql.run('INSERT INTO runs(id, title, started, meta) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET ended = NULL, title = excluded.title', id, str(a && a.title, 200) || id, ctx.now, JSON.stringify(a && a.meta || {}));
+      room.emit('tick', { seq: head(), runs: 1 });
+      return { id, open: true };
+    } },
+    runEnd: { requires: 'interact', run(ctx, a) {
+      const id = str(a && a.id, 80) || openRun();
+      if (!id) ctx.fail('not_found', 'no open run');
+      sql.run('UPDATE runs SET ended = ? WHERE id = ?', ctx.now, id);
+      room.emit('tick', { seq: head(), runs: 1 });
+      return { id, ended: ctx.now };
+    } },
+    describe: { requires: 'interact', run(ctx, a) {
+      const type = String(a && a.type || '');
+      if (!C.TYPE.test(type)) ctx.fail('invalid_argument', 'describe(type, …): a type like mm.fault');
+      const old = typeDoc(type) || {};
+      const fields = Object.assign({}, old.fields || {}, a.fields || {});
+      db.doc('types/' + type).set({ type, summary: a.summary !== undefined ? str(a.summary, 2000) : old.summary || '', fields, by: ctx.visitor.name || ctx.visitor.id, at: ctx.now });
+      return { type, summary: a.summary || old.summary || '', fields };
+    } },
+    handlerInstall: { requires: 'admin', run: (ctx, a) => install(ctx, a) },
+    handlerRebuild: { requires: 'admin', run(ctx, a) { const d = hdoc(String(a && a.name)); if (!d) ctx.fail('not_found', 'no handler ' + (a && a.name)); return install(ctx, { spec: d.spec, rebuild: true }); } },
+    handlerRemove: { requires: 'admin', run(ctx, a) {
+      const name = String(a && a.name || ''); const d = hdoc(name); if (!d) ctx.fail('not_found', 'no handler ' + name);
+      sql.run('DELETE FROM derived WHERE view = ? OR view GLOB ? OR view GLOB ?', name, name + '.*', name + '@*');
+      db.doc('handlers/' + name).delete();
+      room.emit('tick', { seq: head(), views: { [name]: 1 }, handlers: { [name]: 'removed' } });
+      return { removed: name };
+    } },
+    handlerResume: { requires: 'admin', run(ctx, a) {
+      const d = hdoc(String(a && a.name)); if (!d) ctx.fail('not_found', 'no handler ' + (a && a.name));
+      d.error = null; if (d.build) d.build.error = null; hset(d.spec.name, d); liveHead = -1; runLive(ctx);
+      if (d.build) alarm.at(ctx.now, 'build', {});
+      return { resumed: d.spec.name };
+    } },
+    handlers: { requires: 'view', run: () => handlerList() },
+    boardSave: { requires: 'interact', run(ctx, a) {
+      const name = String(a && a.name || '');
+      if (!C.NAME.test(name)) ctx.fail('invalid_argument', 'board names are lowercase words: kernel-boot');
+      const old = db.doc('boards/' + name).get();
+      const prev = old.exists ? old.data() : {};
+      db.doc('boards/' + name).set({ name, title: str(a.title, 200) || prev.title || name, source: String(a.source || ''), overrides: a.keepOverrides && prev.overrides ? prev.overrides : [], group: str(a.group, 60) || prev.group || '', order: Number(a.order) || prev.order || 0, by: ctx.visitor.name || ctx.visitor.id, at: ctx.now });
+      return { saved: name };
+    } },
+    boards: { requires: 'view', run: () => db.collection('boards').get().docs.map((s) => { const d = s.data(); return { name: d.name, title: d.title, group: d.group, overrides: (d.overrides || []).length, at: d.at }; }) },
+    simStart: { requires: 'interact', run(ctx, a) {
+      const name = String(a && a.scenario || '');
+      if (!SC.scenarios[name]) ctx.fail('invalid_argument', 'no scenario ' + JSON.stringify(name) + '; scenarios: ' + Object.keys(SC.scenarios).join(', '));
+      const secs = Math.max(1, Math.min(3600, Number(a.seconds) || 120));
+      const d = { scenario: name, run: str(a.run, 80) || openRun() || null, seed: Number(a.seed) || (ctx.now % 100000), opts: a.opts || {}, st: {}, last: ctx.now, until: ctx.now + secs * 1000, started: ctx.now, n: 0 };
+      db.doc('sim/' + name).set(d);
+      alarm.at(ctx.now + 1000, 'sim', {});
+      return { scenario: name, run: d.run, seconds: secs, until: d.until };
+    } },
+    simStop: { requires: 'interact', run(ctx, a) {
+      const out = [];
+      db.collection('sim').get().docs.forEach((s) => { const d = s.data(); if (!d.stopped && (!a || !a.scenario || a.scenario === d.scenario)) { d.stopped = ctx.now; db.doc('sim/' + d.scenario).set(d); out.push(d.scenario); } });
+      return { stopped: out };
+    } },
+    sims: { requires: 'view', run: () => db.collection('sim').get().docs.map((s) => { const d = s.data(); return { scenario: d.scenario, run: d.run, events: d.n, running: !d.stopped, until: d.until }; }) },
+    reset: { requires: 'admin', run(ctx, a) {
+      if (!a || a.confirm !== 'reset') ctx.fail('invalid_argument', 'reset deletes every event and derived row; pass {confirm: "reset"}');
+      const n = head();
+      sql.run('DELETE FROM events'); sql.run('DELETE FROM derived'); sql.run('DELETE FROM runs');
+      db.collection('handlers').get().docs.forEach((s) => { const d = s.data(); d.cursor = 0; d.processed = 0; d.error = null; d.build = null; d.state = 'live'; hset(d.spec.name, d); });
+      room.emit('tick', { seq: 0, reset: true });
+      return { deleted: n };
+    } },
+  },
+  http: {
+    // NDJSON (one event per line) or a JSON array; the CLI's token as a bearer
+    'POST /api/events': { level: 'interact', run(ctx, req) {
+      const body = String(req.body || '').trim();
+      let items;
+      if (body.charAt(0) === '[') { try { items = JSON.parse(body); } catch (e) { return { status: 400, json: { error: 'invalid_argument', message: 'body is not JSON: ' + e.message } }; } }
+      else items = body.split('\n').filter((l) => l.trim()).map((l, i) => { try { return JSON.parse(l); } catch (e) { return { _bad: i + 1 }; } });
+      const bad = items.find((x) => x && x._bad);
+      if (bad) return { status: 400, json: { error: 'invalid_argument', message: 'line ' + bad._bad + ' is not JSON' } };
+      return { status: 201, json: ingest(ctx, items, 'http') };
+    } },
+    'GET /api/head': { level: 'view', run: () => ({ status: 200, json: { seq: head(), run: openRun() } }) },
+  },
+  alarms: {
+    build(ctx) { runBuilds(ctx); },
+    live(ctx) { runLive(ctx); },
+    sim(ctx) { simTick(ctx); },
+  },
+  on: {
+    'table:events'(ctx) { runLive(ctx); },
+  },
+});
