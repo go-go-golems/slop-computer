@@ -51,7 +51,7 @@ const ddFile = readdirSync(join(ROOT, 'design-doc')).find((f) => f.startsWith('0
 const dd = stripFront(readFileSync(join(ROOT, 'design-doc', ddFile), 'utf8'));
 const section = (name) => { const m = dd.match(new RegExp('## ' + name + '\\n([\\s\\S]*?)(?=\\n## |$)')); return m ? m[1] : ''; };
 const guide = polish(md2html(section('How to read the examples')), 'g');
-const closing = ['Where things run (summary of the examples)', 'Decisions the examples encode', 'Open questions']
+const closing = ['Where things run (summary of the examples)', 'Decisions the examples encode', 'Decided after the first review']
   .map((h) => `<h3>${esc(h.replace(/ \(.*\)$/, ''))}</h3>` + polish(md2html(section(h.replace(/[()]/g, (c) => '\\' + c))), 'c')).join('');
 
 const levels = { basics: 'Basics', boards: 'Boards', handlers: 'Handlers', extending: 'Extending', agent: 'The agent', together: 'Together', later: 'Later' };

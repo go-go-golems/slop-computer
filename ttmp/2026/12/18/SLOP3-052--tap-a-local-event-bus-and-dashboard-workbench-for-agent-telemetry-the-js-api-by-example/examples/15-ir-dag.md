@@ -50,7 +50,7 @@ ir.toYAML()
 //     slow:   {kind: table, query: q4, lambdas: [format ▶]}
 //     tail:   {kind: tail, query: q5}
 //   queries:
-//     q3: {reads: [mm.fault], params: [run, window], plan: sql+post(percentile), live: append}
+//     q3: {reads: [mm.fault], params: [run, window], plan: sql (window: percentile), live: append}
 //     q4: {reads: [mm.fault], params: [run, window, threshold], plan: sql}
 
 ir.edges

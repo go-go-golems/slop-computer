@@ -210,3 +210,53 @@ I checked the page once in a browser at 1280 px, at 400 px and in the dark theme
 
 ### Technical details
 - Page sections: hero (finding + overview SVG), a row of example links (sticky above 900 px), the reading guide, 19 example bands, "What the examples add up to", footer.
+
+## Step 4: The first review's decisions, applied
+
+The user answered the four open questions. I wrote the answers into the design doc as a "Decided after the first review" section and updated the examples they touch. The percentile choice was left to me: SQL window functions, which I checked before writing them in. I rebuilt the page and updated the same artifact.
+
+### Prompt Context
+**User prompt (verbatim):** "- new Function is fine. 
+- percentiles: you decide
+- run_js
+- login locally for now, reusing slop token"
+**Assistant interpretation:** Close the open questions: keep `new Function` for handlers, pick the percentile method, one `run_js` tool for the agent, and the OG authenticates with the person's own slop CLI login.
+**Inferred user intent:** Settle the design so implementation can start without further decisions.
+**Commit (code):** see the commit that follows this entry ("SLOP3-052: first review decisions …").
+
+### What I did
+- Percentiles: chose nearest-rank percentiles in SQL with window functions. Example 4's explanation and `explain()` output were rewritten; example 15's IR line changed to `plan: sql (window: percentile)`.
+- Verified the SQL with Python's `sqlite3` (SQLite 3.45.1): 3,000 events in three 1 s buckets; the query's p50/p95 equal a brute-force nearest-rank computation in every bucket (`[(0, 1000, 516, 962), (1000, 1000, 515, 949), (2000, 1000, 517, 950)] matches nearest-rank`).
+- Local login: read `slop auth --help`, the CLI reference (`$SLOP_TOKEN`, `$SLOP_CREDENTIALS`), `pkg/doors/pages/apitoken.go` (a bearer on an API mount acts as its delegate when the mount's policy has `middleware.apiToken`) and the API policy fields in `slop help deploying-apps`. Checked the credentials file's shape without printing values (`{version, default, servers: {<origin>: {token, tokenId, name, user, scopes, expiresAt}}}`). Example 1 now reads the token with `jq -r '.servers[.default].token' ~/.config/slop/credentials.json` for the NDJSON route, and its notes describe the local login (pairing is later).
+- Example 16: "works mostly through one tool" became "works through one tool, `run_js`".
+- Design doc: "Decided after the first review" (four decisions), two rows in "Where things run"; the build includes the new section in the page's closing part.
+- Rebuilt with `node scripts/02-build-artifact.mjs` (187 KiB) and updated the artifact: slug `9d60f646-…`, version `1797620212-e0de` over `1797618771-61e0`.
+
+### Why
+- Window functions over a post step in the actor: exact, entirely in SQLite (C, not the actor's 5 s JavaScript budget), no per-bucket arrays shipped to JavaScript, and it fits the read-only query action unchanged. Over a SQL extension function: no Go change in slop.
+- `rn * 100 >= p * n` instead of `rn >= ceil(p * n / 100)`: the same in integers, and `ceil` exists in SQLite only with the math functions compiled in.
+
+### What worked
+- The query passes the brute-force check; window functions are allowed by the store's authorizer (`SQLITE_FUNCTION` is OK for every caller in `pkg/store/sqlpolicy.go`).
+
+### What didn't work
+- The page's closing section did not include the new decisions at first: the build listed design-doc sections by heading, and the new heading `Decided (2026-12-18)` was not in that list. Renamed the heading to `Decided after the first review` and listed it in `scripts/02-build-artifact.mjs`.
+
+### What I learned
+- An API mount accepts the CLI's own delegate secret as `Authorization: Bearer …` only when its API policy enables `apiToken`; without it, `Authorization` is ignored on live hosts.
+
+### What was tricky to build
+- N/A beyond the above.
+
+### What warrants a second pair of eyes
+- The percentile check ran on Python's SQLite, not on the SQLite that `mattn/go-sqlite3` bundles into slop; window functions need SQLite 3.25+, which any current mattn release has. Confirm with a store query when Tap is built.
+- The stored CLI token is the person's whole login; a process that reads it can do anything the person can. Fine locally, as decided; the paired, store-only delegate remains the path for anything shared.
+
+### What should be done in the future
+- Implementation tasks in `tasks.md`; the decisions task is checked.
+
+### Code review instructions
+- `examples/01-push-and-tail.md` (the OG side and notes), `examples/04-time-series.md` (the SQL), the design doc's "Decided after the first review".
+
+### Technical details
+- Percentile SQL shape: `WITH b AS (SELECT bucket AS t, value AS v …), r AS (SELECT t, v, row_number() OVER (PARTITION BY t ORDER BY v) rn, count(*) OVER (PARTITION BY t) n FROM b) SELECT t, max(n) n, min(CASE WHEN rn*100 >= 95*n THEN v END) p95 FROM r GROUP BY t`.

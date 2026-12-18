@@ -166,8 +166,10 @@ slop tap k1 push mm.fault &#39;{&quot;cpu&quot;:3,&quot;addr&quot;:&quot;0x7f3a&
 # tens per second: buffer in the harness and send a JSON array once a second
 slop tap k1 batch &quot;$(cat buf.json)&quot;          # [{&quot;type&quot;:&quot;mm.fault&quot;,&quot;data&quot;:{…}}, …]
 
-# a stream: the actor&#39;s HTTP route takes NDJSON (verbs cannot read stdin)
-curl -sS -H &quot;Authorization: Bearer $TAP_TOKEN&quot; --data-binary @events.ndjson \
+# a stream: the actor&#39;s HTTP route takes NDJSON (verbs cannot read stdin),
+# with the same login the slop CLI uses, read from its credentials file
+TOKEN=$(jq -r &#39;.servers[.default].token&#39; ~/.config/slop/credentials.json)
+curl -sS -H &quot;Authorization: Bearer $TOKEN&quot; --data-binary @events.ndjson \
   http://apps.localhost:8080/tap/k1/api/events</code></pre></div>
 <h3>The page's side</h3>
 <div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">// boards/first.js: a board&#39;s source; the page evaluates it
@@ -197,7 +199,7 @@ __verb__(&#39;push&#39;, { short: &#39;Append one event&#39;, fields: {
   type: { argument: true }, json: { argument: true, default: &#39;{}&#39; }, run: { help: &#39;run id&#39; } } });</code></pre></div>
 <h3>Notes</h3>
 <ul>
-<li>The OG authenticates as itself: the person pairs it from Tap's page (<code>use('agents').pair({name: 'og', level: 'interact', hours: 72})</code>), and it runs <code>slop auth pair &lt;code&gt;</code> once. On a purely local server it can also use the person's login.</li>
+<li>The OG uses your own slop login on this machine: <code>slop auth login</code> once (<code>slop auth status</code> shows it), and every <code>slop tap …</code> call carries it, so the events are pushed as you. The NDJSON route takes the same token as a bearer; the mount's API policy turns that on (<code>"middleware": {"apiToken": {"required": true}}</code>, routes <code>["POST /api/events"]</code>). <code>$SLOP_TOKEN</code> overrides the stored login for one process. A separate, paired login for the OG (<code>use('agents').pair(...)</code>) is a later step, not needed locally.</li>
 <li>A tick is at most 4 KB and reaches only pages that are open. Pages that open later read the table, so nothing is lost: the log is the bus, and the room only signals new data.</li>
 <li><code>slop tap k1 tail --type mm.fault -n 20</code> and <code>slop tap k1 types</code> give the OG the same view from the terminal.</li>
 </ul>
@@ -300,7 +302,7 @@ tap.events(&#39;mm.fault&#39;).where(e =&gt; e.data.latency.gt(100))
 <section class="band ex" id="ex-04"><div class="wrap">
 <header><span class="num">4</span><h2>Buckets and a line chart</h2><div class="meta"><b>Basics</b> · <code>.since</code>, <code>.bucket</code>, <code>.agg</code>, aggregates on columns, <code>ui.chart.line</code>, <code>.explain()</code></div></header>
 <p>A time series is a query with a window, a bucket size and aggregates. <code>.since('5m')</code> keeps the last five minutes (by the event's server timestamp). <code>.bucket('1s')</code> adds a <code>t</code> column and groups by it. <code>.agg({...})</code> names the values per bucket. Aggregates are methods on columns (<code>e.data.lat_us.p(95)</code>) or helpers (<code>x.count()</code>), and they are build-time (⚙) like everything inside a query.</p>
-<p>SQLite has no percentile function. The compiler splits the plan: SQL groups by bucket and collects the values with <code>json_group_array</code>, and the actor computes p50 and p95 from each array. <code>.explain()</code> shows that split. On a live board, a tick re-runs only the buckets newer than the last one drawn (the query knows its window, so it appends).</p>
+<p>SQLite has no percentile function, but it has window functions. The compiler numbers the values inside each bucket (<code>row_number() OVER (PARTITION BY t ORDER BY v)</code>) and keeps, per percentile, the smallest value whose rank reaches it: the nearest-rank percentile, exact, computed entirely in SQL. There is no post step, and no values travel to JavaScript. <code>.explain()</code> shows the generated SQL. On a live board, a tick re-runs only the buckets newer than the last one drawn (the query knows its window, so it appends).</p>
 <figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" class="wf" xml:space="preserve" role="img" aria-label="A line chart of fault latency p50 and p95 per second over five minutes">
 <defs><marker id="arr-04" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
 <marker id="arra-04" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
@@ -327,14 +329,20 @@ ui.chart.line(lat)
 
 lat.explain()
 // plan lat:
-//   sql:  SELECT (ts/1000)*1000 AS t, count(*) AS n,
-//                json_group_array(json_extract(data,&#39;$.lat_us&#39;)) AS _lat_us
-//         FROM events WHERE type = ? AND ts &gt;= ? GROUP BY t ORDER BY t
-//   post: percentile(_lat_us, 50) → p50; percentile(_lat_us, 95) → p95   (actor, JS)
+//   sql:  WITH b AS (SELECT (ts/1000)*1000 AS t, json_extract(data,&#39;$.lat_us&#39;) AS v
+//                    FROM events WHERE type = ? AND ts &gt;= ?),
+//              r AS (SELECT t, v, row_number() OVER (PARTITION BY t ORDER BY v) AS rn,
+//                           count(*) OVER (PARTITION BY t) AS n FROM b)
+//         SELECT t, max(n) AS n,
+//                min(CASE WHEN rn * 100 &gt;= 50 * n THEN v END) AS p50,
+//                min(CASE WHEN rn * 100 &gt;= 95 * n THEN v END) AS p95
+//         FROM r GROUP BY t ORDER BY t
+//   percentiles: nearest rank, in SQL (window functions), no post step
 //   live: append buckets with t &gt;= last drawn t
 //   reads: type mm.fault</code></pre></div>
 <h3>Notes</h3>
 <ul>
+<li><code>rn * 100 &gt;= 95 * n</code> is "rank at least 95% of the count" in integers, so it needs no <code>ceil</code> (which SQLite has only with its math extension). Percentiles of two fields in one query number each field in its own window.</li>
 <li>Other aggregates: <code>.avg()</code>, <code>.sum()</code>, <code>.min()</code>, <code>.max()</code>, <code>.first()</code>, <code>.last()</code>, <code>.countDistinct()</code>, <code>x.count()</code>, <code>x.rate()</code> (events per second in the bucket).</li>
 <li><code>.groupBy(e =&gt; ({ cpu: e.data.cpu }))</code> with <code>.bucket</code> gives one series per CPU; <code>ui.chart.line(q).x('t').y('p95').split('cpu')</code> draws them (example 7 shows small multiples instead).</li>
 <li>Durations are strings (<code>'500ms'</code>, <code>'1s'</code>, <code>'5m'</code>, <code>'2h'</code>) or milliseconds, or a parameter (next example). A wrong one says so: <code>bucket('1 sec'): a duration is a number of ms or "500ms", "1s", "5m", "2h"</code>.</li>
@@ -945,7 +953,7 @@ ir.toYAML()
 //     slow:   {kind: table, query: q4, lambdas: [format ▶]}
 //     tail:   {kind: tail, query: q5}
 //   queries:
-//     q3: {reads: [mm.fault], params: [run, window], plan: sql+post(percentile), live: append}
+//     q3: {reads: [mm.fault], params: [run, window], plan: sql (window: percentile), live: append}
 //     q4: {reads: [mm.fault], params: [run, window, threshold], plan: sql}
 
 ir.edges
@@ -970,7 +978,7 @@ ir.diff(next)
 </div></section>
 <section class="band ex" id="ex-16"><div class="wrap">
 <header><span class="num">16</span><h2>The agent looks around and saves what it finds</h2><div class="meta"><b>The agent</b> · the builder agent's <code>run_js</code> tool, <code>ws</code> for reading, YAML results built from docs, <code>ws.save.*</code>, <code>ws.pin</code></div></header>
-<p>The builder agent lives in a panel beside the board. It is an <code>agent</code> capability session, and like Relay's agent, it works mostly through one tool, <code>run_js</code>, which runs JavaScript in the page with the whole grammar in scope, plus <code>ws</code>, the <strong>workspace</strong>: an object for looking at Tap and changing it. The agent writes the same <code>tap.events(...)</code> queries a person writes, so whatever it learns by doing can be saved and reused by both.</p>
+<p>The builder agent lives in a panel beside the board. It is an <code>agent</code> capability session, and like Relay's agent, it works through one tool, <code>run_js</code>, which runs JavaScript in the page with the whole grammar in scope, plus <code>ws</code>, the <strong>workspace</strong>: an object for looking at Tap and changing it. The agent writes the same <code>tap.events(...)</code> queries a person writes, so whatever it learns by doing can be saved and reused by both.</p>
 <p>Every <code>run_js</code> result goes back to the model as YAML (Grove's printer). Queries print their rows, boards print their IR with docs, types print their inferred fields. The docs of example 8 are what makes this cheap, because the agent reads a summary and fields rather than raw rows. Saving is a write. In Ask mode (Relay's setting), every write waits for the person's OK on the tool's card.</p>
 <figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 440" class="wf" xml:space="preserve" role="img" aria-label="The dashboard on the left; on the right the agent panel, where the agent runs ws.types() and ws.peek(), reads the YAML and saves a query">
 <defs><marker id="arr-16" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
@@ -1215,7 +1223,7 @@ ws.board(&#39;kernel-boot&#39;).set(&#39;slow.query&#39;, slow)</code></pre></di
 <tr class="even">
 <td>NDJSON ingest</td>
 <td>the actor</td>
-<td>an <code>http</code> route, <code>POST /api/events</code></td>
+<td>an <code>http</code> route, <code>POST /api/events</code>, with the CLI's token as bearer</td>
 </tr>
 <tr class="odd">
 <td><code>events</code>, <code>derived</code></td>
@@ -1240,7 +1248,12 @@ ws.board(&#39;kernel-boot&#39;).set(&#39;slow.query&#39;, slow)</code></pre></di
 <tr class="odd">
 <td>builder agent</td>
 <td>the page and the server's agent session</td>
-<td><code>agent</code> capability, <code>run_js</code> tool with <code>ws</code></td>
+<td><code>agent</code> capability, one <code>run_js</code> tool with <code>ws</code></td>
+</tr>
+<tr class="even">
+<td>percentiles</td>
+<td>SQLite</td>
+<td>window functions in the compiled SQL (nearest rank)</td>
 </tr>
 </tbody>
 </table></div>
@@ -1251,11 +1264,11 @@ ws.board(&#39;kernel-boot&#39;).set(&#39;slow.query&#39;, slow)</code></pre></di
 <li>Boards are source (authored, built into an IR) plus overrides (ops by node id from the agent and the person); <code>ws.bake</code> folds overrides into source, accepted only when the IRs match.</li>
 <li>Rebuilds happen beside the live version and swap in when caught up (views now, tables with SLOP3-051).</li>
 </ul>
-<h3>Open questions</h3><ul>
-<li>Whether <code>new Function</code> in the actor is acceptable beyond a local server (the user accepted unsandboxed JS for this use).</li>
-<li>Percentiles: a post step in the actor (as in example 4) or a SQL extension function.</li>
-<li>How much of <code>ws</code> to expose as separate agent tools instead of one <code>run_js</code> (Relay uses 16 tools).</li>
-<li>Whether the OG should get a pairing flow in Tap's page or reuse the person's login locally.</li>
+<h3>Decided after the first review</h3><ul>
+<li><strong>Handlers run as <code>new Function</code> in the actor.</strong> Unsandboxed JavaScript is fine for Tap (examples 9–12).</li>
+<li><strong>Percentiles are SQL window functions</strong>, nearest rank: <code>row_number() OVER (PARTITION BY bucket ORDER BY v)</code> and <code>min(CASE WHEN rn * 100 &gt;= p * n THEN v END)</code>. Exact, no post step, no SQLite extension, no values sent to JavaScript, and it works in the read-only query action (example 4). Checked against a brute-force nearest-rank computation on SQLite 3.45.</li>
+<li><strong>The builder agent has one tool, <code>run_js</code></strong>, with <code>ws</code> and the grammar in scope (examples 16–17); Ask/Auto/Read-only apply to the <code>ws</code> calls that write.</li>
+<li><strong>The OG uses the person's own slop login locally</strong>: the CLI's stored token for <code>slop tap …</code>, and the same token as a bearer on the NDJSON route (the mount's API policy enables <code>apiToken</code>). Pairing a separate login for the OG is later (example 1).</li>
 </ul>
 </div></section>
 <footer class="band"><div class="wrap"><p>Ticket SLOP3-052 in slop-computer: <code>examples/*.md</code> and their SVG wireframes are the source; <code>scripts/02-build-artifact.mjs</code> builds this page. Runtime tables are SLOP3-051.</p></div></footer>

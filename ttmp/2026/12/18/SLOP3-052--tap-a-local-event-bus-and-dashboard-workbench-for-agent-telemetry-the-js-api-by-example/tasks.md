@@ -9,4 +9,4 @@
 - [ ] Implement ui components, params, dash().register, IR/DAG and invalidation by type and param <!-- t:w0oe -->
 - [ ] Implement handlers: install (serialize, compile, dry-run), reactor on table:events, derived views, rebuilds <!-- t:gpcs -->
 - [ ] Implement the builder agent: run_js with ws, YAML results, Ask/Auto/Read-only, plans and overrides <!-- t:e0vo -->
-- [ ] Decide the open questions in the design doc (new Function in the actor, percentiles, tool split, OG pairing) <!-- t:xid1 -->
+- [x] Decide the open questions in the design doc (new Function in the actor, percentiles, tool split, OG pairing) <!-- t:xid1 -->

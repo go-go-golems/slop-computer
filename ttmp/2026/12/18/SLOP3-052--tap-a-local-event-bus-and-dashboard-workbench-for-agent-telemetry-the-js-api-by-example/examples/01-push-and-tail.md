@@ -45,8 +45,10 @@ slop tap k1 push mm.fault '{"cpu":3,"addr":"0x7f3a","lat_us":41}' --run boot-17
 # tens per second: buffer in the harness and send a JSON array once a second
 slop tap k1 batch "$(cat buf.json)"          # [{"type":"mm.fault","data":{…}}, …]
 
-# a stream: the actor's HTTP route takes NDJSON (verbs cannot read stdin)
-curl -sS -H "Authorization: Bearer $TAP_TOKEN" --data-binary @events.ndjson \
+# a stream: the actor's HTTP route takes NDJSON (verbs cannot read stdin),
+# with the same login the slop CLI uses, read from its credentials file
+TOKEN=$(jq -r '.servers[.default].token' ~/.config/slop/credentials.json)
+curl -sS -H "Authorization: Bearer $TOKEN" --data-binary @events.ndjson \
   http://apps.localhost:8080/tap/k1/api/events
 ```
 
@@ -86,9 +88,12 @@ __verb__('push', { short: 'Append one event', fields: {
 
 ## Notes
 
-- The OG authenticates as itself: the person pairs it from Tap's page
-  (`use('agents').pair({name: 'og', level: 'interact', hours: 72})`), and it runs
-  `slop auth pair <code>` once. On a purely local server it can also use the person's login.
+- The OG uses your own slop login on this machine: `slop auth login` once (`slop auth status`
+  shows it), and every `slop tap …` call carries it, so the events are pushed as you. The
+  NDJSON route takes the same token as a bearer; the mount's API policy turns that on
+  (`"middleware": {"apiToken": {"required": true}}`, routes `["POST /api/events"]`).
+  `$SLOP_TOKEN` overrides the stored login for one process. A separate, paired login
+  for the OG (`use('agents').pair(...)`) is a later step, not needed locally.
 - A tick is at most 4 KB and reaches only pages that are open. Pages that open later read
   the table, so nothing is lost: the log is the bus, and the room only signals new data.
 - `slop tap k1 tail --type mm.fault -n 20` and `slop tap k1 types` give the OG the same

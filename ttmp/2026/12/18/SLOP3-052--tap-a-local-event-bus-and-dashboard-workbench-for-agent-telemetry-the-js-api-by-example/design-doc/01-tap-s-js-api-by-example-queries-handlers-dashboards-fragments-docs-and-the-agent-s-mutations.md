@@ -97,12 +97,13 @@ only in example 19.
 | Piece | Runs in | Built on |
 |---|---|---|
 | `slop tap … push/batch/tail/describe` | the OG's machine | app verbs (`verbs/index.js`) calling actor actions |
-| NDJSON ingest | the actor | an `http` route, `POST /api/events` |
+| NDJSON ingest | the actor | an `http` route, `POST /api/events`, with the CLI's token as bearer |
 | `events`, `derived` | the store's SQLite | migrations `sql/001_events.sql`, `sql/002_derived.sql` |
 | handlers | the actor, a reactor on `table:events` | stored source compiled with `new Function` |
 | live updates | every open page | `room.emit('tick', {seq, types, views})` after commits |
 | boards, queries, docs | the page | builders → IR → SQL sent to a read-only `query` action |
-| builder agent | the page and the server's agent session | `agent` capability, `run_js` tool with `ws` |
+| builder agent | the page and the server's agent session | `agent` capability, one `run_js` tool with `ws` |
+| percentiles | SQLite | window functions in the compiled SQL (nearest rank) |
 
 ## Decisions the examples encode
 
@@ -118,10 +119,20 @@ only in example 19.
 - Rebuilds happen beside the live version and swap in when caught up (views now, tables
   with SLOP3-051).
 
+## Decided after the first review
+
+- **Handlers run as `new Function` in the actor.** Unsandboxed JavaScript is fine for Tap
+  (examples 9–12).
+- **Percentiles are SQL window functions**, nearest rank: `row_number() OVER (PARTITION BY
+  bucket ORDER BY v)` and `min(CASE WHEN rn * 100 >= p * n THEN v END)`. Exact, no post step,
+  no SQLite extension, no values sent to JavaScript, and it works in the read-only query
+  action (example 4). Checked against a brute-force nearest-rank computation on SQLite 3.45.
+- **The builder agent has one tool, `run_js`**, with `ws` and the grammar in scope (examples
+  16–17); Ask/Auto/Read-only apply to the `ws` calls that write.
+- **The OG uses the person's own slop login locally**: the CLI's stored token for `slop tap …`,
+  and the same token as a bearer on the NDJSON route (the mount's API policy enables
+  `apiToken`). Pairing a separate login for the OG is later (example 1).
+
 ## Open questions
 
-- Whether `new Function` in the actor is acceptable beyond a local server (the user accepted
-  unsandboxed JS for this use).
-- Percentiles: a post step in the actor (as in example 4) or a SQL extension function.
-- How much of `ws` to expose as separate agent tools instead of one `run_js` (Relay uses 16 tools).
-- Whether the OG should get a pairing flow in Tap's page or reuse the person's login locally.
+- None outstanding from the first review.

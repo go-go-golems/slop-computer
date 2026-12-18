@@ -22,7 +22,7 @@ WhenToUse: 'Reading the Tap API examples in order; wiring or prompting the build
 **Level:** agent · **Shows:** the builder agent's `run_js` tool, `ws` for reading, YAML results built from docs, `ws.save.*`, `ws.pin`
 
 The builder agent lives in a panel beside the board. It is an `agent` capability
-session, and like Relay's agent, it works mostly through one tool, `run_js`, which runs
+session, and like Relay's agent, it works through one tool, `run_js`, which runs
 JavaScript in the page with the whole grammar in scope, plus `ws`, the **workspace**:
 an object for looking at Tap and changing it. The agent writes the same `tap.events(...)`
 queries a person writes, so whatever it learns by doing can be saved and reused by both.

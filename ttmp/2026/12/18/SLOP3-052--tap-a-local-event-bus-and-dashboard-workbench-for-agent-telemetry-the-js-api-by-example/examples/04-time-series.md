@@ -11,7 +11,7 @@ Intent: long-term
 Owners: []
 RelatedFiles: []
 ExternalSources: []
-Summary: 'since/bucket/agg turn events into a time series; percentiles become a SQL step plus a post step; ui.chart.line draws it and live ticks append buckets.'
+Summary: 'since/bucket/agg turn events into a time series; percentiles compile to SQL window functions (nearest rank); ui.chart.line draws it and live ticks append buckets.'
 LastUpdated: 2026-12-18T14:00:00-05:00
 WhatFor: 'Example 4 of Tap''s JS API: time windows, buckets, aggregates and charts.'
 WhenToUse: 'Reading the Tap API examples in order.'
@@ -27,10 +27,12 @@ keeps the last five minutes (by the event's server timestamp). `.bucket('1s')` a
 methods on columns (`e.data.lat_us.p(95)`) or helpers (`x.count()`), and they are
 build-time (⚙) like everything inside a query.
 
-SQLite has no percentile function. The compiler splits the plan: SQL groups by bucket
-and collects the values with `json_group_array`, and the actor computes p50 and p95 from
-each array. `.explain()` shows that split. On a live board, a tick re-runs only the
-buckets newer than the last one drawn (the query knows its window, so it appends).
+SQLite has no percentile function, but it has window functions. The compiler numbers
+the values inside each bucket (`row_number() OVER (PARTITION BY t ORDER BY v)`) and
+keeps, per percentile, the smallest value whose rank reaches it: the nearest-rank
+percentile, exact, computed entirely in SQL. There is no post step, and no values travel
+to JavaScript. `.explain()` shows the generated SQL. On a live board, a tick re-runs only
+the buckets newer than the last one drawn (the query knows its window, so it appends).
 
 ![wireframe](04-time-series.svg)
 
@@ -54,16 +56,24 @@ ui.chart.line(lat)
 
 lat.explain()
 // plan lat:
-//   sql:  SELECT (ts/1000)*1000 AS t, count(*) AS n,
-//                json_group_array(json_extract(data,'$.lat_us')) AS _lat_us
-//         FROM events WHERE type = ? AND ts >= ? GROUP BY t ORDER BY t
-//   post: percentile(_lat_us, 50) → p50; percentile(_lat_us, 95) → p95   (actor, JS)
+//   sql:  WITH b AS (SELECT (ts/1000)*1000 AS t, json_extract(data,'$.lat_us') AS v
+//                    FROM events WHERE type = ? AND ts >= ?),
+//              r AS (SELECT t, v, row_number() OVER (PARTITION BY t ORDER BY v) AS rn,
+//                           count(*) OVER (PARTITION BY t) AS n FROM b)
+//         SELECT t, max(n) AS n,
+//                min(CASE WHEN rn * 100 >= 50 * n THEN v END) AS p50,
+//                min(CASE WHEN rn * 100 >= 95 * n THEN v END) AS p95
+//         FROM r GROUP BY t ORDER BY t
+//   percentiles: nearest rank, in SQL (window functions), no post step
 //   live: append buckets with t >= last drawn t
 //   reads: type mm.fault
 ```
 
 ## Notes
 
+- `rn * 100 >= 95 * n` is "rank at least 95% of the count" in integers, so it needs no
+  `ceil` (which SQLite has only with its math extension). Percentiles of two fields in
+  one query number each field in its own window.
 - Other aggregates: `.avg()`, `.sum()`, `.min()`, `.max()`, `.first()`, `.last()`,
   `.countDistinct()`, `x.count()`, `x.rate()` (events per second in the bucket).
 - `.groupBy(e => ({ cpu: e.data.cpu }))` with `.bucket` gives one series per CPU;
