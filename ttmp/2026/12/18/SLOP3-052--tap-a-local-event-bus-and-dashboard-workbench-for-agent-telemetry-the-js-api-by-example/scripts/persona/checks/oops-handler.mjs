@@ -7,16 +7,21 @@ export default async function (t) {
   const h = hs[0];
   // a handler, or a board query grouped by comm: board queries rerun on new events, so either is a live count
   // (round 1: all three runs chose the query and the scenario's checklist allows it)
+  // round 3: a board's first such query was a stat, groupBy(comm).count() (the number of processes);
+  // every query on kernel.oops grouped by comm is a candidate, and the one whose rows match the truth wins
   let qlive = null;
-  if (!h) for (const b of added(t).slice(0, 2)) {
+  const rowsMatch = (rows) => truth.every((tr) => rows.some((r) => Object.values(r).includes(tr.comm) && Object.values(r).includes(tr.n)));
+  if (!h) for (const b of added(t)) {
     const ir = await t.ir(b.name);
-    const q = Object.values(ir.queries).find((x) => (x.reads.types || []).includes('kernel.oops') && /GROUP BY/i.test(x.sql || '') && /\$\.comm/.test(x.sql || ''));
-    if (q) { qlive = { board: b.name, q }; break; }
+    const qs = Object.values(ir.queries).filter((x) => (x.reads.types || []).includes('kernel.oops') && /GROUP BY/i.test(x.sql || '') && /\$\.comm/.test(x.sql || ''));
+    const q = qs.find((x) => rowsMatch(t.sql(x.sql, x.args || []))) || qs[0];
+    if (q && (!qlive || rowsMatch(t.sql(q.sql, q.args || [])))) qlive = { board: b.name, q };
+    if (qlive && rowsMatch(t.sql(qlive.q.sql, qlive.q.args || []))) break;
   }
   out.push({ check: 'a live count per comm (a handler on kernel.oops, or a board query grouped by comm)', ok: !!h || !!qlive, detail: h ? 'handler ' + h.name : qlive ? 'query on board ' + qlive.board : newHandlers(t).map((x) => x.name + ' on ' + (x.on || []).join(' ')).join('; ') || 'no handler and no grouped query' });
   if (qlive) {
     const rows = t.sql(qlive.q.sql, qlive.q.args || []);
-    const match = truth.every((tr) => rows.some((r) => Object.values(r).includes(tr.comm) && Object.values(r).includes(tr.n)));
+    const match = rowsMatch(rows);
     out.push({ check: 'its rows match the counts per comm', ok: match, detail: rows.slice(0, 6).map((r) => JSON.stringify(r)).join('; ') });
     t.slop(['on', t.store, 'push', 'kernel.oops', '--set', 'comm=tapcheck', '--set', 'cpu=1', '--set', 'msg=check']);
     await t.sleep(500);
