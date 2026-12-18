@@ -174,7 +174,7 @@ try {
       const ir = window.TapApp.st.ir;
       if (!ir) return null;
       const nodes = {}; Object.keys(ir.nodes).forEach((k) => { const n = ir.nodes[k]; nodes[k] = { id: n.id, kind: n.kind, parent: n.parent, title: n.title, attrs: n.attrs, children: n.children, query: n.query, src: n.src, rules: (n.rules || []).length, marks: (n.marks || []).length, fns: Object.keys(n.fns || {}) }; });
-      const queries = {}; Object.keys(ir.queries).forEach((k) => { const q = ir.queries[k]; queries[k] = { id: q.id, sql: q.sql, reads: q.reads, params: q.params, src: q.src }; });
+      const queries = {}; Object.keys(ir.queries).forEach((k) => { const q = ir.queries[k]; queries[k] = { id: q.id, sql: q.sql, args: q.args, reads: q.reads, params: q.params, src: q.src }; });
       return JSON.parse(JSON.stringify({ board: ir.board, nodes, queries, edges: ir.edges, order: ir.order, params: ir.params, values: ir.values }));
     });
   };

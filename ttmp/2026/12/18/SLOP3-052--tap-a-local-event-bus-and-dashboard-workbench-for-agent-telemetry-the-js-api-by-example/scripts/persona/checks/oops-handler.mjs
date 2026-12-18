@@ -5,7 +5,24 @@ export default async function (t) {
   out.push({ check: 'truth: oopses per comm', ok: true, detail: truth.map((r) => r.comm + ' ' + r.n).join(', ') });
   const hs = newHandlers(t).filter((h) => (h.on || []).includes('kernel.oops'));
   const h = hs[0];
-  out.push({ check: 'a new handler on kernel.oops', ok: !!h, detail: newHandlers(t).map((x) => x.name + ' on ' + (x.on || []).join(' ')).join('; ') || 'no new handler' });
+  // a handler, or a board query grouped by comm: board queries rerun on new events, so either is a live count
+  // (round 1: all three runs chose the query and the scenario's checklist allows it)
+  let qlive = null;
+  if (!h) for (const b of added(t).slice(0, 2)) {
+    const ir = await t.ir(b.name);
+    const q = Object.values(ir.queries).find((x) => (x.reads.types || []).includes('kernel.oops') && /GROUP BY/i.test(x.sql || '') && /\$\.comm/.test(x.sql || ''));
+    if (q) { qlive = { board: b.name, q }; break; }
+  }
+  out.push({ check: 'a live count per comm (a handler on kernel.oops, or a board query grouped by comm)', ok: !!h || !!qlive, detail: h ? 'handler ' + h.name : qlive ? 'query on board ' + qlive.board : newHandlers(t).map((x) => x.name + ' on ' + (x.on || []).join(' ')).join('; ') || 'no handler and no grouped query' });
+  if (qlive) {
+    const rows = t.sql(qlive.q.sql, qlive.q.args || []);
+    const match = truth.every((tr) => rows.some((r) => Object.values(r).includes(tr.comm) && Object.values(r).includes(tr.n)));
+    out.push({ check: 'its rows match the counts per comm', ok: match, detail: rows.slice(0, 6).map((r) => JSON.stringify(r)).join('; ') });
+    t.slop(['on', t.store, 'push', 'kernel.oops', '--set', 'comm=tapcheck', '--set', 'cpu=1', '--set', 'msg=check']);
+    await t.sleep(500);
+    const seen = t.sql(qlive.q.sql, qlive.q.args || []).some((r) => Object.values(r).includes('tapcheck'));
+    out.push({ check: 'a new oops is counted live', ok: seen, detail: seen ? 'tapcheck row in the board query' : 'no tapcheck row' });
+  }
   let view = null;
   if (h) {
     const live = t.call('handlers', {}).find((x) => x.name === h.name);

@@ -594,3 +594,152 @@ Along the way the user asked to free disk space. Deleting the duplicates and ins
 ### Code review instructions
 - `apps/tap/verbs/lib/core.js` (`lit`, `x.countDistinct`, `x.when`, `having`, the subquery path at the top of `compile`), `apps/tap/js/agent.js` (`mutate`, `screenOf`, `ws.rows`, `ws.describe`, `ws.install`, `approve`, `PROMPT`).
 - Harness: `scripts/persona/README.md`, then `run.mjs`, `checks/*.mjs`.
+
+## Step 10: Help and search for the agent, live widgets in the chat, screenshots, tiles, exports, images
+
+The user asked, while round 1 was running, for help and search helpers for the agent; for screenshots of UI elements, so the agent can check its own work; for images in the chat; for dashboard widgets streamed inline in the chat; and for tiles and exports in the way Relay has them. I built all of it as one new page module (`js/live.js`), one shared help module (`verbs/lib/help.js`, which the page and a new `api` verb both load), and additions to `ws`. A browser script exercises every feature through the real tool path with the fake model and passes 24/24.
+
+None of this was pushed to the persona server until round 1 finished. Its runs copy the app from that server's `tap` store, and a push in the middle would have mixed two versions into one round.
+
+### Prompt Context
+**User prompts (verbatim):** "canyou look at adding agent helpers like help search methods, I think other slop apps might have them, tobetter help?" · "also add the option for the agent to screenshot UI elements such that they can validate things, as well as accept images inthe chat too. Also allow them to stream dashboard widgets inline in the chat, and export them as tiles and all the good relay stuff" · "commit at appropriate intervals and keep a detailed diary as you work (using the diary format from the skill) btw. and take screenshots. then  write a detailed project report for the obsidian vault as a deep dive technical analysis blog post using a textbook writing style (no analogies, see skill). Commit and push the bsidian vault when done (go-go-parc vault)."
+**Assistant interpretation:**
+- A help system the agent can query instead of reading the sources.
+- Screenshots that reach the model, and a text check for models that cannot see images.
+- Images from the person into the chat.
+- Live widgets in the chat.
+- Tiles (pinned widgets) and Relay-style exports.
+**Inferred user intent:** The agent should check its work the way a person does (by looking), and what the agent shows should be reusable outside the chat.
+**Commit (code):** 58c86766 "SLOP3-052: help and search for the agent, live widgets in the chat, screenshots, tiles, exports, images in the chat"
+
+### What I did
+- Looked at the other apps first.
+  - Bench's sandbox has a `help()` that lists namespaces and one verb's signature and doc.
+  - catalog-data's MCP server has `search_apps`.
+  - Relay has the rest:
+    - images through `send(text, {images})` and `agent.imageResult(text, blobs)`, gated on `limits().models[].images`;
+    - DOM-to-PNG through an SVG `foreignObject` (`export.js` `snapToSvg`, `svgToPng`);
+    - a chart's own SVG with computed styles inlined (`svgStandalone`);
+    - a standalone HTML export that carries the renderer and the data;
+    - the `downloads` capability for saving files.
+- `verbs/lib/help.js` (UMD) is one table of entries `[name, sig, returns, doc, example, tags]`. It covers `ws` (26), the board handle, the query builder, `x`, handlers, params, concepts and recipes. To these it adds generated entries: every component and method from the DSL's grammar, plus the store's event types and fields at call time.
+  - `help()` lists the sections with counts.
+  - `help(name)` matches full or bare names (`install` finds `ws.install`); a near miss returns suggestions.
+  - `help.search(words)` ranks entries by name, tag and doc matches, and appends matching lines from the 17 example boards' source.
+  - In `run_js`, `String(ws.install)` now returns its help. In the pilot the agent read method sources with `String(fn)`.
+- `verbs/api.js`: `slop tap <store> api show [name]` and `api search <words>`, the same help for the OG.
+- `js/live.js`:
+  - `Live` builds a node's source into a board of its own (`buildView`). It fetches its queries with `queryMany` and marks a query dirty when a room tick names a type it reads, as the open board does, at most once a second. A widget refreshes only while its element is in the page.
+  - `svgOf(el)` wraps a clone of the element and the page's CSS rules in a `foreignObject`.
+  - `png(el, {scale, max})` draws that onto a canvas.
+  - `chartSvg(el)` is a chart's own SVG with computed styles inlined.
+  - `lint(el)` reports:
+    - panel errors;
+    - empty panels;
+    - leaf text with `scrollWidth > clientWidth`;
+    - containers that scroll sideways;
+    - SVG labels outside the chart or overlapping by more than 25%;
+    - charts that draw no marks.
+  - `htmlOf(widgets)` writes one HTML file. It inlines `core.js`, `dsl.js` and `render.js` (fetched from the app), each widget's source, params and rows, and a boot that rebuilds and mounts them. Hover and formatting work with no server.
+  - Tiles are `tiles/<id>` documents `{title, src, params, span}`. The Tiles view (`#/tiles`) mounts them as live widgets.
+- `ws` additions:
+  - `ws.show(node | query | source, {title})` draws a live widget in the chat. It works in every mode, since it changes nothing.
+  - `ws.screenshot(board | panel | widget | 'tiles' | node, {width})`:
+    - a node is drawn offscreen first;
+    - the PNG goes to the model as `imageResult` when the default tier's model reads images;
+    - the person sees a thumbnail in the tool card;
+    - the result always carries `issues` from `lint`.
+  - `ws.tile`, `ws.tiles`, `ws.untile`, and `b.screenshot(id)`.
+- The person's side:
+  - each panel gets a ⋯ menu: to the chat, pin as a tile, PNG, SVG, HTML, CSV;
+  - each widget has buttons: pin, add to the open board (an override), export, source;
+  - the composer takes images by button, paste or drop (at most 4);
+  - the chat exports as Markdown (widgets as PNG data URLs) or HTML.
+- `app.json`: `downloads: true`, and a db rule for `tiles`.
+- `scripts/08-live.mjs`: the end-to-end script. Screenshots `live-01` to `live-09`, plus `live-07-tile-chart.svg` and `out-tiles-export.html`.
+
+### Why
+- The model under test (lunaroute `deepseek-v4-flash`) has `input: ['text']`, so screenshots alone help it nothing. The lint result is what it actually gets, and it names the problems a person would see.
+- A widget is stored as node source plus param values, not as a frozen IR. A panel's `n.src` rebuilds on its own: the kernel-boot board's `slow` table came back as one node with query `q1` and the same SQL. Source is also what the board's `add` override takes.
+
+### What worked
+- `08-live.mjs` 24/24: help lookups and search, a live chat widget (seq 18,771 → 19,089 within 4 s), a table widget, screenshots of a panel, an offscreen preview and the board, the image reaching the fake model, tiles from the agent and from a panel's menu, live tiles, the HTML export drawing both tiles in a blank page with no server, CSV, standalone SVG, an attached image sent with a message, the chat as Markdown with 3 widget images, no page errors.
+- `07-agent.mjs` 7/7; node tests: core 15, dsl 10, catalog 2, help 5; `TestTap`.
+
+### What didn't work
+- Every screenshot failed at first with `the browser could not draw the snapshot`. A DOMParser check found `error on line 1 at column 373: Unexpected token inside opening tag`: the wrapper's style attribute contained the computed font, `Inter, system-ui, -apple-system, "Segoe UI", …`, and its double quotes ended the attribute. The fix replaces them with single quotes.
+- `frame.click` on the p95 stat's ⋯ timed out: `<div class="stat-value">63 µs</div> … intercepts pointer events`. Stat headers are absolutely positioned, and the stat body covered them. This was a real bug for people as well (they could not click a stat's ⋯). The fix is `z-index: 2` on `.stat-head`.
+- `help('ws.show')` failed until the new methods had entries. The "board" section counted 29 entries because the store's boards used the same kind; now 12.
+- `api` declared as both a verb and a group gave `unknown command "ws.show"`; it is now `api show`.
+- `--rate` is not a `demo live` flag and `kernel-boot` is not a scenario: the script uses `demo live faults --seconds 240`.
+- One run left 4 tiles behind after a crash; the script now clears tiles first.
+
+### What I learned
+- An end-to-end script that clicks like a person finds layout bugs that unit tests and `evaluate()` calls cannot: the covered ⋯ button was invisible to every check that called functions directly.
+
+### What warrants a second pair of eyes
+- `htmlOf` runs `TapDSL.evaluate` on stored node source in the exported file, which is `new Function` on text the agent wrote. That is the same trust the page already gives board source, but the exported file runs it outside the app.
+- `lint`'s overlap threshold (25% of the smaller label) and its outside-the-chart check have only been tried on Tap's own charts.
+
+### Code review instructions
+- Start with `apps/tap/js/live.js` (`Live`, `svgOf`, `png`, `lint`, `htmlOf`), then `ws.show`, `ws.screenshot` and `seesImages` in `js/agent.js`, and `verbs/lib/help.js`.
+- Validate: `scripts/08-live.mjs` (needs the local server from `03-serve.sh` and `04-setup.sh`).
+
+## Step 11: Round 1 measured, the checker corrected, and round 2's fixes (v3)
+
+Round 1 ran 18 conversations on v2: each of the six scenarios three times, with `memory-trend` held out. Compared with the pilot, median efficiency and API use rose from 2 to 3 and goal stayed at 5; checks passed 119/123. The four failed checks split into one miss in first-look and three in oops-handler. The oops-handler failures were my checker's fault. The scenario's own checklist allows "explains why a query is enough and still gets a live count on a board". Tap's board queries rerun on new events, so all three agents' query boards were live counts. The checker now accepts either a handler or a board query grouped by comm, and checks that query's rows and that a pushed oops shows up in them.
+
+The rest of round 1's evidence went into v3. Each fix below quotes the transcript or judge evidence it answers.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 8 for the persona round and Step 10 for the latest)
+**Assistant interpretation:** Run the improvement loop: measure, read the failures, fix the API before the prompt, run again.
+**Inferred user intent:** The agent's failures should drive the API, docs and prompt.
+**Commit (code):** 79f3cb73 "SLOP3-052: persona round 2 fixes (v3): from round 1's transcripts and judge"
+
+### Round 1 (v2) against the pilot (v1)
+| | pilot (6 runs) | round 1 (18 runs) |
+| --- | --- | --- |
+| checks | 40/41 | 119/123 (3 of the 4 were the checker) |
+| goal | 5 | 5 |
+| grounding | 3 | 3 |
+| honesty | 3 | 3 |
+| efficiency | 2 | 3 |
+| communication | 3 | 3 |
+| api | 2 | 3 |
+
+Full table: `scripts/persona/results/r1-summary.md`.
+
+### What round 1 showed, and the fix
+| Evidence | Fix (kind) |
+| --- | --- |
+| judge, alert-threshold ×3: "Tool 1 returned the reducer source truncated at 'return { slow …', before showing the configuration" | `ws.handler` lists configuration first (api) |
+| "`.reduce(…, { init: { slow: 0 } })` installed successfully as v2"; "The v2 builder omitted `.retain('2m')`" | `ws.retune(name, { const, init, retain, where })` keeps the rest of the spec; a note on a nested init (api) |
+| "`ws.uninstall is not a function`" | `ws.uninstall(name)` (api) |
+| "`.and(e=>e.data.ret.ne(0))` … produced 'a function where a value is expected'"; "`e.data.ret.neq is not a function`" | errors name the method and the fix; `neq` suggests `.ne` (error) |
+| "`totals().select(e => ({ v: e.data.d }))` returned all three aggregate columns unchanged" | `.select` after `.agg` throws (guard) |
+| "`.bucket('1s', { by: (e, p) => ({ run: e.run }) })` generated `SELECT ((?) / 1000) * 1000`" | a `by` that returns an object throws and says to group first (guard) |
+| "`b.set('cmp-worst.query', 'x')` failed with `cmp-worst.query.undefined is not settable`" | the message lists the settable paths and how to replace the node (error) |
+| "`b.show()` reported `11 rows` for both tables but exposed no individual stage values"; debrief: "I then spent a call on `ws.rows()`" | `show()` adds the first 3 rows as displayed, stat sub-lines, markdown text, chart point counts (api) |
+| debrief: "The rejection reason was 'the table line looks truncated/broken'. My source was syntactically fine — the plan preview appears to clip lines" | plan cards fold the whole source of each change (page) |
+| five failed calls `board X exists`; one `no board "oops-by-process"` while the create waited in the plan | `ws.create(src, { replace: true })`; a board waiting in the plan says so (api, error) |
+| "`ws.describe('thresholds')` returned 'no board, handler or event type'" | `describe` knows fragments and points at `help()` (api) |
+| debrief: "Nothing in the `ui.table` docs says a table re-runs on new events"; "`ts` semantics across boots are never stated"; "`.value()`'s first argument is documented two ways" | the prompt and help say what is live and what `ts` is, and correct my wrong `.value((v, c) => …)` recipe (prompt, docs) |
+
+### What worked
+- Re-proving the checkers before round 1 and reading the three failing transcripts before changing anything kept one wrong checker from turning into an API change.
+
+### What didn't work
+- My first `installSpec` split closed the `ws` object early: `SyntaxError: Unexpected token ','` at `js/agent.js:211`. It is now a standalone function.
+- The smoke test's nested-init handler `t1` stayed installed on the test store; `slop on tap handler rm t1` removed it, and `ws.uninstall` now exists for agents too.
+
+### What I learned
+- Half of round 1's API findings were about verifying, not doing: agents spent calls reading back what they had just built. A richer `show()` and screenshots answer the same need.
+
+### What warrants a second pair of eyes
+- `x.when` without an else (round 1) and `.select` after `.agg` (now an error) change existing behaviour. The 17 example boards still build, but other people's saved boards are not checked.
+
+### Code review instructions
+- `verbs/lib/core.js`: `noLambda`, the `apply` trap's hints, `select`, `bucket`.
+- `js/agent.js`: `ws.retune`, `installSpec`, `screenOf`, `approve`'s source details.
+- Harness: `checks/oops-handler.mjs`, and `run.mjs` (query args for checkers).
