@@ -68,12 +68,13 @@ type stream struct {
 	vm   *goja.Runtime
 	verb string
 
-	live    io.Reader   // stdin, read by start; nil for a fixed stream
-	ch      chan record // the reader's records; closed at the end of input
-	stop    chan struct{}
-	stopped sync.Once
-	intr    chan struct{} // closed on Ctrl-C: the input ends there
-	signals bool
+	live     io.Reader   // stdin, read by start; nil for a fixed stream
+	ch       chan record // the reader's records; closed at the end of input
+	stop     chan struct{}
+	stopped  sync.Once
+	intr     chan struct{} // closed on the first Ctrl-C: the input ends there
+	done     chan struct{} // closed when the verb has returned
+	finished sync.Once
 
 	buf     []record
 	ended   bool  // no more records will arrive into buf
@@ -84,9 +85,12 @@ type stream struct {
 }
 
 // newStream makes the stream of a field: fixed records (the flag, a JSON
-// value, the default; none when nothing was given), or live stdin.
-func newStream(vm *goja.Runtime, f *StdinField, inp *input, live io.Reader, verb string, signals bool) *stream {
-	s := &stream{f: f, vm: vm, verb: verb, live: live, stop: make(chan struct{}), intr: make(chan struct{}), signals: signals}
+// value, the default; none when nothing was given), or live stdin. With
+// hardStop (the CLI), Ctrl-C is watched while the verb runs: the first ends
+// the input, so what arrived still reaches the verb and it returns as at
+// the end of a pipe; the second calls hardStop.
+func newStream(vm *goja.Runtime, f *StdinField, inp *input, live io.Reader, verb string, hardStop func()) *stream {
+	s := &stream{f: f, vm: vm, verb: verb, live: live, stop: make(chan struct{}), intr: make(chan struct{}), done: make(chan struct{})}
 	if live == nil {
 		s.ended = true
 		if inp != nil {
@@ -94,6 +98,26 @@ func newStream(vm *goja.Runtime, f *StdinField, inp *input, live io.Reader, verb
 				s.buf = append(s.buf, record{json: r})
 			}
 		}
+		return s
+	}
+	if hardStop != nil {
+		sig := make(chan os.Signal, 2)
+		notify(sig, os.Interrupt)
+		go func() {
+			defer signal.Stop(sig)
+			for n := 1; ; n++ {
+				select {
+				case <-sig:
+					if n > 1 {
+						hardStop()
+						return
+					}
+					close(s.intr)
+				case <-s.done:
+					return
+				}
+			}
+		}()
 	}
 	return s
 }
@@ -105,25 +129,16 @@ func (s *stream) start() {
 	}
 	s.ch = make(chan record, streamBuffer)
 	go s.read(s.live)
-	if s.signals {
-		// The first Ctrl-C ends the input: what arrived reaches the verb,
-		// which returns as at the end of a pipe. The handler is then gone,
-		// so a second Ctrl-C stops the CLI as usual.
-		sig := make(chan os.Signal, 1)
-		notify(sig, os.Interrupt)
-		go func() {
-			defer signal.Stop(sig)
-			select {
-			case <-sig:
-				close(s.intr)
-			case <-s.stop:
-			}
-		}()
-	}
 }
 
-// close stops the reader and the signal handler; stdin is not read further.
+// close stops the reader; stdin is not read further.
 func (s *stream) close() { s.stopped.Do(func() { close(s.stop) }) }
+
+// finish ends the stream when the verb has returned.
+func (s *stream) finish() {
+	s.close()
+	s.finished.Do(func() { close(s.done) })
+}
 
 // read is the reader goroutine: one record per line, until the end of the
 // input, an error, or close.

@@ -3,6 +3,7 @@ package appverbs
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -219,5 +220,39 @@ __verb__("sum", { output: "text", fields: { events: { type: "stdin", format: "nd
 	out, _, err := runIn(t, src, piped(b.String()), "sum")
 	if err != nil || strings.TrimSpace(out) != `{"n":5000,"s":12497500,"batches":16}` {
 		t.Fatalf("sum: %v %q", err, out)
+	}
+}
+
+// Glazed cancels the command's context on Ctrl-C ("interrupt signal
+// received"): that does not stop a stream, whose first Ctrl-C ends the
+// input; the second stops the verb, here spinning after its input.
+func TestStreamSecondCtrlCStops(t *testing.T) {
+	got := make(chan chan<- os.Signal, 1)
+	old := notify
+	notify = func(c chan<- os.Signal, _ ...os.Signal) { got <- c }
+	defer func() { notify = old }()
+	src := verbSource("verbs/index.js", `
+async function spin(events) { let n = 0; for await (const e of events) n++; console.log("read " + n); while (true) {} }
+__verb__("spin", { output: "text", fields: { events: { type: "stdin", format: "lines", stream: true } } });
+`)
+	r, w := io.Pipe()
+	defer func() { _ = w.Close() }()
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	go func() {
+		_, _ = io.WriteString(w, "a\nb\n")
+		c := <-got
+		time.Sleep(100 * time.Millisecond)
+		cancel(errors.New("interrupt signal received")) // what Glazed's signal.NotifyContext does
+		c <- os.Interrupt
+		time.Sleep(300 * time.Millisecond)
+		c <- os.Interrupt
+	}()
+	var errw bytes.Buffer
+	_, err := stdout(t, func() error {
+		return Execute(ctx, src, &fake{}, Board{ID: "s-1", Title: "T"}, []string{"slop", "tl", "T"}, "", []string{"spin"}, &errw, &errw, WithStdin(Stdin{R: r}))
+	})
+	if err == nil || !strings.Contains(err.Error(), "stopped by a second Ctrl-C") || !strings.Contains(errw.String(), "read 2") {
+		t.Fatalf("second ctrl-c: %v %q", err, errw.String())
 	}
 }

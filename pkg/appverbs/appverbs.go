@@ -551,6 +551,28 @@ func invoker(reg *Registry, c Caller, b Board, stderr io.Writer, o options) jsve
 				return nil, err
 			}
 		}
+		var live io.Reader
+		var hardStop func()
+		if sf != nil && sf.Stream && in != nil && in.live != nil {
+			live = in.live
+			// Glazed cancels a command's context on Ctrl-C (and then exits
+			// 0). A stream ends its input on the first Ctrl-C instead, so
+			// that what arrived is still handed over; the second stops it.
+			// Every other end of the context (SIGTERM, a deadline) still
+			// ends the verb: only signal.NotifyContext's Ctrl-C cause is
+			// left to the stream.
+			parent := ctx
+			detached, cancel := context.WithCancelCause(context.WithoutCancel(parent))
+			defer cancel(nil)
+			forward := context.AfterFunc(parent, func() {
+				if c := context.Cause(parent); c == nil || c.Error() != "interrupt signal received" {
+					cancel(context.Cause(parent))
+				}
+			})
+			defer forward()
+			ctx = detached
+			hardStop = func() { cancel(errors.New("stopped by a second Ctrl-C")) }
+		}
 		vm := goja.New()
 		jsrt.ForAppCode(vm)
 		r := require.NewRegistry(require.WithLoader(reg.RequireLoader()))
@@ -567,12 +589,8 @@ func invoker(reg *Registry, c Caller, b Board, stderr io.Writer, o options) jsve
 			var v goja.Value
 			var err error
 			if sf.Stream {
-				var live io.Reader
-				if in != nil {
-					live = in.live
-				}
-				s = newStream(vm, sf, in, live, verb.FullPath(), o.stdin != nil)
-				defer s.close()
+				s = newStream(vm, sf, in, live, verb.FullPath(), hardStop)
+				defer s.finish()
 				v, err = s.object()
 			} else {
 				v, err = sf.toJS(vm, in)
