@@ -1,0 +1,116 @@
+topics:
+    - slug: chat
+      description: Chat backend and frontend surfaces
+    - slug: backend
+      description: Backend services
+    - slug: websocket
+      description: WebSocket lifecycle & events
+    - slug: frontend
+      description: Browser UI and shells
+    - slug: auth
+      description: Sign-in, sessions, tokens and roles
+    - slug: architecture
+      description: System architecture and design
+    - slug: deployment
+      description: Deployment, infrastructure and operations
+    - slug: data-migration
+      description: Moving data between systems
+    - slug: routing
+      description: Route table, path matching and page resolution
+    - slug: tools
+      description: Tools built as apps or pages with API grants (back office, Workshop)
+    - slug: collaboration
+      description: Live shared editing, presence and review
+    - slug: performance
+      description: Load time, caching, compression and resource size
+    - slug: hosting
+      description: Hosting apps and sites
+    - slug: access
+      description: Identity, access control and audiences
+    - slug: sqlite
+      description: SQLite storage
+    - slug: goja
+      description: Goja JavaScript runtime
+    - slug: agents
+      description: Coding agents and eval doors
+    - slug: llm
+      description: Model access and budgets
+    - slug: apps
+      description: Apps hosted on slop (Blocks, Pinup, readers)
+    - slug: publishing
+      description: Publishing content as public pages and static sites
+    - slug: authz
+      description: 'Authorization: levels, grants, groups, credentials'
+    - slug: security
+      description: Security-relevant design and fixes
+    - slug: agent
+      description: Agent sessions, tool loops
+    - slug: bench
+      description: The bench (coding-agent workbench app)
+    - slug: runtime
+      description: The page runtime (window.claude)
+    - slug: chatapp
+      description: pinocchio's chat runtime and HTTP API
+    - slug: documentation
+      description: Docs, help entries and their discoverability
+    - slug: cli
+      description: The slop command-line client
+    - slug: slop
+      description: slop v3 platform
+    - slug: eval
+      description: the eval verb and JavaScript evaluation
+    - slug: sandbox
+      description: process and runtime sandboxing
+    - slug: actors
+      description: actors
+    - slug: vendoring
+      description: vendoring
+    - slug: experiment
+      description: experiment
+    - slug: config
+      description: Configuration files, discovery and precedence
+    - slug: identity
+      description: People, guests, sessions, delegates and claims
+    - slug: images
+      description: Image input, processing, storage and multimodal output
+    - slug: desktop
+      description: 'Desktop packaging: the local app shell, tray, process supervision'
+<<<<<<< Updated upstream
+    - slug: page-runtime
+      description: 'The page runtime: window.claude, claude.use and the capabilities a page sees'
+||||||| Stash base
+=======
+    - slug: review
+      description: Code and design reviews
+>>>>>>> Stashed changes
+docTypes:
+    - slug: design-doc
+      description: Structured rationale and architecture notes
+    - slug: reference
+      description: Reference docs and API contracts
+    - slug: playbook
+      description: Operational procedures and QA/Smoke steps
+    - slug: index
+      description: Ticket landing page
+    - slug: skill
+      description: Skill documentation (what it's for and when to use it)
+    - slug: design
+      description: Design documents and plans
+intent:
+    - slug: long-term
+      description: Likely to persist
+    - slug: short-term
+      description: Short-term documentation for active work
+    - slug: throwaway
+      description: Temporary/experimental documentation
+status:
+    - slug: draft
+      description: Initial draft state
+    - slug: active
+      description: Active work in progress
+    - slug: review
+      description: Ready for review
+    - slug: complete
+      description: Work completed
+    - slug: archived
+      description: Archived/completed work

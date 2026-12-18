@@ -1,0 +1,154 @@
+cmd/slop/cmds/appverbs_test.go:192:9: Error return value of `w.Close` is not checked (errcheck)
+	w.Close()
+	       ^
+cmd/slop/cmds/main_test.go:18:11: Error return value of `os.Setenv` is not checked (errcheck)
+	os.Setenv("SLOP_CONFIG", filepath.Join(dir, "config.yaml"))
+	         ^
+cmd/slop/cmds/main_test.go:19:11: Error return value of `os.Setenv` is not checked (errcheck)
+	os.Setenv("SLOP_CREDENTIALS", filepath.Join(dir, "credentials.json"))
+	         ^
+cmd/slop/cmds/main_test.go:21:11: Error return value of `os.Setenv` is not checked (errcheck)
+	os.Setenv("XDG_CONFIG_HOME", dir)
+	         ^
+cmd/slop/cmds/main_test.go:22:13: Error return value of `os.Unsetenv` is not checked (errcheck)
+	os.Unsetenv("SLOP_SERVER")
+	           ^
+cmd/slop/cmds/main_test.go:23:13: Error return value of `os.Unsetenv` is not checked (errcheck)
+	os.Unsetenv("SLOP_TOKEN")
+	           ^
+cmd/slop/cmds/main_test.go:25:14: Error return value of `os.RemoveAll` is not checked (errcheck)
+	os.RemoveAll(dir)
+	            ^
+cmd/slop/cmds/root.go:474:10: Error return value of `f.Close` is not checked (errcheck)
+		f.Close()
+		       ^
+cmd/slop/cmds/root.go:478:10: Error return value of `f.Close` is not checked (errcheck)
+		f.Close()
+		       ^
+pkg/doc/doc.go:52:17: Error return value of `f.Close` is not checked (errcheck)
+			defer f.Close()
+			             ^
+pkg/identity/delegates_test.go:322:16: Error return value of `db.Close` is not checked (errcheck)
+	defer db.Close()
+	              ^
+pkg/jseval/pool_test.go:208:18: Error return value of `held.Close` is not checked (errcheck)
+	defer held.Close()
+	                ^
+pkg/jseval/pool_test.go:215:21: Error return value of `syscall.Close` is not checked (errcheck)
+	defer syscall.Close(inherited)
+	                   ^
+pkg/access/check.go:100:2: missing cases in switch of type access.SubjectKind: access.SubjectPerson (exhaustive)
+	switch p.subject.Kind {
+	^
+pkg/access/minter.go:20:2: missing cases in switch of type access.minterKind: access.mintNone (exhaustive)
+	switch k {
+	^
+pkg/access/minter.go:60:2: missing cases in switch of type access.minterKind: access.mintNone (exhaustive)
+	switch m.kind {
+	^
+pkg/access/minter.go:62:3: missing cases in switch of type access.SubjectKind: access.SubjectStore, access.SubjectSystem (exhaustive)
+		switch s.Kind {
+		^
+pkg/access/principal.go:200:2: missing cases in switch of type access.Effect: access.EffectNone, access.EffectProgram (exhaustive)
+	switch e {
+	^
+pkg/access/principal_test.go:86:2: missing cases in switch of type access.Audience: access.AudStore (exhaustive)
+	switch a {
+	^
+pkg/commands/def_test.go:98:3: missing cases in switch of type access.Effect: access.EffectNone (exhaustive)
+		switch v.Effect {
+		^
+pkg/identity/authenticate.go:81:2: missing cases in switch of type access.CredKind: access.CredStore, access.CredSystem (exhaustive)
+	switch ref.Kind() {
+	^
+pkg/identity/delegates.go:306:2: missing cases in switch of type access.CredKind: access.CredNone, access.CredStore, access.CredSystem (exhaustive)
+	switch from.Cred().Kind {
+	^
+pkg/identity/delegates.go:324:2: missing cases in switch of type access.Effect: access.EffectNone, access.EffectProgram (exhaustive)
+	switch lim.Effects {
+	^
+pkg/identity/pairing.go:115:2: missing cases in switch of type access.CredKind: access.CredNone, access.CredStore, access.CredSystem (exhaustive)
+	switch by.Cred().Kind {
+	^
+pkg/commands/access.go:131:8: ineffectual assignment to s (ineffassign)
+							s = ""
+							^
+pkg/jseval/pool_test.go:352:2: ineffectual assignment to start (ineffassign)
+	start := time.Now()
+	^
+cmd/slop/cmds/appverbs.go:117:1: named return "rest" with type "[]string" found (nonamedreturns)
+func takeFlags(args []string) (rest []string, addAliases bool) {
+^
+cmd/slop/cmds/appverbs.go:550:1: named return "handled" with type "bool" found (nonamedreturns)
+func RunUnknownAlias(err error, args []string) (handled bool, _ error) {
+^
+pkg/access/accesstest/accesstest.go:52:1: named return "credentials" with type "access.Minter" found (nonamedreturns)
+func Minters() (credentials, apps, kernel access.Minter) { return access.NewMinters() }
+^
+pkg/access/minter.go:43:1: named return "credentials" with type "Minter" found (nonamedreturns)
+func NewMinters() (credentials, apps, kernel Minter) {
+^
+pkg/access/principal.go:502:1: named return "id" with type "string" found (nonamedreturns)
+func (p Principal) Token() (id, name string) {
+^
+pkg/actor/manager.go:709:1: named return "need" with type "rt.Level" found (nonamedreturns)
+func (m *Manager) Requires(ctx context.Context, storeID, action string) (need rt.Level, declared, ok bool) {
+^
+pkg/actor/manager.go:943:1: named return "more" with type "bool" found (nonamedreturns)
+func (a *Actor) react(cx *goja.Object) (more bool, err error) {
+^
+pkg/commands/access.go:86:1: named return "w" with type "access.WhatIf" found (nonamedreturns)
+func groupWhatIf(s string) (w access.WhatIf, ok bool, err error) {
+^
+pkg/commands/access.go:104:9: named return "out" with type "ExplainCanOut" found (nonamedreturns)
+			Run: func(req verbs.Req, in ExplainCanIn) (out ExplainCanOut, err error) {
+			     ^
+pkg/host/one_principal_e_test.go:214:11: named return "root" with type "float64" found (nonamedreturns)
+	spent := func() (root, cell float64) {
+	         ^
+pkg/jseval/pool.go:522:1: named return "closed" with type "bool" found (nonamedreturns)
+func (p *Pool) exited(w *worker) (closed bool) {
+^
+pkg/jseval/serve.go:68:1: named return "done" with type "*Msg" found (nonamedreturns)
+func runJob(rd *Reader, w *Writer, job *Msg) (done *Msg, fatal error) {
+^
+pkg/jseval/slots.go:62:1: named return "release" with type "func()" found (nonamedreturns)
+func (s *Slots) Acquire(w Who) (release func(), err *verbs.Error) {
+^
+pkg/llm/ledger.go:58:1: named return "left" with type "int64" found (nonamedreturns)
+func linkLeft(ctx context.Context, q interface {
+^
+pkg/llm/ledger.go:96:1: named return "left" with type "int64" found (nonamedreturns)
+func (d *Ledger) LinksLeft(ctx context.Context, links []string) (left int64, link string, ok bool) {
+^
+pkg/llm/ledger_test.go:206:10: named return "spent" with type "int64" found (nonamedreturns)
+	link := func(id string) (spent, reserved int64) {
+	        ^
+cmd/slop/cmds/alias_test.go:222:41: param new has same name as predeclared identifier (predeclared)
+func replaceIn(t *testing.T, path, old, new string) {
+                                        ^
+pkg/jseval/pool.go:628:37: param max has same name as predeclared identifier (predeclared)
+func (w *worker) read(out *os.File, max int) {
+                                    ^
+pkg/jseval/protocol.go:82:29: param max has same name as predeclared identifier (predeclared)
+func NewReader(r io.Reader, max int) *Reader {
+                            ^
+pkg/jseval/watchdog.go:32:2: variable max has same name as predeclared identifier (predeclared)
+	max := limit / 10 * 9
+	^
+cmd/slop/cmds/auth_test.go:44:78: ST1008: error should be returned as the last argument (staticcheck)
+func loginLocal(t *testing.T, server, creds, email string, extra ...string) (error, time.Duration) {
+                                                                             ^
+pkg/commands/actors.go:661:2: QF1002: could use tagged switch on at (staticcheck)
+	switch {
+	^
+ttmp/2026/11/29/SLOP3-029--eval-in-worker-processes-memory-and-cpu-limits-no-secrets-slots-p1w/scripts/02-rlimit-child/main.go:24:10: SA4010: this result of append is never used, except maybe in other appends (staticcheck)
+		keep = append(keep, make([]byte, 16<<20))
+		       ^
+49 issues:
+* errcheck: 13
+* exhaustive: 11
+* ineffassign: 2
+* nonamedreturns: 16
+* predeclared: 4
+* staticcheck: 3

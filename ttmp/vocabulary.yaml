@@ -77,6 +77,8 @@ topics:
       description: 'Desktop packaging: the local app shell, tray, process supervision'
     - slug: page-runtime
       description: 'The page runtime: window.claude, claude.use and the capabilities a page sees'
+    - slug: review
+      description: Code and design reviews
 docTypes:
     - slug: design-doc
       description: Structured rationale and architecture notes

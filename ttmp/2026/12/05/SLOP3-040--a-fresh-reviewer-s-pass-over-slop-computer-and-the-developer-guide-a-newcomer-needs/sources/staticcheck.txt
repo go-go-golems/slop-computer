@@ -1,0 +1,4 @@
+-: /home/manuel/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.11.linux-amd64/src/vendor/golang.org/x/crypto/chacha20poly1305/fips140only_go1.26.go:7:9: file requires newer Go version go1.26 (application built with go1.25) (compile)
+-: module requires at least go1.26.0, but Staticcheck was built with go1.25.3 (compile)
+-: module requires at least go1.26.11, but Staticcheck was built with go1.25.3 (compile)
+-: module requires at least go1.26.6, but Staticcheck was built with go1.25.3 (compile)
