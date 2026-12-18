@@ -27,7 +27,17 @@
     this.node = node;
     this.src = node.toSource();
     this.params = Object.assign({}, st.ir ? st.ir.values : {}, o.params || {});
-    this.ir = this.scope.buildView(node, { params: this.params, runs: A.runIds(), openRun: st.head.run });
+    // a node that reads params nobody gave: name them all, and how to give them (synthesis of rounds 1-3)
+    const missing = [];
+    for (let i = 0; i < 16; i++) {
+      try { this.ir = this.scope.buildView(node, { params: this.params, runs: A.runIds(), openRun: st.head.run }); break; }
+      catch (e) {
+        const m = /param "([^"]+)" has no value/.exec(e.message);
+        if (!m || missing.indexOf(m[1]) >= 0) throw e;
+        missing.push(m[1]); this.params[m[1]] = '';
+      }
+    }
+    if (missing.length) throw new TypeError('this node reads param' + (missing.length > 1 ? 's ' : ' ') + missing.join(', ') + ', and nothing gives ' + (missing.length > 1 ? 'them' : 'it') + ' a value here: ws.show(node, { params: { ' + missing.map((m) => m + ': …').join(', ') + ' } }) (ws.screenshot(node, { params }) and ws.tile(node, { params }) too). On a board, declare it: .params(param.…(' + JSON.stringify(missing[0]) + ', …))');
     this.params = Object.assign({}, this.ir.values);
     const root = this.ir.nodes[this.ir.root];
     this.title = o.title || (root && (root.title || root.attrs.label)) || (root ? root.kind : 'widget');

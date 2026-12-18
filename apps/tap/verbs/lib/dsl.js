@@ -457,7 +457,15 @@
 
     /* ----- the IR ----- */
     function build(d, opts) {
-      const view = applyOps(d.view, opts.overrides || []);
+      // a param op saves a param's default (b.param(name).setDefault(v)); the rest change the view
+      const allOps = opts.overrides || [];
+      const pdef = {};
+      allOps.filter((o) => o.op === 'param').forEach((o) => {
+        if (!d.params.some((p) => p.name === o.name)) throw new TypeError('the board has no param "' + o.name + '". Params: ' + (d.params.map((p) => p.name).join(', ') || 'none'));
+        pdef[o.name] = o.default;
+      });
+      const dparams = d.params.map((p) => (p.name in pdef ? Object.assign({}, p, { default: pdef[p.name] }) : p));
+      const view = applyOps(d.view, allOps.filter((o) => o.op !== 'param'));
       const pvals = {};
       const runs = opts.runs || [];   // run ids, newest first
       const resolve = (p, v) => {
@@ -469,7 +477,7 @@
         }
         return v;
       };
-      d.params.forEach((p) => { pvals[p.name] = resolve(p, opts.params && p.name in opts.params ? opts.params[p.name] : p.default); });
+      dparams.forEach((p) => { pvals[p.name] = resolve(p, opts.params && p.name in opts.params ? opts.params[p.name] : p.default); });
       Object.keys(opts.params || {}).forEach((k) => { if (!(k in pvals)) pvals[k] = opts.params[k]; });
       const nodes = {}, order = [], queries = {}, edges = [], qByKey = {};
       let auto = 0;
@@ -513,6 +521,10 @@
         if (st.query && st.kind === 'tail' && st.query._isQuery && !st.query._spec.latest && !st.query._spec.order) out.query = addQuery(st.query.latest(st.attrs.limit || 50), id);
         else if (st.query) out.query = addQuery(st.query, id);
         (st.marks || []).forEach((m) => out.marks.push({ query: addQuery(m.query, id, 'marks'), opts: m.opts }));
+        // synthesis of rounds 1-3: a chart of one run with marks from every run
+        if (st.marks && st.marks.length && st.query && st.query._isQuery && st.query._spec.run) {
+          st.marks.forEach((m) => { if (m.query._isQuery && !m.query._spec.run) { const r = st.query._spec.run; warn('chart ' + id + ' shows one run, but its marks read every run: .marks(tap.events(…).run(' + (r.param ? r.param : JSON.stringify(r.value)) + '), …)'); } });
+        }
         if (st.attrs.spark && st.attrs.spark._isQuery) out.spark = addQuery(st.attrs.spark, id, 'spark');
         // params a runtime lambda reads: c.params.x, or attrs that are params
         const fsrc = Object.keys(st.fns).map((k) => typeof st.fns[k] === 'function' ? st.fns[k].toString() : '').concat((st.rules || []).map((r) => typeof r.v === 'function' ? r.v.toString() : '')).join('\n');
@@ -532,7 +544,7 @@
       Object.keys(queries).forEach((q) => (queries[q].params || []).forEach((p) => { used[p] = 1; }));
       Object.keys(nodes).forEach((n) => nodes[n].runtimeParams.forEach((p) => { used[p] = 1; }));
       Object.keys(used).forEach((p) => { if (pnames.indexOf(p) < 0 && !(opts.params && p in opts.params)) warn('board ' + d.name + ': param "' + p + '" is used but not declared with .params(…)'); });
-      const ir = { board: d.name, title: d.title, group: d.group, root, nodes, order, queries, edges, params: d.params, values: pvals, ons: d.ons, docs: d.docs };
+      const ir = { board: d.name, title: d.title, group: d.group, root, nodes, order, queries, edges, params: dparams, values: pvals, ons: d.ons, docs: d.docs };
       ir.explain = (what) => explain(ir, what);
       ir.diff = (other) => diff(ir, other && other.nodes ? other : other.build());
       ir.toYAML = () => C.yaml(irSummary(ir));
@@ -668,6 +680,14 @@
         });
       }
       if (op.op === 'remove') return replaceIn(root, need(root, op.id), () => null);
+      // b.replace(id, node): the new node in the old one's place; it keeps the old id unless it has its own
+      if (op.op === 'replace') {
+        let node = op.node || evaluate('return (' + op.src + ');');
+        if (!isNode(node)) throw new TypeError('replace: the source must evaluate to a node');
+        if (!node._state.id) node = node.id(op.id);
+        if (node._state.id !== op.id && findPath(root, node._state.id)) throw new TypeError('the board has a node "' + node._state.id + '" already');
+        return replaceIn(root, need(root, op.id), () => node);
+      }
       if (op.op === 'add' || op.op === 'move') {
         let node;
         if (op.op === 'add') {

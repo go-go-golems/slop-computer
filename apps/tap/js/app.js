@@ -86,7 +86,11 @@
     if (st.timer || (!st.dirty.size && !st.onPending)) return;
     st.timer = setTimeout(flush, Math.max(50, 1000 - (Date.now() - st.lastFlush)));
   }
-  async function flush() {
+  // st.pending counts work that is about to change what the board shows (opening, a param, a tick's
+  // reruns): the agent waits for it to reach 0 instead of a fixed delay (synthesis of rounds 1-3)
+  async function busy(f) { st.pending = (st.pending || 0) + 1; try { return await f(); } finally { st.pending--; st.paintedAt = Date.now(); } }
+  function flush() { return busy(flush0); }
+  async function flush0() {
     st.timer = null; st.lastFlush = Date.now();
     const ir = st.ir; if (!ir) return;
     const qids = Array.from(st.dirty); st.dirty.clear();
@@ -142,9 +146,10 @@
   function build(board, doc) {
     return board.build({ params: paramsFor(board.name), overrides: (doc && doc.overrides) || [], runs: runIds(), openRun: st.head.run });
   }
-  async function openBoard(name, opts) {
+  function openBoard(name, opts) { return busy(() => openBoard0(name, opts)); }
+  async function openBoard0(name, opts) {
     opts = opts || {};
-    st.view = 'board'; st.cur = name;
+    st.view = 'board'; st.cur = name; st.boardError = null;
     const doc = st.boards[name];
     side();
     const main = $('#main');
@@ -180,7 +185,7 @@
     Object.keys(st.qerr).forEach((q) => (ir.queries[q].nodes || []).forEach((n) => { const node = ir.nodes[n.split(':')[0]]; if (node) st.render.err(node, st.qerr[q]); }));
   }
   function showBoardError(name, e) {
-    st.ir = null; st.render = null;
+    st.ir = null; st.render = null; st.boardError = name;
     const main = $('#main'); main.innerHTML = '';
     main.append(boardHead(name), h('div', { class: 'board-err', text: e.message + (st.preview !== null ? '\n\n(preview of unsaved source)' : '') }));
     if (st.drawer !== 'source') drawer('source');
@@ -234,7 +239,7 @@
     const raw = paramsFor(ir.board)[p.name] !== undefined ? paramsFor(ir.board)[p.name] : p.default;
     const label = (p.opts && p.opts.label) || p.name;
     const set = (v) => setParam(p.name, v);
-    const wrap = h('div', { class: 'param', title: p.docs && p.docs[0] && p.docs[0].summary || '' }, [h('label', { text: label })]);
+    const wrap = h('div', { class: 'param', 'data-param': p.name, title: p.docs && p.docs[0] && p.docs[0].summary || '' }, [h('label', { text: label })]);
     if (p.kind === 'slider') {
       const steps = p.opts.steps;
       const out = h('output', { text: steps ? String(raw) : R.fmtUnit(raw, p.opts.unit) });
@@ -282,7 +287,8 @@
     const old = document.querySelector('#main .params');
     if (old && st.ir) { const nb = paramsBar(st.ir); if (nb) old.replaceWith(nb); }
   }
-  async function applyParam(name) {
+  function applyParam(name) { return busy(() => applyParam0(name)); }
+  async function applyParam0(name) {
     if (!st.board) return;
     const old = st.ir;
     let ir;
@@ -648,6 +654,8 @@
         snap.docs.forEach((d) => { const x = d.data(); st.boards[x.name || d.id] = x; });
         if (first) { first = false; res(); return; }
         side();
+        // the open board was deleted (b.delete(), board rm): go to the default board
+        if (st.view === 'board' && st.cur && prev[st.cur] && !st.boards[st.cur]) { location.hash = '#/'; return; }
         const a = prev[st.cur], b = st.boards[st.cur];
         if (st.view === 'board' && st.preview === null && b && (!a || a.source !== b.source || JSON.stringify(a.overrides) !== JSON.stringify(b.overrides))) openBoard(st.cur);
         if (st.view === 'examples') examples();

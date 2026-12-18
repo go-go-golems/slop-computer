@@ -74,7 +74,9 @@
     if (!keys.length) return '{}';
     const lines = keys.slice(0, 80).map((k) => {
       const y = yaml(v[k], depth + 1, seen);
-      return y.charAt(0) === '\n' ? ind + k + ':' + y : ind + k + ': ' + y;
+      // a key YAML would misread (# starts a comment) is quoted
+      const kk = /^[#&*!|>'"%@`?,[\]{}-]|: | #|^\s|\s$|^$/.test(k) ? JSON.stringify(k) : k;
+      return y.charAt(0) === '\n' ? ind + kk + ':' + y : ind + kk + ': ' + y;
     });
     if (keys.length > 80) lines.push(ind + '# … ' + (keys.length - 80) + ' more keys');
     return (depth ? '\n' : '') + lines.join('\n');
@@ -134,6 +136,9 @@
           if (['avg', 'count', 'sum', 'min', 'max'].indexOf(how) < 0) throw new TypeError("series(bucket, how): how is avg, count, sum, min or max; got " + JSON.stringify(how));
           return E({ k: 'agg', fn: 'series', ms: dur(d, 'series'), how, a: node }, ctx);
         };
+        // synthesis of rounds 1-3: e.data.ret.ne(0).count() counted every row (false is not NULL)
+        if (name === 'count' && (node.k === 'op' && /^(>|>=|<|<=|=|!=|LIKE|GLOB)$/.test(node.op) || node.k === 'bool' || node.k === 'not' || node.k === 'in' || node.k === 'between' || node.k === 'isNull'))
+          return () => { throw new TypeError('.count() on a condition counts every row it is not NULL for, false included. Count the rows where it holds: x.countIf(e => …), or x.when(condition, 1).count()'); };
         if (AGGS.indexOf(name) >= 0) return () => E({ k: 'agg', fn: name, a: node }, ctx);
         if (name === 'at' || name === '$') return (key) => E(extend(node, key, ctx), ctx);
         // a property: one more step into the JSON
@@ -219,6 +224,12 @@
       throw new TypeError('x.' + fn + '(e => e.data.lat_us): a lambda that picks the column (or e => e.data.lat_us.' + fn + '())');
     };
   });
+  // x.countIf(e => e.data.ret.ne(0)): the rows where a condition holds (CASE WHEN … THEN 1 END, counted)
+  x.countIf = (f) => {
+    if (typeof f === 'function' && !isExpr(f)) return lamOf((r, p) => x.when(f(r, p), 1).count(), 'x.countIf(' + String(f) + ')');
+    if (isExpr(f)) return x.when(f, 1).count();
+    throw new TypeError('x.countIf(e => e.data.ret.ne(0)): a condition, or a lambda that makes one');
+  };
   x.p = (n, f) => {
     if (typeof f === 'function' && !isExpr(f)) return lamOf((r, p) => { const v = f(r, p); return (isExpr(v) ? v : E(nodeOf(v), {})).p(n); }, 'x.p(' + JSON.stringify(n) + ', ' + String(f) + ')');
     throw new TypeError('x.p(95, e => e.data.lat_us): the percentile, then a lambda that picks the column');
@@ -338,7 +349,10 @@
       agg: (o) => {
         if (!o || typeof o !== 'object') throw new TypeError('agg({ name: x.count(), p95: e => e.data.v.p(95) })');
         const aggs = mapObj(o, (v, k) => {
-          const n = nodeOf(typeof v === 'function' && !isExpr(v) ? v(row(s.source), paramsProxy(known())) : v);
+          let r = typeof v === 'function' && !isExpr(v) ? v(row(s.source), paramsProxy(known())) : v;
+          // e => x.countDistinct(e => e.data.comm) returns a lambda: call it too (synthesis of rounds 1-3)
+          if (typeof r === 'function' && !isExpr(r)) r = r(row(s.source), paramsProxy(known()));
+          const n = nodeOf(r);
           if (!hasAgg(n)) throw new TypeError('agg: "' + k + '" must be an aggregate: x.count(), e => e.data.' + k + '.avg(), .p(95), .max() …');
           return n;
         });
@@ -616,11 +630,17 @@
       return o;
     });
   }
+  // .map and .filter run in the page after SQL: (row, c, i) with c.params and c.rows (the rows before this step)
   function applyPost(s, rows, c) {
     let out = rows;
     for (const p of s.post) {
-      if (p.op === 'map') out = out.map((r, i) => p.fn(r, c, i));
-      else if (p.op === 'filter') out = out.filter((r, i) => p.fn(r, c, i));
+      const cc = Object.assign({}, c, { rows: out });
+      try {
+        if (p.op === 'map') out = out.map((r, i) => p.fn(r, cc, i));
+        else if (p.op === 'filter') out = out.filter((r, i) => p.fn(r, cc, i));
+      } catch (e) {
+        throw new Error('.' + p.op + '(…): ' + e.message + ' (.' + p.op + ' gets (row, c, i) after SQL: c.params, c.rows)');
+      }
     }
     return out;
   }

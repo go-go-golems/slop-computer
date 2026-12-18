@@ -378,7 +378,8 @@ dash('boot')
   .view(ui.grid(
     ui.stat(tap.events('boot.done').run(run).latest(1).select(e => ({ v: e.data.total_ms }))).label('Boot time').unit('ms').id('total')
       .use('thresholds').warn(3200).crit(3800),
-    ui.stat(tap.events('boot.initcall').run(run).agg({ v: e => e.data.dur_us.sum() })).label('In initcalls').unit('µs').id('initcalls'),
+    ui.stat(tap.events('boot.initcall').run(run).agg({ v: e => e.data.dur_us.sum() })).label('Recorded initcall time').unit('µs').id('initcalls')
+      .sub('the sum of boot.initcall durations; part of the stages, not added to them'),
     ui.stat(tap.events('boot.initcall').run(run).where(e => e.data.ret.ne(0)).count()).label('Failed initcalls').id('failed')
       .tone(v => v ? 'warn' : 'ok'),
     ui.timeline(tap.derived('boot-stages').run(run).order(d => d.t0))

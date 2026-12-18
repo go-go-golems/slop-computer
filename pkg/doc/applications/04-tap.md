@@ -113,7 +113,7 @@ slop tap tap sql "SELECT type, count(*) AS n FROM events GROUP BY type"         
 | filter | `.where(e => …)`, `.run(id)`, `.since('2m')` (before the newest event), `.until(…)` |
 | shape | `.select(e => ({…}))`, `.groupBy(e => ({…}))`, `.bucket('1s')`, `.agg({…})`, `.order(k, 'desc')`, `.latest(n)`, `.limit(n)`, `.count()` |
 | values | `.gt .gte .lt .lte .eq .ne .in .like .glob`, `.add .sub .mul .div`, `.round(n) .abs() .lower()` |
-| aggregates | `x.count()`, `x.countDistinct(v)`, `.avg() .sum() .min() .max()`, `.p(95)` (nearest rank), `.first() .last()`, `.series(bucket, how)` |
+| aggregates | `x.count()`, `x.countIf(cond)`, `x.countDistinct(v)`, `.avg() .sum() .min() .max()`, `.p(95)` (nearest rank), `.first() .last()`, `.series(bucket, how)` |
 | helpers | `x.when(cond, a, b)`, `x.and/or/not`, `x.runStart(e.run)` (to align runs), `x.now()` |
 
 A typo gets a suggestion (`latency is not a method … did you mean lat_us?`),
@@ -193,8 +193,12 @@ and overrides; ⓘ on a panel shows its docs and SQL.
 The ✦ Agent drawer is an `agent` session (`tap:builder`) whose one tool,
 `run_js`, runs JavaScript in the page with `ws` (the workspace) and the DSL in
 scope. It looks with `ws.types()`, `ws.peek()`, `ws.rows(query)` and
-changes things only through `ws`: `ws.board(name).set/add/remove/move`,
-`ws.create(source)`, `ws.install(handler…)`, `ws.save.query`. Three modes:
+checks with `ws.board(name).show()` and `ws.preview(source)`, compares runs
+with `ws.compare(rows, { key, baseline })`, and changes things only through
+`ws`: `ws.board(name).set/add/replace/remove/move/delete`,
+`b.param(name).setDefault(v)`, `ws.create(source)`, `ws.install(handler…)`
+(which returns a receipt: what a dry run would emit, and the state after),
+`ws.save.query`. Three modes:
 **Auto** applies its changes, **Ask** (the default) shows them as a plan
 with Apply and Discard, **Read-only** refuses them. Board changes are
 overrides; the IR drawer lists them with who made them and removes them one

@@ -25,13 +25,13 @@
     if (run) { const tracked = p.catch((e) => { throw new Error(label + ': ' + e.message); }); tracked.catch(() => {}); run.inflight.push(tracked); }
     return p;
   }
+  // open a board and wait until it is painted: no queries in flight (st.pending), or its build failed
   async function openAndWait(name) {
-    if (!(st.view === 'board' && st.cur === name && st.render && st.ir && st.ir.board === name)) {
-      location.hash = '#/b/' + name;
-      const t0 = Date.now();
-      while (Date.now() - t0 < 8000 && !(st.view === 'board' && st.cur === name && st.render && st.ir && st.ir.board === name)) await new Promise((r) => setTimeout(r, 100));
-    }
-    await new Promise((r) => setTimeout(r, 350));
+    const ready = () => st.view === 'board' && st.cur === name && (st.boardError === name || (st.render && st.ir && st.ir.board === name && !st.pending));
+    if (!(st.view === 'board' && st.cur === name)) location.hash = '#/b/' + name;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 10000 && !ready()) await new Promise((r) => setTimeout(r, 50));
+    await frames();
   }
   const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   function boardDoc(name) { const d = st.boards[name]; if (!d && run && run.pending.some((p) => p.label === 'create board ' + name)) throw new Error('board ' + name + ' is in this call\'s plan: it exists once the person applies it, after this code returns. The tool result says whether they did (plan: applied | discarded); look at the board in your next call.'); if (!d) { const near = C.nearest(name, Object.keys(st.boards)); throw new Error('no board ' + JSON.stringify(name) + (near ? '. Did you mean "' + near + '"?' : '. Boards: ' + Object.keys(st.boards).join(', '))); } return d; }
@@ -60,7 +60,7 @@
       throw e;
     }
     if (run) run.virtual[name] = ops; else virt[name] = ops;
-    const label = name + ': ' + op.op + ' ' + (op.at || op.id || (op.src || '').slice(0, 60)) + (op.value !== undefined ? ' = ' + JSON.stringify(op.value) : '') + (op.after ? ' after ' + op.after : op.before ? ' before ' + op.before : '');
+    const label = name + ': ' + (op.op === 'param' ? 'default of param ' + op.name + ' = ' + JSON.stringify(op.default) : op.op + ' ' + (op.at || op.id || (op.src || '').slice(0, 60))) + (op.value !== undefined ? ' = ' + JSON.stringify(op.value) : '') + (op.after ? ' after ' + op.after : op.before ? ' before ' + op.before : '');
     return mutate(label, async () => { await writeBoard(name, { overrides: ops }); delete virt[name]; return { op: op.op, board: name, overrides: ops.length, check: 'ws.board(' + JSON.stringify(name) + ').show()' }; }, detail);
   }
   // what the person sees on the open board: params, and every panel's value, rows, emptiness, error
@@ -69,35 +69,73 @@
     const d = boardDoc(name);
     const ir = st.ir && st.ir.board === name ? st.ir : check(name, d.source, d.overrides).build({ overrides: d.overrides || [], runs: A.runIds(), params: A.paramsFor(name), openRun: st.head.run });
     const view = A.paramsFor(name);
-    return (ir.params || []).map((p) => ({ name: p.name, kind: p.kind, default: p.default, view: p.name in view ? view[p.name] : undefined, value: ir.values[p.name] }));
+    return (ir.params || []).map((p) => { const c = st.cur === name ? controlOf(p.name) : null; return { name: p.name, kind: p.kind, default: p.default, view: p.name in view ? view[p.name] : undefined, value: ir.values[p.name], shows: c ? c.shows : undefined }; });
   }
-  function screenOf(name) {
+  const txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+  // what a param's control shows (synthesis of rounds 1-3: the query's value and the picker were
+  // reported as one fact; they are two)
+  function controlOf(pname) {
+    const el = [...document.querySelectorAll('#main .param[data-param]')].find((x) => x.dataset.param === pname);
+    if (!el) return null;
+    const sel = el.querySelector('select'), out = el.querySelector('output'), sw = el.querySelector('.switch'), inp = el.querySelector('input[type=text]');
+    if (sel) return { raw: sel.value, shows: txt(sel.selectedOptions[0]) };
+    if (out) { const r = el.querySelector('input[type=range]'); return { raw: r ? r.value : null, shows: txt(out) }; }
+    if (sw) return { raw: sw.classList.contains('on'), shows: sw.classList.contains('on') ? 'on' : 'off' };
+    if (inp) return { raw: inp.value, shows: inp.value };
+    return null;
+  }
+  // the panels under root as the person reads them. o: { panels: [ids], rows: { offset, limit, where: { col: v } }, layout, data }
+  function panelsOf(root, rowsOf, o) {
+    o = o || {};
+    const want = o.panels ? [].concat(o.panels).map(String) : null;
+    const ro = o.rows || {};
+    const off = Math.max(0, Number(ro.offset) || 0), lim = Math.max(1, Math.min(200, Number(ro.limit) || (want ? 20 : 3)));
+    const out = [];
+    [...root.querySelectorAll('.panel[data-node]')].forEach((el) => {
+      const id = el.dataset.node;
+      if (want && want.indexOf(id) < 0) return;
+      const trs = [...el.querySelectorAll('tbody tr')], items = el.querySelectorAll('.tail li').length;
+      const p = { id, title: txt(el.querySelector('.panel-title')) || undefined };
+      if (el.querySelector('.stat-value')) { p.shows = txt(el.querySelector('.stat-value')) + ' ' + txt(el.querySelector('.stat-label')); const sub = el.querySelectorAll('.stat-sub'); if (sub.length) p.sub = [...sub].map(txt).join(' · '); }
+      else if (trs.length) {
+        // rows as the person reads them: formatted cells, in display order, numbered
+        const heads = [...el.querySelectorAll('thead th')].map(txt);
+        let rows = trs.map((tr, i) => { const r = { '#': i + 1 }; [...tr.children].forEach((td, j) => { const k = heads[j] || 'c' + j; r[k] = txt(td); }); return r; });
+        if (ro.where && typeof ro.where === 'object') rows = rows.filter((r) => Object.keys(ro.where).every((k) => String(r[k]) === String(ro.where[k])));
+        p.shows = trs.length + ' rows';
+        p.rows = rows.slice(off, off + lim);
+        if (rows.length > off + lim) p.more = (rows.length - off - lim) + ' more: b.show({ panels: [' + JSON.stringify(id) + '], rows: { offset: ' + (off + lim) + ', limit: 50 } })';
+      }
+      else if (el.querySelector('.md')) p.shows = txt(el.querySelector('.md')).slice(0, 240);
+      else if (items) p.shows = items + ' events';
+      else if (el.querySelector('svg')) {
+        const series = [...el.querySelectorAll('.legend span')].map(txt);
+        p.shows = 'chart' + (series.length ? ' (' + series.join(', ') + ')' : '');
+        const r = rowsOf && rowsOf(id);
+        if (r) { p.points = r.length; if ((want || o.data) && r.length) p.data = { first: r[0], last: r[r.length - 1], note: 'the query rows the chart draws (not formatted)' }; }
+      }
+      if (el.querySelector('.empty')) p.shows = 'EMPTY: ' + txt(el.querySelector('.empty'));
+      const er = txt(el.querySelector('.panel-err')), nt = txt(el.querySelector('.panel-note'));
+      if (er) p.error = er;
+      if (nt) p.note = nt;
+      if (o.layout) { const iss = L.lint(el); if (iss.length) p.issues = iss; }
+      out.push(p);
+    });
+    return out;
+  }
+  function screenOf(name, o) {
+    if (st.boardError === name) throw new Error('board ' + name + ' does not build: ' + txt(document.querySelector('.board-err')).slice(0, 400));
     // r2: show() returned another board's panels when the board had not opened
     if (!(st.ir && st.ir.board === name && st.cur === name)) throw new Error('board ' + name + ' did not open (the page shows ' + (st.cur ? 'board ' + st.cur : st.view) + ')' + (document.querySelector('.board-err') ? ': ' + document.querySelector('.board-err').textContent.trim().slice(0, 200) : '') + '. Its source may fail to build: ws.board(' + JSON.stringify(name) + ').ir() says why');
-    const txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
-    const panels = [...document.querySelectorAll('#board .panel[data-node]')].map((el) => {
-      const rows = el.querySelectorAll('tbody tr').length, items = el.querySelectorAll('.tail li').length;
-      const o = { id: el.dataset.node, title: txt(el.querySelector('.panel-title')) || undefined };
-      if (el.querySelector('.stat-value')) { o.shows = txt(el.querySelector('.stat-value')) + ' ' + txt(el.querySelector('.stat-label')); const sub = el.querySelectorAll('.stat-sub'); if (sub.length) o.sub = [...sub].map(txt).join(' · '); }
-      else if (rows) {
-        o.shows = rows + ' rows';
-        // the first rows as the person reads them (formatted cells), so a check needs no extra query
-        const heads = [...el.querySelectorAll('thead th')].map(txt);
-        o.first = [...el.querySelectorAll('tbody tr')].slice(0, 3).map((tr) => { const r = {}; [...tr.children].forEach((td, i) => { const k = heads[i] || 'c' + i; if (k) r[k] = txt(td); }); return r; });
-      }
-      else if (el.querySelector('.md')) o.shows = txt(el.querySelector('.md')).slice(0, 240);
-      else if (items) o.shows = items + ' events';
-      else if (el.querySelector('svg')) { o.shows = 'chart' + (el.querySelectorAll('.legend span').length ? ' (' + [...el.querySelectorAll('.legend span')].map(txt).join(', ') + ')' : ''); const r = A.st.render && A.st.render.rowsOf(el.dataset.node); if (r) o.points = r.length; }
-      if (el.querySelector('.empty')) o.shows = 'EMPTY: ' + txt(el.querySelector('.empty'));
-      const er = txt(el.querySelector('.panel-err')), nt = txt(el.querySelector('.panel-note'));
-      if (er) o.error = er;
-      if (nt) o.note = nt;
-      return o;
-    });
-    const params = {};
+    const params = {}, mismatch = [];
     // run params read "boot-19 (latest)": the run the queries use, and what the control says
-    paramInfo(name).forEach((p) => { const v = p.view !== undefined ? p.view : p.default; params[p.name] = p.value === null || p.value === undefined || String(v) === String(p.value) ? (p.value === undefined || p.value === null ? v : p.value) : p.value + ' (' + v + ')'; });
-    return { board: name, open: true, params, boardError: txt(document.querySelector('.board-err')) || undefined, warnings: txt(document.querySelector('#warnings')) || undefined, panels };
+    paramInfo(name).forEach((p) => {
+      const v = p.view !== undefined ? p.view : p.default;
+      params[p.name] = p.value === null || p.value === undefined || String(v) === String(p.value) ? (p.value === undefined || p.value === null ? v : p.value) : p.value + ' (' + v + ')';
+      const c = controlOf(p.name);
+      if (c && c.raw !== null && typeof c.raw !== 'boolean' && p.kind !== 'slider' && String(c.raw) !== String(v) && String(c.raw) !== String(p.value)) mismatch.push(p.name + ': the control shows "' + c.shows + '" but the board uses ' + JSON.stringify(v));
+    });
+    return { board: name, open: true, params, mismatch: mismatch.length ? mismatch : undefined, boardError: txt(document.querySelector('.board-err')) || undefined, warnings: txt(document.querySelector('#warnings')) || undefined, panels: panelsOf(document.getElementById('board') || document, (id) => A.st.render && A.st.render.rowsOf(id), o) };
   }
   function describePlanBoard(src) {
     try { const b = check('new', src, []); const ir = b.build({ runs: A.runIds() }); return ['board ' + ir.board + ' "' + (ir.title || '') + '"'].concat(Object.values(ir.nodes).filter((n) => !/^(grid|row|stack|section|tabs)$/.test(n.kind)).map((n) => n.kind + (n.title ? ' "' + n.title + '"' : '') + (n.query ? ' ← ' + (ir.queries[n.query].src || '').slice(0, 110) : ''))); } catch (e) { return []; }
@@ -140,6 +178,8 @@
           return { param: p, view: i.view === undefined ? '(default) ' + i.default : i.view, value: i.value, note: "the person's view only; the saved default is in the source" };
         };
         return {
+          // saves the default (an override, like set/add): the person's own choice still wins on their screen
+          setDefault: (v) => { info(); if (v === undefined || v === null) throw new Error('b.param(' + JSON.stringify(p) + ').setDefault(v): a value (for a run param: \'latest\', \'previous\' or a run id)'); return addOp(name, { op: 'param', name: p, default: v }); },
           value: function (v) {
             if (arguments.length === 0) return info();
             if (v === null || v === undefined) throw new Error('b.param(' + JSON.stringify(p) + ').value(' + v + '): .reset() returns to the default; a run param takes \'all\' for every run');
@@ -150,7 +190,29 @@
       },
       overrides: () => boardDoc(name).overrides || [],
       // what the person sees (opens the board if it is not open)
-      show: async () => { await openAndWait(name); return screenOf(name); },
+      show: async (o) => { await openAndWait(name); return screenOf(name, o); },
+      // try param values, look, and put the person's view back (also when fn throws)
+      withParams: async (vals, fn) => {
+        if (!vals || typeof vals !== 'object' || typeof fn !== 'function') throw new Error('b.withParams({ run: "boot-17" }, async (b) => b.show()): values, then a function; the person\'s view is put back after it');
+        await openAndWait(name);
+        const known = paramInfo(name).map((p) => p.name), bad = Object.keys(vals).filter((k) => known.indexOf(k) < 0);
+        if (bad.length) throw new Error('board ' + name + ' has no param ' + bad.join(', ') + '. Params: ' + (known.join(', ') || 'none'));
+        const before = Object.assign({}, A.paramsFor(name));
+        try {
+          for (const k of Object.keys(vals)) await A.setParamNow(k, vals[k]);
+          await openAndWait(name);
+          return await fn(self);
+        } finally {
+          await openAndWait(name);
+          for (const k of Object.keys(vals)) await A.setParamNow(k, k in before ? before[k] : undefined);
+        }
+      },
+      replace: (id, node) => {
+        const src = typeof node === 'string' ? node : node && node._isNode ? node.toSource() : null;
+        if (!src) throw new Error('b.replace(id, node): a node built with ui.…, or its source; it takes the old node\'s place (and id, unless it has its own)');
+        return addOp(name, { op: 'replace', id: String(id), src }, [{ source: src }]);
+      },
+      delete: () => { boardDoc(name); return mutate('delete board ' + name, async () => { await st.db.doc('boards/' + name).delete(); return { deleted: name }; }); },
       screenshot: async (id, o) => { await openAndWait(name); return ws.screenshot(id || name, o); },
       ir: () => check(name, boardDoc(name).source, boardDoc(name).overrides).build({ overrides: boardDoc(name).overrides || [], runs: A.runIds(), params: A.paramsFor(name) }).summary(),
       explain: (w) => check(name, boardDoc(name).source, boardDoc(name).overrides).build({ overrides: boardDoc(name).overrides || [], runs: A.runIds(), params: A.paramsFor(name) }).explain(typeof w === 'string' ? (st.extra.types[w] || /\./.test(w) ? { type: w } : { param: w }) : w),
@@ -234,10 +296,12 @@
     board: (name) => boardHandle(name || st.cur),
     create: (source, o) => {
       o = o || {};
-      if (typeof source === 'function') { const t = source.toString(); const i = t.indexOf('{'), j = t.lastIndexOf('}'); source = dedent(/^\s*(async\s*)?\(?[^)]*\)?\s*=>\s*[^{]/.test(t) ? t.slice(t.indexOf('=>') + 2) : t.slice(i + 1, j)); }
+      source = sourceText(source);
       if (typeof source !== 'string') throw new Error('ws.create(source): the board\'s source code as a string (a template literal `…`) or as () => { … }, ending in dash(name)….register(). A built dash(…) object cannot be saved: its source is what is stored.');
       const b = check('new', source, []);
       if (st.boards[b.name] && !o.replace) throw new Error('board ' + b.name + ' exists: ws.create(source, { replace: true }) replaces its source (its overrides are dropped), or change it with ws.board(' + JSON.stringify(b.name) + ').set/.add/.remove');
+      // synthesis of rounds 1-3: an identical replacement still cost the person an approval
+      if (st.boards[b.name] && st.boards[b.name].source === source && !(st.boards[b.name].overrides || []).length) return { unchanged: true, board: b.name, note: 'the saved source is the same: nothing to do' };
       const verb = st.boards[b.name] ? 'replace board ' : 'create board ';
       return mutate(verb + b.name, async () => { await writeBoard(b.name, { source, title: b.title, group: b.group || (st.boards[b.name] && st.boards[b.name].group) || 'agent', overrides: [], by: 'agent' }); location.hash = '#/b/' + b.name; return { [verb === 'create board ' ? 'created' : 'replaced']: b.name, check: 'ws.board(' + JSON.stringify(b.name) + ').show()' }; }, describePlanBoard(source).concat([{ source }]));
     },
@@ -281,13 +345,102 @@
     },
     bake: (name) => { const d = boardDoc(name || st.cur); return { source: d.source, overrides: d.overrides || [], hint: 'write the new source with ws.board(name).source(text, { bake: true }); it is accepted only if it builds to the same IR' }; },
     // a live widget in the chat: any mode (it changes nothing); the person can pin, add or export it
+    // a board drawn offscreen with real data before it is saved: what b.show would say, and its problems
+    preview: async (source, o) => {
+      o = o || {};
+      source = sourceText(source);
+      const warns = [];
+      const scope = D.create(A.env({ install: noInstall, warn: (m) => warns.push(m) }));
+      const board = scope.evaluateBoard(source);
+      const ir = board.build({ runs: A.runIds(), openRun: st.head.run, params: o.params || {} });
+      const w = new L.Live({ node: board.view, where: 'shot', params: ir.values, title: board.title || board.name });
+      const width = o.width || (document.getElementById('main') || {}).clientWidth || 1200;
+      const host = h('div', { style: 'position:fixed;left:-20000px;top:0;width:' + width + 'px' });
+      document.body.append(host);
+      try {
+        const el = L.frame(w, 'chat'); host.append(el); await w.ready; await frames();
+        const panels = panelsOf(el, (id) => w.render && w.render.rowsOf(id), Object.assign({ layout: true }, o));
+        const problems = [];
+        panels.forEach((p) => {
+          if (p.error) problems.push(p.id + ': ' + p.error);
+          else if (/^EMPTY/.test(p.shows || '')) problems.push(p.id + ': empty (' + p.shows + ')');
+          else if (/\[object Object\]|\{"/.test(p.shows || '') || /^first of \d+ rows/.test(p.sub || '')) problems.push(p.id + ': a stat of a query with several rows shows only the first: aggregate to one row (.agg({ v: … })), or pick with .value((rows, c) => …)');
+          (p.issues || []).filter((i) => !(i.issue === 'empty' && /^EMPTY/.test(p.shows || ''))).forEach((i) => problems.push(p.id + ': ' + (i.issue || JSON.stringify(i)) + (i.text ? ' (' + i.text + ')' : '')));
+        });
+        warns.forEach((m) => problems.push(m));
+        // a query on a type no event has: a typo, or a type the OG has not sent yet
+        const known = Object.keys(st.extra.types || {});
+        const none = {};
+        Object.values(ir.queries).forEach((q) => (q.reads.types || []).forEach((t) => { if (!known.some((k) => C.globRe(t).test(k))) none[t] = 1; }));
+        Object.keys(none).forEach((t) => problems.push('reads ' + t + ', and no event has that type (ws.types() lists them)'));
+        const saved = st.boards[board.name];
+        return { preview: board.name, title: board.title, params: ir.values, panels, problems: problems.length ? problems : 'none found', saved: saved && saved.source === source ? 'this is the saved source' : 'nothing saved: ' + (saved ? 'ws.create(source, { replace: true })' : 'await ws.create(source)') + ' saves it' };
+      } finally { w.drop(); host.remove(); }
+    },
+    // signed differences against a baseline, from rows (or a query): the lists to answer with
+    compare: async (rows, o) => {
+      o = o || {};
+      const round = (v) => Math.round(v * 1000) / 1000;
+      if (rows && rows._isQuery) rows = await ws.rows(rows, o.params);
+      if (!Array.isArray(rows) || !rows.length) throw new Error('ws.compare(rows | query, { key, baseline, targets?, by?, value? }): rows of a grouped query (one per stage, cpu …)');
+      const key = o.key;
+      if (!key || !(key in rows[0])) throw new Error('ws.compare: key is the column that names a row (stage, cpu …). Columns: ' + Object.keys(rows[0]).join(', '));
+      let wide = rows, cols;
+      if (o.by) {
+        // long form: one row per key and run → one column per run
+        if (!o.value) throw new Error('ws.compare(rows, { key, by: \'run\', value: \'ms\', baseline }): with by, value names the number to compare');
+        const m = new Map(); cols = [];
+        rows.forEach((r) => { const k = r[key]; if (!m.has(k)) m.set(k, { [key]: k }); const c = String(r[o.by]); if (cols.indexOf(c) < 0) cols.push(c); m.get(k)[c] = r[o.value]; });
+        wide = [...m.values()];
+      } else cols = Object.keys(rows[0]).filter((c) => c !== key && rows.some((r) => typeof r[c] === 'number'));
+      const base = String(o.baseline);
+      if (cols.indexOf(base) < 0) throw new Error('ws.compare: baseline is one of ' + cols.join(', ') + (o.by ? '' : ' (the numeric columns); for one row per run, give by and value'));
+      const targets = o.targets ? [].concat(o.targets).map(String) : cols.filter((c) => c !== base);
+      const bad = targets.filter((t) => cols.indexOf(t) < 0);
+      if (bad.length) throw new Error('ws.compare: no column ' + bad.join(', ') + '. Columns: ' + cols.join(', '));
+      const dn = (t) => t + ' - ' + base;
+      const up = {}, down = {}; targets.forEach((t) => { up[t] = []; down[t] = []; });
+      const same = [], mixed = [], missing = [];
+      const out = wide.map((r) => {
+        const row = { [key]: r[key], [base]: r[base] };
+        let ups = 0, downs = 0; const miss = [];
+        if (typeof r[base] !== 'number') miss.push(base);
+        targets.forEach((t) => {
+          row[t] = r[t];
+          if (typeof r[base] !== 'number' || typeof r[t] !== 'number') { row[dn(t)] = null; if (typeof r[t] !== 'number') miss.push(t); return; }
+          const d = round(r[t] - r[base]); row[dn(t)] = d;
+          if (d > 0) { up[t].push(r[key]); ups++; } else if (d < 0) { down[t].push(r[key]); downs++; }
+        });
+        if (miss.length) missing.push({ [key]: r[key], missing: miss });
+        else if (ups && downs) mixed.push(r[key]);
+        else if (!ups && !downs) same.push(r[key]);
+        return row;
+      });
+      const inAll = (m) => wide.map((r) => r[key]).filter((k) => targets.every((t) => m[t].indexOf(k) >= 0));
+      const res = { baseline: base, targets, rows: out, up, down, upInAll: inAll(up), downInAll: inAll(down), mixed, same, missing: missing.length ? missing : undefined };
+      if (o.totals !== false) {
+        const tot = {};
+        [base].concat(targets).forEach((c) => { tot[c] = round(wide.reduce((s, r) => s + (typeof r[c] === 'number' ? r[c] : 0), 0)); });
+        targets.forEach((t) => { tot[dn(t)] = round(tot[t] - tot[base]); });
+        res.totals = tot;
+      }
+      res.note = 'up lists the keys where a target is higher than ' + base + ' (down: lower). Answer from these lists and differences, not from reading the rows' + (o.totals !== false ? '; totals add the rows (give totals: false for values that do not add)' : '');
+      return res;
+    },
+    // the events a handler wrote to the log (c.emit while live), per type and run
+    emissions: async (name) => {
+      const hh = st.extra.handlers.find((x) => x.name === name);
+      if (!hh) throw new Error('no handler ' + JSON.stringify(name) + '. Handlers: ' + st.extra.handlers.map((x) => x.name).join(', '));
+      const rows = (await A.call('query', { sql: 'SELECT type, run, count(*) AS n, min(ts) AS first, max(ts) AS last FROM events WHERE source = ? GROUP BY type, run ORDER BY last DESC', args: ['handler:' + name] })).rows;
+      return { handler: name, total: rows.reduce((s, r) => s + r.n, 0), recorded: rows.map((r) => ({ type: r.type, run: r.run, n: r.n, first: R.clock(r.first, true), last: R.clock(r.last, true) })), note: 'events in the log with source handler:' + name + '. A replay emits nothing and a dry run writes nothing, so these all came from live processing' };
+    },
     show: async (x, o) => {
       o = o || {};
       if (x === undefined || x === null) throw new Error("ws.show(node | query | 'source', { title }): a ui node (ui.chart.line(q)…), a query (shown as a table) or its source");
       const w = new L.Live(Object.assign({ where: 'chat', title: o.title, params: o.params }, typeof x === 'string' ? { src: x } : { node: x }));
       const el = showWidget(w);
       await w.ready; await frames();
-      return { widget: w.id, title: w.title, shows: w.shows(), issues: L.lint(el).length ? L.lint(el) : undefined, note: 'live in the chat: it updates as events arrive. The person can pin it as a tile (⊞), add it to the open board (＋) or export it (PNG, SVG, HTML, CSV)' };
+      return { widget: w.id, title: w.title, where: 'this chat only, not a board: b.add(node, { after }) puts it on a board, ws.tile(' + JSON.stringify(w.id) + ') pins it', shows: w.shows(), issues: L.lint(el).length ? L.lint(el) : undefined, note: 'live in the chat: it updates as events arrive. The person can pin it as a tile (⊞), add it to the open board (＋) or export it (PNG, SVG, HTML, CSV)' };
     },
     // a PNG of what the person sees, checked for clipped text, overlapping labels, empty charts, errors
     screenshot: async (target, o) => {
@@ -377,24 +530,28 @@
     'You act through one tool, run_js: an async function body that runs in the page with ws, tap, ui, param, x, dash, handler, fragment, lib and console in scope. return a value and it comes back as YAML, with console.log lines and notes (warnings from ws). Everything you need is in ws and below: do not inspect ws or the DOM to find methods; ws.describe(name) explains a board, handler or event type.',
     `ws (await every call that returns a promise):
 - look: ws.types() → types with fields and notes · await ws.peek(type, n) · await ws.rows(query, params?) → rows (2000 unless .limit(n); count in SQL, not in JS) · await ws.sql('SELECT …', args?) on tables events(seq, ts, run, source, type, data JSON) and derived(view, key, data, seq, ts, run) · ws.runs() → id, n, start (epoch ms) · ws.boards() · ws.handlers() · ws.handler(name) → its spec (on, key, reduce, const, version) · ws.describe(name)
-- a board: const b = ws.board(name); await b.show() → what the person sees now: params and every panel's value, rows, EMPTY or error (check your work with it) · b.source() · b.ir() · b.explain('mm.fault' | 'threshold') · await b.set('lat.query.since', '5m') / ('p95.label', 'p95') / ('p95.attrs.warn', 300) · await b.add(ui.….id('new-id'), { after: 'lat' }) · await b.remove(id) · await b.move(id, { before | after | into: id }) · await b.param('run').value('boot-18') sets the person's view (not saved); b.param('run').value() reads it; await b.param('run').reset(); b.params() → each param's default, view and resolved value · await b.rows(panel id) → a panel's rows · ws.undo(name)
-- a new board: await ws.create(\`…source…\`) with the source as a string (or a function () => { … }) that ends in dash('name')….register(); ws.examples() and ws.example(name).source to start from
-- handlers: ws.retune(name, { const: { threshold_us: 800 }, doc: 'summary' }) changes constants (or init, retain, where, doc) and keeps the rest; await ws.install(handler('name').on('type').key(e => …).reduce((s, e, c) => ({ … }), { init }).const({ k: 1 }).version(n), { wait: true }) → { state: 'live', rows }. Reinstalling a name with the same version and other code is refused: bump .version(n + 1) (replays the whole log into new rows; old emitted events stay) or pass { keep: true } (old rows continue with the new code). Lambdas run in the actor: no outside variables; pass them with .const and read c.const.k. c.emit(type, data) pushes an event.
+- a board: const b = ws.board(name); await b.show() → what the person sees now: params and every panel's value, rows as displayed, EMPTY or error (check your work with it); b.show({ panels: ['id'], rows: { offset, limit } }) for more rows · await b.withParams({ run: 'boot-17' }, b => b.show()) looks under other params and puts the person's view back · b.source() · b.ir() · b.explain('mm.fault' | 'threshold') · await b.set('lat.query.since', '5m') / ('p95.label', 'p95') / ('p95.attrs.warn', 300) · await b.add(ui.….id('new-id'), { after: 'lat' }) · await b.remove(id) · await b.replace(id, ui.…) · await b.move(id, { before | after | into: id }) · await b.param('run').value('boot-18') sets the person's view (not saved); b.param('run').value() reads it; await b.param('run').reset(); await b.param('threshold').setDefault(800) saves a default · b.params() → each param's default, view and resolved value · await b.rows(panel id) → a panel's rows · await b.delete() · ws.undo(name)
+- a new board: await ws.preview(\`…source…\`) draws it with real data and lists problems, changing nothing; await ws.create(\`…source…\`) saves it. The source is a string (or a function () => { … }) that ends in dash('name')….register(); ws.examples() and ws.example(name).source to start from
+- handlers: ws.retune(name, { const: { threshold_us: 800 }, doc: 'summary' }) changes constants (or init, retain, where, doc) and keeps the rest; await ws.install(handler('name').on('type').key(e => …).reduce((s, e, c) => ({ … }), initialState).const({ k: 1 }).version(n), { wait: true }) → a receipt: change, simulation (a dry run in memory: wouldEmit, nothing written), now (state, rows). A replay emits nothing; ws.emissions(name) counts the events a handler really wrote. Reinstalling a name with the same version and other code is refused: bump .version(n + 1) (replays the whole log into new rows; old emitted events stay) or pass { keep: true } (old rows continue with the new code). Handler lambdas (.where, .key, .reduce) run in the actor on real events: plain JS (e.data.lat_us > 800, not .gt), no outside variables; pass them with .const and read c.const.k. c.emit(type, data) pushes an event.
 - group changes: await ws.plan('title', async () => { … }) · ws.save.query(name, q) · ws.save.note(title, text)
-- show, don't only tell: await ws.show(ui.chart.line(q)… | ui.table(q) | q, { title }) draws a live widget in this chat (any mode, changes nothing): answer with it when a chart or table says it better. The person can pin it as a tile, add it to the board, or export it. ws.tile(node | 'w1', { title }) pins one (a change); ws.tiles()
+- compare: await ws.compare(rows, { key: 'stage', baseline: 'boot-17' }) (or { by: 'run', value: 'ms' } for one row per run) → signed differences and the keys up, down, up in every target, mixed: answer from those lists
+- show, don't only tell: await ws.show(ui.chart.line(q)… | ui.table(q) | q, { title }) draws a live widget in this chat only, on no board (any mode, changes nothing): answer with it when a chart or table says it better; b.add puts it on a board. The person can pin it as a tile, add it to the board, or export it. ws.tile(node | 'w1', { title }) pins one (a change); ws.tiles()
 - see what the person sees: await ws.screenshot(board name | ws.board(name) | 'board/panel' | panel id | 'w1' or what ws.show returned | node) → issues found on screen (clipped text, overlapping or cut-off labels, empty charts, errors), and the image itself when your model reads images. b.screenshot(id?) for a board's panel
 - look things up: help('ws.install'), help('having'), help('ui.stat'), help.search('per cpu count') → methods, recipes, example code, and this store's types and fields. Use them instead of reading ws's source.`,
     'Every query on a board, widget or tile is live: it reruns when events of the types it reads arrive (about once a second), so a grouped count on a board is already a live count. A handler is for state kept event by event (running totals that must survive retention, alerts with c.emit, spans) or work too costly to recompute. ts is epoch milliseconds; a run is one boot (x.runStart(e.run) aligns runs at 0).',
     'Modes: Auto applies each change at once. Ask shows the changes as a plan card and your tool call waits for the person: when it returns, plan.status says applied or discarded, with their reason; change the plan to their reason. Never tell the person a plan is still waiting after the call returned. Read-only: only look.',
-    `Queries are symbolic while they are built (⚙): e.data.lat_us is a column; compare with methods (.gt .gte .lt .lte .eq .ne .in([…]) .between(a, b) .like), combine with x.and/x.or/x.not, and aggregate inside .agg({ … }). Runtime lambdas (▶: .value, .format, .tone, .sub, .label, .highlight, filter, map) get real values: (v or row, c) with c.rows, c.params, c.fmt, c.clock(ts).
+    `Queries are symbolic while they are built (⚙): e.data.lat_us is a column; compare with methods (.gt .gte .lt .lte .eq .ne .in([…]) .between(a, b) .like), combine with x.and/x.or/x.not, and aggregate inside .agg({ … }). e exists only inside a lambda. In .agg a value is an aggregate or a lambda that returns one: { n: x.count(), p95: e => e.data.lat_us.p(95), procs: x.countDistinct(e => e.data.comm), failed: x.countIf(e => e.data.ret.ne(0)) }. A condition's .count() counts every row (false is not NULL): count matches with x.countIf.
+Runtime lambdas (▶) get real values in the page: .value gets (rows, c); .format, .tone, .sub and .label get (v, c); .map and .filter get (row, c, i), after SQL. c has c.rows, c.params, c.fmt, c.clock(ts).
 Recipes:
 - per-group counts: tap.events('kernel.oops').groupBy(e => ({ comm: e.data.comm })).agg({ n: x.count() }).order('n', 'desc')
-- seconds with ≥ 4 slow faults, counted in SQL: tap.events('mm.fault').groupBy(e => ({ run: e.run })).bucket('1s').agg({ slow: e => x.when(e.data.lat_us.gt(500), 1).count() }).having(r => r.slow.gte(4)).count()
+- seconds with ≥ 4 slow faults, counted in SQL: tap.events('mm.fault').groupBy(e => ({ run: e.run })).bucket('1s').agg({ slow: x.countIf(e => e.data.lat_us.gt(500)) }).having(r => r.slow.gte(4)).count()
+- an alert: a handler with .where and c.emit; help('recipe: an alert handler')
+- which stages changed between runs: the recipe help('recipe: compare runs') (rows per stage and run, then ws.compare)
 - two runs side by side per stage: tap.events('boot.stage').where(e => e.run.in(['boot-16', 'boot-17'])).groupBy(e => ({ stage: e.data.stage })).agg({ a: e => x.when(e.run.eq('boot-16'), e.data.dur_ms).sum(), b: e => x.when(e.run.eq('boot-17'), e.data.dur_ms).sum() }) (x.when without an else is NULL, so sums skip it)
 - a stat shows the first column of the first row: aggregate to one row (.agg({ v: … }), .count()) or pick with .value((rows, c) => rows.length) (.value gets the rows; .format, .tone and .sub get the value)
 - params: param.select('run', tap.runs().latest(20), { default: 'latest' }) (default 'latest', 'previous' or a run id), param.slider('threshold', 250, { min, max, unit: 'µs' }); in a query: .run(run), .where((e, p) => e.data.lat_us.gt(p.threshold)); in ws.rows give them: ws.rows(q, { run: 'boot-19' })
 - a chart: ui.chart.line(q.bucket('1s').agg({ p95: e => e.data.lat_us.p(95) })).x('t').y('p95').unit('µs').rule(250).marks(tap.events('mm.oom'), { at: 'ts', label: e => e.data.victim }); bars: ui.chart.bar(q).x('cpu').y('n'); every node needs .id('…') to be addressed`,
-    'Keep answers short and concrete: numbers from the data, what you changed and where to look. Check a change with b.show() (values) or ws.screenshot (layout) before you say it is done.',
+    'Keep answers short and concrete: numbers from the data, what you changed and where to look. Every number and claim in an answer comes from a tool result in this turn: if you did not compute it, compute it or leave it out (no arithmetic in your head, no guesses about causes). Say where the person finds what you made: a board (name, panel), this chat, or a tile. Check a change with b.show() (values) or ws.screenshot (layout) before you say it is done; for a new board, ws.preview first.',
   ].join('\n\n');
 
   /* ---------- the tool ---------- */
@@ -421,7 +578,7 @@ Recipes:
       const d = await approve(card, pending);
       if (d.ok) {
         const done = [];
-        for (const p of pending) { try { await p.apply(); done.push(p.label); } catch (e) { done.push(p.label + ' → error: ' + e.message); } }
+        for (const p of pending) { try { const r = await p.apply(); done.push(r && typeof r === 'object' && !Array.isArray(r) && !r._isQuery && !r._isNode ? Object.assign({ change: p.label }, r) : p.label); } catch (e) { done.push(p.label + ' → error: ' + e.message); } }
         plan = { status: 'applied', ops: done };
         await A.refreshState();
       } else plan = { status: 'discarded by the person', reason: d.reason || '(none given)', ops: pending.map((p) => p.label) };
@@ -462,13 +619,34 @@ Recipes:
       if (wait && r.building) {
         for (let i = 0; i < 60; i++) { await new Promise((z) => setTimeout(z, 1000)); const hs = await A.call('handlers', {}); const h = hs.find((x) => x.name === spec.name); if (h && h.state === 'live' && h.version === (spec.version || 1)) { r.state = 'live'; r.rows = h.rows; break; } if (h && h.error) { r.error = h.error; break; } }
       }
-      await A.refreshState(); return r;
+      await A.refreshState();
+      return receiptOf(spec, r, st.extra.handlers.find((x) => x.name === spec.name), wait);
     }, detail);
+  }
+  // synthesis of rounds 1-3: in 9 of 9 alert runs the agent read dryRun.emitted as alerts in the log.
+  // The receipt names what was simulated, what a replay does, and the state afterwards
+  function receiptOf(spec, r, hh, waited) {
+    const dr = r.dryRun || {}, v = spec.version || 1;
+    const out = { handler: spec.name, version: v };
+    if (r.unchanged) out.change = 'none: this spec is installed already';
+    else if (r.kept) out.change = 'new code continues the old rows ({ keep: true }): no replay';
+    else if (r.building) out.change = 'replay: the whole log (' + r.of + ' events) into new rows' + (r.live ? '; the old version served until this one was live' : '');
+    if (dr.events !== undefined) out.simulation = { sample: dr.events, applied: dr.applied, keys: dr.keys, wouldEmit: dr.emitted, note: 'a dry run on the newest ' + dr.events + ' matching events, in memory: it wrote no rows and no events' };
+    out.emits = 'a replay emits nothing, so old alerts are not made again; events that arrive while it is live can emit. ws.emissions(' + JSON.stringify(spec.name) + ') counts the events it wrote';
+    if (hh) out.now = { version: hh.version, state: hh.state, rows: hh.rows, lag: hh.lag, error: hh.error || undefined };
+    if (waited && r.building && !(hh && hh.state === 'live' && hh.version === v)) out.now = Object.assign({}, out.now, { note: 'not live yet after waiting: look again with ws.handler(' + JSON.stringify(spec.name) + ')' });
+    if (r.error) out.error = r.error;
+    return out;
+  }
+  function sourceText(source) {
+    if (typeof source === 'function') { const t = source.toString(); const i = t.indexOf('{'), j = t.lastIndexOf('}'); return dedent(/^\s*(async\s*)?\(?[^)]*\)?\s*=>\s*[^{]/.test(t) ? t.slice(t.indexOf('=>') + 2) : t.slice(i + 1, j)); }
+    return source;
   }
   // r2: "p is not defined", "ws is not defined", "runs3 is not defined"
   function refHint(e) {
     const m = /^(\w+) is not defined/.exec(e && e.message || '');
     if (!m) return '';
+    if (m[1] === 'e') return '\n(e exists only inside a lambda: .agg({ n: x.countDistinct(e => e.run) }) or .agg({ n: e => x.countDistinct(e.run) }))';
     if (m[1] === 'p') return "\n(a query lambda gets params as its second argument: (e, p) => e.run.eq(p.a))";
     if (m[1] === 'ws') return '\n(board and handler source is evaluated on its own, with tap, ui, param, x, dash, handler, fragment, lib: not ws, and not variables of your code)';
     return '\n(each run_js call starts fresh: variables of earlier calls are gone. In scope: ws, tap, ui, param, x, dash, handler, fragment, lib, console, help)';

@@ -213,3 +213,26 @@ test('persona round 2: x.max(fn), latest after agg, .and on a row', () => {
   assert.throws(() => C.events('kernel.oops').groupBy((e) => ({ comm: e.data.comm })).agg({ n: C.x.count() }).order('n', 'desc').latest(2), /\.order\('n', 'desc'\)\.limit\(2\)/);
   assert.throws(() => C.events('mm.fault').where((e) => e.and(e.data.cpu.eq(1))), /a row has no \.and: combine conditions on them/);
 });
+
+test('synthesis of rounds 1-3: x.countIf, a condition\'s .count(), nested lambdas, map context', () => {
+  const d = db();
+  const [a] = run(d, C.events('mm.fault').agg({ slow: C.x.countIf((e) => e.data.lat_us.gt(300)), all: C.x.count() }));
+  const [b] = run(d, C.events('mm.fault').agg({ slow: (e) => C.x.when(e.data.lat_us.gt(300), 1).count() }));
+  assert.strictEqual(a.slow, b.slow);
+  assert.ok(a.slow > 0 && a.slow < a.all, 'countIf counts only the matching rows');
+  const [c] = run(d, C.events('mm.fault').agg({ slow: C.x.countIf(C.x.lit(1).eq(1)) }));
+  assert.strictEqual(c.slow, a.all, 'countIf takes a condition too');
+  assert.throws(() => C.events('mm.fault').agg({ n: (e) => e.data.lat_us.gt(300).count() }), /counts every row it is not NULL for, false included[\s\S]*x\.countIf/);
+  assert.throws(() => C.events('mm.fault').agg({ n: (e) => C.x.and(e.data.cpu.eq(1), e.data.lat_us.gt(3)).count() }), /counts every row/);
+  // e => x.countDistinct(e => …): the lambda's lambda is called too
+  const [n1] = run(d, C.events('mm.fault').agg({ cpus: (e) => C.x.countDistinct((f) => f.data.cpu) }));
+  const [n2] = run(d, C.events('mm.fault').agg({ cpus: C.x.countDistinct((f) => f.data.cpu) }));
+  assert.deepStrictEqual(n1, n2);
+  assert.strictEqual(n1.cpus, 4);
+  // .map gets c.rows (the rows before it) and errors say what it gets
+  const q = C.events('mm.fault').groupBy((e) => ({ cpu: e.data.cpu })).agg({ n: C.x.count() }).map((r, c) => ({ ...r, share: r.n / c.rows.reduce((s, x) => s + x.n, 0) }));
+  const rows = C.applyPost(q._spec, run(d, q), { params: {} });
+  assert.strictEqual(Math.round(rows.reduce((s, r) => s + r.share, 0) * 1000), 1000);
+  const bad = C.events('mm.fault').map((r, c) => c.rows.nope.x);
+  assert.throws(() => C.applyPost(bad._spec, [{ a: 1 }], { params: {} }), /^Error: \.map\(…\): .*\(\.map gets \(row, c, i\) after SQL: c\.params, c\.rows\)/);
+});

@@ -175,3 +175,31 @@ dash('x').view(ui.grid(
   assert.strictEqual(again.toSQL({}).sql, ir.queries[q('b2')].sql);
   assert.match(ir.queries[q('m2')].src, /x\.max\(e => e\.data\.lat_us\)/);
 });
+
+test('synthesis of rounds 1-3: replace and param-default overrides, marks run scope', () => {
+  const warns = [];
+  const s = D.create({ warn: (m) => warns.push(m) });
+  const src = `const run = param.select('run', tap.runs().latest(20), { default: 'latest' })
+const threshold = param.slider('threshold', 250, { min: 0, max: 2000 })
+dash('r').params(run, threshold).view(ui.grid(
+  ui.stat(tap.events('mm.fault').run(run).count()).label('Faults').id('n'),
+  ui.chart.line(tap.events('mm.alloc').run(run).bucket('1s').agg({ v: x.count() })).x('t').y('v').marks(tap.events('mm.oom'), { at: 'ts' }).id('alloc'),
+)).register()`;
+  const d = s.evaluateBoard(src);
+  const ir = d.build({ runs: ['boot-19', 'boot-18'] });
+  assert.ok(warns.some((w) => /chart alloc shows one run, but its marks read every run: \.marks\(tap\.events\(…\)\.run\(run\)/.test(w)), warns.join('\n'));
+  // replace keeps the id; a node with its own id takes that one
+  const ov = [{ op: 'replace', id: 'n', src: "ui.table(tap.events('mm.fault').latest(5))" }, { op: 'param', name: 'threshold', default: 800 }];
+  const ir2 = s.evaluateBoard(src).build({ runs: ['boot-19'], overrides: ov });
+  assert.strictEqual(ir2.nodes.n.kind, 'table');
+  assert.strictEqual(ir2.values.threshold, 800);
+  assert.strictEqual(ir2.params.find((p) => p.name === 'threshold').default, 800);
+  assert.strictEqual(ir.values.threshold, 250);
+  const ir3 = s.evaluateBoard(src).build({ runs: ['boot-19'], overrides: [{ op: 'replace', id: 'n', src: "ui.stat(tap.events('mm.oom').count()).id('ooms')" }] });
+  assert.ok(ir3.nodes.ooms && !ir3.nodes.n);
+  assert.throws(() => s.evaluateBoard(src).build({ overrides: [{ op: 'replace', id: 'n', src: "ui.stat(tap.events('mm.oom').count()).id('alloc')" }] }), /has a node "alloc" already/);
+  assert.throws(() => s.evaluateBoard(src).build({ overrides: [{ op: 'param', name: 'nope', default: 1 }] }), /no param "nope". Params: run, threshold/);
+  // the person's view still wins over a saved default
+  const ir4 = s.evaluateBoard(src).build({ runs: ['boot-19'], overrides: ov, params: { threshold: 300 } });
+  assert.strictEqual(ir4.values.threshold, 300);
+});
