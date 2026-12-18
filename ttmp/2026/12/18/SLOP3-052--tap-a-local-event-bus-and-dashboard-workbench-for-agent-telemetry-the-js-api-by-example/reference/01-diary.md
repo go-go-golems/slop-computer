@@ -175,7 +175,7 @@ I checked the page once in a browser at 1280 px, at 400 px and in the dark theme
 **User prompt (verbatim):** see Step 1 ("publish it as artifact as well (besides building the repo)").
 **Assistant interpretation:** One page with every example, built from the repo files, created as an artifact.
 **Inferred user intent:** Something to read and share without opening the repo.
-**Commit (code):** see the commit after this step.
+**Commit (code):** 5ae4ca7b "SLOP3-052: design doc index, overview wireframe, page build script and built page, diary steps 2-3, tasks"
 
 ### What I did
 - Read the artifact server's `guide` (intent `other`, then the `pages` and `design` topics); no artifact type fits a code-heavy explainer generated from repo files, so it is a plain page. Style: the guide's first card for technology content (Space Grotesk + Inter, ice/ink with one pink accent), JetBrains Mono for code, highlight.js 11.9.0 from cdnjs.
