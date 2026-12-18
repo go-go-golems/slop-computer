@@ -10,14 +10,20 @@
   const h = R.h, st = A.st;
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
-  const ag = { cap: null, session: null, mode: localStorage.getItem('tap.agent.mode') || 'ask', log: [], running: false, ctl: null, about: null, applied: [] };
+  // trace: what happened, as data (tests and persona runs read it; the panel shows log)
+  const ag = { cap: null, session: null, mode: localStorage.getItem('tap.agent.mode') || 'ask', log: [], trace: [], running: false, ctl: null, about: null, applied: [] };
 
   /* ---------- the workspace ---------- */
   let run = null;   // the run_js call in progress: { pending: [], plan: title|null }
-  function mutate(label, apply) {
+  const note = (m) => { if (run && run.notes.indexOf(m) < 0) run.notes.push(m); };
+  function mutate(label, apply, detail) {
     if (ag.mode === 'read') throw new Error('read-only mode: ' + label + ' was not done. Ask the person to switch to Ask or Auto.');
-    if (ag.mode === 'ask' && run) { run.pending.push({ label, apply, plan: run.plan }); return { planned: label }; }
-    return Promise.resolve(apply()).then((r) => { ag.applied.push(label); return r === undefined ? { applied: label } : r; });
+    if (ag.mode === 'ask' && run) { run.pending.push({ label, apply, plan: run.plan, detail: detail || [] }); return { planned: label, note: 'waits for the person: this tool call returns their decision in plan.status' }; }
+    if (run) run.applied++;
+    const p = Promise.resolve().then(apply).then((r) => { ag.applied.push(label); return r === undefined ? { applied: label } : r; });
+    // a change the code did not await still finishes before the tool returns, and its error is reported
+    if (run) { const tracked = p.catch((e) => { throw new Error(label + ': ' + e.message); }); tracked.catch(() => {}); run.inflight.push(tracked); }
+    return p;
   }
   function boardDoc(name) { const d = st.boards[name]; if (!d) { const near = C.nearest(name, Object.keys(st.boards)); throw new Error('no board ' + JSON.stringify(name) + (near ? '. Did you mean "' + near + '"?' : '. Boards: ' + Object.keys(st.boards).join(', '))); } return d; }
   function check(name, source, overrides) {
@@ -31,14 +37,35 @@
   }
   // ops of one run_js call build on each other: each sees the ones before it, applied or planned
   const virt = {};
-  function addOp(name, op) {
+  function addOp(name, op, detail) {
     const d = boardDoc(name);
     const base = (run && run.virtual[name]) || virt[name] || d.overrides || [];
     const ops = base.concat([Object.assign({}, op, { by: 'agent', ts: Date.now() })]);
     check(name, d.source, ops);   // diagnostics now, before anything is written
     if (run) run.virtual[name] = ops; else virt[name] = ops;
     const label = name + ': ' + op.op + ' ' + (op.at || op.id || (op.src || '').slice(0, 60)) + (op.value !== undefined ? ' = ' + JSON.stringify(op.value) : '') + (op.after ? ' after ' + op.after : op.before ? ' before ' + op.before : '');
-    return mutate(label, async () => { await writeBoard(name, { overrides: ops }); delete virt[name]; return { op: op.op, board: name, overrides: ops.length }; });
+    return mutate(label, async () => { await writeBoard(name, { overrides: ops }); delete virt[name]; return { op: op.op, board: name, overrides: ops.length, check: 'ws.board(' + JSON.stringify(name) + ').show()' }; }, detail);
+  }
+  // what the person sees on the open board: params, and every panel's value, rows, emptiness, error
+  function screenOf(name) {
+    const txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+    const panels = [...document.querySelectorAll('#board .panel[data-node]')].map((el) => {
+      const rows = el.querySelectorAll('tbody tr').length, items = el.querySelectorAll('.tail li').length;
+      const o = { id: el.dataset.node, title: txt(el.querySelector('.panel-title')) || undefined };
+      if (el.querySelector('.stat-value')) o.shows = txt(el.querySelector('.stat-value')) + ' ' + txt(el.querySelector('.stat-label'));
+      else if (rows) o.shows = rows + ' rows';
+      else if (items) o.shows = items + ' events';
+      else if (el.querySelector('svg')) o.shows = 'chart' + (el.querySelectorAll('.legend span').length ? ' (' + [...el.querySelectorAll('.legend span')].map(txt).join(', ') + ')' : '');
+      if (el.querySelector('.empty')) o.shows = 'EMPTY: ' + txt(el.querySelector('.empty'));
+      const er = txt(el.querySelector('.panel-err')), nt = txt(el.querySelector('.panel-note'));
+      if (er) o.error = er;
+      if (nt) o.note = nt;
+      return o;
+    });
+    return { board: name, open: true, params: st.ir ? st.ir.values : {}, boardError: txt(document.querySelector('.board-err')) || undefined, warnings: txt(document.querySelector('#warnings')) || undefined, panels };
+  }
+  function describePlanBoard(src) {
+    try { const b = check('new', src, []); const ir = b.build({ runs: A.runIds() }); return ['board ' + ir.board + ' "' + (ir.title || '') + '"'].concat(Object.values(ir.nodes).filter((n) => !/^(grid|row|stack|section|tabs)$/.test(n.kind)).map((n) => n.kind + (n.title ? ' "' + n.title + '"' : '') + (n.query ? ' ← ' + (ir.queries[n.query].src || '').slice(0, 110) : ''))); } catch (e) { return []; }
   }
   function pos(p) { p = p || {}; const o = {}; ['after', 'before', 'into'].forEach((k) => { if (p[k]) o[k] = String(p[k]); }); return o; }
   function boardHandle(name) {
@@ -62,12 +89,18 @@
       add: (node, p) => {
         const src = typeof node === 'string' ? node : node && node._isNode ? node.toSource() : null;
         if (!src) throw new Error('ws.board(…).add(node, {after}): a node built with ui.…, or its source as a string');
-        return addOp(name, Object.assign({ op: 'add', src }, pos(p)));
+        return addOp(name, Object.assign({ op: 'add', src }, pos(p)), [src.slice(0, 220)]);
       },
       remove: (id) => addOp(name, { op: 'remove', id: String(id) }),
       move: (id, p) => addOp(name, Object.assign({ op: 'move', id: String(id) }, pos(p))),
       param: (p) => ({ value: (v) => { if (st.cur !== name) A.openBoard(name); A.setParam(p, v); return { param: p, value: v, note: "the person's view only; not saved to the board" }; } }),
       overrides: () => boardDoc(name).overrides || [],
+      // what the person sees (opens the board if it is not open)
+      show: async () => {
+        if (st.cur !== name) { location.hash = '#/b/' + name; await new Promise((r) => setTimeout(r, 2500)); }
+        await new Promise((r) => setTimeout(r, 600));
+        return screenOf(name);
+      },
       ir: () => check(name, boardDoc(name).source, boardDoc(name).overrides).build({ overrides: boardDoc(name).overrides || [], runs: A.runIds(), params: A.paramsFor(name) }).summary(),
       explain: (w) => check(name, boardDoc(name).source, boardDoc(name).overrides).build({ overrides: boardDoc(name).overrides || [], runs: A.runIds(), params: A.paramsFor(name) }).explain(typeof w === 'string' ? (st.extra.types[w] || /\./.test(w) ? { type: w } : { param: w }) : w),
       rows: (id) => { if (st.cur !== name || !st.render) throw new Error('open the board first: ws.open(' + JSON.stringify(name) + ')'); return st.render.rowsOf(id); },
@@ -76,7 +109,22 @@
     return self;
   }
   const ws = {
-    describe: (o) => describe(o || {}),
+    describe: (o) => {
+      if (typeof o === 'string') {
+        if (st.boards[o]) return { board: o, source: st.boards[o].source, overrides: st.boards[o].overrides || [], hint: 'ws.board(' + JSON.stringify(o) + ').show() for what it shows now' };
+        const h = st.extra.handlers.find((x) => x.name === o); if (h) return ws.handler(o);
+        if (st.extra.types[o]) return ws.types()[o];
+        throw new Error('ws.describe(name): no board, handler or event type ' + JSON.stringify(o) + '. Boards: ' + Object.keys(st.boards).join(', ') + '; handlers: ' + st.extra.handlers.map((x) => x.name).join(', '));
+      }
+      return describe(o || {});
+    },
+    handler: (name) => {
+      const h = st.extra.handlers.find((x) => x.name === name);
+      if (!h) throw new Error('no handler ' + JSON.stringify(name) + '. Handlers: ' + st.extra.handlers.map((x) => x.name).join(', '));
+      const sp = h.spec || {};
+      return { name, version: h.version, state: h.state, rows: h.rows, lag: h.lag, error: h.error || undefined, on: sp.on, kind: sp.kind || 'reduce', key: sp.key, where: sp.where, reduce: sp.reduce, init: sp.init, const: sp.const, retain: sp.retain, spans: sp.spans, doc: sp.doc,
+        change: 'reinstall with the same name: handler(' + JSON.stringify(name) + ')…version(' + ((h.version || 1) + 1) + ') replays the log into new rows; same version with other code needs { keep: true }' };
+    },
     types: () => {
       const t = st.extra.types, out = {};
       Object.keys(t).sort((a, b) => t[b].n - t[a].n).forEach((k) => {
@@ -85,20 +133,31 @@
       return out;
     },
     peek: async (type, n) => (await A.call('peek', { type, n: n || 3 })).map((e) => ({ seq: e.seq, at: R.clock(e.ts, true), run: e.run, data: e.data })),
-    sql: async (q, args) => (await A.call('query', { sql: q, args: args || [] })).rows,
+    sql: async (q, args) => {
+      if (q && q._isQuery) { note('ws.sql(query) ran ws.rows(query): ws.sql takes SQL text'); return ws.rows(q, args && !Array.isArray(args) ? args : undefined); }
+      if (typeof q !== 'string') throw new Error('ws.sql(text, args): a SELECT as a string; for a query built with tap.events(…), use ws.rows(query, params)');
+      return (await A.call('query', { sql: q, args: args || [] })).rows;
+    },
     rows: async (q, params) => {
-      if (!q || !q._isQuery) throw new Error('ws.rows(query): a query, tap.events(…)… or tap.derived(…)…');
-      const c = q.toSQL(params || (st.ir ? st.ir.values : {}));
+      if (q && q._isRuns) return ws.runs();
+      if (!q || !q._isQuery) throw new Error('ws.rows(query, params): a query built with tap.events(…) or tap.derived(…); for runs, ws.runs(); for SQL text, ws.sql(text)');
+      const P = Object.assign({}, st.ir ? st.ir.values : {}, params || {});
+      let c;
+      try { c = q.toSQL(P); } catch (e) { throw new Error(e.message + (/has no value/.test(e.message) ? '. Give it: ws.rows(query, { ' + (/param "(\w+)"/.exec(e.message) || [0, 'name'])[1] + ': … })' : '')); }
       const r = await A.call('query', { sql: c.sql, args: c.args });
-      return C.applyPost(q.spec(), C.shapeRows(q.spec(), r.rows), { params: params || {} });
+      const sp = q.spec();
+      if (r.rows.length === 2000 && !sp.limit && !sp.latest && !(sp.agg || sp.bucket || sp.groupBy || sp.count)) note('ws.rows: 2000 rows, the default limit: there may be more. Aggregate in SQL (.agg, .bucket, .having, .count) or pass .limit(n) (at most 10000)');
+      return C.applyPost(sp, C.shapeRows(sp, r.rows), { params: P });
     },
     runs: () => st.extra.runs.slice(0, 20).map((r) => ({ id: r.id, n: r.n, started: R.clock(r.started), open: r.open || undefined })),
     boards: () => Object.keys(st.boards).map((k) => ({ name: k, title: st.boards[k].title, group: st.boards[k].group, overrides: (st.boards[k].overrides || []).length || undefined })),
     board: (name) => boardHandle(name || st.cur),
     create: (source) => {
+      if (typeof source === 'function') { const t = source.toString(); const i = t.indexOf('{'), j = t.lastIndexOf('}'); source = /^\s*(async\s*)?\(?[^)]*\)?\s*=>\s*[^{]/.test(t) ? t.slice(t.indexOf('=>') + 2) : t.slice(i + 1, j); }
+      if (typeof source !== 'string') throw new Error('ws.create(source): the board\'s source code as a string (a template literal `…`) or as () => { … }, ending in dash(name)….register(). A built dash(…) object cannot be saved: its source is what is stored.');
       const b = check('new', source, []);
       if (st.boards[b.name]) throw new Error('board ' + b.name + ' exists; change it with ws.board(' + JSON.stringify(b.name) + ').source(text) or .set/.add');
-      return mutate('create board ' + b.name, async () => { await writeBoard(b.name, { source, title: b.title, group: b.group || 'agent', overrides: [], by: 'agent' }); location.hash = '#/b/' + b.name; return { created: b.name }; });
+      return mutate('create board ' + b.name, async () => { await writeBoard(b.name, { source, title: b.title, group: b.group || 'agent', overrides: [], by: 'agent' }); location.hash = '#/b/' + b.name; return { created: b.name, check: 'ws.board(' + JSON.stringify(b.name) + ').show()' }; }, describePlanBoard(source));
     },
     open: (name) => { boardDoc(name); location.hash = '#/b/' + name; return { opened: name }; },
     install: (hb, opts) => {
@@ -107,7 +166,16 @@
       else if (hb && hb._isHandler) spec = hb.spec();
       else throw new Error('ws.install(handler(name)…): a handler built with handler(…) or handler.spans(…), or its source');
       C.compileHandler(spec);
-      return mutate('install handler ' + spec.name + ' v' + (spec.version || 1) + ' on ' + [].concat(spec.on || [spec.spans && spec.spans.start]).join(' '), () => A.call('handlerInstall', Object.assign({ spec }, opts || {})).then((r) => { A.refreshState(); return r; }));
+      const o = Object.assign({}, opts || {}); const wait = o.wait; delete o.wait;
+      const cur = st.extra.handlers.find((x) => x.name === spec.name);
+      const detail = ['on ' + [].concat(spec.on || []).join(' ') + (spec.key ? ', key ' + spec.key : ''), spec.const ? 'const ' + JSON.stringify(spec.const) : '', cur ? (cur.version === (spec.version || 1) ? (o.keep ? 'same version, keeps its rows' : 'same version') : 'v' + cur.version + ' → v' + (spec.version || 1) + ': replays the log into new rows') : 'new handler: replays the log'].filter(Boolean);
+      return mutate('install handler ' + spec.name + ' v' + (spec.version || 1) + ' on ' + [].concat(spec.on || [spec.spans && spec.spans.start]).join(' '), async () => {
+        const r = await A.call('handlerInstall', Object.assign({ spec }, o));
+        if (wait && r.building) {
+          for (let i = 0; i < 60; i++) { await new Promise((z) => setTimeout(z, 1000)); const hs = await A.call('handlers', {}); const h = hs.find((x) => x.name === spec.name); if (h && h.state === 'live' && h.version === (spec.version || 1)) { r.state = 'live'; r.rows = h.rows; break; } if (h && h.error) { r.error = h.error; break; } }
+        }
+        await A.refreshState(); return r;
+      }, detail);
     },
     handlers: () => st.extra.handlers.map((x) => ({ name: x.name, v: x.version, state: x.state, on: x.on.join(' '), lag: x.lag, rows: x.rows, error: x.error ? x.error.message : undefined })),
     rebuild: (name) => mutate('rebuild handler ' + name, () => A.call('handlerRebuild', { name })),
@@ -125,9 +193,9 @@
     },
     plan: async (title, fn) => {
       if (!run) throw new Error('ws.plan runs inside run_js');
-      const was = run.plan; run.plan = String(title);
-      try { await fn(); } finally { run.plan = was; }
-      return { plan: title, ops: run.pending.filter((p) => p.plan === title).length, mode: ag.mode };
+      const was = run.plan, a0 = run.applied; run.plan = String(title);
+      try { await fn(); await Promise.allSettled(run.inflight); } finally { run.plan = was; }
+      return ag.mode === 'ask' ? { plan: title, ops: run.pending.filter((p) => p.plan === title).length, status: 'waits for the person: this tool call returns their decision in plan.status' } : { plan: title, applied: run.applied - a0, mode: ag.mode };
     },
     undo: (name) => {
       name = name || st.cur;
@@ -137,7 +205,7 @@
     },
     bake: (name) => { const d = boardDoc(name || st.cur); return { source: d.source, overrides: d.overrides || [], hint: 'write the new source with ws.board(name).source(text, { bake: true }); it is accepted only if it builds to the same IR' }; },
     examples: () => CAT.boards.map((b) => ({ name: b.name, summary: b.summary, installed: !!st.boards[b.name] || undefined })),
-    example: (name) => { const b = CAT.find(name); if (!b) throw new Error('no example ' + name); return { source: b.source, handlers: (b.handlers || []).map((k) => CAT.handlers[k].source), feed: b.feed }; },
+    example: (name) => { name = name && name.name || name; const b = CAT.find(name); if (!b) throw new Error('no example ' + JSON.stringify(name) + '. Examples: ' + CAT.boards.map((x) => x.name).join(', ')); return { name, source: b.source, handlers: (b.handlers || []).map((k) => CAT.handlers[k].source), feed: b.feed }; },
   };
 
   function describe(o) {
@@ -163,12 +231,24 @@
   }
 
   const PROMPT = [
-    'You are the dashboard builder inside Tap, a local telemetry workbench. A coding agent (the OG) instruments a Linux kernel under QEMU and pushes events (type + arbitrary JSON) into Tap. You help the person explore those events and build boards, queries and handlers.',
-    'You act through one tool, run_js. Its code runs in the page as an async function body with these in scope: ws (the workspace), tap, ui, param, x, dash, handler, fragment, lib, console. Return a value: it comes back to you as YAML. console.log lines come back too.',
-    'Look before you build: ws.types() (types, rates, fields), await ws.peek(type, n), await ws.rows(query), await ws.sql(select). Queries are symbolic (⚙ build time): compare with methods, e.data.lat_us.gt(100), never with >; aggregates go in .agg({...}); percentiles are .p(95).',
-    "Change things only through ws: ws.board(name).set(path, value) (paths like lat.query.since, p95.label, p95.attrs.warn), .add(ui.….id('x'), {after: id}), .remove(id), .move(id, {before|after|into}), .source(text); ws.create(source) for a new board (dash(name)….register()); ws.install(handler(…)…) for a handler; ws.save.query(name, q); ws.save.note(title, text); ws.plan(title, async () => {...}) to group changes; ws.undo(); ws.bake(name).",
-    'Board changes are overrides kept beside the source; the person sees them at once (Auto) or after approving your plan (Ask). In Read-only mode only look. An added node needs an .id(). Handlers run in the actor: their lambdas cannot see your variables; pass values with .const({...}) and read c.const.x. Runtime lambdas (▶: .format, .tone, .sub, .label, .highlight, ui.each) get (value or row, c) with c.params, c.rows, c.board.rows(id), c.clock(ts), c.fmt(v).',
-    "ws.examples() lists the example boards; ws.example(name) gives one's source to start from. Keep answers short; say what you changed and where to look.",
+    'You are the dashboard builder inside Tap, a local telemetry workbench. A coding agent (the OG) instruments a Linux kernel under QEMU and pushes events (a type and any JSON) into Tap, each with a seq, ts (ms) and run (a boot). You help the person explore those events and build boards, queries and handlers.',
+    'You act through one tool, run_js: an async function body that runs in the page with ws, tap, ui, param, x, dash, handler, fragment, lib and console in scope. return a value and it comes back as YAML, with console.log lines and notes (warnings from ws). Everything you need is in ws and below: do not inspect ws or the DOM to find methods; ws.describe(name) explains a board, handler or event type.',
+    `ws (await every call that returns a promise):
+- look: ws.types() → types with fields and notes · await ws.peek(type, n) · await ws.rows(query, params?) → rows (2000 unless .limit(n); count in SQL, not in JS) · await ws.sql('SELECT …', args?) on tables events(seq, ts, run, source, type, data JSON) and derived(view, key, data, seq, ts, run) · ws.runs() · ws.boards() · ws.handlers() · ws.handler(name) → its spec (on, key, reduce, const, version) · ws.describe(name)
+- a board: const b = ws.board(name); await b.show() → what the person sees now: params and every panel's value, rows, EMPTY or error (check your work with it) · b.source() · b.ir() · b.explain('mm.fault' | 'threshold') · await b.set('lat.query.since', '5m') / ('p95.label', 'p95') / ('p95.attrs.warn', 300) · await b.add(ui.….id('new-id'), { after: 'lat' }) · await b.remove(id) · await b.move(id, { before | after | into: id }) · await b.param('run').value('boot-18') (the person's view, not saved) · ws.undo(name)
+- a new board: await ws.create(\`…source…\`) with the source as a string (or a function () => { … }) that ends in dash('name')….register(); ws.examples() and ws.example(name).source to start from
+- handlers: await ws.install(handler('name').on('type').key(e => …).reduce((s, e, c) => ({ … }), { init }).const({ k: 1 }).version(n), { wait: true }) → { state: 'live', rows }. Reinstalling a name with the same version and other code is refused: bump .version(n + 1) (replays the whole log into new rows; old emitted events stay) or pass { keep: true } (old rows continue with the new code). Lambdas run in the actor: no outside variables; pass them with .const and read c.const.k. c.emit(type, data) pushes an event.
+- group changes: await ws.plan('title', async () => { … }) · ws.save.query(name, q) · ws.save.note(title, text)`,
+    'Modes: Auto applies each change at once. Ask shows the changes as a plan card and your tool call waits for the person: when it returns, plan.status says applied or discarded, with their reason; change the plan to their reason. Never tell the person a plan is still waiting after the call returned. Read-only: only look.',
+    `Queries are symbolic while they are built (⚙): e.data.lat_us is a column; compare with methods (.gt .gte .lt .lte .eq .ne .in([…]) .between(a, b) .like), combine with x.and/x.or/x.not, and aggregate inside .agg({ … }). Runtime lambdas (▶: .value, .format, .tone, .sub, .label, .highlight, filter, map) get real values: (v or row, c) with c.rows, c.params, c.fmt, c.clock(ts).
+Recipes:
+- per-group counts: tap.events('kernel.oops').groupBy(e => ({ comm: e.data.comm })).agg({ n: x.count() }).order('n', 'desc')
+- seconds with ≥ 4 slow faults, counted in SQL: tap.events('mm.fault').groupBy(e => ({ run: e.run })).bucket('1s').agg({ slow: e => x.when(e.data.lat_us.gt(500), 1).count() }).having(r => r.slow.gte(4)).count()
+- two runs side by side per stage: tap.events('boot.stage').where(e => e.run.in(['boot-16', 'boot-17'])).groupBy(e => ({ stage: e.data.stage })).agg({ a: e => x.when(e.run.eq('boot-16'), e.data.dur_ms).sum(), b: e => x.when(e.run.eq('boot-17'), e.data.dur_ms).sum() }) (x.when without an else is NULL, so sums skip it)
+- a stat shows the first column of the first row: aggregate to one row (.agg({ v: … }), .count()) or pick with .value((v, c) => …)
+- params: param.select('run', tap.runs().latest(20), { default: 'latest' }) (default 'latest', 'previous' or a run id), param.slider('threshold', 250, { min, max, unit: 'µs' }); in a query: .run(run), .where((e, p) => e.data.lat_us.gt(p.threshold)); in ws.rows give them: ws.rows(q, { run: 'boot-19' })
+- a chart: ui.chart.line(q.bucket('1s').agg({ p95: e => e.data.lat_us.p(95) })).x('t').y('p95').unit('µs').rule(250).marks(tap.events('mm.oom'), { at: 'ts', label: e => e.data.victim }); bars: ui.chart.bar(q).x('cpu').y('n'); every node needs .id('…') to be addressed`,
+    'Keep answers short and concrete: numbers from the data, what you changed and where to look. Check a change with b.show() before you say it is done.',
   ].join('\n\n');
 
   /* ---------- the tool ---------- */
@@ -177,7 +257,8 @@
     const card = toolCard(code);
     const logs = [];
     const cons = { log: function () { logs.push(Array.prototype.map.call(arguments, (a) => typeof a === 'string' ? a : C.yaml(a)).join(' ')); }, warn: function () { cons.log.apply(null, arguments); }, error: function () { cons.log.apply(null, arguments); } };
-    run = { pending: [], plan: null, virtual: {} };
+    run = { pending: [], plan: null, virtual: {}, inflight: [], notes: [], applied: 0 };
+    const t0 = Date.now();
     const scope = D.create(A.env());
     let result, error = null;
     try {
@@ -185,19 +266,22 @@
       result = await f(ws, scope.tap, scope.ui, scope.param, scope.x, scope.dash, scope.handler, scope.fragment, scope.lib, cons);
       if (result && typeof result.then === 'function') result = await result;
     } catch (e) { error = e; }
-    const pending = run.pending; run = null;
+    const late = (await Promise.allSettled(run.inflight)).filter((x) => x.status === 'rejected').map((x) => x.reason.message);
+    if (!error && late.length) error = new Error(late.join('\n'));
+    const pending = run.pending, notes = run.notes; run = null;
     let plan = null;
     if (!error && pending.length) {
-      const ok = await approve(card, pending);
-      if (ok) {
+      const d = await approve(card, pending);
+      if (d.ok) {
         const done = [];
         for (const p of pending) { try { await p.apply(); done.push(p.label); } catch (e) { done.push(p.label + ' → error: ' + e.message); } }
         plan = { status: 'applied', ops: done };
         await A.refreshState();
-      } else plan = { status: 'discarded by the person', ops: pending.map((p) => p.label) };
+      } else plan = { status: 'discarded by the person', reason: d.reason || '(none given)', ops: pending.map((p) => p.label) };
     }
-    const out = error ? 'error: ' + error.message + (/is not defined/.test(error.message) ? '\n(in scope: ws, tap, ui, param, x, dash, handler, fragment, lib, console)' : '') : C.yaml(cleanse({ result: result === undefined ? null : result, log: logs.length ? logs : undefined, plan: plan || undefined }));
+    const out = error ? 'error: ' + error.message + (/is not defined/.test(error.message) ? '\n(in scope: ws, tap, ui, param, x, dash, handler, fragment, lib, console)' : '') : C.yaml(cleanse({ result: result === undefined ? null : result, log: logs.length ? logs : undefined, notes: notes.length ? notes : undefined, plan: plan || undefined }));
     finishCard(card, out, !!error);
+    ag.trace.push({ kind: 'tool', code, out, error: !!error, ms: Date.now() - t0, plan: plan ? plan.status : null, mode: ag.mode, at: Date.now() });
     return out.length > 24000 ? out.slice(0, 24000) + '\n… (truncated)' : out;
   }
   function cleanse(v) {
@@ -240,10 +324,12 @@
   function approve(card, pending) {
     return new Promise((resolve) => {
       const titles = {}; pending.forEach((p) => { titles[p.plan || 'changes'] = 1; });
-      const box = h('div', null, [h('b', { text: '✦ Plan: ' + Object.keys(titles).join(' · ') }), h('ol', null, pending.map((p) => h('li', { class: 'mono small', text: p.label })))]);
+      const box = h('div', null, [h('b', { text: '✦ Plan: ' + Object.keys(titles).join(' · ') }), h('ol', null, pending.map((p) => h('li', null, [h('div', { class: 'mono small', text: p.label })].concat((p.detail || []).map((d) => h('div', { class: 'mono small muted plan-detail', text: d }))))))]);
+      const why = h('input', { class: 'plan-why', placeholder: 'why not? (optional, goes to the agent)', 'aria-label': 'reason' });
       const btns = h('div', { class: 'row-btns' }, [
-        h('button', { class: 'btn primary', text: 'Apply ' + pending.length, onclick: () => { btns.replaceWith(h('div', { class: 'small', text: '✓ applied' })); resolve(true); } }),
-        h('button', { class: 'btn', text: 'Discard', onclick: () => { btns.replaceWith(h('div', { class: 'small', text: '✗ discarded' })); resolve(false); } }),
+        h('button', { class: 'btn primary', text: 'Apply ' + pending.length, onclick: () => { btns.replaceWith(h('div', { class: 'small', text: '✓ applied' })); resolve({ ok: true }); } }),
+        h('button', { class: 'btn', text: 'Discard', onclick: () => { const reason = why.value.trim(); btns.replaceWith(h('div', { class: 'small', text: '✗ discarded' + (reason ? ': ' + reason : '') })); resolve({ ok: false, reason }); } }),
+        why,
       ]);
       box.append(btns);
       push('plan', box);
@@ -268,6 +354,7 @@
   }
   async function message(text) {
     push('user', text);
+    ag.trace.push({ kind: 'user', text, board: st.cur, mode: ag.mode, at: Date.now() });
     const reply = push('agent', '…');
     ag.running = true; ag.ctl = new AbortController(); A.drawer('agent');
     try {
@@ -275,13 +362,14 @@
       const ctx = describe({ grammar: false, board: st.cur }) + (ag.about ? '\n\nThe person is asking about node ' + ag.about + ' on board ' + st.cur + '.' : '') + '\n\nMode: ' + ag.mode;
       const r = await s.send(text, { context: ctx.length > 60000 ? ctx.slice(0, 60000) : ctx, signal: ag.ctl.signal, onText: ({ text: t }) => { reply.el.textContent = t; } });
       reply.el.textContent = r.text || '(no text)';
+      ag.trace.push({ kind: 'agent', text: r.text || '', usage: r.usage || null, at: Date.now() });
       // the answer goes after the tool cards it led to
       const i = ag.log.findIndex((m) => m.el === reply.el);
       if (i >= 0) { ag.log.splice(i, 1); ag.log.push({ kind: 'agent', el: reply.el }); }
-    } catch (e) { reply.el.textContent = (e.code ? e.code + ': ' : '') + e.message; reply.el.classList.add('err'); }
+    } catch (e) { reply.el.textContent = (e.code ? e.code + ': ' : '') + e.message; reply.el.classList.add('err'); ag.trace.push({ kind: 'agent', text: '', error: (e.code ? e.code + ': ' : '') + e.message, at: Date.now() }); }
     ag.running = false; ag.ctl = null;
     if (st.drawer === 'agent') A.drawer('agent');
   }
 
-  window.TapAgent = { ws, runJs, describe, ag, PROMPT };
+  window.TapAgent = { ws, runJs, describe, ag, PROMPT, message };
 })();

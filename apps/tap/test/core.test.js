@@ -43,7 +43,7 @@ test('select args come before where args (text order)', () => {
 
 test('params bind values; run, since and x.when', () => {
   const q = C.events('mm.fault').run({ _isParam: true, name: 'run' }).since({ _isParam: true, name: 'window' })
-    .where((e, p) => C.x.when(p.onlySlow, e.data.lat_us.gt(p.threshold))).count();
+    .where((e, p) => C.x.when(p.onlySlow, e.data.lat_us.gt(p.threshold), true)).count();
   const d = db();
   const all = run(d, q, { run: 'boot-17', window: '1h', onlySlow: false, threshold: 250 })[0].v;
   const slow = run(d, q, { run: 'boot-17', window: '1h', onlySlow: true, threshold: 250 })[0].v;
@@ -164,4 +164,28 @@ test('yaml prints compactly', () => {
   const y = C.yaml({ types: { 'mm.fault': { n: 12, fields: { cpu: { type: 'int' } } } }, list: [1, 2, 3] });
   assert.match(y, /mm\.fault:\n\s+n: 12/);
   assert.match(y, /list: \[1, 2, 3\]/);
+});
+
+test('persona round 1: having, count of groups, countDistinct with a lambda, when without else', () => {
+  const d = db();
+  // seconds with at least 4 faults over 100 µs, per run: brute force against having + count
+  const ev = d.prepare("SELECT run, ts, json_extract(data,'$.lat_us') AS lat FROM events WHERE type = 'mm.fault'").all();
+  const per = {}; ev.forEach((e) => { const k = e.run + '/' + (e.ts - e.ts % 1000); per[k] = (per[k] || 0) + (e.lat > 100 ? 1 : 0); });
+  const want = Object.values(per).filter((n) => n >= 4).length;
+  const secs = C.events('mm.fault').groupBy((e) => ({ run: e.run })).bucket('1s').agg({ slow: (e) => C.x.when(e.data.lat_us.gt(100), 1).count() });
+  const got = run(d, secs.having((r) => r.slow.gte(4)).count())[0].v;
+  assert.strictEqual(got, want);
+  assert.strictEqual(run(d, secs.having((r) => r.slow.gte(4))).length, want);
+  // count() of groups is the number of groups
+  assert.strictEqual(run(d, C.events('mm.fault').groupBy((e) => ({ cpu: e.data.cpu })).count())[0].v, new Set(ev.map(() => 0)).size && d.prepare("SELECT count(DISTINCT json_extract(data,'$.cpu')) AS n FROM events WHERE type='mm.fault'").get().n);
+  // countDistinct takes a lambda as well as an expression
+  const nd = d.prepare("SELECT count(DISTINCT run) AS n FROM events WHERE type='mm.fault'").get().n;
+  assert.strictEqual(run(d, C.events('mm.fault').agg({ n: C.x.countDistinct((e) => e.run) }))[0].n, nd);
+  assert.strictEqual(run(d, C.events('mm.fault').agg({ n: (e) => C.x.countDistinct(e.run) }))[0].n, nd);
+  // x.when without an else is NULL: a conditional sum sums only the matching rows
+  const s17 = d.prepare("SELECT sum(json_extract(data,'$.lat_us')) AS s FROM events WHERE type='mm.fault' AND run='boot-17'").get().s;
+  assert.strictEqual(run(d, C.events('mm.fault').agg({ s: (e) => C.x.when(e.run.eq('boot-17'), e.data.lat_us).sum() }))[0].s, s17);
+  // a lambda where a value belongs, and count() after a page filter, say what to do
+  assert.throws(() => C.events('mm.fault').where((e) => C.x.when((r) => r, 1, 0)), /a function where a value is expected/);
+  assert.throws(() => C.events('mm.fault').bucket('1s').agg({ n: C.x.count() }).filter((r) => r.n > 3).count(), /having/);
 });

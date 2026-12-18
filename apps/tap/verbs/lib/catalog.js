@@ -156,7 +156,7 @@ const onlySlow = param.toggle('onlySlow', false, { label: 'only slow' })
   .doc({ summary: 'When on, the queries keep only faults over the threshold (it changes the SQL).' })
 
 const faults = tap.events('mm.fault').run(run).since(win)
-  .where((e, p) => x.when(p.onlySlow, e.data.lat_us.gt(p.threshold)))
+  .where((e, p) => x.when(p.onlySlow, e.data.lat_us.gt(p.threshold), true))
 const lat = faults.bucket('2s')
 
 dash('fault-latency')

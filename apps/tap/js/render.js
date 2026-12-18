@@ -218,6 +218,8 @@
       body.className = 'panel-body stat-body' + (tone ? ' tone-' + tone : '');
       body.append(h('div', { class: 'stat-value', text }), h('div', { class: 'stat-label', text: c.attr('label') || n.title || '' }));
       if (sub) body.append(h('div', { class: 'stat-sub', text: sub }));
+      // a stat over many rows shows the first: say so, so nobody reads it as a total
+      if (!n.fns.value && rows && rows.length > 1) body.append(h('div', { class: 'stat-sub stat-warn', text: 'first of ' + rows.length + ' rows: aggregate the query or use .value(…)' }));
       if (tone && tone !== 'ok' && tone !== 'good') body.prepend(h('span', { class: 'tone-badge', text: tone === 'warn' ? '▲ warn' : tone === 'hot' ? '● hot' : tone === 'dim' ? '' : '■ ' + tone }));
       if (spark && spark.length > 1) body.append(sparkSvg(spark, this.width(body), 34, tone));
     },
@@ -375,7 +377,8 @@
   const SERIES = 8;
   function sparkSvg(vals, w, ht, tone) {
     const v = vals.filter((x) => typeof x === 'number');
-    const svg = s('svg', { class: 'spark' + (tone ? ' tone-' + tone : ''), width: w, height: ht, viewBox: '0 0 ' + w + ' ' + ht });
+    // scales to its box (an each-tile measures before layout; the viewBox keeps the shape)
+    const svg = s('svg', { class: 'spark' + (tone ? ' tone-' + tone : ''), width: w, height: ht, viewBox: '0 0 ' + w + ' ' + ht, preserveAspectRatio: 'none', style: 'max-width:100%' });
     if (v.length < 2) return svg;
     const lo = Math.min.apply(null, v), hi = Math.max.apply(null, v), sx = (i) => 2 + i * (w - 4) / (vals.length - 1), sy = (x) => ht - 3 - (hi === lo ? 0.5 : (x - lo) / (hi - lo)) * (ht - 6);
     const d = vals.map((x, i) => (i ? 'L' : 'M') + sx(i).toFixed(1) + ' ' + sy(typeof x === 'number' ? x : lo).toFixed(1)).join(' ');

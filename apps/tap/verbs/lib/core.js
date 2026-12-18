@@ -90,7 +90,10 @@
   const NUMBER_METHODS = ['toFixed', 'toPrecision', 'toLocaleString', 'toExponential'];
   const STRING_METHODS = ['slice', 'substring', 'toLowerCase', 'toUpperCase', 'trim', 'split', 'startsWith', 'endsWith', 'includes', 'indexOf', 'replace', 'padStart', 'charAt'];
 
-  function lit(v) { return isExpr(v) ? v[IS_EXPR] : v && v._isParam ? { k: 'param', name: v.name } : { k: 'lit', v: v }; }
+  function lit(v) {
+    if (typeof v === 'function' && !isExpr(v)) throw new TypeError('a function where a value is expected. Lambdas go where a row is given: .agg({ n: e => x.countDistinct(e.data.comm) }), .where(e => …); x.when, x.and and the comparison methods take expressions: x.when(e.data.ok.eq(true), 1, 0)');
+    return isExpr(v) ? v[IS_EXPR] : v && v._isParam ? { k: 'param', name: v.name } : { k: 'lit', v: v };
+  }
   function isExpr(v) { return !!(v && (typeof v === 'object' || typeof v === 'function') && v[IS_EXPR]); }
   function nodeOf(v) { return isExpr(v) ? v[IS_EXPR] : lit(v); }
   function describeNode(n) {
@@ -182,12 +185,14 @@
   }
   const x = {
     count: () => E({ k: 'agg', fn: 'count' }, {}),
-    countDistinct: (e) => E({ k: 'agg', fn: 'countDistinct', a: nodeOf(e) }, {}),
+    // a lambda is fine too (agg calls it with the row): x.countDistinct(e => e.data.comm)
+    countDistinct: (e) => typeof e === 'function' && !isExpr(e) ? (r, p) => x.countDistinct(e(r, p)) : E({ k: 'agg', fn: 'countDistinct', a: nodeOf(e) }, {}),
     lit: (v) => E({ k: 'lit', v }, {}),
     and: function () { return E({ k: 'bool', op: 'AND', args: Array.prototype.slice.call(arguments).map(nodeOf) }, {}); },
     or: function () { return E({ k: 'bool', op: 'OR', args: Array.prototype.slice.call(arguments).map(nodeOf) }, {}); },
     not: (a) => E({ k: 'not', a: nodeOf(a) }, {}),
-    when: (c, a, b) => E({ k: 'when', c: nodeOf(c), a: nodeOf(a), b: b === undefined ? { k: 'lit', v: 1 } : nodeOf(b) }, {}),
+    // without an else, NULL: sum() and count() skip it (x.when(cond, e.data.ms).sum() sums only the matching rows)
+    when: (c, a, b) => E({ k: 'when', c: nodeOf(c), a: nodeOf(a), b: b === undefined ? { k: 'lit', v: null } : nodeOf(b) }, {}),
     runStart: (r) => E({ k: 'runStart', run: nodeOf(r) }, {}),
     now: () => E({ k: 'now' }, {}),
   };
@@ -219,6 +224,7 @@
   function sqlOf(n, cx) {
     switch (n.k) {
       case 'col': return cx.qualify ? cx.table + '.' + n.name : n.name;
+      case 'out': return qi(n.name);
       case 'path': return 'json_extract(' + (cx.qualify ? cx.table + '.' : '') + n.base + ', ' + q1(jsonPath(n.path)) + ')';
       case 'lit': {
         let v = n.v; if (typeof v === 'boolean') v = v ? 1 : 0;
@@ -262,7 +268,7 @@
   }
 
   /* ---------- queries ---------- */
-  const QUERY_METHODS = ['run', 'since', 'until', 'where', 'select', 'bucket', 'groupBy', 'agg', 'order', 'latest', 'limit', 'count', 'map', 'filter', 'id', 'doc', 'toSQL', 'explain', 'reads', 'describe', 'spec', 'version', 'rows'];
+  const QUERY_METHODS = ['run', 'since', 'until', 'where', 'select', 'bucket', 'groupBy', 'agg', 'having', 'order', 'latest', 'limit', 'count', 'map', 'filter', 'id', 'doc', 'toSQL', 'explain', 'reads', 'describe', 'spec', 'version', 'rows'];
   function Q(spec) {
     const s = Object.freeze(Object.assign({ where: [], post: [], docs: [] }, spec));
     const next = (patch) => Q(Object.assign({}, s, patch));
@@ -305,7 +311,17 @@
       order: (f, dir) => next({ order: { by: typeof f === 'string' ? { k: 'out', name: f } : nodeOf(lam(f, 'order')), dir: String(dir || 'asc').toLowerCase() === 'desc' ? 'DESC' : 'ASC' } }),
       latest: (n) => next({ latest: Math.max(1, Math.min(10000, Number(n) || 1)) }),
       limit: (n) => next({ limit: Math.max(1, Math.min(10000, Number(n) || 1)) }),
-      count: () => next({ count: true }),
+      count: () => {
+        if (s.post.length) throw new TypeError('.count() counts in SQL, but .' + s.post[s.post.length - 1].op + '() runs in the page after SQL. Filter the groups in SQL with .having(r => r.slow.gte(4)).count(), or count the rows on a stat: .value((v, c) => c.rows.length)');
+        return next({ count: true });
+      },
+      // a filter on the output of agg/bucket/groupBy, in SQL: .having(r => r.slow.gte(4))
+      having: (fn) => {
+        if (!(s.agg || s.bucket || s.groupBy)) throw new TypeError('.having(r => …) filters the groups of .agg/.bucket/.groupBy; for single events use .where(e => …)');
+        if (typeof fn !== 'function') throw new TypeError('.having(r => r.n.gte(4)): a function of the output row');
+        const out = new Proxy({}, { get: (t, name) => typeof name === 'symbol' || String(name).startsWith('_') ? undefined : E({ k: 'out', name: String(name) }, {}) });
+        return next({ having: (s.having || []).concat([nodeOf(fn(out, paramsProxy(known())))]) });
+      },
       map: (fn) => { if (typeof fn !== 'function') throw new TypeError('map(r => …) takes a function of each row (▶ runtime)'); return next({ post: s.post.concat([{ op: 'map', fn }]) }); },
       filter: (fn) => { if (typeof fn !== 'function') throw new TypeError('filter(r => …) takes a predicate of each row (▶ runtime)'); return next({ post: s.post.concat([{ op: 'filter', fn }]) }); },
       id: (name) => next({ id: String(name) }),
@@ -339,7 +355,7 @@
       set() { throw new TypeError('queries are immutable; every call returns a new one. Use q = q.since(…).'); },
     });
   }
-  const TRACKED = ['run', 'since', 'until', 'where', 'select', 'bucket', 'groupBy', 'agg', 'order', 'latest', 'limit', 'count', 'map', 'filter', 'id', 'doc', 'version'];
+  const TRACKED = ['run', 'since', 'until', 'where', 'select', 'bucket', 'groupBy', 'agg', 'having', 'order', 'latest', 'limit', 'count', 'map', 'filter', 'id', 'doc', 'version'];
   // srcOf(v): JavaScript that rebuilds v (boards are kept as source; added panels too)
   function srcOf(v) {
     if (v === undefined) return 'undefined';
@@ -441,6 +457,16 @@
     const P = params || {}, now = opts && opts.now;
     const table = s.source === 'events' ? 'events' : 'derived';
     const mk = () => ({ args: [], params: P, now, table });
+    // having, and count() of groups: the grouped query as a subquery
+    if ((s.having && s.having.length) || (s.count && (s.agg || s.bucket || s.groupBy))) {
+      const inner = compile(Object.assign({}, s, { having: [], count: false, order: null, limit: null, latest: null }), params, opts);
+      const hv = mk(), used = inner.params.slice();
+      const conds = (s.having || []).map((n) => { paramsIn(n, used); return sqlOf(n, hv); });
+      const W = conds.length ? ' WHERE ' + conds.join(' AND ') : '';
+      const sql = s.count ? 'SELECT count(*) AS v FROM (' + inner.sql + ') AS h' + W
+        : 'SELECT * FROM (' + inner.sql + ') AS h' + W + (s.order && s.order.by.k === 'out' ? ' ORDER BY ' + qi(s.order.by.name) + ' ' + s.order.dir : '') + (s.limit ? ' LIMIT ' + s.limit : '');
+      return { sql, args: inner.args.concat(hv.args), reads: inner.reads, params: used.filter((v, i) => used.indexOf(v) === i), window: inner.window };
+    }
     const run = runValue(s, mk());
     const wh = mk(), W = whereClause(s, wh, run, table);
     const used = []; s.where.forEach((n) => paramsIn(n, used));

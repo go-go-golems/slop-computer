@@ -255,3 +255,7 @@ pre.yaml { margin: 0; font: 11.5px/1.5 var(--mono); background: var(--tint); pad
 .typelist a { display: block; padding: 6px 10px; border-radius: 7px; text-decoration: none; color: var(--ink); font: 12.5px var(--mono); }
 .typelist a.on { background: var(--accent-tint); color: var(--accent-ink); } .typelist a:hover { background: var(--tint); }
 .typelist a small { float: right; color: var(--faint); }
+
+.msg.plan .plan-detail { margin: 1px 0 0 2px; white-space: pre-wrap; word-break: break-word; }
+.msg.plan .plan-why { flex: 1; min-width: 160px; border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; font-size: 12px; background: var(--paper); color: var(--ink); }
+.stat-warn { color: var(--warn-ink, #8a6100); }
