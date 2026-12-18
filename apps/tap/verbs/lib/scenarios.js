@@ -132,14 +132,20 @@
     title: 'Allocator: orders, zones, failures, OOM',
     types: ['mm.alloc', 'mm.oom'],
     step(r, t0, t1, st, o) {
-      if (st.free === undefined) st.free = o.memMb || 2048;
+      // memory drifts down under load; at the bottom the OOM killer frees a few hundred MiB
+      const mem = o.memMb || 512;
+      if (st.free === undefined) st.free = Math.round(mem * 0.6);
       const out = poisson(r, t0, t1, o.rate || 15, (ts) => {
         const order = r() < 0.7 ? 0 : r.int(1, 4);
-        st.free = Math.max(4, Math.min(o.memMb || 2048, st.free + (r() < 0.52 ? -1 : 1) * r.int(0, 6)));
-        const ok = st.free > 32 || r.chance(0.6);
+        st.free = Math.max(4, Math.min(mem, st.free + (r() < 0.6 ? -1 : 1) * r.int(0, 6)));
+        const ok = st.free > 32 ? !(order >= 3 && st.free < 160 && r.chance(0.35)) : r.chance(0.5);
         return { ts, type: 'mm.alloc', data: { order, bytes: 4096 << order, zone: r.pick(['DMA32', 'Normal', 'Normal', 'Normal']), gfp: r.pick(['GFP_KERNEL', 'GFP_ATOMIC', 'GFP_NOWAIT']), ok, free_mb: st.free } };
       });
-      if (st.free < 40 && r.chance(0.3)) out.push({ ts: t1 - 1, type: 'mm.oom', data: { victim: r.pick(COMMS), pid: r.int(100, 4000), rss_mb: r.int(80, 600), free_mb: st.free } });
+      if (st.free < 24) {
+        const rss = r.int(120, 360);
+        out.push({ ts: t1 - 1, type: 'mm.oom', data: { victim: r.pick(COMMS), pid: r.int(100, 4000), rss_mb: rss, free_mb: st.free } });
+        st.free = Math.min(mem, st.free + rss);
+      }
       return out;
     },
   };
@@ -229,7 +235,7 @@
     step(r, t0, t1, st, o) {
       let out = [];
       // tens of events a second in all, as the OG would push them
-      const rates = { faults: { rate: 12 }, irq: { scale: 0.5 }, sched: { rate: 8 }, alloc: { rate: 5 }, lock: { scale: 0.4 }, blk: { rate: 4 }, qemu: {}, oops: {} };
+      const rates = { faults: { rate: 12 }, irq: { scale: 0.5 }, sched: { rate: 8 }, alloc: { rate: 5, memMb: 400 }, lock: { scale: 0.4 }, blk: { rate: 4 }, qemu: {}, oops: {} };
       this.parts.forEach((p) => { st[p] = st[p] || {}; out = out.concat(S[p].step(r, t0, t1, st[p], Object.assign({}, rates[p], o))); });
       return out.sort((a, b) => a.ts - b.ts);
     },
@@ -251,6 +257,39 @@
     }
     return out.map((e) => ({ ts: e.ts, type: e.type, data: e.data, run: o.run || undefined }));
   }
+  // what slop tap <store> demo seed (and the page's "Seed demo data") pushes:
+  // a series of boots with a regression, then boot-19: two minutes of a running guest
+  function seedPlan(now) {
+    now = now || Date.now();
+    const out = [];
+    for (let i = 0; i < 5; i++) {
+      const id = 'boot-' + (14 + i), t0 = now - (8 - i) * 60000;
+      const slow = i >= 3 ? { mm_init: 1.55, initcalls: 1.2 } : {};
+      const evs = generate('boot', { run: id, seed: 11 + i, slow, slowInitcall: i >= 4 ? { virtio_blk_init: 5 } : {}, t0, seconds: 10 })
+        .concat(generate('faults', { run: id, seed: 111 + i, t0, seconds: 4, rate: 20 + (i >= 3 ? 14 : 0) }));
+      evs.sort((a, b) => a.ts - b.ts);
+      out.push({ label: id, events: evs, source: 'demo' });
+    }
+    const t0 = now - 120000;
+    out.push({ label: 'boot-19 boot', events: generate('boot', { run: 'boot-19', seed: 19, t0: t0 - 10000, seconds: 10 }), source: 'demo', runStart: { id: 'boot-19', title: 'boot-19: mm_init fix under test' } });
+    out.push({ label: 'boot-19 kernel', events: generate('kernel', { run: 'boot-19', seed: 19, t0, seconds: 120 }), source: 'demo' });
+    out.push({ label: 'boot-19 alloc', events: generate('alloc', { run: 'boot-19', seed: 23, t0, seconds: 120, memMb: 300, rate: 10 }), source: 'demo' });
+    out.push({ label: 'boot-19 oops', events: generate('oops', { run: 'boot-19', seed: 3, t0, seconds: 120, rate: 0.2 }), source: 'demo' });
+    out.push({ label: 'og', events: generate('og', { run: 'boot-19', seed: 5, t0, seconds: 120, every: 2500 }), source: 'og' });
+    return out;
+  }
+  const TYPE_NOTES = {
+    'mm.fault': ['A page fault in the guest', { cpu: 'the vCPU that faulted', kind: 'minor | major | cow', lat_us: 'time in the fault handler, µs', addr: 'faulting address', comm: 'the task' }],
+    'boot.stage': ['One stage of the boot finished', { stage: "the stage's name", dur_ms: 'how long the stage took', at_ms: 'time since power-on when it ended' }],
+    'boot.initcall': ['One initcall returned', { fn: 'the initcall', dur_us: 'how long it ran, µs', ret: 'its return value; nonzero failed' }],
+    'irq.enter': ['An interrupt handler started', { t_ns: 'guest time, ns', irq: 'the IRQ number', name: 'the IRQ name' }],
+    'irq.exit': ['An interrupt handler returned', { t_ns: 'guest time, ns' }],
+    'sched.wakeup': ['A task woke up', { lat_us: 'wakeup latency, µs' }],
+    'mm.alloc': ['A page allocation', { order: 'pages = 2^order', ok: 'whether it succeeded', free_mb: 'free memory after it, MiB' }],
+    'og.build': ['The OG built the kernel', { ok: 'whether it built', dur_s: 'build time, s' }],
+    'og.test': ['The OG ran a test suite', { suite: 'the suite', failed: 'failures' }],
+    'alert.slow_faults': ['Emitted by the slow-alert handler', { slow: 'slow faults in that second' }],
+  };
   function list() { return Object.keys(S).map((k) => ({ name: k, title: S[k].title, types: S[k].types.join(', ') })); }
-  return { scenarios: S, generate, list, rng, STAGES, INITCALLS };
+  return { scenarios: S, generate, list, rng, seedPlan, TYPE_NOTES, STAGES, INITCALLS };
 });

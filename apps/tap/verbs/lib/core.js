@@ -126,6 +126,11 @@
         if (name === 'and' || name === 'or') return function () { return E({ k: 'bool', op: name.toUpperCase(), args: [node].concat(Array.prototype.slice.call(arguments).map(nodeOf)) }, ctx); };
         if (name === 'not') return () => E({ k: 'not', a: node }, ctx);
         if (name === 'p') return (pct) => { if (!(pct > 0 && pct <= 100)) throw new TypeError('p(n): a percentile between 1 and 100; got ' + JSON.stringify(pct)); return E({ k: 'agg', fn: 'p', pct: Number(pct), a: node }, ctx); };
+        if (name === 'series') return (d, how) => {
+          how = how || 'avg';
+          if (['avg', 'count', 'sum', 'min', 'max'].indexOf(how) < 0) throw new TypeError("series(bucket, how): how is avg, count, sum, min or max; got " + JSON.stringify(how));
+          return E({ k: 'agg', fn: 'series', ms: dur(d, 'series'), how, a: node }, ctx);
+        };
         if (AGGS.indexOf(name) >= 0) return () => E({ k: 'agg', fn: name, a: node }, ctx);
         if (name === 'at' || name === '$') return (key) => E(extend(node, key, ctx), ctx);
         // a property: one more step into the JSON
@@ -213,8 +218,8 @@
   }
   function sqlOf(n, cx) {
     switch (n.k) {
-      case 'col': return n.name;
-      case 'path': return 'json_extract(' + n.base + ', ' + q1(jsonPath(n.path)) + ')';
+      case 'col': return cx.qualify ? cx.table + '.' + n.name : n.name;
+      case 'path': return 'json_extract(' + (cx.qualify ? cx.table + '.' : '') + n.base + ', ' + q1(jsonPath(n.path)) + ')';
       case 'lit': {
         let v = n.v; if (typeof v === 'boolean') v = v ? 1 : 0;
         if (v === null || v === undefined) return 'NULL';
@@ -245,9 +250,13 @@
         if (n.fn === 'str') return 'CAST(' + a[0] + ' AS TEXT)';
         return n.fn + '(' + a.join(', ') + ')';
       }
-      case 'runStart': return '(SELECT min(ts) FROM events WHERE run = ' + sqlOf(n.run, cx) + ')';
+      case 'runStart': {
+        // the outer row's columns are qualified: unqualified, they would bind to rs
+        const was = cx.qualify; cx.qualify = true;
+        try { return '(SELECT min(rs.ts) FROM events AS rs WHERE rs.run = ' + sqlOf(n.run, cx) + ')'; } finally { cx.qualify = was; }
+      }
       case 'now': cx.args.push(cx.now || Date.now()); return '?';
-      case 'agg': throw new TypeError('an aggregate (' + n.fn + ') belongs in .agg({…}), not in .where or .select');
+      case 'agg': if (cx.allowAgg) return aggSql(n, cx); throw new TypeError('an aggregate (' + n.fn + ') belongs in .agg({…}), not in .where or .select');
       default: throw new TypeError('unknown expression ' + JSON.stringify(n.k));
     }
   }
@@ -369,6 +378,7 @@
       case 'agg':
         if (!n.a) return 'x.' + n.fn + '()';
         if (n.fn === 'countDistinct') return 'x.countDistinct(' + exprSrc(n.a) + ')';
+        if (n.fn === 'series') return exprSrc(n.a) + '.series(' + JSON.stringify(n.ms + 'ms') + ', ' + JSON.stringify(n.how) + ')';
         return exprSrc(n.a) + '.' + n.fn + '(' + (n.fn === 'p' ? n.pct : '') + ')';
       default: return 'undefined';
     }
@@ -429,8 +439,8 @@
   // args, and they are joined in the order the clauses appear in the SQL text.
   function compile(s, params, opts) {
     const P = params || {}, now = opts && opts.now;
-    const mk = () => ({ args: [], params: P, now });
     const table = s.source === 'events' ? 'events' : 'derived';
+    const mk = () => ({ args: [], params: P, now, table });
     const run = runValue(s, mk());
     const wh = mk(), W = whereClause(s, wh, run, table);
     const used = []; s.where.forEach((n) => paramsIn(n, used));
@@ -450,7 +460,7 @@
       const aggs = s.agg || { n: { k: 'agg', fn: 'count' } };
       const keys = Object.keys(aggs);
       keys.forEach((k) => paramsIn(aggs[k], used));
-      window = keys.some((k) => aggs[k].fn === 'p' || aggs[k].fn === 'last' || aggs[k].fn === 'first');
+      window = keys.some((k) => aggs[k].fn === 'p' || aggs[k].fn === 'last' || aggs[k].fn === 'first' || aggs[k].fn === 'series');
       const gnames = groups.map((g) => qi(g[0]));
       const order = s.order ? ' ORDER BY ' + (s.order.by.k === 'out' ? qi(s.order.by.name) : '1') + ' ' + s.order.dir : (groups.length ? ' ORDER BY ' + gnames.join(', ') : '');
       const lim = s.limit ? ' LIMIT ' + s.limit : '';
@@ -485,11 +495,16 @@
             case 'first': e = 'max(CASE WHEN rf' + j + ' = 1 THEN v' + j + ' END)'; break;
             case 'count': e = n.a ? 'count(v' + j + ')' : 'count(*)'; break;
             case 'countDistinct': e = 'count(DISTINCT v' + j + ')'; break;
+            case 'series': {
+              const corr = gi.map((g) => 'b2.' + g + ' IS r.' + g).join(' AND ');
+              e = '(SELECT json_group_array(sv) FROM (SELECT ' + (n.how === 'count' ? 'count(*)' : n.how + '(b2.v' + j + ')') + ' AS sv FROM b AS b2' + (corr ? ' WHERE ' + corr : '') + ' GROUP BY b2.ts / ' + n.ms + ' ORDER BY b2.ts / ' + n.ms + '))';
+              break;
+            }
             default: e = n.fn + '(v' + j + ')';
           }
           return e + ' AS ' + qi(k);
         });
-        const bcols = groups.map((g, i) => g[1] + ' AS g' + i).concat(vcols, ['seq']);
+        const bcols = groups.map((g, i) => g[1] + ' AS g' + i).concat(vcols, ['seq', 'ts']);
         sql = 'WITH b AS (SELECT ' + bcols.join(', ') + ' FROM ' + table + W + '), ' +
           'r AS (SELECT *' + (ranks.length ? ', ' + ranks.join(', ') : '') + ' FROM b) ' +
           'SELECT ' + groups.map((g, i) => 'g' + i + ' AS ' + qi(g[0])).concat(finals).join(', ') + ' FROM r' +
@@ -511,8 +526,9 @@
     }
     return { sql, args, reads: reads(s), params: used.filter((v, i) => used.indexOf(v) === i), window };
   }
+  // an aggregate expression: aggregates anywhere inside ops, functions and when
   function aggSql(n, cx) {
-    if (n.k === 'op') return '(' + (n.a.k === 'agg' || n.a.k === 'op' ? aggSql(n.a, cx) : sqlOf(n.a, cx)) + ' ' + n.op + ' ' + (n.b.k === 'agg' || n.b.k === 'op' ? aggSql(n.b, cx) : sqlOf(n.b, cx)) + ')';
+    if (n.k !== 'agg') { const was = cx.allowAgg; cx.allowAgg = true; try { return sqlOf(n, cx); } finally { cx.allowAgg = was; } }
     switch (n.fn) {
       case 'count': return n.a ? 'count(' + sqlOf(n.a, cx) + ')' : 'count(*)';
       case 'countDistinct': return 'count(DISTINCT ' + sqlOf(n.a, cx) + ')';
@@ -523,7 +539,9 @@
 
   // rows from the actor → the page's shape: data parsed, derived data flattened
   function shapeRows(s, rows) {
+    const series = s.agg ? Object.keys(s.agg).filter((k) => s.agg[k].fn === 'series') : [];
     return rows.map((r) => {
+      if (series.length) { r = Object.assign({}, r); series.forEach((k) => { if (typeof r[k] === 'string') { try { r[k] = JSON.parse(r[k]); } catch (e) { /* keep */ } } }); return r; }
       if (s.select || s.agg || s.bucket || s.groupBy || s.count) return r;
       const o = Object.assign({}, r);
       if (typeof o.data === 'string') { try { o.data = JSON.parse(o.data); } catch (e) { /* keep */ } }

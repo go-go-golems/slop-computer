@@ -103,25 +103,16 @@ __verb__("boots", {
 doc`---
 verb: seed
 ---
-Everything the example boards read: a series of boots, then two minutes of a running
-guest (kernel), the OG's work over ten minutes, and some notes on the types.`;
+Everything the example boards read: boots 14 to 18 (a regression from boot-17 on),
+then boot-19, two minutes of a running guest with the OG's work, and notes on the types.`;
 function seed() {
   const b = tap();
-  const out = { boots: boots(5, 3, 11).length };
-  b.call("runStart", { id: "boot-19", title: "boot-19: mm_init fix under test" });
-  const t0 = Date.now() - 120000;
-  out.boot = pushAll(SC.generate("boot", { run: "boot-19", seed: 19, t0: t0 - 10000, seconds: 10 }), "demo").events;
-  out.kernel = pushAll(SC.generate("kernel", { run: "boot-19", seed: 19, t0, seconds: 120 }), "demo").events;
-  out.og = pushAll(SC.generate("og", { run: "boot-19", seed: 5, t0: Date.now() - 600000, seconds: 600 }), "og").events;
-  const notes = {
-    "mm.fault": ["A page fault in the guest", { cpu: "the CPU that faulted", kind: "minor | major | cow", lat_us: "time in the fault handler, µs", addr: "faulting address", comm: "the task" }],
-    "boot.stage": ["One stage of the boot finished", { stage: "the stage's name", dur_ms: "how long the stage took", at_ms: "time since power-on when it ended" }],
-    "boot.initcall": ["One initcall returned", { fn: "the initcall", dur_us: "how long it ran, µs", ret: "its return value; nonzero failed" }],
-    "irq.enter": ["An interrupt handler started", { t_ns: "guest time, ns" }],
-    "og.build": ["The OG built the kernel", { ok: "whether it built", dur_s: "build time, s" }],
-    "og.test": ["The OG ran a test suite", { suite: "the suite", failed: "failures" }],
-  };
-  Object.keys(notes).forEach((t) => b.call("describe", { type: t, summary: notes[t][0], fields: notes[t][1] }));
+  const out = [];
+  SC.seedPlan(Date.now()).forEach((p) => {
+    if (p.runStart) b.call("runStart", p.runStart);
+    out.push(Object.assign({ part: p.label }, pushAll(p.events, p.source)));
+  });
+  Object.keys(SC.TYPE_NOTES).forEach((t) => b.call("describe", { type: t, summary: SC.TYPE_NOTES[t][0], fields: SC.TYPE_NOTES[t][1] }));
   return out;
 }
 __verb__("seed", { parents: ["demo"], short: "Push everything the example boards read" });

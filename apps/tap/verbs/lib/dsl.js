@@ -176,14 +176,15 @@
       return n;
     }
     function base(kind, query, extra, src) {
-      if (Q_KINDS[kind] && kind !== 'each' && kind !== 'spark' && !(query && (query._isQuery || query._isRuns))) {
+      if (Q_KINDS[kind] && kind !== 'each' && !(extra && extra.values) && !(query && (query._isQuery || query._isRuns))) {
         throw new TypeError('ui.' + kind + '(query): pass a query, tap.events(…)… or tap.derived(…); got ' + (query === undefined ? 'nothing' : typeof query));
       }
       return mk(Object.assign({ kind, id: null, title: null, query: query || null, attrs: {}, fns: {}, docs: [], uses: [], children: [], fills: {}, src }, extra || {}));
     }
     const kidsSrc = (args) => args.map(srcOf).join(', ');
     const ui = {
-      stat: (q) => base('stat', q, null, 'ui.stat(' + srcOf(q) + ')'),
+      // a query, or (inside ui.each) a value: ui.stat(r.p95)
+      stat: (q) => base('stat', q && (q._isQuery || q._isRuns) ? q : null, q && (q._isQuery || q._isRuns) ? null : { values: [{ v: q === undefined ? null : q }] }, 'ui.stat(' + srcOf(q) + ')'),
       table: (q) => base('table', q, null, 'ui.table(' + srcOf(q) + ')'),
       tail: (q) => base('tail', q || C.events(), null, 'ui.tail(' + (q ? srcOf(q) : '') + ')'),
       chart: {
@@ -192,7 +193,7 @@
         area: (q) => base('chart.area', q, null, 'ui.chart.area(' + srcOf(q) + ')'),
       },
       timeline: (q) => base('timeline', q, null, 'ui.timeline(' + srcOf(q) + ')'),
-      spark: (q) => base('spark', q && (q._isQuery) ? q : null, Array.isArray(q) ? { values: q } : null, 'ui.spark(' + srcOf(q) + ')'),
+      spark: (q) => base('spark', q && q._isQuery ? q : null, q && q._isQuery ? null : { values: (Array.isArray(q) ? q : []).map((v) => ({ v })) }, 'ui.spark(' + srcOf(q) + ')'),
       heat: (q) => base('heat', q, null, 'ui.heat(' + srcOf(q) + ')'),
       json: (q) => base('json', q, null, 'ui.json(' + srcOf(q) + ')'),
       grid: function () { const a = Array.prototype.slice.call(arguments); return base('grid', null, { children: kids(a, 'grid') }, 'ui.grid(' + kidsSrc(a) + ')'); },
@@ -478,7 +479,9 @@
         if (nodes[id]) throw new TypeError('two nodes have the id "' + id + '"; ids must be unique on a board');
         const out = { id, kind: st.kind, parent, title: st.title || st.attrs.title || null, attrs: st.attrs, fns: st.fns, rules: st.rules || [], marks: [], docs: st.docs, uses: st.uses, values: st.values, children: [], query: null, src: st.src, runtimeParams: [] };
         nodes[id] = out; order.push(id);
-        if (st.query) out.query = addQuery(st.query, id);
+        // a tail reads the newest events unless its query says otherwise
+        if (st.query && st.kind === 'tail' && st.query._isQuery && !st.query._spec.latest && !st.query._spec.order) out.query = addQuery(st.query.latest(st.attrs.limit || 50), id);
+        else if (st.query) out.query = addQuery(st.query, id);
         (st.marks || []).forEach((m) => out.marks.push({ query: addQuery(m.query, id, 'marks'), opts: m.opts }));
         if (st.attrs.spark && st.attrs.spark._isQuery) out.spark = addQuery(st.attrs.spark, id, 'spark');
         // params a runtime lambda reads: c.params.x, or attrs that are params
@@ -665,7 +668,9 @@
       return g;
     }
 
-    return { scope, evaluate, evaluateBoard, build, applyOps, grammar, registered, warnings, frags, ui, param, tap, dash, handler, fragment, lib, x: C.x };
+    // a one-node IR, for the tiles ui.each makes at runtime (values, no queries)
+    function buildView(view, opts) { return build({ name: 'each', title: '', params: [], view, ons: [], docs: [], group: '' }, opts || {}); }
+    return { scope, evaluate, evaluateBoard, build, buildView, applyOps, grammar, registered, warnings, frags, ui, param, tap, dash, handler, fragment, lib, x: C.x };
   }
 
   const QUERY_DOC = [
@@ -731,7 +736,7 @@ exports.compareBoard = (name) => {
     return o ? (s.t1 - s.t0 - (o.t1 - o.t0)) / 1000 : 0
   }
   const stages = both(tap.derived('boot-stages')).limit(500)
-  return dash(name).title('Boot compare').group('compare').params(a, b, align)
+  return dash(name).title('Boot compare').group('boot').params(a, b, align)
     .view(ui.stack(
       ui.grid(
         ui.stat(byRun(tap.events('boot.done'), { v: e => e.data.total_ms.max() })).use('compare').label('Boot time').unit('ms').id('boot'),

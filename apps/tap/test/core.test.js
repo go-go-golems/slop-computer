@@ -71,6 +71,21 @@ test('percentiles are nearest rank, in SQL', () => {
   }
 });
 
+test('series: one array of sub-bucket values per group', () => {
+  const q = C.events('mm.fault').groupBy((e) => ({ cpu: e.data.cpu })).agg({ n: C.x.count(), s: (e) => e.data.lat_us.series('1s'), c: (e) => e.seq.series('1s', 'count') });
+  const rows = C.shapeRows(q.spec(), run(db(), q));
+  assert.strictEqual(rows.length, 4);
+  rows.forEach((r) => { assert.ok(Array.isArray(r.s) && r.s.length >= 9); assert.strictEqual(r.c.reduce((a, b) => a + b, 0), r.n); });
+});
+
+test('x.runStart aligns each run at its own start', () => {
+  const q = C.events('mm.fault').bucket('1s', { by: (e) => e.ts.sub(C.x.runStart(e.run)) }).groupBy((e) => ({ run: e.run })).agg({ n: C.x.count() });
+  const rows = run(db(), q);
+  const byRun = {}; rows.forEach((r) => { (byRun[r.run] = byRun[r.run] || []).push(r.t); });
+  assert.deepStrictEqual(Object.keys(byRun).sort(), ['boot-16', 'boot-17']);
+  Object.keys(byRun).forEach((k) => assert.strictEqual(Math.min(...byRun[k]), 0, k + ' starts at 0'));
+});
+
 test('groupBy with aggregates, and order by an output column', () => {
   const q = C.events('mm.fault').groupBy((e) => ({ cpu: e.data.cpu })).agg({ n: C.x.count(), avg: (e) => e.data.lat_us.avg() }).order('n', 'desc');
   const rows = run(db(), q);

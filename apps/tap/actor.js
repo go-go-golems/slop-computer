@@ -47,17 +47,20 @@ function fitTypes(t) { const k = Object.keys(t); if (k.length <= 40) return t; c
 
 /* ---------- read-only queries ---------- */
 const WRITES = /\b(insert|update|delete|replace|create|drop|alter|attach|detach|pragma|vacuum|reindex|analyze|savepoint|release|rollback|commit|begin)\b/i;
-function readOnly(ctx, text, args) {
+function readOnlyRows(text, args) {
   const q = String(text || '').trim().replace(/;\s*$/, '');
   const bare = q.replace(/'(?:[^']|'')*'/g, "''").replace(/"(?:[^"]|"")*"/g, '""').replace(/--[^\n]*/g, '');
-  if (!/^(select|with)\b/i.test(bare)) ctx.fail('invalid_argument', 'only SELECT (or WITH … SELECT) queries; got ' + q.slice(0, 40));
-  if (bare.indexOf(';') >= 0) ctx.fail('invalid_argument', 'one statement at a time');
-  if (WRITES.test(bare)) ctx.fail('invalid_argument', 'queries are read-only; this one contains ' + bare.match(WRITES)[0].toUpperCase());
+  if (!/^(select|with)\b/i.test(bare)) throw new Error('only SELECT (or WITH … SELECT) queries; got ' + q.slice(0, 40));
+  if (bare.indexOf(';') >= 0) throw new Error('one statement at a time');
+  if (WRITES.test(bare)) throw new Error('queries are read-only; this one contains ' + bare.match(WRITES)[0].toUpperCase());
   let rows = null;
   try {
     sql.transaction(() => { rows = sql.all(q, ...(Array.isArray(args) ? args : [])); throw { tapRollback: true }; });
-  } catch (e) { if (!e || !e.tapRollback) ctx.fail('invalid_argument', 'query failed: ' + (e && e.message || e)); }
+  } catch (e) { if (!e || !e.tapRollback) throw new Error('query failed: ' + (e && e.message || e)); }
   return rows;
+}
+function readOnly(ctx, text, args) {
+  try { return readOnlyRows(text, args); } catch (e) { ctx.fail('invalid_argument', e.message); }
 }
 
 /* ---------- types and runs ---------- */
@@ -89,7 +92,7 @@ function runs() {
 /* ---------- handlers ---------- */
 const compiled = {};   // name → {key, h}: lives as long as this actor runtime
 function compiledFor(spec) {
-  const key = JSON.stringify(spec);
+  const key = canon(spec);
   const c = compiled[spec.name + '@' + (spec.version || 1)];
   if (c && c.key === key) return c.h;
   const h = C.compileHandler(spec);
@@ -216,7 +219,13 @@ function dryRun(h, ctx) {
   const n = C.runHandler(h, evs, io, h.spec.name);
   return { events: evs.length, applied: n, keys: [...st.keys()].filter((k) => k.indexOf(h.spec.name + '\u0000') === 0).length, emitted };
 }
-function sameSpec(a, b) { const s = (x) => JSON.stringify(Object.assign({}, x, { doc: null })); return s(a) === s(b); }
+// specs come back from storage with their keys sorted (they pass through Go): compare canonically
+function canon(v) {
+  if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).filter((k) => v[k] !== undefined && v[k] !== null).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
+function sameSpec(a, b) { return canon(Object.assign({}, a, { doc: null })) === canon(Object.assign({}, b, { doc: null })); }
 function install(ctx, a) {
   let h;
   try { h = C.compileHandler(a && a.spec); } catch (e) { ctx.fail('invalid_argument', 'install failed: ' + e.message); }
@@ -280,6 +289,14 @@ defineActor({
     push: { requires: 'interact', run(ctx, a) { return ingest(ctx, [{ type: a && a.type, data: a && a.data, run: a && a.run, ts: a && a.ts }], a && a.source || 'cli'); } },
     batch: { requires: 'interact', run(ctx, a) { return ingest(ctx, Array.isArray(a) ? a : a && a.events, a && a.source || 'cli'); } },
     query: { requires: 'view', run(ctx, a) { return { rows: readOnly(ctx, a && a.sql, a && a.args) }; } },
+    // a board's queries in one turn: [{sql, args}] → [{rows} | {error}]
+    queryMany: { requires: 'view', run(ctx, a) {
+      const qs = (a && a.queries) || [];
+      if (qs.length > 40) ctx.fail('invalid_argument', 'at most 40 queries at once');
+      return qs.map((q) => { try { return { rows: readOnlyRows(q.sql, q.args) }; } catch (e) { return { error: String(e.message || e) }; } });
+    } },
+    // what the page shows beside a board: head, runs, handlers, types (types only when asked)
+    state: { requires: 'view', run(ctx, a) { return { head: { seq: head(), run: openRun() }, runs: runs(), handlers: handlerList(), types: a && a.types ? types(ctx, {}) : undefined }; } },
     types: { requires: 'view', run: (ctx, a) => types(ctx, a) },
     peek: { requires: 'view', run(ctx, a) {
       const n = Math.min(200, Math.max(1, Number(a && a.n) || 5));
