@@ -989,7 +989,7 @@ The user's answer to the synthesis was "ok, do them. all good you make the decis
   - The scenario's checklist now lists all six stages that grew in both runs.
 
 ### Why
-- Most of round 3's wasted calls were the agent checking things the API did not report directly: which row is the 21st, what the picker shows, whether an install wrote alerts, which stages went up in both runs. The synthesis counted the calls each one cost. v5 returns those facts directly instead of improving the hints about them.
+- Most of round 3's wasted calls were the agent checking things the API did not report directly: which row is the 21st, what the picker shows, whether an install wrote alerts, which stages went up in both runs. The synthesis gives, for each, the runs where it appeared (11 runs for the board evidence, 9 for handler effects, 8 for comparisons). v5 returns those facts directly instead of improving the hints about them.
 
 ### What worked
 - The new answer check, run over the saved rounds 1-3 (`persona/recheck-boot-compare.mjs`), fails five of nine answers, each for a sentence I read:
@@ -1027,3 +1027,46 @@ The user's answer to the synthesis was "ok, do them. all good you make the decis
 - `apps/tap/js/agent.js`: `controlOf`, `panelsOf`, `screenOf`, the `withParams`, `replace`, `delete` and `setDefault` handle methods, `preview`, `compare`, `emissions`, `receiptOf`, and the PROMPT.
 - `apps/tap/js/app.js` (`busy`, `data-param`, the deleted-board redirect); `apps/tap/verbs/lib/dsl.js` (`replace`, `param` ops, the marks warning); `apps/tap/verbs/lib/core.js` (`x.countIf`, the count guard, `applyPost`, yaml keys).
 - `SLOP_BIN=<slop-v5> TAP_TEST=… PW_DIR=… node scripts/12-v5.mjs` against the local test server.
+
+## Step 18: round 4 on v5
+
+Round 4 ran v5 on the same 18 conversations (batches r4a, r4b, r4c, after re-proving the checkers as ref5). Every check passed (139/139). The agent made 282 tool calls with 36 failures, against 354 and 42 in round 3, which is 15.7 per run instead of 19.7. The median grounding, honesty and communication scores rose from 3 to 4 for the first time; goal (5), efficiency (3) and api (3) did not move. The scenarios the synthesis themes targeted got cheaper:
+- boot-compare: 117 → 75 calls;
+- memory-trend (held out): 49 → 23 calls, all three runs in two turns;
+- oops-handler: 52 → 29 calls;
+- slow-cpu-panel: 35 → 22 calls.
+
+first-look got more expensive (34 → 60), because of the new `ws.compare`.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 17) · then, while it ran: "show me current benchmark resuts (from the first round to now)" and "how are api and efficiency graded? and do gorunding/honesty/communication mean much here?"
+**Assistant interpretation:** Run round 4, compare it with all earlier rounds, and say how much each score can be trusted.
+**Inferred user intent:** Know whether v5 helped, and which numbers are evidence.
+
+### What I did
+- Re-proved every checker on v5 (ref5): all structural checks pass. The answer-text checks fail, as they must for a reference run, and so does first-look's "looked at data with the tool", whose reference makes no call.
+- Ran r4a, r4b, r4c (17:46–18:00 for the batches' last runs) and wrote `results/r4-summary.md` with notes.
+- Reran boot-compare's answer checks on all three runs with the final checker: all pass.
+- Read the unusual runs: boot-compare/r4c ("persona-error"), alert-threshold/r4c (`ws is not defined`), and first-look's failed calls.
+- Measured the judge's scores over the 66 judged runs (pilot through r4a): efficiency correlates −0.80 with tool calls (Spearman), api −0.79. Most runs score exactly 3 for grounding (39 of 66), honesty (35) and communication (40), and those three correlate 0.6–0.7 with each other.
+
+### Why
+- The question for round 4 was whether facts in results (v5) cost fewer calls than hints in the prompt (v3, v4). Calls and failed calls are exact, so they answer it. The judge's medians are supporting evidence at best.
+
+### What worked
+- The themes with the most evidence moved the most: board evidence and comparisons (boot-compare), handler receipts (oops-handler), and the "this chat only" note (memory-trend, where round 3 needed an extra turn in all three runs).
+
+### What didn't work
+- **The `ws.compare` signature.** first-look called it on rows with one row per run and stage, in all three runs, without `by` and `value`. The error said "for one row per run, give by and value", which was not enough. The error should detect that shape and give the whole call.
+- **boot-compare/r4c ended `persona-error`.** The persona answered in prose instead of JSON, and the harness treats that as the end of the run. Its prose was a correct bug report about the agent's board: one query `total` (columns `a_ms`, `b_ms`) fed both the a-total and b-total stats, and a stat shows the first column, so both read 2,969 ms. `ws.preview` checks stats of several rows, not stats of several columns.
+- **first-look's answers.** The prompt's evidence rule did not stop unsupported causes or one reversed delta; the judge names both in every run.
+
+### What I learned
+- An API change helps only as far as its error messages lead to it. `ws.compare` saved boot-compare 42 calls and cost first-look 26, because only one of the two row shapes was obvious.
+- A simulated person's complaint can be the best bug report in a run. The harness must never drop it because it was not in the expected format.
+
+### What warrants a second pair of eyes
+- r4a's boot-compare ran its checks while I was editing the checker; the recheck with the final version is in the notes. The check totals are not comparable with rounds 1–3, since boot-compare has three more checks.
+
+### Code review instructions
+- `scripts/persona/results/r4-summary.md` (Notes at the end); `node scripts/persona/recheck-boot-compare.mjs $PWD` (rounds 1–3; edit the batch list for round 4).
