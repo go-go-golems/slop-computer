@@ -1,0 +1,112 @@
+---
+Title: Diary
+Ticket: SLOP3-055
+Status: active
+Topics:
+    - agents
+    - agent
+    - cli
+    - apps
+    - experiment
+    - documentation
+DocType: reference
+Intent: long-term
+Owners: []
+RelatedFiles:
+    - Path: repo://ttmp/2026/12/18/SLOP3-055--og-persona-runs-a-coding-agent-develops-a-demo-service-with-heavy-use-of-tap-s-cli-while-a-simulated-person-drives-it-and-tap-s-builder-agent/design-doc/01-og-persona-runs-design-and-implementation-guide.md
+      Note: the guide this step wrote
+ExternalSources: []
+Summary: ""
+LastUpdated: 2026-12-18T18:30:29.031768929-05:00
+WhatFor: ""
+WhenToUse: ""
+---
+
+# Diary
+
+## Goal
+
+Record how SLOP3-055 (persona runs for the OG, the coding agent that uses
+Tap's CLI) is designed and built: what was read, what was decided, what
+failed, and how to check it.
+
+## Step 1: The design and implementation guide
+
+The user asked for a ticket and an intern-level guide to a test in which
+a coding agent develops a demo project with heavy use of Tap's CLI while a
+simulated person drives it and Tap's page agent. I read the two persona
+harnesses this one combines (SLOP3-026 for a coding agent in a sandbox,
+SLOP3-052 for the page agent), Tap's verbs and `slop help tap`, SLOP3-054's
+design (app help pages), pi's RPC and context-file docs, and slop's
+delegate commands, then wrote the guide in one pass and revised it after a
+whole-document review.
+
+The guide proposes pantry (a Node service with four planted problems and a
+2 ms per-statement round trip that makes the N+1 problem deterministic),
+pi in RPC mode in one long-lived box per run, a person who talks to both
+agents concurrently, checkers with their own load test of the OG's final
+code, count-based metrics, and a Codex judge that audits claims instead
+of scoring impressions. Nothing is built; decisions D1-D6 and D8 await
+the user.
+
+### Prompt Context
+
+**User prompt (verbatim):** "ok, did we do any persona based testing of the CLI jsverb? create a small demo project that benefits from event sterams and dashboards, then use pi and deepseek or so as coding harness, deepseek for the persona driving both the coding agent and building the respective UI with the OG agent at the same time. Repeat the testing process in your own words back to me so I can verify you understand what we will be judging and improving." · "I want the coding agent to make heavy use of tap CLI during their dev process, what do you think that could be used for? (progress, measurements, notes, data points, etc...)" · "ok, create a new docmgr ticket, and Create  a detailed analysis / design / implementation guide that is for a new intern, explaining all the parts of the system needed to understand what it is, with prose paragraphs and bullet point sand pseudocode and diagrams and api references and file references. It should be very clear and technical. Store in the ticket and the nupload to remarkable."
+
+**Assistant interpretation:** A docmgr ticket (SLOP3-055) with a design guide covering the system, the test design, the demo project and a phased plan; uploaded to reMarkable. No implementation yet.
+
+**Inferred user intent:** Have a reviewed plan, readable away from the screen, before any harness code is written; confirm that the judging targets (the OG's CLI use, the hand-off, true claims) are understood.
+
+### What I did
+- Read `SLOP3-026…/scripts/persona/{README.md,run.mjs,box.sh}` and `SLOP3-052…/scripts/persona/{README.md,run.mjs,lib.mjs,judge.mjs}`.
+- Listed Tap's verbs from the CLI against the persona server (`slop tap tap --help` with `SLOP_SERVER=http://slop.localhost:18391`) and read `apps/tap/verbs/{index,run,handler,board,api}.js`, `pkg/doc/applications/04-tap.md`.
+- Read pi's `docs/rpc.md`, `rpc-commands.md`, `json.md`, `configuration.md`; checked `slop delegate new --help`, `slop help access-control` (SLOP_TOKEN), `node:sqlite` on node v24.18.0.
+- Wrote `design-doc/01-og-persona-runs-design-and-implementation-guide.md` (14 sections, about 1,100 lines), then reviewed and revised it.
+
+### Why
+- The two harnesses each solve half of the problem: the box and the network for an untrusted coding agent, the page and its screen for the page agent. The guide has to say which parts carry over and what changes.
+
+### What worked
+- The delegate commands give the OG a narrow login without a device login: `slop delegate new … --store <store> --level interact --effects write --hours 4 --secretFile …`, used through `SLOP_TOKEN`.
+- `node:sqlite` works on the host's node without flags, so the demo needs no npm packages (the box's proxy admits only the model provider).
+
+### What didn't work
+- My first revision script stopped on its first edit: `AssertionError: │  Tap page + page agent       │ / │  (use('agent'), run_js)      │`. The diagram has two boxes side by side, so that text is not on consecutive lines. Nothing was written (the script writes only after every edit applies); I fixed the diagram with a same-width replacement and reran the rest from `scratchpad/rev1.py`.
+
+### What I learned
+Review notes from the second pass, before revising:
+- Technical corrections:
+  - the query language groups with `.groupBy(e => ({…}))`, not `.by(…)` (help.js; `.by` is the spans handler's key);
+  - pi's work for a prompt ends at `agent_settled`; `agent_end` carries the messages but retries can follow (pi `docs/json.md`); the RPC sketch waited on the wrong event;
+  - `slop tap <store>` works without an alias (the CLI asks the server and prints the `alias add` command), so the alias decision is about noise, not about whether the command works;
+  - pi loads `AGENTS.md` from the working folder and its parents; SLOP3-026 passed `--no-context-files`, which this harness must not.
+- Comprehension gaps:
+  - the end of a run stopped the box before the OG's debrief, which needs pi in that box. Now the delegate is revoked to freeze the store, the checker runs, the debriefs follow, and the box stops last;
+  - the person loop spun when the OG was idle and the person chose `wait`;
+  - "tests pass" would fail on the planted flaky test;
+  - `oversell-alert` opens to the page agent on an empty store without saying why (it tests the hand-off from that side);
+  - the persona server was used before it was defined;
+  - the decision JSON had comments inside a json block;
+  - the OG's system prompt was missing;
+  - D8 (no browser for the OG) was missing.
+
+### What was tricky to build
+- Concurrency. The user asked for the person to drive both agents "at the same time". With one pi process per turn, everything the OG starts dies when the turn ends (`bwrap --die-with-parent --unshare-pid`), so a live board stops receiving events exactly when the person turns to the page agent. RPC mode keeps one pi and one box for the whole run; whether a background pipe survives between prompts inside pi's bash tool is unverified (pi tracks and kills detached children's trees: `killProcessTree` in its bundle), so phase 0 tests it before the harness depends on it.
+
+### What warrants a second pair of eyes
+- Decisions D1-D6 and D8 (section 12): especially D4 (concurrent, one prompt at a time, a busy OG refuses messages) and D5 (conventions in AGENTS.md, not commands).
+- The checker's identification of the request type and its duration field (8.2) is heuristic; a negative reference must show it does not pass a run that did no work.
+
+### What should be done in the future
+- Phase 0's four probes, then the demo project.
+
+### Delivery
+- `remarquee upload bundle … --name "SLOP3-055 OG persona runs - design and implementation guide" --remote-dir /ai/2026/12/18/SLOP3-055 --toc-depth 2` → `OK: uploaded SLOP3-055 OG persona runs - design and implementation guide.pdf -> /ai/2026/12/18/SLOP3-055` (cloud upload; device sync not checked).
+
+### Code review instructions
+- Read the guide from section 1; check the claims about today's behaviour against the files in section 14 (Tap at `127ed441`, harnesses on main).
+- `docmgr doctor --ticket SLOP3-055 --stale-after 30`.
+
+### Technical details
+- Tap's verbs: `slop on <store> --help` against the persona server (port 18391).
+- pi: `pi-coding-agent` under node v24.18.0; RPC: `pi --mode rpc`, commands `prompt`, `abort`, `steer`, `follow_up`, `get_state`.
