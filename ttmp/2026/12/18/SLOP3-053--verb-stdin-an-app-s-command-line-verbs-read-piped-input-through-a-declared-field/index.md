@@ -10,9 +10,11 @@ Topics:
 DocType: index
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://pkg/appverbs/appverbs.go
+      Note: The app verbs runtime this ticket extends
 ExternalSources: []
-Summary: ""
+Summary: "App verbs read piped stdin through one declared field of type stdin (text, lines, json, ndjson; size cap; phase 2 streams with host-side batching). A field type, not a capability."
 LastUpdated: 2026-12-18T14:37:58.321570735-05:00
 WhatFor: ""
 WhenToUse: ""
@@ -22,7 +24,15 @@ WhenToUse: ""
 
 ## Overview
 
-<!-- Provide a brief overview of the ticket, its goals, and current status -->
+App verbs (`slop <alias> <store> <verb>`) cannot read stdin, so `qemu-trace | slop tap <store> batch`
+does not work and agents fall back to `curl` with the CLI token. This ticket adds a per-verb
+field type `stdin` (formats `text`, `lines`, `json`, `ndjson`; a `max` size; `stream: true` in
+phase 2). The CLI reads stdin only for a verb that declares one, only into that field, never from a
+terminal. Through MCP and `slop app verb --values` the field is an ordinary JSON value.
+
+- Design: [design-doc/01-verb-stdin-a-stdin-field-type-for-app-verbs.md](./design-doc/01-verb-stdin-a-stdin-field-type-for-app-verbs.md)
+- Diary: [reference/01-diary.md](./reference/01-diary.md)
+- Code: branch `task/slop3-053-verb-stdin` (worktree `slop-worktrees/slop3-053`)
 
 ## Key Links
 
