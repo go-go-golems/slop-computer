@@ -621,6 +621,7 @@
           const st = n._state;
           if (path[0] === 'query') {
             if (!st.query) throw new TypeError(id + ' is a ' + st.kind + ' without a query');
+            if (path.length < 2) throw new TypeError(id + '.query: a whole query is not set by path; set one of ' + QSET.map((k) => id + '.query.' + k).join(', ') + ', or replace the node: b.remove(\'' + id + '\') then b.add(ui.…(newQuery).id(\'' + id + '\'), { after: … }), or edit the source');
             if (QSET.indexOf(path[1]) < 0) throw new TypeError(id + '.query.' + path[1] + ' is not settable; settable: ' + QSET.map((k) => 'query.' + k).join(', '));
             const q = st.query[path[1]](op.value);
             return mk(Object.assign({}, st, { query: q, src: st.src }));

@@ -295,3 +295,5 @@ pre.yaml { margin: 0; font: 11.5px/1.5 var(--mono); background: var(--tint); pad
 .panel-head .panel-menu .doc-btn { font-size: 12px; letter-spacing: -1px; }
 .panel-head .panel-menu { opacity: 0; transition: opacity .12s; }
 .panel:hover .panel-head .panel-menu, .panel-head .panel-menu:focus-within { opacity: 1; }
+.msg.plan .plan-src summary { cursor: pointer; color: var(--muted); margin: 2px 0 0 2px; }
+.msg.plan .plan-src pre { margin: 3px 0 0; padding: 6px 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; }

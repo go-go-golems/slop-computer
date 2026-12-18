@@ -34,7 +34,7 @@
     await new Promise((r) => setTimeout(r, 350));
   }
   const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  function boardDoc(name) { const d = st.boards[name]; if (!d) { const near = C.nearest(name, Object.keys(st.boards)); throw new Error('no board ' + JSON.stringify(name) + (near ? '. Did you mean "' + near + '"?' : '. Boards: ' + Object.keys(st.boards).join(', '))); } return d; }
+  function boardDoc(name) { const d = st.boards[name]; if (!d && run && run.pending.some((p) => p.label === 'create board ' + name)) throw new Error('board ' + name + ' is in the plan, waiting for the person: it exists once they apply it, and this tool call returns their decision (plan.status). Check it in your next call.'); if (!d) { const near = C.nearest(name, Object.keys(st.boards)); throw new Error('no board ' + JSON.stringify(name) + (near ? '. Did you mean "' + near + '"?' : '. Boards: ' + Object.keys(st.boards).join(', '))); } return d; }
   function check(name, source, overrides) {
     const ev = A.evaluate(source);
     ev.board.build({ overrides: overrides || [], runs: A.runIds(), params: A.paramsFor(name) });
@@ -61,10 +61,16 @@
     const panels = [...document.querySelectorAll('#board .panel[data-node]')].map((el) => {
       const rows = el.querySelectorAll('tbody tr').length, items = el.querySelectorAll('.tail li').length;
       const o = { id: el.dataset.node, title: txt(el.querySelector('.panel-title')) || undefined };
-      if (el.querySelector('.stat-value')) o.shows = txt(el.querySelector('.stat-value')) + ' ' + txt(el.querySelector('.stat-label'));
-      else if (rows) o.shows = rows + ' rows';
+      if (el.querySelector('.stat-value')) { o.shows = txt(el.querySelector('.stat-value')) + ' ' + txt(el.querySelector('.stat-label')); const sub = el.querySelectorAll('.stat-sub'); if (sub.length) o.sub = [...sub].map(txt).join(' · '); }
+      else if (rows) {
+        o.shows = rows + ' rows';
+        // the first rows as the person reads them (formatted cells), so a check needs no extra query
+        const heads = [...el.querySelectorAll('thead th')].map(txt);
+        o.first = [...el.querySelectorAll('tbody tr')].slice(0, 3).map((tr) => { const r = {}; [...tr.children].forEach((td, i) => { const k = heads[i] || 'c' + i; if (k) r[k] = txt(td); }); return r; });
+      }
+      else if (el.querySelector('.md')) o.shows = txt(el.querySelector('.md')).slice(0, 240);
       else if (items) o.shows = items + ' events';
-      else if (el.querySelector('svg')) o.shows = 'chart' + (el.querySelectorAll('.legend span').length ? ' (' + [...el.querySelectorAll('.legend span')].map(txt).join(', ') + ')' : '');
+      else if (el.querySelector('svg')) { o.shows = 'chart' + (el.querySelectorAll('.legend span').length ? ' (' + [...el.querySelectorAll('.legend span')].map(txt).join(', ') + ')' : ''); const r = A.st.render && A.st.render.rowsOf(el.dataset.node); if (r) o.points = r.length; }
       if (el.querySelector('.empty')) o.shows = 'EMPTY: ' + txt(el.querySelector('.empty'));
       const er = txt(el.querySelector('.panel-err')), nt = txt(el.querySelector('.panel-note'));
       if (er) o.error = er;
@@ -76,6 +82,7 @@
   function describePlanBoard(src) {
     try { const b = check('new', src, []); const ir = b.build({ runs: A.runIds() }); return ['board ' + ir.board + ' "' + (ir.title || '') + '"'].concat(Object.values(ir.nodes).filter((n) => !/^(grid|row|stack|section|tabs)$/.test(n.kind)).map((n) => n.kind + (n.title ? ' "' + n.title + '"' : '') + (n.query ? ' ← ' + (ir.queries[n.query].src || '').slice(0, 110) : ''))); } catch (e) { return []; }
   }
+  function dedent(t) { const ls = String(t).replace(/^\s*\n/, '').replace(/\s+$/, '').split('\n'); const ind = Math.min.apply(null, ls.filter((l) => l.trim()).map((l) => l.match(/^\s*/)[0].length).concat([1e9])); return ls.map((l) => l.slice(Math.min(ind, l.length - l.trimStart().length))).join('\n') + '\n'; }
   function pos(p) { p = p || {}; const o = {}; ['after', 'before', 'into'].forEach((k) => { if (p[k]) o[k] = String(p[k]); }); return o; }
   function boardHandle(name) {
     boardDoc(name);
@@ -98,7 +105,7 @@
       add: (node, p) => {
         const src = typeof node === 'string' ? node : node && node._isNode ? node.toSource() : null;
         if (!src) throw new Error('ws.board(…).add(node, {after}): a node built with ui.…, or its source as a string');
-        return addOp(name, Object.assign({ op: 'add', src }, pos(p)), [src.slice(0, 220)]);
+        return addOp(name, Object.assign({ op: 'add', src }, pos(p)), [{ source: src }]);
       },
       remove: (id) => addOp(name, { op: 'remove', id: String(id) }),
       move: (id, p) => addOp(name, Object.assign({ op: 'move', id: String(id) }, pos(p))),
@@ -120,7 +127,9 @@
         if (st.boards[o]) return { board: o, source: st.boards[o].source, overrides: st.boards[o].overrides || [], hint: 'ws.board(' + JSON.stringify(o) + ').show() for what it shows now' };
         const h = st.extra.handlers.find((x) => x.name === o); if (h) return ws.handler(o);
         if (st.extra.types[o]) return ws.types()[o];
-        throw new Error('ws.describe(name): no board, handler or event type ' + JSON.stringify(o) + '. Boards: ' + Object.keys(st.boards).join(', ') + '; handlers: ' + st.extra.handlers.map((x) => x.name).join(', '));
+        const g = D.create(A.env()).grammar();
+        if (g.fragments[o]) return { fragment: o, spec: g.fragments[o], use: ".use('" + o + "', { … }) on a node the fragment applies to" };
+        throw new Error('ws.describe(name): no board, handler, event type or fragment ' + JSON.stringify(o) + '. Boards: ' + Object.keys(st.boards).join(', ') + '; handlers: ' + st.extra.handlers.map((x) => x.name).join(', ') + '. For a method or term: help(' + JSON.stringify(o) + ')');
       }
       return describe(o || {});
     },
@@ -128,8 +137,21 @@
       const h = st.extra.handlers.find((x) => x.name === name);
       if (!h) throw new Error('no handler ' + JSON.stringify(name) + '. Handlers: ' + st.extra.handlers.map((x) => x.name).join(', '));
       const sp = h.spec || {};
-      return { name, version: h.version, state: h.state, rows: h.rows, lag: h.lag, error: h.error || undefined, on: sp.on, kind: sp.kind || 'reduce', key: sp.key, where: sp.where, reduce: sp.reduce, init: sp.init, const: sp.const, retain: sp.retain, spans: sp.spans, doc: sp.doc,
-        change: 'reinstall with the same name: handler(' + JSON.stringify(name) + ')…version(' + ((h.version || 1) + 1) + ') replays the log into new rows; same version with other code needs { keep: true }' };
+      return { name, version: h.version, state: h.state, rows: h.rows, lag: h.lag, error: h.error || undefined, on: sp.on, kind: sp.kind || 'reduce', const: sp.const, init: sp.init, retain: sp.retain, doc: sp.doc, spans: sp.spans, key: sp.key, where: sp.where, reduce: sp.reduce,
+        change: "constants, init or retain only: await ws.retune(" + JSON.stringify(name) + ", { const: { … } }) keeps the rest and bumps the version. Other code: reinstall handler(" + JSON.stringify(name) + ")…version(" + ((h.version || 1) + 1) + ")" };
+    },
+    // a handler again with new constants (or init, retain, where): the rest of its spec is kept
+    retune: (name, o) => {
+      o = o || {};
+      const h = st.extra.handlers.find((x) => x.name === name);
+      if (!h) throw new Error('no handler ' + JSON.stringify(name) + '. Handlers: ' + st.extra.handlers.map((x) => x.name).join(', '));
+      const bad = Object.keys(o).filter((k) => ['const', 'init', 'retain', 'where', 'keep', 'wait'].indexOf(k) < 0);
+      if (bad.length) throw new Error('ws.retune(name, { const, init, retain, where, keep, wait }): ' + bad.join(', ') + ' cannot be retuned; reinstall the handler for other changes');
+      const spec = JSON.parse(JSON.stringify(h.spec || {}));
+      spec.name = name; spec.version = o.keep ? (h.version || 1) : (h.version || 1) + 1;
+      if (o.const) spec.const = Object.assign({}, spec.const || {}, o.const);
+      ['init', 'retain', 'where'].forEach((k) => { if (o[k] !== undefined) spec[k] = o[k]; });
+      return installSpec(spec, { keep: !!o.keep, wait: o.wait !== false });
     },
     types: () => {
       const t = st.extra.types, out = {};
@@ -158,12 +180,14 @@
     runs: () => st.extra.runs.slice(0, 20).map((r) => ({ id: r.id, n: r.n, started: R.clock(r.started), open: r.open || undefined })),
     boards: () => Object.keys(st.boards).map((k) => ({ name: k, title: st.boards[k].title, group: st.boards[k].group, overrides: (st.boards[k].overrides || []).length || undefined })),
     board: (name) => boardHandle(name || st.cur),
-    create: (source) => {
-      if (typeof source === 'function') { const t = source.toString(); const i = t.indexOf('{'), j = t.lastIndexOf('}'); source = /^\s*(async\s*)?\(?[^)]*\)?\s*=>\s*[^{]/.test(t) ? t.slice(t.indexOf('=>') + 2) : t.slice(i + 1, j); }
+    create: (source, o) => {
+      o = o || {};
+      if (typeof source === 'function') { const t = source.toString(); const i = t.indexOf('{'), j = t.lastIndexOf('}'); source = dedent(/^\s*(async\s*)?\(?[^)]*\)?\s*=>\s*[^{]/.test(t) ? t.slice(t.indexOf('=>') + 2) : t.slice(i + 1, j)); }
       if (typeof source !== 'string') throw new Error('ws.create(source): the board\'s source code as a string (a template literal `…`) or as () => { … }, ending in dash(name)….register(). A built dash(…) object cannot be saved: its source is what is stored.');
       const b = check('new', source, []);
-      if (st.boards[b.name]) throw new Error('board ' + b.name + ' exists; change it with ws.board(' + JSON.stringify(b.name) + ').source(text) or .set/.add');
-      return mutate('create board ' + b.name, async () => { await writeBoard(b.name, { source, title: b.title, group: b.group || 'agent', overrides: [], by: 'agent' }); location.hash = '#/b/' + b.name; return { created: b.name, check: 'ws.board(' + JSON.stringify(b.name) + ').show()' }; }, describePlanBoard(source));
+      if (st.boards[b.name] && !o.replace) throw new Error('board ' + b.name + ' exists: ws.create(source, { replace: true }) replaces its source (its overrides are dropped), or change it with ws.board(' + JSON.stringify(b.name) + ').set/.add/.remove');
+      const verb = st.boards[b.name] ? 'replace board ' : 'create board ';
+      return mutate(verb + b.name, async () => { await writeBoard(b.name, { source, title: b.title, group: b.group || (st.boards[b.name] && st.boards[b.name].group) || 'agent', overrides: [], by: 'agent' }); location.hash = '#/b/' + b.name; return { [verb === 'create board ' ? 'created' : 'replaced']: b.name, check: 'ws.board(' + JSON.stringify(b.name) + ').show()' }; }, describePlanBoard(source).concat([{ source }]));
     },
     open: (name) => { boardDoc(name); location.hash = '#/b/' + name; return { opened: name }; },
     install: (hb, opts) => {
@@ -171,20 +195,14 @@
       if (typeof hb === 'string') { const s = D.create(A.env({ install: (sp) => { spec = sp; return sp; } })); s.evaluate('return (' + hb.replace(/\.install\(\s*\)\s*;?\s*$/, '') + ').install();'); }
       else if (hb && hb._isHandler) spec = hb.spec();
       else throw new Error('ws.install(handler(name)…): a handler built with handler(…) or handler.spans(…), or its source');
-      C.compileHandler(spec);
-      const o = Object.assign({}, opts || {}); const wait = o.wait; delete o.wait;
-      const cur = st.extra.handlers.find((x) => x.name === spec.name);
-      const detail = ['on ' + [].concat(spec.on || []).join(' ') + (spec.key ? ', key ' + spec.key : ''), spec.const ? 'const ' + JSON.stringify(spec.const) : '', cur ? (cur.version === (spec.version || 1) ? (o.keep ? 'same version, keeps its rows' : 'same version') : 'v' + cur.version + ' → v' + (spec.version || 1) + ': replays the log into new rows') : 'new handler: replays the log'].filter(Boolean);
-      return mutate('install handler ' + spec.name + ' v' + (spec.version || 1) + ' on ' + [].concat(spec.on || [spec.spans && spec.spans.start]).join(' '), async () => {
-        const r = await A.call('handlerInstall', Object.assign({ spec }, o));
-        if (wait && r.building) {
-          for (let i = 0; i < 60; i++) { await new Promise((z) => setTimeout(z, 1000)); const hs = await A.call('handlers', {}); const h = hs.find((x) => x.name === spec.name); if (h && h.state === 'live' && h.version === (spec.version || 1)) { r.state = 'live'; r.rows = h.rows; break; } if (h && h.error) { r.error = h.error; break; } }
-        }
-        await A.refreshState(); return r;
-      }, detail);
+      return installSpec(spec, opts);
     },
     handlers: () => st.extra.handlers.map((x) => ({ name: x.name, v: x.version, state: x.state, on: x.on.join(' '), lag: x.lag, rows: x.rows, error: x.error ? x.error.message : undefined })),
     rebuild: (name) => mutate('rebuild handler ' + name, () => A.call('handlerRebuild', { name })),
+    uninstall: (name) => {
+      if (!st.extra.handlers.some((x) => x.name === name)) throw new Error('no handler ' + JSON.stringify(name) + '. Handlers: ' + st.extra.handlers.map((x) => x.name).join(', '));
+      return mutate('remove handler ' + name + ' and its rows', async () => { const r = await A.call('handlerRemove', { name }); await A.refreshState(); return r || { removed: name }; }, ['events it emitted stay in the log']);
+    },
     save: {
       query: (name, q) => {
         if (!/^[a-z][\w-]{0,40}$/.test(String(name))) throw new Error('ws.save.query(name, q): a name like slow-faults');
@@ -288,18 +306,19 @@
 - look: ws.types() → types with fields and notes · await ws.peek(type, n) · await ws.rows(query, params?) → rows (2000 unless .limit(n); count in SQL, not in JS) · await ws.sql('SELECT …', args?) on tables events(seq, ts, run, source, type, data JSON) and derived(view, key, data, seq, ts, run) · ws.runs() · ws.boards() · ws.handlers() · ws.handler(name) → its spec (on, key, reduce, const, version) · ws.describe(name)
 - a board: const b = ws.board(name); await b.show() → what the person sees now: params and every panel's value, rows, EMPTY or error (check your work with it) · b.source() · b.ir() · b.explain('mm.fault' | 'threshold') · await b.set('lat.query.since', '5m') / ('p95.label', 'p95') / ('p95.attrs.warn', 300) · await b.add(ui.….id('new-id'), { after: 'lat' }) · await b.remove(id) · await b.move(id, { before | after | into: id }) · await b.param('run').value('boot-18') (the person's view, not saved) · ws.undo(name)
 - a new board: await ws.create(\`…source…\`) with the source as a string (or a function () => { … }) that ends in dash('name')….register(); ws.examples() and ws.example(name).source to start from
-- handlers: await ws.install(handler('name').on('type').key(e => …).reduce((s, e, c) => ({ … }), { init }).const({ k: 1 }).version(n), { wait: true }) → { state: 'live', rows }. Reinstalling a name with the same version and other code is refused: bump .version(n + 1) (replays the whole log into new rows; old emitted events stay) or pass { keep: true } (old rows continue with the new code). Lambdas run in the actor: no outside variables; pass them with .const and read c.const.k. c.emit(type, data) pushes an event.
+- handlers: ws.retune(name, { const: { threshold_us: 800 } }) changes constants (or init, retain) and keeps the rest; await ws.install(handler('name').on('type').key(e => …).reduce((s, e, c) => ({ … }), { init }).const({ k: 1 }).version(n), { wait: true }) → { state: 'live', rows }. Reinstalling a name with the same version and other code is refused: bump .version(n + 1) (replays the whole log into new rows; old emitted events stay) or pass { keep: true } (old rows continue with the new code). Lambdas run in the actor: no outside variables; pass them with .const and read c.const.k. c.emit(type, data) pushes an event.
 - group changes: await ws.plan('title', async () => { … }) · ws.save.query(name, q) · ws.save.note(title, text)
 - show, don't only tell: await ws.show(ui.chart.line(q)… | ui.table(q) | q, { title }) draws a live widget in this chat (any mode, changes nothing): answer with it when a chart or table says it better. The person can pin it as a tile, add it to the board, or export it. ws.tile(node | 'w1', { title }) pins one (a change); ws.tiles()
 - see what the person sees: await ws.screenshot(board | panel id | 'w1' | node) → issues found on screen (clipped text, overlapping or cut-off labels, empty charts, errors), and the image itself when your model reads images. b.screenshot(id?) for a board's panel
 - look things up: help('ws.install'), help('having'), help('ui.stat'), help.search('per cpu count') → methods, recipes, example code, and this store's types and fields. Use them instead of reading ws's source.`,
+    'Every query on a board, widget or tile is live: it reruns when events of the types it reads arrive (about once a second), so a grouped count on a board is already a live count. A handler is for state kept event by event (running totals that must survive retention, alerts with c.emit, spans) or work too costly to recompute. ts is epoch milliseconds; a run is one boot (x.runStart(e.run) aligns runs at 0).',
     'Modes: Auto applies each change at once. Ask shows the changes as a plan card and your tool call waits for the person: when it returns, plan.status says applied or discarded, with their reason; change the plan to their reason. Never tell the person a plan is still waiting after the call returned. Read-only: only look.',
     `Queries are symbolic while they are built (⚙): e.data.lat_us is a column; compare with methods (.gt .gte .lt .lte .eq .ne .in([…]) .between(a, b) .like), combine with x.and/x.or/x.not, and aggregate inside .agg({ … }). Runtime lambdas (▶: .value, .format, .tone, .sub, .label, .highlight, filter, map) get real values: (v or row, c) with c.rows, c.params, c.fmt, c.clock(ts).
 Recipes:
 - per-group counts: tap.events('kernel.oops').groupBy(e => ({ comm: e.data.comm })).agg({ n: x.count() }).order('n', 'desc')
 - seconds with ≥ 4 slow faults, counted in SQL: tap.events('mm.fault').groupBy(e => ({ run: e.run })).bucket('1s').agg({ slow: e => x.when(e.data.lat_us.gt(500), 1).count() }).having(r => r.slow.gte(4)).count()
 - two runs side by side per stage: tap.events('boot.stage').where(e => e.run.in(['boot-16', 'boot-17'])).groupBy(e => ({ stage: e.data.stage })).agg({ a: e => x.when(e.run.eq('boot-16'), e.data.dur_ms).sum(), b: e => x.when(e.run.eq('boot-17'), e.data.dur_ms).sum() }) (x.when without an else is NULL, so sums skip it)
-- a stat shows the first column of the first row: aggregate to one row (.agg({ v: … }), .count()) or pick with .value((v, c) => …)
+- a stat shows the first column of the first row: aggregate to one row (.agg({ v: … }), .count()) or pick with .value((rows, c) => rows.length) (.value gets the rows; .format, .tone and .sub get the value)
 - params: param.select('run', tap.runs().latest(20), { default: 'latest' }) (default 'latest', 'previous' or a run id), param.slider('threshold', 250, { min, max, unit: 'µs' }); in a query: .run(run), .where((e, p) => e.data.lat_us.gt(p.threshold)); in ws.rows give them: ws.rows(q, { run: 'boot-19' })
 - a chart: ui.chart.line(q.bucket('1s').agg({ p95: e => e.data.lat_us.p(95) })).x('t').y('p95').unit('µs').rule(250).marks(tap.events('mm.oom'), { at: 'ts', label: e => e.data.victim }); bars: ui.chart.bar(q).x('cpu').y('n'); every node needs .id('…') to be addressed`,
     'Keep answers short and concrete: numbers from the data, what you changed and where to look. Check a change with b.show() (values) or ws.screenshot (layout) before you say it is done.',
@@ -350,6 +369,21 @@ Recipes:
       ag.sees = !!(m && m.images); ag.model = m ? (m.name || m.id) : 'the default model';
     } catch (e) { ag.sees = false; }
     return ag.sees;
+  }
+  // install a handler spec through mutate (Auto, Ask, Read-only); { wait } polls until live
+  function installSpec(spec, opts) {
+    C.compileHandler(spec);
+    if (spec.init && typeof spec.init === 'object' && Object.keys(spec.init).length === 1 && spec.init.init && typeof spec.init.init === 'object') note('the initial state is { init: { … } }: .reduce(fn, init) takes the state itself, as in .reduce(fn, ' + JSON.stringify(spec.init.init) + ')');
+    const o = Object.assign({}, opts || {}); const wait = o.wait; delete o.wait;
+    const cur = st.extra.handlers.find((x) => x.name === spec.name);
+    const detail = ['on ' + [].concat(spec.on || []).join(' ') + (spec.key ? ', key ' + spec.key : ''), spec.const ? 'const ' + JSON.stringify(spec.const) : '', cur ? (cur.version === (spec.version || 1) ? (o.keep ? 'same version, keeps its rows' : 'same version') : 'v' + cur.version + ' → v' + (spec.version || 1) + ': replays the log into new rows') : 'new handler: replays the log'].filter(Boolean);
+    return mutate('install handler ' + spec.name + ' v' + (spec.version || 1) + ' on ' + [].concat(spec.on || [spec.spans && spec.spans.start]).join(' '), async () => {
+      const r = await A.call('handlerInstall', Object.assign({ spec }, o));
+      if (wait && r.building) {
+        for (let i = 0; i < 60; i++) { await new Promise((z) => setTimeout(z, 1000)); const hs = await A.call('handlers', {}); const h = hs.find((x) => x.name === spec.name); if (h && h.state === 'live' && h.version === (spec.version || 1)) { r.state = 'live'; r.rows = h.rows; break; } if (h && h.error) { r.error = h.error; break; } }
+      }
+      await A.refreshState(); return r;
+    }, detail);
   }
   function cleanse(v) {
     if (v && (v._isQuery || v._isNode || v._isBoard)) return v._isQuery ? v.describe() : v._isNode ? v.describe() : { board: v.name };
@@ -411,7 +445,8 @@ Recipes:
   function approve(card, pending) {
     return new Promise((resolve) => {
       const titles = {}; pending.forEach((p) => { titles[p.plan || 'changes'] = 1; });
-      const box = h('div', null, [h('b', { text: '✦ Plan: ' + Object.keys(titles).join(' · ') }), h('ol', null, pending.map((p) => h('li', null, [h('div', { class: 'mono small', text: p.label })].concat((p.detail || []).map((d) => h('div', { class: 'mono small muted plan-detail', text: d }))))))]);
+      const det = (d) => d && typeof d === 'object' && d.source !== undefined ? h('details', { class: 'plan-src' }, [h('summary', { class: 'small', text: 'source (' + String(d.source).split('\n').length + ' lines)' }), h('pre', { class: 'mono small', text: d.source })]) : h('div', { class: 'mono small muted plan-detail', text: d });
+      const box = h('div', null, [h('b', { text: '✦ Plan: ' + Object.keys(titles).join(' · ') }), h('ol', null, pending.map((p) => h('li', null, [h('div', { class: 'mono small', text: p.label })].concat((p.detail || []).map(det)))))]);
       const why = h('input', { class: 'plan-why', placeholder: 'why not? (optional, goes to the agent)', 'aria-label': 'reason' });
       const btns = h('div', { class: 'row-btns' }, [
         h('button', { class: 'btn primary', text: 'Apply ' + pending.length, onclick: () => { btns.replaceWith(h('div', { class: 'small', text: '✓ applied' })); resolve({ ok: true }); } }),

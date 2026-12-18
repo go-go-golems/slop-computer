@@ -120,13 +120,13 @@
         if (name === 'valueOf' || name === 'toString') return () => { throw comparisonError(node); };
         if (NUMBER_METHODS.indexOf(name) >= 0) throw new TypeError(name + ' is a number method; ' + describeNode(node) + ' is a column here (⚙ build time). Format on the panel with .format(v => v.' + name + '(…)) (▶), or round in SQL with .round(n).');
         if (STRING_METHODS.indexOf(name) >= 0 && node.k !== 'lit') throw new TypeError(name + ' is a string method; ' + describeNode(node) + ' is a column here (⚙ build time). Use .like(\'abc%\') or .lower() in SQL, or .map(r => …) on the rows (▶).');
-        if (BINOPS[name]) return (b) => E({ k: 'op', op: BINOPS[name], a: node, b: nodeOf(b) }, ctx);
+        if (BINOPS[name]) return (b) => { noLambda(name, [b]); return E({ k: 'op', op: BINOPS[name], a: node, b: nodeOf(b) }, ctx); };
         if (FNS[name]) return function () { return E({ k: 'fn', fn: FNS[name], args: [node].concat(Array.prototype.slice.call(arguments).map(nodeOf)) }, ctx); };
         if (name === 'in') return (list) => E({ k: 'in', a: node, list: list && list._isParam ? { k: 'param', name: list.name } : isExpr(list) ? nodeOf(list) : (Array.isArray(list) ? list : [list]).map(nodeOf) }, ctx);
         if (name === 'between') return (lo, hi) => E({ k: 'between', a: node, lo: nodeOf(lo), hi: nodeOf(hi) }, ctx);
         if (name === 'isNull') return () => E({ k: 'isNull', a: node }, ctx);
         if (name === 'notNull') return () => E({ k: 'not', a: { k: 'isNull', a: node } }, ctx);
-        if (name === 'and' || name === 'or') return function () { return E({ k: 'bool', op: name.toUpperCase(), args: [node].concat(Array.prototype.slice.call(arguments).map(nodeOf)) }, ctx); };
+        if (name === 'and' || name === 'or') return function () { noLambda(name, Array.prototype.slice.call(arguments)); return E({ k: 'bool', op: name.toUpperCase(), args: [node].concat(Array.prototype.slice.call(arguments).map(nodeOf)) }, ctx); };
         if (name === 'not') return () => E({ k: 'not', a: node }, ctx);
         if (name === 'p') return (pct) => { if (!(pct > 0 && pct <= 100)) throw new TypeError('p(n): a percentile between 1 and 100; got ' + JSON.stringify(pct)); return E({ k: 'agg', fn: 'p', pct: Number(pct), a: node }, ctx); };
         if (name === 'series') return (d, how) => {
@@ -139,9 +139,19 @@
         // a property: one more step into the JSON
         return E(extend(node, name, ctx), ctx);
       },
-      apply() { throw new TypeError(describeNode(node) + ' is not a function: a column has methods like .gt(…), .eq(…), .avg(), .p(95).'); },
+      apply() {
+        const last = node.k === 'path' ? String(node.path[node.path.length - 1]) : '';
+        const MISS = { neq: 'ne', notEq: 'ne', ge: 'gte', le: 'lte', equals: 'eq', contains: 'like', includes: 'like', startsWith: 'like', endsWith: 'like', length: 'str().length is not SQL; count with x.count()', toFixed: 'round' };
+        const near = last ? (MISS[last] || nearest(last, METHODS)) : null;
+        throw new TypeError(describeNode(node) + ' is not a function' + (last ? ': "' + last + '" was read as a JSON field' + (near ? '. Did you mean .' + near + '(…)?' : '') : '') + ' Column methods: ' + METHODS.join(' ') + '.');
+      },
       set() { throw new TypeError('expressions are immutable'); },
     });
+  }
+  const METHODS = ['gt', 'gte', 'lt', 'lte', 'eq', 'ne', 'in', 'between', 'like', 'glob', 'isNull', 'notNull', 'and', 'or', 'not', 'add', 'sub', 'mul', 'div', 'mod', 'round', 'abs', 'lower', 'upper', 'num', 'int', 'str', 'avg', 'sum', 'min', 'max', 'count', 'first', 'last', 'p', 'series'];
+  // a lambda passed where an expression belongs: say which method and what to write
+  function noLambda(name, args) {
+    if (args.some((a) => typeof a === 'function' && !isExpr(a))) throw new TypeError('.' + name + '(…) takes an expression, not a lambda: the row is already in scope, so write .' + name + '(e.data.ret.ne(0)) inside the where\'s e => …, or x.' + (name === 'and' || name === 'or' ? name : 'and') + '(a, b) with expressions');
   }
   function extend(node, key, ctx) {
     const k = /^\d+$/.test(String(key)) ? Number(key) : String(key);
@@ -289,11 +299,20 @@
         return next({ where: s.where.concat([r]) });
       },
       select: (fn) => {
+        if (s.agg) throw new TypeError('.select(…) after .agg(…): .agg already names the output columns; keep the ones you want in .agg({ … }), or pick one on the panel with .value((rows) => …)');
         const r = lam(fn, 'select');
         const cols = isExpr(r) ? { v: nodeOf(r) } : mapObj(r, (v, k) => { if (!isExpr(v) && (v === null || typeof v === 'object' || typeof v === 'function')) throw new TypeError('select: "' + k + '" must be a column expression like e.data.' + k); return nodeOf(v); });
         return next({ select: cols });
       },
-      bucket: (d, o) => next({ bucket: { ms: dur(d, 'bucket'), by: o && o.by ? nodeOf(lam(o.by, 'bucket by')) : null } }),
+      bucket: (d, o) => {
+        let by = null;
+        if (o && o.by) {
+          const r = lam(o.by, 'bucket by');
+          if (!isExpr(r)) throw new TypeError(".bucket(d, { by }): by is the time to bucket (an expression like e.ts.sub(x.runStart(e.run))), not an object. To bucket per run or per CPU too, group first: .groupBy(e => ({ run: e.run })).bucket('1s')");
+          by = nodeOf(r);
+        }
+        return next({ bucket: { ms: dur(d, 'bucket'), by } });
+      },
       groupBy: (fn) => {
         const r = lam(fn, 'groupBy');
         if (isExpr(r)) throw new TypeError('groupBy(e => ({ name: e.data.x })): return an object of named columns');
