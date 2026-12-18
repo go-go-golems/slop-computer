@@ -203,11 +203,11 @@ W['08-docs'] = svg(720, 420, 'An editor with an autocomplete list built from doc
 W['09-handler'] = svg(720, 330, 'Events flow into a handler that keeps one derived row per CPU; a bar chart reads the derived rows', [
   panel(16, 20, 190, 210, 'events', ''), tailRows(18, 46, 186, [['1042', '', 'mm.fault', ''], ['1041', '', 'sched.sw', ''], ['1040', '', 'mm.fault', ''], ['1039', '', 'irq.enter', ''], ['1036', '', 'mm.fault', ''], ['1035', '', 'mm.fault', ''], ['1034', '', 'boot.phase', ''], ['1033', '', 'mm.fault', '']].map((r) => [r[0], '', r[2], '']), -1),
   arrow(210, 124, 248, 124),
-  R(252, 70, 170, 110, 'bx', 10), T(266, 94, 'handler', 'ts'), T(266, 114, 'faults-by-cpu', 'tb'), T(266, 136, 'on mm.fault · v1', 't'), T(266, 156, 'lag 0 · actor', 'ts'),
+  R(252, 70, 170, 110, 'bx', 10), T(266, 94, 'handler', 'ts'), T(266, 114, 'faults-by-cpu', 'tb'), T(266, 136, 'on mm.fault · v1', 't'), T(266, 156, 'lag 0 · reactor', 'ts'),
   arrow(426, 124, 464, 124),
   panel(468, 20, 236, 150, 'derived: faults-by-cpu', ''), table(476, 46, 220, ['key', 'n', 'worst µs'], [['0', '2,911', '188'], ['1', '3,020', '131'], ['2', '2,866', '240'], ['3', '3,611', '1,204']], { hot: [3], hotCol: 2 }),
   panel(468, 182, 236, 130, 'Faults per CPU', 'percpu'), bars(484, 208, 204, 74, [2911, 3020, 2866, 3611], ['0', '1', '2', '3'], 3),
-  note(16, 262, ['runs in the actor, once per event, in the ingest turn;', 'writes derived rows (view, key, data JSON);', 'the room tick names the view, so the chart re-reads it'], 'ts'),
+  note(16, 262, ['runs in the actor, in a reactor turn after each ingest commit;', 'writes derived rows (view, key, data JSON);', 'the room tick names the view, so the chart re-reads it'], 'ts'),
 ].join(''));
 
 W['10-rebuild'] = svg(720, 300, 'A handler card shows version 1 serving and version 2 rebuilding at 63 percent, with the swap step after it catches up', [

@@ -57,7 +57,7 @@ dash('kernel-boot')
   .view(ui.grid(
     ui.stat(faults.count()).label('Faults').id('faults'),
     ui.stat(faults.since(win).agg({ v: e => e.data.lat_us.p(95) }))
-      .label('p95 latency').unit('µs').id('p95')
+      .label('p95 latency').format(v => v + ' µs').id('p95')
       .tone((v, c) => v > c.params.threshold ? 'bad' : 'ok'),               // ▶
     ui.stat(tap.events('boot.phase').run(run).latest(1).select(e => ({ v: e.data.name })))
       .label('Phase').id('phase'),

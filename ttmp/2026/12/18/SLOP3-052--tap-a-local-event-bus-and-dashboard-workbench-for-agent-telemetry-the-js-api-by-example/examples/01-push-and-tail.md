@@ -71,7 +71,7 @@ dash('first')
 
 // actor.js: the push action (verbs and the HTTP route call the same code)
 push: { requires: 'interact', run(ctx, { type, data, run }) {
-  const seq = ingest(ctx, [{ type, data, run }]);        // INSERT, then handlers (example 9)
+  const seq = ingest(ctx, [{ type, data, run }]);        // INSERT; handlers follow in a reactor (ex. 9)
   room.emit('tick', { seq, types: { [type]: 1 } });       // sent after the commit
   return { seq, type };
 } },
