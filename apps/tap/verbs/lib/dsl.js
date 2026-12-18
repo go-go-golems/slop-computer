@@ -678,7 +678,7 @@
     '.run(r | param) .since(d | param) .until(d)  d: 500ms, 1s, 5m, 2h',
     '.where((e, p) => e.data.lat_us.gt(p.threshold))  e: seq, ts, run, source, type, data.<field>; p: the params',
     '   operators: gt gte lt lte eq ne in([…]) between(a, b) like glob isNull notNull and or not; add sub mul div mod; round lower upper num int str',
-    '   x.when(cond, expr): expr when cond, else true;  x.and/or/not;  x.runStart(e.run)',
+    '   x.when(cond, a, b?): a when cond, else b (NULL without b, so sums skip it);  x.and/or/not;  x.runStart(e.run)',
     '.select(e => ({ cpu: e.data.cpu, lat: e.data.lat_us }))  .order(e => e.data.lat_us, "desc") | .order("col", "desc")  .latest(n) .limit(n) .count()',
     ".bucket('1s' [, {by: (e, p) => …}]) .groupBy(e => ({ cpu: e.data.cpu })) .agg({ n: x.count(), p95: e => e.data.lat_us.p(95), avg: e => e.data.x.avg() })",
     '   aggregates: x.count() x.countDistinct(e) .avg() .sum() .min() .max() .p(n) .first() .last(); arithmetic between aggregates without percentiles',

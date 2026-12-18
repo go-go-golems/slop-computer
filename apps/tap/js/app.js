@@ -13,7 +13,7 @@
     params: JSON.parse(localStorage.getItem('tap.params') || '{}'),
     extra: { types: {}, runs: [], handlers: [] }, head: { seq: 0, run: null },
     preview: null, drawer: null, drawerArg: null, dirty: new Set(), lastFlush: 0, timer: null,
-    onSeq: 0, ticks: [], warnings: [],
+    onSeq: 0, ticks: [], warnings: [], tiles: {},
   };
   const call = (a, args, o) => st.slop.call(a, args || {}, o);
 
@@ -47,6 +47,7 @@
     $('#live-text').innerHTML = 'seq <b>' + R.fmtNum(st.head.seq || 0) + '</b> · ' + (n ? '<b>' + R.fmtNum(Math.round(n / 10)) + '</b> ev/s' : 'idle') + (st.head.run ? ' · run <b>' + esc(st.head.run) + '</b>' : '');
   }
   let stateTimer = null, typesAt = 0;
+  const tickHooks = [];   // live widgets and tiles (live.js) follow the same ticks
   function onTick(t) {
     if (!t) return;
     const n = Object.keys(t.types || {}).reduce((a, k) => a + (t.types[k] || 0), 0);
@@ -56,6 +57,7 @@
     liveText();
     if (!stateTimer) stateTimer = setTimeout(async () => { stateTimer = null; const wantTypes = Date.now() - typesAt > 5000; if (wantTypes) typesAt = Date.now(); await refreshState(wantTypes); if (st.render) { ['handlers', 'runs', 'types'].forEach((k) => st.ir && st.ir.order.forEach((id) => { if (st.ir.nodes[id].kind === k) st.render.paint(id); })); } }, 1500);
     if (t.reset) { location.reload(); return; }
+    tickHooks.forEach((f) => { try { f(t); } catch (e) { console.warn('tick hook', e); } });
     if (st.view !== 'board' || !st.ir) return;
     const types = Object.keys(t.types || {}), views = Object.keys(t.views || {});
     Object.keys(st.ir.queries).forEach((qid) => {
@@ -157,6 +159,7 @@
       onDoc: (id) => drawer('docs', id),
       onAction: async (a, args) => { try { await call(a, args); R.toast(a.replace('handler', '').toLowerCase() + ' ' + (args.name || '')); refreshState(); } catch (e) { R.toast(e.message, 'bad'); } },
       sub: (node, id) => st.scope.buildView(node._state.id ? node : node.id(id.replace(/[^\w-]/g, '-')), { params: ir.values }),
+      onMenu: (id, btn) => window.TapLive && window.TapLive.panelMenu(id, btn),
     });
     st.render._seen = st.head.seq;
     st.render.mount();
@@ -461,6 +464,8 @@
     const nav = $('#side'); nav.innerHTML = '';
     nav.append(h('a', { href: '#/examples', class: st.view === 'examples' ? 'on' : '' }, [h('span', { class: 'ic', text: '◇' }), 'Examples']));
     nav.append(h('a', { href: '#/explore', class: st.view === 'explore' ? 'on' : '' }, [h('span', { class: 'ic', text: '⌕' }), 'Explorer']));
+    const nt = Object.keys(st.tiles || {}).length;
+    nav.append(h('a', { href: '#/tiles', class: st.view === 'tiles' ? 'on' : '' }, [h('span', { class: 'ic', text: '⊞' }), 'Tiles', nt ? h('span', { class: 'ov', text: String(nt) }) : null]));
     const byGroup = {};
     Object.keys(st.boards).forEach((k) => { const b = st.boards[k]; const g = b.group || ''; (byGroup[g] = byGroup[g] || []).push(b); });
     const order = (b) => { const i = CAT.boards.findIndex((x) => x.name === b.name); return i < 0 ? 1000 : i; };
@@ -592,6 +597,8 @@
   function route() {
     const hsh = decodeURIComponent(location.hash || '');
     let m;
+    if (window.TapLive && hsh !== '#/tiles') window.TapLive.leaveTiles();
+    if (hsh === '#/tiles' && window.TapLive) return window.TapLive.tilesView();
     if ((m = /^#\/b\/(.+)$/.exec(hsh))) return openBoard(m[1]);
     if (hsh === '#/examples') return examples();
     if ((m = /^#\/explore(?:\/(.+))?$/.exec(hsh))) return explore(m[1]);
@@ -624,6 +631,7 @@
     });
     const coll = (name, key) => db.collection(name).onSnapshot((snap) => { st[key] = {}; snap.docs.forEach((d) => { st[key][d.id] = d.data(); }); });
     coll('lib', 'libs'); coll('fragments', 'frags'); coll('queries', 'queries'); coll('notes', 'notes');
+    db.collection('tiles').onSnapshot((snap) => { const before = JSON.stringify(st.tiles); st.tiles = {}; snap.docs.forEach((d) => { st.tiles[d.id] = d.data(); }); if (JSON.stringify(st.tiles) === before) return; side(); if (st.view === 'tiles' && window.TapLive) window.TapLive.tilesView(); });
     if (room) room.on('tick', (m) => onTick(m.data));
     await boardsReady;
     window.addEventListener('hashchange', route);
@@ -631,6 +639,6 @@
     setInterval(() => { liveText(); if (!st.ticks.length) refreshState(false); }, 15000);
   }
 
-  window.TapApp = { st, call, env, evaluate, openBoard, drawer, panes, refreshState, installExamples, setOverrides, runIds, build, fetchQueries, boardDocs, setParam, paramsFor, flash };
+  window.TapApp = { st, call, env, evaluate, openBoard, drawer, panes, refreshState, installExamples, setOverrides, runIds, build, fetchQueries, boardDocs, setParam, paramsFor, flash, side, tickHooks };
   start();
 })();

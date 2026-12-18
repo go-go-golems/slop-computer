@@ -162,7 +162,7 @@
       }
     } else {
       el = h('section', { class: 'panel k-' + n.kind.replace('.', '-'), 'data-node': id }, [
-        h('header', { class: 'panel-head' }, [h('span', { class: 'panel-title', text: n.title || n.attrs.label && n.kind !== 'stat' && n.attrs.label || (n.kind === 'stat' ? '' : n.kind) }), h('span', { class: 'live-dot', title: 'updated' }), this.docBtn(n)]),
+        h('header', { class: 'panel-head' }, [h('span', { class: 'panel-title', text: n.title || n.attrs.label && n.kind !== 'stat' && n.attrs.label || (n.kind === 'stat' ? '' : n.kind) }), h('span', { class: 'live-dot', title: 'updated' }), this.opts.onMenu ? h('span', { class: 'panel-menu' }, [h('button', { class: 'doc-btn', text: '⋯', title: 'to the chat, pin as a tile, export', 'aria-label': 'more for ' + id, onclick: (e) => { e.stopPropagation(); this.opts.onMenu(id, e.currentTarget); } })]) : null, this.docBtn(n)]),
         n.attrs.note ? h('div', { class: 'panel-note', text: n.attrs.note }) : null,
         h('div', { class: 'panel-err', hidden: true }),
         h('div', { class: 'panel-body' }),

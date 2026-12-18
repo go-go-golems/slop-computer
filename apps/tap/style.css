@@ -94,7 +94,7 @@ input, select, textarea { font: inherit; color: inherit; }
 .panel { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; display: flex; flex-direction: column; position: relative; }
 .panel-head { display: flex; align-items: center; gap: 8px; padding: 5px 10px; min-height: 26px; border-bottom: 1px solid var(--line-2); }
 .panel-title { font: 600 11.5px var(--sans); color: var(--ink); letter-spacing: .01em; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stat-head { position: absolute; right: 2px; top: 1px; padding: 3px; min-height: 0; border: 0; }
+.stat-head { position: absolute; right: 2px; top: 1px; padding: 3px; min-height: 0; border: 0; z-index: 2; }
 .stat-head .panel-title { display: none; }
 .panel-note { padding: 2px 10px 0; color: var(--muted); font-size: 12px; }
 .panel-body { padding: 6px 10px 8px; min-width: 0; flex: 1; }
@@ -259,3 +259,39 @@ pre.yaml { margin: 0; font: 11.5px/1.5 var(--mono); background: var(--tint); pad
 .msg.plan .plan-detail { margin: 1px 0 0 2px; white-space: pre-wrap; word-break: break-word; }
 .msg.plan .plan-why { flex: 1; min-width: 160px; border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; font-size: 12px; background: var(--paper); color: var(--ink); }
 .stat-warn { color: var(--warn-ink, #8a6100); }
+
+/* ---------- live widgets, tiles, screenshots, images in the chat ---------- */
+.widget { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); display: flex; flex-direction: column; min-width: 0; }
+.w-head { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 9px; border-bottom: 1px solid var(--line-2); min-height: 28px; }
+.w-title { font-weight: 600; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-id, .w-from { font: 10px var(--mono); color: var(--faint); }
+.w-head .grow { flex: 1; }
+.w-acts { display: flex; gap: 2px; align-items: center; }
+.w-btn { border: 1px solid transparent; background: none; border-radius: 4px; padding: 1px 6px; font: 12px/1.4 var(--mono); color: var(--muted); }
+.w-btn:hover { border-color: var(--line); color: var(--ink); background: var(--tint); }
+.w-export, .panel-menu { position: relative; display: inline-flex; }
+.w-menu { position: absolute; right: 0; top: calc(100% + 3px); z-index: 30; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); padding: 3px; display: flex; flex-direction: column; min-width: 140px; box-shadow: 0 6px 18px rgba(6, 34, 46, .14); }
+.w-menu button { text-align: left; border: 0; background: none; padding: 4px 8px; border-radius: 3px; font-size: 12px; white-space: nowrap; }
+.w-menu button:hover { background: var(--tint); }
+.w-src { margin: 0; padding: 6px 9px; background: var(--tint); border-bottom: 1px solid var(--line-2); white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow: auto; }
+.w-body { padding: 6px; min-width: 0; }
+.w-body > .lay, .w-body > .panel { border: 0; }
+.w-body .panel { border: 0; box-shadow: none; }
+.w-body .panel-head { display: none; }
+.msg.widget { align-self: stretch; padding: 0; background: none; white-space: normal; max-width: 100%; }
+.msg.note { align-self: stretch; font-size: 11.5px; color: var(--warn-ink); background: none; padding: 2px 4px; }
+.msg.tool .shots { display: flex; gap: 6px; padding: 6px 10px; border-top: 1px solid var(--line-2); flex-wrap: wrap; }
+.msg.tool .shots img.shot { max-width: 160px; max-height: 110px; border: 1px solid var(--line); border-radius: 3px; cursor: zoom-in; background: var(--ground); }
+.msg.tool .shots img.shot.big { max-width: 100%; max-height: none; cursor: zoom-out; }
+.msg-imgs { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.msg-imgs img { max-width: 140px; max-height: 100px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, .25); }
+.attach { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 0; }
+.attach .att { position: relative; }
+.attach img { width: 54px; height: 42px; object-fit: cover; border: 1px solid var(--line); border-radius: 4px; display: block; }
+.attach .att button { position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; line-height: 14px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); font-size: 11px; }
+.compose-btns { display: flex; flex-direction: column; gap: 4px; }
+.dpane.drop { outline: 2px dashed var(--accent); outline-offset: -4px; }
+.tiles-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: var(--gap); align-items: start; }
+.panel-head .panel-menu .doc-btn { font-size: 12px; letter-spacing: -1px; }
+.panel-head .panel-menu { opacity: 0; transition: opacity .12s; }
+.panel:hover .panel-head .panel-menu, .panel-head .panel-menu:focus-within { opacity: 1; }

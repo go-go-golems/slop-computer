@@ -5,13 +5,13 @@
    is an override kept beside the source (ws.bake folds them in). */
 (function () {
   'use strict';
-  const A = window.TapApp, C = window.TapCore, D = window.TapDSL, CAT = window.TapCatalog, R = window.TapRender;
+  const A = window.TapApp, C = window.TapCore, D = window.TapDSL, CAT = window.TapCatalog, R = window.TapRender, HELP = window.TapHelp, L = window.TapLive;
   if (!A) return;
   const h = R.h, st = A.st;
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
   // trace: what happened, as data (tests and persona runs read it; the panel shows log)
-  const ag = { cap: null, session: null, mode: localStorage.getItem('tap.agent.mode') || 'ask', log: [], trace: [], running: false, ctl: null, about: null, applied: [] };
+  const ag = { cap: null, session: null, mode: localStorage.getItem('tap.agent.mode') || 'ask', log: [], trace: [], running: false, ctl: null, about: null, applied: [], attach: [] };
 
   /* ---------- the workspace ---------- */
   let run = null;   // the run_js call in progress: { pending: [], plan: title|null }
@@ -25,6 +25,15 @@
     if (run) { const tracked = p.catch((e) => { throw new Error(label + ': ' + e.message); }); tracked.catch(() => {}); run.inflight.push(tracked); }
     return p;
   }
+  async function openAndWait(name) {
+    if (!(st.view === 'board' && st.cur === name && st.render && st.ir && st.ir.board === name)) {
+      location.hash = '#/b/' + name;
+      const t0 = Date.now();
+      while (Date.now() - t0 < 8000 && !(st.view === 'board' && st.cur === name && st.render && st.ir && st.ir.board === name)) await new Promise((r) => setTimeout(r, 100));
+    }
+    await new Promise((r) => setTimeout(r, 350));
+  }
+  const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   function boardDoc(name) { const d = st.boards[name]; if (!d) { const near = C.nearest(name, Object.keys(st.boards)); throw new Error('no board ' + JSON.stringify(name) + (near ? '. Did you mean "' + near + '"?' : '. Boards: ' + Object.keys(st.boards).join(', '))); } return d; }
   function check(name, source, overrides) {
     const ev = A.evaluate(source);
@@ -96,11 +105,8 @@
       param: (p) => ({ value: (v) => { if (st.cur !== name) A.openBoard(name); A.setParam(p, v); return { param: p, value: v, note: "the person's view only; not saved to the board" }; } }),
       overrides: () => boardDoc(name).overrides || [],
       // what the person sees (opens the board if it is not open)
-      show: async () => {
-        if (st.cur !== name) { location.hash = '#/b/' + name; await new Promise((r) => setTimeout(r, 2500)); }
-        await new Promise((r) => setTimeout(r, 600));
-        return screenOf(name);
-      },
+      show: async () => { await openAndWait(name); return screenOf(name); },
+      screenshot: async (id, o) => { await openAndWait(name); return ws.screenshot(id || name, o); },
       ir: () => check(name, boardDoc(name).source, boardDoc(name).overrides).build({ overrides: boardDoc(name).overrides || [], runs: A.runIds(), params: A.paramsFor(name) }).summary(),
       explain: (w) => check(name, boardDoc(name).source, boardDoc(name).overrides).build({ overrides: boardDoc(name).overrides || [], runs: A.runIds(), params: A.paramsFor(name) }).explain(typeof w === 'string' ? (st.extra.types[w] || /\./.test(w) ? { type: w } : { param: w }) : w),
       rows: (id) => { if (st.cur !== name || !st.render) throw new Error('open the board first: ws.open(' + JSON.stringify(name) + ')'); return st.render.rowsOf(id); },
@@ -204,10 +210,55 @@
       return mutate(name + ': undo ' + ops[ops.length - 1].op + ' ' + (ops[ops.length - 1].at || ops[ops.length - 1].id || ''), () => writeBoard(name, { overrides: ops.slice(0, -1) }));
     },
     bake: (name) => { const d = boardDoc(name || st.cur); return { source: d.source, overrides: d.overrides || [], hint: 'write the new source with ws.board(name).source(text, { bake: true }); it is accepted only if it builds to the same IR' }; },
+    // a live widget in the chat: any mode (it changes nothing); the person can pin, add or export it
+    show: async (x, o) => {
+      o = o || {};
+      if (x === undefined || x === null) throw new Error("ws.show(node | query | 'source', { title }): a ui node (ui.chart.line(q)…), a query (shown as a table) or its source");
+      const w = new L.Live(Object.assign({ where: 'chat', title: o.title, params: o.params }, typeof x === 'string' ? { src: x } : { node: x }));
+      const el = showWidget(w);
+      await w.ready; await frames();
+      return { widget: w.id, title: w.title, shows: w.shows(), issues: L.lint(el).length ? L.lint(el) : undefined, note: 'live in the chat: it updates as events arrive. The person can pin it as a tile (⊞), add it to the open board (＋) or export it (PNG, SVG, HTML, CSV)' };
+    },
+    // a PNG of what the person sees, checked for clipped text, overlapping labels, empty charts, errors
+    screenshot: async (target, o) => {
+      o = o || {};
+      let el = null, what = '', tmp = null, host = null;
+      if (target && (target._isNode || target._isQuery)) {
+        tmp = new L.Live({ node: target, where: 'shot', params: o.params });
+        host = h('div', { style: 'position:fixed;left:-20000px;top:0;width:' + (o.width || 760) + 'px' });
+        document.body.append(host); el = L.frame(tmp, 'chat'); host.append(el); await tmp.ready; await frames(); what = 'preview of ' + tmp.title;
+      } else if (typeof target === 'string' && L.find(target)) { el = document.querySelector('[data-widget="' + target + '"]'); what = 'widget ' + target; }
+      else if (target === 'tiles') { location.hash = '#/tiles'; await new Promise((r) => setTimeout(r, 1500)); el = document.getElementById('main'); what = 'tiles'; }
+      else if (typeof target === 'string' && st.boards[target]) { await openAndWait(target); el = document.getElementById('main'); what = 'board ' + target; }
+      else if (typeof target === 'string' && st.ir && st.ir.nodes[target]) { el = document.querySelector('#board [data-node="' + target + '"]'); what = 'panel ' + target + ' on ' + st.cur; }
+      else if (target === undefined && st.cur) { await openAndWait(st.cur); el = document.getElementById('main'); what = 'board ' + st.cur; }
+      if (!el) throw new Error('ws.screenshot(target): a board (' + Object.keys(st.boards).slice(0, 6).join(', ') + '…), a panel id on the open board' + (st.ir ? ' (' + Object.keys(st.ir.nodes).filter((k) => !/^grid-|^row-|^stack-/.test(k)).join(', ') + ')' : '') + ', a chat widget id (w1…), \'tiles\', or a ui node or query to preview');
+      try {
+        const shot = await L.png(el, { scale: 1, max: 1560, width: o.width && !tmp ? o.width : undefined });
+        const issues = L.lint(el);
+        const sees = await seesImages();
+        if (run) {
+          if (run.images.length < 4) run.images.push(shot.blob);
+          if (run.card) { const url = URL.createObjectURL(shot.blob); run.card.shots.append(h('img', { class: 'shot', src: url, alt: what, title: what + ' (click to enlarge)', onclick: (e) => e.target.classList.toggle('big') })); run.card.shots.hidden = false; }
+        }
+        return { screenshot: what, size: shot.w + '×' + shot.h, image: sees ? 'attached: you see it after this result' : 'not sent: this model reads text only. issues is what the check found; b.show() gives each panel\'s value', issues: issues.length ? issues : 'none found (checked: clipped text, overlapping or cut-off labels, empty charts, errors)' };
+      } finally { if (tmp) { tmp.drop(); host.remove(); } }
+    },
+    tile: (x, o) => {
+      o = o || {};
+      const w = typeof x === 'string' && L.find(x) ? L.find(x) : new L.Live(Object.assign({ where: 'shot', title: o.title, params: o.params }, typeof x === 'string' ? { src: x } : { node: x }));
+      return mutate('pin tile ' + JSON.stringify(o.title || w.title), async () => { const id = await L.pin(w, { title: o.title, span: o.span, by: 'agent', quiet: true }); if (w.where === 'shot') w.drop(); return { tile: id, see: '#/tiles' }; }, [w.src.slice(0, 220)]);
+    },
+    tiles: () => Object.keys(st.tiles || {}).map((k) => ({ id: k, title: st.tiles[k].title, src: String(st.tiles[k].src || '').slice(0, 160), span: st.tiles[k].span || 1 })),
+    untile: (id) => { if (!st.tiles || !st.tiles[id]) throw new Error('no tile ' + JSON.stringify(id) + '. Tiles: ' + Object.keys(st.tiles || {}).join(', ')); return mutate('unpin tile ' + id, () => st.db.doc('tiles/' + id).delete()); },
     examples: () => CAT.boards.map((b) => ({ name: b.name, summary: b.summary, installed: !!st.boards[b.name] || undefined })),
     example: (name) => { name = name && name.name || name; const b = CAT.find(name); if (!b) throw new Error('no example ' + JSON.stringify(name) + '. Examples: ' + CAT.boards.map((x) => x.name).join(', ')); return { name, source: b.source, handlers: (b.handlers || []).map((k) => CAT.handlers[k].source), feed: b.feed }; },
   };
 
+  const help = HELP.create({ types: () => st.extra.types, boards: () => Object.keys(st.boards).map((k) => ({ name: k, title: st.boards[k].title, group: st.boards[k].group })), params: () => (st.ir ? st.ir.values : {}) });
+  ws.help = help;
+  // String(ws.install) and help(ws.install) give the method's help, not its source
+  Object.keys(ws).forEach((k) => { if (typeof ws[k] === 'function') { ws[k].__help = 'ws.' + k; ws[k].toString = () => C.yaml(help('ws.' + k)); } });
   function describe(o) {
     const g = (st.scope || D.create(A.env())).grammar();
     const parts = [];
@@ -238,7 +289,10 @@
 - a board: const b = ws.board(name); await b.show() → what the person sees now: params and every panel's value, rows, EMPTY or error (check your work with it) · b.source() · b.ir() · b.explain('mm.fault' | 'threshold') · await b.set('lat.query.since', '5m') / ('p95.label', 'p95') / ('p95.attrs.warn', 300) · await b.add(ui.….id('new-id'), { after: 'lat' }) · await b.remove(id) · await b.move(id, { before | after | into: id }) · await b.param('run').value('boot-18') (the person's view, not saved) · ws.undo(name)
 - a new board: await ws.create(\`…source…\`) with the source as a string (or a function () => { … }) that ends in dash('name')….register(); ws.examples() and ws.example(name).source to start from
 - handlers: await ws.install(handler('name').on('type').key(e => …).reduce((s, e, c) => ({ … }), { init }).const({ k: 1 }).version(n), { wait: true }) → { state: 'live', rows }. Reinstalling a name with the same version and other code is refused: bump .version(n + 1) (replays the whole log into new rows; old emitted events stay) or pass { keep: true } (old rows continue with the new code). Lambdas run in the actor: no outside variables; pass them with .const and read c.const.k. c.emit(type, data) pushes an event.
-- group changes: await ws.plan('title', async () => { … }) · ws.save.query(name, q) · ws.save.note(title, text)`,
+- group changes: await ws.plan('title', async () => { … }) · ws.save.query(name, q) · ws.save.note(title, text)
+- show, don't only tell: await ws.show(ui.chart.line(q)… | ui.table(q) | q, { title }) draws a live widget in this chat (any mode, changes nothing): answer with it when a chart or table says it better. The person can pin it as a tile, add it to the board, or export it. ws.tile(node | 'w1', { title }) pins one (a change); ws.tiles()
+- see what the person sees: await ws.screenshot(board | panel id | 'w1' | node) → issues found on screen (clipped text, overlapping or cut-off labels, empty charts, errors), and the image itself when your model reads images. b.screenshot(id?) for a board's panel
+- look things up: help('ws.install'), help('having'), help('ui.stat'), help.search('per cpu count') → methods, recipes, example code, and this store's types and fields. Use them instead of reading ws's source.`,
     'Modes: Auto applies each change at once. Ask shows the changes as a plan card and your tool call waits for the person: when it returns, plan.status says applied or discarded, with their reason; change the plan to their reason. Never tell the person a plan is still waiting after the call returned. Read-only: only look.',
     `Queries are symbolic while they are built (⚙): e.data.lat_us is a column; compare with methods (.gt .gte .lt .lte .eq .ne .in([…]) .between(a, b) .like), combine with x.and/x.or/x.not, and aggregate inside .agg({ … }). Runtime lambdas (▶: .value, .format, .tone, .sub, .label, .highlight, filter, map) get real values: (v or row, c) with c.rows, c.params, c.fmt, c.clock(ts).
 Recipes:
@@ -248,7 +302,7 @@ Recipes:
 - a stat shows the first column of the first row: aggregate to one row (.agg({ v: … }), .count()) or pick with .value((v, c) => …)
 - params: param.select('run', tap.runs().latest(20), { default: 'latest' }) (default 'latest', 'previous' or a run id), param.slider('threshold', 250, { min, max, unit: 'µs' }); in a query: .run(run), .where((e, p) => e.data.lat_us.gt(p.threshold)); in ws.rows give them: ws.rows(q, { run: 'boot-19' })
 - a chart: ui.chart.line(q.bucket('1s').agg({ p95: e => e.data.lat_us.p(95) })).x('t').y('p95').unit('µs').rule(250).marks(tap.events('mm.oom'), { at: 'ts', label: e => e.data.victim }); bars: ui.chart.bar(q).x('cpu').y('n'); every node needs .id('…') to be addressed`,
-    'Keep answers short and concrete: numbers from the data, what you changed and where to look. Check a change with b.show() before you say it is done.',
+    'Keep answers short and concrete: numbers from the data, what you changed and where to look. Check a change with b.show() (values) or ws.screenshot (layout) before you say it is done.',
   ].join('\n\n');
 
   /* ---------- the tool ---------- */
@@ -257,18 +311,18 @@ Recipes:
     const card = toolCard(code);
     const logs = [];
     const cons = { log: function () { logs.push(Array.prototype.map.call(arguments, (a) => typeof a === 'string' ? a : C.yaml(a)).join(' ')); }, warn: function () { cons.log.apply(null, arguments); }, error: function () { cons.log.apply(null, arguments); } };
-    run = { pending: [], plan: null, virtual: {}, inflight: [], notes: [], applied: 0 };
+    run = { pending: [], plan: null, virtual: {}, inflight: [], notes: [], applied: 0, images: [], card };
     const t0 = Date.now();
     const scope = D.create(A.env());
     let result, error = null;
     try {
-      const f = new AsyncFunction('ws', 'tap', 'ui', 'param', 'x', 'dash', 'handler', 'fragment', 'lib', 'console', code);
-      result = await f(ws, scope.tap, scope.ui, scope.param, scope.x, scope.dash, scope.handler, scope.fragment, scope.lib, cons);
+      const f = new AsyncFunction('ws', 'tap', 'ui', 'param', 'x', 'dash', 'handler', 'fragment', 'lib', 'console', 'help', code);
+      result = await f(ws, scope.tap, scope.ui, scope.param, scope.x, scope.dash, scope.handler, scope.fragment, scope.lib, cons, help);
       if (result && typeof result.then === 'function') result = await result;
     } catch (e) { error = e; }
     const late = (await Promise.allSettled(run.inflight)).filter((x) => x.status === 'rejected').map((x) => x.reason.message);
     if (!error && late.length) error = new Error(late.join('\n'));
-    const pending = run.pending, notes = run.notes; run = null;
+    const pending = run.pending, notes = run.notes, images = run.images; run = null;
     let plan = null;
     if (!error && pending.length) {
       const d = await approve(card, pending);
@@ -279,10 +333,23 @@ Recipes:
         await A.refreshState();
       } else plan = { status: 'discarded by the person', reason: d.reason || '(none given)', ops: pending.map((p) => p.label) };
     }
-    const out = error ? 'error: ' + error.message + (/is not defined/.test(error.message) ? '\n(in scope: ws, tap, ui, param, x, dash, handler, fragment, lib, console)' : '') : C.yaml(cleanse({ result: result === undefined ? null : result, log: logs.length ? logs : undefined, notes: notes.length ? notes : undefined, plan: plan || undefined }));
+    const out = error ? 'error: ' + error.message + (/is not defined/.test(error.message) ? '\n(in scope: ws, tap, ui, param, x, dash, handler, fragment, lib, console, help)' : '') : C.yaml(cleanse({ result: result === undefined ? null : result, log: logs.length ? logs : undefined, notes: notes.length ? notes : undefined, plan: plan || undefined }));
     finishCard(card, out, !!error);
     ag.trace.push({ kind: 'tool', code, out, error: !!error, ms: Date.now() - t0, plan: plan ? plan.status : null, mode: ag.mode, at: Date.now() });
-    return out.length > 24000 ? out.slice(0, 24000) + '\n… (truncated)' : out;
+    const text = out.length > 24000 ? out.slice(0, 24000) + '\n… (truncated)' : out;
+    if (images.length && ag.cap && ag.cap.imageResult && (await seesImages())) return ag.cap.imageResult(text, images);
+    return text;
+  }
+  // whether the model behind the agent reads images (limits().models[].images on the default tier)
+  async function seesImages() {
+    if (ag.sees !== undefined) return ag.sees;
+    try {
+      if (!ag.cap) ag.cap = window.claude && claude.use ? await claude.use('agent').catch(() => null) : null;
+      const l = ag.cap ? await ag.cap.limits() : null, ms = (l && l.models) || [];
+      const m = ms.find((x) => x.tier === 'default') || ms.find((x) => x.tier === 'all') || null;
+      ag.sees = !!(m && m.images); ag.model = m ? (m.name || m.id) : 'the default model';
+    } catch (e) { ag.sees = false; }
+    return ag.sees;
   }
   function cleanse(v) {
     if (v && (v._isQuery || v._isNode || v._isBoard)) return v._isQuery ? v.describe() : v._isNode ? v.describe() : { board: v.name };
@@ -301,10 +368,24 @@ Recipes:
     if (!ag.log.length) chatEl.append(h('div', { class: 'muted small', html: 'Ask about your events or have it build: <i>“what do the faults carry?”</i>, <i>“add a per-CPU bar of slow faults after the latency chart”</i>, <i>“make a handler that counts oopses per comm and a board for it”</i>.<br><br>With the fake model (local tests), <code>/tool run_js {"code":"return ws.types()"}</code> calls the tool directly.' }));
     const ta = h('textarea', { placeholder: ag.about ? 'about ' + ag.about + ': …' : 'Message the agent (⌘↵ to send)', 'aria-label': 'message' });
     const send = h('button', { class: 'btn primary', text: ag.running ? 'Stop' : 'Send' });
-    send.onclick = () => { if (ag.running) { if (ag.ctl) ag.ctl.abort(); return; } const t = ta.value.trim(); if (t) { ta.value = ''; message(t); } };
+    const thumbs = h('div', { class: 'attach', hidden: true });
+    const drawThumbs = () => { thumbs.innerHTML = ''; ag.attach.forEach((a, i) => thumbs.append(h('span', { class: 'att' }, [h('img', { src: a.url, alt: a.name, title: a.name }), h('button', { text: '×', title: 'remove', 'aria-label': 'remove ' + a.name, onclick: () => { ag.attach.splice(i, 1); drawThumbs(); } })]))); thumbs.hidden = !ag.attach.length; };
+    const addFiles = (files) => { files.forEach((f) => { if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { R.toast(f.name + ': PNG, JPEG, WebP or GIF only', 'bad'); return; } if (ag.attach.length >= 4) { R.toast('at most 4 images a message', 'bad'); return; } ag.attach.push({ blob: f, url: URL.createObjectURL(f), name: f.name || 'pasted image' }); }); drawThumbs(); };
+    const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', multiple: true, hidden: true, onchange: () => { addFiles(Array.from(file.files || [])); file.value = ''; } });
+    const imgBtn = h('button', { class: 'btn', text: '＋ Image', title: 'attach images (or paste or drop them here)', 'aria-label': 'attach images', onclick: () => file.click() });
+    send.onclick = () => { if (ag.running) { if (ag.ctl) ag.ctl.abort(); return; } const t = ta.value.trim(); if (t || ag.attach.length) { ta.value = ''; const imgs = ag.attach.splice(0); drawThumbs(); message(t, imgs); } };
     ta.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); send.click(); } });
-    pane.append(h('div', { class: 'row-btns' }, [modes, h('span', { class: 'muted small', text: st.cur ? 'board: ' + st.cur + (ag.about ? ' · node: ' + ag.about : '') : '' }), h('span', { style: 'flex:1' }), h('button', { class: 'btn', text: 'New chat', onclick: newChat })]), chatEl, h('div', { class: 'compose' }, [ta, send]));
+    ta.addEventListener('paste', (e) => { const fs = Array.from((e.clipboardData && e.clipboardData.files) || []); if (fs.length) { e.preventDefault(); addFiles(fs); } });
+    pane.addEventListener('dragover', (e) => { e.preventDefault(); pane.classList.add('drop'); });
+    pane.addEventListener('dragleave', () => pane.classList.remove('drop'));
+    pane.addEventListener('drop', (e) => { e.preventDefault(); pane.classList.remove('drop'); addFiles(Array.from((e.dataTransfer && e.dataTransfer.files) || [])); });
+    const exp = h('span', { class: 'w-export' });
+    const expMenu = h('div', { class: 'w-menu', hidden: true }, [['md', 'Markdown'], ['html', 'HTML']].map(([k, l]) => h('button', { text: l, onclick: (e) => { e.stopPropagation(); expMenu.hidden = true; exportChat(k); } })));
+    exp.append(h('button', { class: 'btn', text: '⤓', title: 'export the chat', 'aria-label': 'export the chat', onclick: (e) => { e.stopPropagation(); expMenu.hidden = !expMenu.hidden; } }), expMenu);
+    pane.append(h('div', { class: 'row-btns' }, [modes, h('span', { class: 'muted small', text: st.cur ? 'board: ' + st.cur + (ag.about ? ' · about: ' + String(ag.about).slice(0, 40) : '') : '' }), h('span', { style: 'flex:1' }), ag.log.length ? exp : null, h('button', { class: 'btn', text: 'New chat', onclick: newChat })]), chatEl, thumbs, h('div', { class: 'compose' }, [ta, h('div', { class: 'compose-btns' }, [send, imgBtn]), file]));
+    drawThumbs();
     chatEl.scrollTop = chatEl.scrollHeight;
+    L.wake();
     ta.focus();
   }
   A.panes.agent = paneFn;
@@ -316,9 +397,15 @@ Recipes:
     return m;
   }
   function toolCard(code) {
-    const out = h('div', { class: 'out', text: 'running…' });
-    const m = push('tool', h('div', null, [h('div', { class: 'code', text: '▶ run_js\n' + code }), out]));
-    m.out = out; return m;
+    const out = h('div', { class: 'out', text: 'running…' }), shots = h('div', { class: 'shots', hidden: true });
+    const m = push('tool', h('div', null, [h('div', { class: 'code', text: '▶ run_js\n' + code }), out, shots]));
+    m.out = out; m.shots = shots; return m;
+  }
+  function showWidget(w, from) {
+    const el = L.frame(w, 'chat');
+    if (from) el.querySelector('.w-head').append(h('span', { class: 'w-from', text: from }));
+    push('widget', el);
+    return el;
   }
   function finishCard(card, text, err) { card.out.textContent = text; card.out.classList.toggle('err', err); if (chatEl) chatEl.scrollTop = chatEl.scrollHeight; }
   function approve(card, pending) {
@@ -349,18 +436,28 @@ Recipes:
   }
   async function newChat() {
     if (ag.session) { try { await ag.session.delete(); } catch (e) { /* gone */ } }
-    ag.session = null; ag.log = []; ag.about = null;
+    ag.session = null; ag.log = []; ag.about = null; L.dropWhere('chat');
     A.drawer('agent');
   }
-  async function message(text) {
-    push('user', text);
-    ag.trace.push({ kind: 'user', text, board: st.cur, mode: ag.mode, at: Date.now() });
+  async function message(text, images) {
+    images = images || [];
+    push('user', images.length ? h('div', null, [text ? h('div', { text }) : null, h('div', { class: 'msg-imgs' }, images.map((a) => h('img', { src: a.url, alt: a.name, title: a.name })))]) : text);
+    ag.trace.push({ kind: 'user', text, images: images.length || undefined, board: st.cur, mode: ag.mode, at: Date.now() });
     const reply = push('agent', '…');
     ag.running = true; ag.ctl = new AbortController(); A.drawer('agent');
     try {
       const s = await session();
       const ctx = describe({ grammar: false, board: st.cur }) + (ag.about ? '\n\nThe person is asking about node ' + ag.about + ' on board ' + st.cur + '.' : '') + '\n\nMode: ' + ag.mode;
-      const r = await s.send(text, { context: ctx.length > 60000 ? ctx.slice(0, 60000) : ctx, signal: ag.ctl.signal, onText: ({ text: t }) => { reply.el.textContent = t; } });
+      let prompt = text || 'Look at the attached image' + (images.length > 1 ? 's' : '') + '.', blobs;
+      if (images.length) {
+        if (await seesImages()) blobs = images.map((a) => a.blob);
+        else {
+          const sizes = await Promise.all(images.map((a) => createImageBitmap(a.blob).then((b) => b.width + '×' + b.height + ' ' + a.blob.type).catch(() => a.blob.type)));
+          prompt += '\n\n[The person attached ' + images.length + ' image' + (images.length > 1 ? 's' : '') + ' (' + sizes.join(', ') + '). The model behind this agent reads text only, so the images are not in this message: say plainly that you cannot see them, ask what they show, and use ws.screenshot to check the page yourself.]';
+          push('note', 'The agent’s model (' + ag.model + ') reads text only: it is told the images’ sizes, not what they show.');
+        }
+      }
+      const r = await s.send(prompt, { context: ctx.length > 60000 ? ctx.slice(0, 60000) : ctx, images: blobs, signal: ag.ctl.signal, onText: ({ text: t }) => { reply.el.textContent = t; } });
       reply.el.textContent = r.text || '(no text)';
       ag.trace.push({ kind: 'agent', text: r.text || '', usage: r.usage || null, at: Date.now() });
       // the answer goes after the tool cards it led to
@@ -371,5 +468,30 @@ Recipes:
     if (st.drawer === 'agent') A.drawer('agent');
   }
 
-  window.TapAgent = { ws, runJs, describe, ag, PROMPT, message };
+  // the chat as a file: Markdown (widgets as PNG) or HTML (as it looks)
+  async function exportChat(kind) {
+    const name = 'tap-chat-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    try {
+      if (kind === 'html') {
+        const col = h('div', { class: 'chat export-chat' });
+        ag.log.forEach((m) => col.append(m.el.cloneNode(true)));
+        return L.save(name + '.html', L.staticHtml(col, 'Tap chat'));
+      }
+      const out = ['# Tap chat', '', '_' + new Date().toLocaleString() + (st.cur ? ' · board ' + st.cur : '') + ' · mode ' + ag.mode + '_', ''];
+      for (const m of ag.log) {
+        if (m.kind === 'user') out.push('**You:** ' + m.el.textContent.trim(), '');
+        else if (m.kind === 'agent') out.push(m.el.textContent.trim(), '');
+        else if (m.kind === 'tool') { const code = m.el.querySelector('.code'), o = m.el.querySelector('.out'); out.push('```js', code ? code.textContent.replace(/^▶ run_js\n/, '') : '', '```', '', '<details><summary>result</summary>', '', '```yaml', o ? o.textContent : '', '```', '', '</details>', ''); }
+        else if (m.kind === 'widget') { const w = m.el.querySelector('[data-widget]'); const t = w && w.querySelector('.w-title'); try { const p = await L.png(w, { scale: 1 }); const url = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(p.blob); }); out.push('![' + (t ? t.textContent : 'widget') + '](' + url + ')', ''); } catch (e) { out.push('_(widget ' + (t ? t.textContent : '') + ')_', ''); } }
+        else if (m.kind === 'plan') out.push('> ' + m.el.textContent.trim().replace(/\n/g, '\n> '), '');
+        else if (m.kind === 'note') out.push('_' + m.el.textContent.trim() + '_', '');
+      }
+      return L.save(name + '.md', out.join('\n'));
+    } catch (e) { R.toast('export: ' + e.message, 'bad'); }
+  }
+  // a widget a panel sent to the chat; the next message is about it
+  function sendWidget(w, from) { showWidget(w, from); ag.about = 'widget ' + w.id + ' (' + w.title + ')'; if (st.drawer !== 'agent') A.drawer('agent'); }
+  function about(text) { ag.about = text; A.drawer('agent'); }
+
+  window.TapAgent = { ws, runJs, describe, ag, PROMPT, message, showWidget: sendWidget, about, help, seesImages };
 })();
