@@ -424,7 +424,7 @@
       h('h4', { style: 'margin:6px 0 0', text: 'Nodes and queries' }), h('pre', { class: 'yaml', text: ir.toYAML() }),
       h('h4', { style: 'margin:6px 0 0', text: 'Edges' }), h('div', null, ir.edges.map((e) => h('span', { class: 'edge' + (e[2] && e[2].runtime ? ' rt' : ''), text: e[0] + ' → ' + e[1] + (e[2] && e[2].runtime ? ' ▶' : '') }))),
       h('h4', { style: 'margin:6px 0 0', text: 'Overrides (' + ovs.length + ')' }),
-      ovs.length ? h('ol', { class: 'ov-list' }, ovs.map((o, i) => h('li', null, [JSON.stringify(Object.assign({}, o, { by: undefined, at: undefined })) + (o.by ? ' · ' + o.by : '') + ' ', h('button', { class: 'mini', text: 'remove', onclick: () => setOverrides(ovs.filter((_, j) => j !== i)) })]))) : h('div', { class: 'muted small', text: 'None. The agent’s changes in Auto or Ask mode land here, beside the source.' }),
+      ovs.length ? h('ol', { class: 'ov-list' }, ovs.map((o, i) => h('li', null, [o.op + ' ' + (o.at || o.id || '') + (o.value !== undefined ? ' = ' + JSON.stringify(o.value) : '') + (o.src ? ' ' + o.src : '') + (o.after ? ' after ' + o.after : o.before ? ' before ' + o.before : o.into ? ' into ' + o.into : '') + (o.by ? ' · ' + o.by : '') + ' ', h('button', { class: 'mini', text: 'remove', onclick: () => setOverrides(ovs.filter((_, j) => j !== i)) })]))) : h('div', { class: 'muted small', text: 'None. The agent’s changes in Auto or Ask mode land here, beside the source.' }),
       ovs.length ? h('div', { class: 'row-btns' }, [h('button', { class: 'btn', text: 'Clear overrides', onclick: () => setOverrides([]) })]) : null);
     if (arg) show();
   };
@@ -631,6 +631,6 @@
     setInterval(() => { liveText(); if (!st.ticks.length) refreshState(false); }, 15000);
   }
 
-  window.TapApp = { st, call, env, evaluate, openBoard, drawer, panes, refreshState, installExamples, setOverrides, runIds, build, fetchQueries, boardDocs };
+  window.TapApp = { st, call, env, evaluate, openBoard, drawer, panes, refreshState, installExamples, setOverrides, runIds, build, fetchQueries, boardDocs, setParam, paramsFor, flash };
   start();
 })();
