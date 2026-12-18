@@ -18,9 +18,11 @@ Install a handler from its source (the DSL's handler(…)…, without .install()
 
 A new version rebuilds beside the old one and swaps in when it catches up.`;
 function install(code, keep) {
-  const b = tap();
-  const s = D.create({ install: (spec, o) => b.call("handlerInstall", Object.assign({ spec }, o || {})) });
-  const h = s.evaluate("return (" + code.replace(/\.install\(\s*\)\s*;?\s*$/, "") + ");");
+  const b = tap(), done = [];
+  const s = D.create({ install: (spec, o) => { const r = b.call("handlerInstall", Object.assign({ spec }, o || {}, keep ? { keep: true } : {})); done.push(r); return r; } });
+  // a program that calls .install() itself (consts first, several handlers)
+  if (/\.install\(/.test(code) && /^\s*(const|let|var|\/\/)|;\s*\n|\n\s*\n/.test(code)) { s.evaluate(code); if (done.length) return done; throw new Error("the code ran but installed nothing: end it with handler(name)….install()"); }
+  const h = s.evaluate("return (" + code.trim().replace(/;\s*$/, "").replace(/\.install\(\s*\)\s*$/, "") + ");");
   if (!h || !h._isHandler) throw new Error("the code must be handler(name)… or handler.spans(name)…");
   return h.install(keep ? { keep: true } : {});
 }

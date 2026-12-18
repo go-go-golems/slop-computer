@@ -1,0 +1,221 @@
+---
+Title: "Tap: an event bus and dashboard workbench for agent telemetry"
+Slug: "tap"
+Short: "Deploy apps/tap, push events (any JSON) from a CLI or an HTTP endpoint, query them with a small JavaScript DSL, derive state with handlers, and build live boards by hand or with the in-page agent."
+Topics:
+- apps
+- agent
+- verbs
+- actors
+- dashboards
+Commands:
+- store
+- push
+- mount
+- policy
+- tap
+Flags:
+- api
+- code
+- run
+IsTopLevel: false
+IsTemplate: false
+ShowPerDefault: true
+SectionType: Application
+---
+Tap (`apps/tap`) collects events from a program (a coding agent instrumenting
+a kernel under QEMU, a test runner, a build) and shows them on live boards.
+An event is a **type** (`mm.fault`, `boot.stage`) and a **JSON object**; Tap
+stores it with a sequence number, a time and a **run** (a boot, a session).
+Everything else is derived from that log and can be rebuilt from it:
+
+- **queries** read the log (or a handler's rows) and compile to read-only SQL;
+- **handlers** fold events into keyed rows, or pair start/end events into
+  spans, as events arrive; a new version replays the log;
+- **boards** are JavaScript: `dash(name)` with params, components and queries.
+  They live in the store's db and are drawn by the page, which redraws a
+  panel when an event it reads arrives;
+- **the agent** (the ✦ Agent button) builds and changes boards, queries and
+  handlers through one tool, `run_js`.
+
+Each Tap store is one log. Make one per project or machine.
+
+## Set up
+
+```bash
+slop store new tap && slop push apps/tap --store tap
+slop mount set apps.example.com /tap tap \
+  --api '{"prefix":"/api","middleware":[{"name":"apiToken","config":{"required":true}}],"maxBodyBytes":8388608}'
+slop policy set tap sample @member on      # the in-page agent, for members
+slop tap tap demo seed                     # optional: five boots of demo data
+slop tap tap examples install --all        # optional: 17 example boards, 6 handlers
+```
+
+`slop tap <store> …` are Tap's verbs (`slop tap tap --help`). Without
+`"prefix":"/api"`, the whole mount, page included, asks for a bearer token.
+
+## Push events
+
+From the command line (the store's owner, or anyone with `interact`):
+
+```bash
+slop tap tap run start boot-20 --title "mm_init patch"     # new events land in this run
+slop tap tap push mm.fault --set cpu=2 --set lat_us=140 --set comm=bash
+slop tap tap push boot.stage --data '{"stage":"initcalls","phase":"start"}'
+slop tap tap batch --json '[{"type":"irq","data":{"irq":11,"cpu":0,"us":4}}, …]'   # also NDJSON
+slop tap tap run end
+```
+
+Over HTTP, from a program that cannot run the CLI (a QEMU plugin, a script in
+the guest), with a token from `slop login` or `slop token new`:
+
+```bash
+curl -s -X POST https://apps.example.com/tap/api/events \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/x-ndjson' \
+  --data-binary @events.ndjson           # one {"type","data","ts"?,"run"?} per line
+```
+
+It answers `201 {"n", "first", "seq"}`, `400` for a malformed line (nothing
+is stored), `401` without a token. At most 5,000 events per request and 64
+KiB per event. `ts` defaults to now (ms since the epoch), `run` to the open
+run.
+
+Look at what arrived:
+
+```bash
+slop tap tap types                      # types, counts, rates, inferred fields
+slop tap tap fields mm.fault            # one type's fields: type, range, an example
+slop tap tap peek mm.fault --limit 5    # the newest
+slop tap tap tail --after 1200          # follow: repeat with the last seq
+slop tap tap describe mm.fault --summary "A page fault in the guest" --field lat_us="µs in the handler"
+```
+
+`describe` writes notes that the page, the agent and `fields` show next to
+inferred types. Write them for the types you push: the agent reads them.
+
+## Query
+
+The query language is JavaScript over **symbolic rows**: `e.data.lat_us`
+is not a number but a column, so compare with methods, not operators.
+
+```bash
+slop tap tap q "events('mm.fault').where(e => e.data.lat_us.gt(500)).latest(10)"
+slop tap tap q "events('mm.fault').groupBy(e => ({ cpu: e.data.cpu })).agg({ n: x.count(), p95: e => e.data.lat_us.p(95) })" --run boot-19
+slop tap tap q "events('mm.fault').bucket('1s').agg({ p95: e => e.data.lat_us.p(95) })" --explain   # the SQL
+slop tap tap sql "SELECT type, count(*) AS n FROM events GROUP BY type"                            # read-only
+```
+
+| Part | Methods |
+| --- | --- |
+| source | `events(type or [types] or 'mm.*')`, `derived(view)`, `tap.query(name)` (saved) |
+| filter | `.where(e => …)`, `.run(id)`, `.since('2m')` (before the newest event), `.until(…)` |
+| shape | `.select(e => ({…}))`, `.groupBy(e => ({…}))`, `.bucket('1s')`, `.agg({…})`, `.order(k, 'desc')`, `.latest(n)`, `.limit(n)`, `.count()` |
+| values | `.gt .gte .lt .lte .eq .ne .in .like .glob`, `.add .sub .mul .div`, `.round(n) .abs() .lower()` |
+| aggregates | `x.count()`, `x.countDistinct(v)`, `.avg() .sum() .min() .max()`, `.p(95)` (nearest rank), `.first() .last()`, `.series(bucket, how)` |
+| helpers | `x.when(cond, a, b)`, `x.and/or/not`, `x.runStart(e.run)` (to align runs), `x.now()` |
+
+A typo gets a suggestion (`latency is not a method … did you mean lat_us?`),
+and comparing with `>` is caught with the method to use instead.
+
+## Handlers
+
+A handler runs in the store's actor on every new event of its types, keeps
+one row per key, and may emit new events (alerts, summaries):
+
+```bash
+slop tap tap handler install --code "handler('faults-max').on('mm.fault')
+  .key(e => e.run + '/' + e.data.cpu)
+  .reduce((s, e) => ({ n: s.n + 1, max: Math.max(s.max, e.data.lat_us) }), { n: 0, max: 0 })"
+slop tap tap handler ls                 # state, lag, rows
+slop tap tap handler rows faults-max
+slop tap tap q "derived('faults-max').order('max', 'desc')"
+```
+
+- Its lambdas run in the actor, not where you wrote them: they cannot see
+  your variables. Pass values with `.const({ threshold: 500 })` and read
+  `c.const.threshold`. `c.emit(type, data)` pushes an event.
+- `handler.spans(name).start('irq.enter').end('irq.exit').by(e => e.data.irq)`
+  pairs events into rows with `start`, `end` and `dur`.
+- Install runs the code on recent events first and refuses it with the event
+  that failed. A new `.version(n)` replays the whole log into new rows and
+  swaps them in when it has caught up; the old rows serve until then. The
+  same version with different code is refused (`--keep` continues the old
+  rows with the new code). `.retain('15m')` drops older rows.
+
+## Boards
+
+A board is JavaScript: params, queries over them, and a `dash(name)` with a
+view. Queries and params are symbolic (⚙ build time); the lambdas given to
+`.sub`, `.tone`, `.rule`, `.highlight` run in the page with the rows (▶):
+
+```js
+const run = param.select('run', tap.runs().latest(20), { default: 'latest' })
+const threshold = param.slider('threshold', 250, { min: 0, max: 2000, step: 10, unit: 'µs' })
+
+const faults = tap.events('mm.fault').run(run)
+const slow = faults.where((e, p) => e.data.lat_us.gt(p.threshold))
+  .select(e => ({ cpu: e.data.cpu, comm: e.data.comm, lat: e.data.lat_us }))
+  .order(e => e.data.lat_us, 'desc').limit(20)
+
+dash('faults')
+  .title('Faults').group('kernel')
+  .params(run, threshold)
+  .view(ui.grid(
+    ui.stat(faults.count()).label('Faults').id('n'),
+    ui.stat(faults.agg({ v: e => e.data.lat_us.p(95) })).label('p95').unit('µs').id('p95')
+      .tone((v, c) => v > c.params.threshold ? 'bad' : 'ok'),
+    ui.chart.line(faults.bucket('1s').agg({ p95: e => e.data.lat_us.p(95) })).x('t').y('p95').unit('µs')
+      .rule(c => c.params.threshold, { label: 'threshold' }).title('p95 per second').id('lat').span(2),
+    ui.table(slow).title('Slow faults').unit('lat', 'µs').id('slow').span(2),
+  ).cols(2))
+  .register()
+```
+
+```bash
+slop tap tap board check --code "$(cat faults.js)"      # build it: diagnostics, nodes, queries (saves nothing)
+slop tap tap board save --code "$(cat faults.js)"
+slop tap tap board set faults lat.query.since 5m       # an override, kept beside the source
+slop tap tap board show faults --ir
+slop tap tap examples ls && slop tap tap examples show kernel-boot   # 17 boards to start from
+```
+
+Components: `ui.stat`, `ui.table`, `ui.tail`, `ui.chart.line/area/bar`,
+`ui.timeline`, `ui.heat`, `ui.spark`, `ui.grid/row/stack/section/tabs`,
+`ui.each` (a tile per row), `ui.md`, `ui.json`, `ui.handlers`, `ui.runs`,
+`ui.types`. The page's **{ } Source** drawer edits a board with completion;
+**IR** shows its nodes, queries, edges ("what reruns when mm.fault arrives")
+and overrides; ⓘ on a panel shows its docs and SQL.
+
+## The agent
+
+The ✦ Agent drawer is an `agent` session (`tap:builder`) whose one tool,
+`run_js`, runs JavaScript in the page with `ws` (the workspace) and the DSL in
+scope. It looks with `ws.types()`, `ws.peek()`, `ws.rows(query)` and
+changes things only through `ws`: `ws.board(name).set/add/remove/move`,
+`ws.create(source)`, `ws.install(handler…)`, `ws.save.query`. Three modes:
+**Auto** applies its changes, **Ask** (the default) shows them as a plan
+with Apply and Discard, **Read-only** refuses them. Board changes are
+overrides; the IR drawer lists them with who made them and removes them one
+by one. The agent is paid by the person who asks (`slop help llm-access`).
+With `slop serve --llm fake`, `/tool run_js {"code":"return ws.types()"}`
+calls the tool directly.
+
+## Data
+
+| Where | What |
+| --- | --- |
+| `events` table | `seq, ts, run, source, type, data` |
+| `derived` table | `view, key, data, seq, ts, run` (handler rows; `view@tag` while rebuilding) |
+| `runs` table | `id, title, started, ended, meta` |
+| `boards/<name>` | `{source, overrides, title, group, at}` |
+| `handlers/<name>` | the spec, its state, lag and build (actor only) |
+| `queries/`, `notes/`, `types/<type>` | saved queries, notes, type notes |
+
+`slop tap tap reset --confirm reset` deletes every event and derived row.
+
+## Tests
+
+```bash
+node --test apps/tap/test/                                   # the DSL, handlers, every example board on demo data
+GOWORK=off go test -tags sqlite_fts5 -run TestTap ./pkg/host/
+```
