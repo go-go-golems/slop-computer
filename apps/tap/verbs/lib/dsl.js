@@ -450,6 +450,11 @@
     Object.keys(BUILTIN_FRAGMENTS).forEach((k) => evaluate(BUILTIN_FRAGMENTS[k]));
     if (env.fragmentSources) env.fragmentSources().forEach((s) => { try { evaluate(s.source); } catch (e) { warn('fragment ' + s.name + ': ' + e.message); } });
 
+    // page-side steps (.map, .filter) are functions that may close over values: only the same query object shares them
+    const specIds = new WeakMap();
+    let specN = 0;
+    function specId(sp) { if (!specIds.has(sp)) specIds.set(sp, ++specN); return specIds.get(sp); }
+
     /* ----- the IR ----- */
     function build(d, opts) {
       const view = applyOps(d.view, opts.overrides || []);
@@ -471,13 +476,18 @@
       const pnames = d.params.map((p) => p.name);
       function addQuery(q, nodeId, role) {
         if (q._isRuns) { const id = 'runs'; queries[id] = queries[id] || { id, runs: q.n, reads: { types: ['*'], views: [] }, params: [], src: q.src, nodes: [] }; queries[id].nodes.push(nodeId); edges.push(['types:*', id]); edges.push([id, nodeId]); return id; }
-        const key = q._spec.src || JSON.stringify(C.compile(q._spec, pvals, { now: 0 }));
+        // Two nodes share a query only when it is the same SQL with the same arguments and the same
+        // page-side steps. Source text is not identity: a helper that captures a value, or
+        // x.countDistinct(fn), gives different queries the same text (synthesis of rounds 1-3:
+        // three stats on one board showed the same count)
+        let c;
+        try { c = q.toSQL(pvals); } catch (e) { throw new TypeError('node ' + nodeId + ': ' + e.message); }
+        const post = q._spec.post || [];
+        const key = c.sql + '\u0000' + JSON.stringify(c.args) + (post.length ? '\u0000' + specId(q._spec) : '');
         let id = qByKey[key];
         if (!id) {
           id = 'q' + (Object.keys(queries).length + 1);
           qByKey[key] = id;
-          let c;
-          try { c = q.toSQL(pvals); } catch (e) { throw new TypeError('node ' + nodeId + ': ' + e.message); }
           queries[id] = { id, sql: c.sql, args: c.args, reads: c.reads, params: c.params, window: c.window, src: q._spec.src, spec: q._spec, nodes: [] };
           c.reads.types.forEach((t) => edges.push(['type:' + t, id]));
           c.reads.views.forEach((v) => edges.push(['view:' + v, id]));

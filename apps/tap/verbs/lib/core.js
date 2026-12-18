@@ -195,10 +195,13 @@
       },
     });
   }
+  // a lambda made by x.countDistinct(fn), x.max(fn) …: its source is the call that made it, so a
+  // node rebuilt from source (widgets, tiles, exports) makes it again (synthesis of rounds 1-3)
+  function lamOf(f, text) { f.toString = () => text; return f; }
   const x = {
     count: () => E({ k: 'agg', fn: 'count' }, {}),
     // a lambda is fine too (agg calls it with the row): x.countDistinct(e => e.data.comm)
-    countDistinct: (e) => typeof e === 'function' && !isExpr(e) ? (r, p) => x.countDistinct(e(r, p)) : E({ k: 'agg', fn: 'countDistinct', a: nodeOf(e) }, {}),
+    countDistinct: (e) => typeof e === 'function' && !isExpr(e) ? lamOf((r, p) => x.countDistinct(e(r, p)), 'x.countDistinct(' + String(e) + ')') : E({ k: 'agg', fn: 'countDistinct', a: nodeOf(e) }, {}),
     lit: (v) => E({ k: 'lit', v }, {}),
     and: function () { return E({ k: 'bool', op: 'AND', args: Array.prototype.slice.call(arguments).map(nodeOf) }, {}); },
     or: function () { return E({ k: 'bool', op: 'OR', args: Array.prototype.slice.call(arguments).map(nodeOf) }, {}); },
@@ -211,13 +214,13 @@
   // x.max(e => e.ts) is e => e.ts.max() (r2: "x.max is not a function"); x.p(95, e => …) likewise
   ['max', 'min', 'sum', 'avg'].forEach((fn) => {
     x[fn] = (f) => {
-      if (typeof f === 'function' && !isExpr(f)) return (r, p) => { const v = f(r, p); return (isExpr(v) ? v : E(nodeOf(v), {}))[fn](); };
+      if (typeof f === 'function' && !isExpr(f)) return lamOf((r, p) => { const v = f(r, p); return (isExpr(v) ? v : E(nodeOf(v), {}))[fn](); }, 'x.' + fn + '(' + String(f) + ')');
       if (isExpr(f)) return f[fn]();
       throw new TypeError('x.' + fn + '(e => e.data.lat_us): a lambda that picks the column (or e => e.data.lat_us.' + fn + '())');
     };
   });
   x.p = (n, f) => {
-    if (typeof f === 'function' && !isExpr(f)) return (r, p) => { const v = f(r, p); return (isExpr(v) ? v : E(nodeOf(v), {})).p(n); };
+    if (typeof f === 'function' && !isExpr(f)) return lamOf((r, p) => { const v = f(r, p); return (isExpr(v) ? v : E(nodeOf(v), {})).p(n); }, 'x.p(' + JSON.stringify(n) + ', ' + String(f) + ')');
     throw new TypeError('x.p(95, e => e.data.lat_us): the percentile, then a lambda that picks the column');
   };
 

@@ -558,8 +558,10 @@ Recipes:
     });
     return ag.session;
   }
+  // deletes the stored conversation even when this page has not opened it yet: a run left going by a
+  // page that closed mid-answer keeps the session busy (run_active) until its tool times out
   async function newChat() {
-    if (ag.session) { try { await ag.session.delete(); } catch (e) { /* gone */ } }
+    try { const s = ag.session || await session(); await s.delete(); } catch (e) { /* gone, or no agent here */ }
     ag.session = null; ag.log = []; ag.about = null; L.dropWhere('chat');
     A.drawer('agent');
   }
@@ -587,7 +589,12 @@ Recipes:
       // the answer goes after the tool cards it led to
       const i = ag.log.findIndex((m) => m.el === reply.el);
       if (i >= 0) { ag.log.splice(i, 1); ag.log.push({ kind: 'agent', el: reply.el }); }
-    } catch (e) { reply.el.textContent = (e.code ? e.code + ': ' : '') + e.message; reply.el.classList.add('err'); ag.trace.push({ kind: 'agent', text: '', error: (e.code ? e.code + ': ' : '') + e.message, at: Date.now() }); }
+    } catch (e) {
+      reply.el.textContent = (e.code ? e.code + ': ' : '') + e.message; reply.el.classList.add('err');
+      if (e.code === 'run_active') {
+        reply.el.textContent = 'A message is still running in this chat: in another tab, or in a page that closed while the agent answered (that one ends by itself within 10 minutes). New chat starts over now.';
+        reply.el.append(h('div', { class: 'row-btns' }, [h('button', { class: 'btn', text: 'New chat', onclick: newChat })]));
+      } ag.trace.push({ kind: 'agent', text: '', error: (e.code ? e.code + ': ' : '') + e.message, at: Date.now() }); }
     ag.running = false; ag.ctl = null;
     if (st.drawer === 'agent') A.drawer('agent');
   }
@@ -617,5 +624,5 @@ Recipes:
   function sendWidget(w, from) { showWidget(w, from); ag.about = 'widget ' + w.id + ' (' + w.title + ')'; if (st.drawer !== 'agent') A.drawer('agent'); }
   function about(text) { ag.about = text; A.drawer('agent'); }
 
-  window.TapAgent = { ws, runJs, describe, ag, PROMPT, message, showWidget: sendWidget, about, help, seesImages };
+  window.TapAgent = { ws, runJs, describe, ag, PROMPT, message, newChat, showWidget: sendWidget, about, help, seesImages };
 })();

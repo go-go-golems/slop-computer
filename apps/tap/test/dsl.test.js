@@ -147,3 +147,31 @@ test('persona round 2: a table tones and formats columns; tone errors show the f
   assert.throws(() => s.ui.stat(q).tone(15, { crit: 40 }), /\.warn\(250\)\.crit\(500\)/);
   assert.throws(() => s.ui.table(q).format('d17'), /a column, then a function/);
 });
+
+test('queries are shared by their SQL, not their source text (synthesis of rounds 1-3)', () => {
+  const s = D.create({ warn() {} });
+  const ir = s.evaluateBoard(`const oops = tap.events('kernel.oops')
+const distinct = (f) => oops.groupBy(e => ({ v: f(e) })).count()
+dash('x').view(ui.grid(
+  ui.stat(distinct(e => e.data.comm)).id('procs'),
+  ui.stat(distinct(e => e.run)).id('boots'),
+  ui.stat(oops.agg({ n: x.countDistinct(e => e.data.comm) })).id('p2'),
+  ui.stat(oops.agg({ n: x.countDistinct(e => e.run) })).id('b2'),
+  ui.stat(tap.events('mm.fault').agg({ v: x.max(e => e.ts) })).id('m1'),
+  ui.stat(tap.events('mm.fault').agg({ v: x.max(e => e.data.lat_us) })).id('m2'),
+  ui.stat(oops.count()).id('n1'),
+  ui.stat(oops.count()).id('n2'),
+)).register()`).build({});
+  const q = (id) => ir.nodes[id].query;
+  assert.notStrictEqual(q('procs'), q('boots'));
+  assert.notStrictEqual(q('p2'), q('b2'));
+  assert.notStrictEqual(q('m1'), q('m2'));
+  assert.strictEqual(q('n1'), q('n2'), 'the same query is still shared');
+  assert.match(ir.queries[q('b2')].sql, /count\(DISTINCT run\)/);
+  // the recorded source rebuilds the same query (widgets and tiles are rebuilt from it)
+  const src = ir.queries[q('b2')].src;
+  assert.match(src, /x\.countDistinct\(e => e\.run\)/);
+  const again = s.evaluate('return (' + src + ');');
+  assert.strictEqual(again.toSQL({}).sql, ir.queries[q('b2')].sql);
+  assert.match(ir.queries[q('m2')].src, /x\.max\(e => e\.data\.lat_us\)/);
+});
