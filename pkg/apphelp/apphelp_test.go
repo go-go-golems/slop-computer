@@ -60,7 +60,7 @@ func TestParseRefusals(t *testing.T) {
 	page := func(front, body string) string { return "---\n" + front + "\n---\n" + body }
 	for _, c := range []struct{ src, want string }{
 		{"Slug: x\nTitle: y\n", "no front matter"},
-		{"---\nSlug: x\nTitle: y\n", "not closed by a line ---"},
+		{"---\nSlug: x\nTitle: y\n", "no line --- closes the front matter"},
 		{page("Slug: x", ""), "Title is missing"},
 		{page("Title: y", ""), "Slug is missing"},
 		{page("Slug: Bad_Slug\nTitle: y", ""), `Slug "Bad_Slug": lowercase letters, digits and -`},

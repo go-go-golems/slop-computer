@@ -175,7 +175,8 @@ func (h *appHelp) list(w, errw io.Writer, topic string) error {
 }
 
 // show prints one page: as written when w is not a terminal (agents read
-// markdown; nothing is re-wrapped or lost), rendered at a terminal.
+// markdown; nothing is re-wrapped or lost), rendered at a terminal. The
+// footer's commands are code spans, so that the renderer keeps <topic>.
 func (h *appHelp) show(w io.Writer, pg *apphelp.Page) error {
 	var b strings.Builder
 	b.WriteString("# " + pg.Title + "\n\n")
@@ -187,16 +188,16 @@ func (h *appHelp) show(w io.Writer, pg *apphelp.Page) error {
 	var verbs []string
 	for _, c := range pg.Commands {
 		if t, rest, err := h.parent.Find(strings.Fields(c)); err == nil && t != nil && t != h.parent && len(rest) == 0 {
-			verbs = append(verbs, h.prefix+" "+c+" --help")
+			verbs = append(verbs, "`"+h.prefix+" "+c+" --help`")
 		}
 	}
 	if len(verbs) > 0 {
 		b.WriteString("Verbs: " + strings.Join(verbs, ", ") + "\n")
 	}
 	if len(pg.Topics) > 0 {
-		b.WriteString("Topics: " + strings.Join(pg.Topics, ", ") + " (" + h.prefix + " help --topic <topic>)\n")
+		b.WriteString("Topics: " + strings.Join(pg.Topics, ", ") + " (`" + h.prefix + " help --topic <topic>`)\n")
 	}
-	b.WriteString("All pages: " + h.prefix + " help\n")
+	b.WriteString("All pages: `" + h.prefix + " help`\n")
 	if f, ok := w.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
 		t := template.Must(template.New("page").Parse("{{.}}"))
 		if s, err := help.RenderToMarkdown(t, b.String(), w); err == nil {

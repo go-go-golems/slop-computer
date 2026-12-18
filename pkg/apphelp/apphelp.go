@@ -129,7 +129,7 @@ func Parse(p string, src []byte) (*Page, error) {
 		}
 	}
 	if len(lines) == 0 || strings.TrimRight(lines[0], " \t") != "---" {
-		return nil, errors.New("no front matter: a page starts with a line ---, then Slug:, Title: and the other keys, then ---")
+		return nil, errors.New("no front matter: a page starts with a line ---, then Slug:, Title: and the other keys, then a line --- again")
 	}
 	end := -1
 	for i := 1; i < len(lines); i++ {
@@ -139,7 +139,7 @@ func Parse(p string, src []byte) (*Page, error) {
 		}
 	}
 	if end < 0 {
-		return nil, errors.New("the front matter is not closed by a line ---")
+		return nil, errors.New("no line --- closes the front matter")
 	}
 	pg := &Page{Path: p, Type: GeneralTopic}
 	if err := pg.front(strings.Join(lines[1:end], "\n")); err != nil {
@@ -156,7 +156,7 @@ func (pg *Page) front(src string) error {
 		return fmt.Errorf("front matter: %s", strings.TrimPrefix(err.Error(), "yaml: "))
 	}
 	if len(doc.Content) == 0 {
-		return errors.New("front matter: empty; a page needs Slug: and Title:")
+		return errors.New("front matter: empty; a page needs a Slug and a Title")
 	}
 	m := doc.Content[0]
 	if m.Kind != yaml.MappingNode {

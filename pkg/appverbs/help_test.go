@@ -97,8 +97,8 @@ func TestHelpShowsAPageAsWritten(t *testing.T) {
 	}
 	want := "# Collections and queries\n\nRows in named collections, and how coll query filters them.\n\n" +
 		"A collection is a named set of rows.\n\n```sh\nslop pb kitchen coll query recipes --where 'minutes<30'\n```\n\nConditions are field<op>value; ~ is \"contains\".\n" +
-		"\n---\nVerbs: slop pb kitchen coll query --help, slop pb kitchen coll insert --help\n" +
-		"Topics: data, queries (slop pb kitchen help --topic <topic>)\nAll pages: slop pb kitchen help\n"
+		"\n---\nVerbs: `slop pb kitchen coll query --help`, `slop pb kitchen coll insert --help`\n" +
+		"Topics: data, queries (`slop pb kitchen help --topic <topic>`)\nAll pages: `slop pb kitchen help`\n"
 	if out != want {
 		t.Fatalf("page:\n%q\nwant:\n%q", out, want)
 	}
