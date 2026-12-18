@@ -121,6 +121,45 @@ error: accepts between 1 and 1 arg(s), received 0
 - A verb that returns nothing prints nothing.
 - Errors print `error: <code>: <message>` and exit 1, like the built-in verbs.
 
+## Piping input into a verb
+
+A verb whose help has a `Stdin:` paragraph reads standard input: one of its
+flags is filled from what you pipe in. Its help says the flag, the format and
+the size limit:
+
+```text
+$ slop tap lab batch --help
+Push events: NDJSON on stdin
+
+Stdin: --events is read from standard input: NDJSON, one JSON value per line, at most 64MiB.
+Pipe it in or redirect a file (… | slop … batch, or batch < file); --events '<ndjson>' gives it inline, and stdin is then not read. A terminal is never read. Required.
+```
+
+```sh
+qemu-trace --json | slop tap lab batch --run boot-17   # pipe
+slop tap lab batch < events.ndjson                     # redirect a file
+slop tap lab batch --events '{"type":"og.note"}'       # inline, same format
+```
+
+- Only a verb that declares such a field reads stdin, and only into that
+  flag. Every other verb leaves stdin alone.
+- A terminal is never read: run at a prompt with nothing piped, a required
+  field fails with `… and stdin is a terminal: pipe it in …`, and an optional
+  one takes its default.
+- The inline flag wins: when it is given, stdin is not read. In a script
+  whose stdin is meant for something else (`while read …; do slop …; done <
+  list`), pass the flag or add `< /dev/null`, or the verb takes the loop's
+  input.
+- Input over the verb's limit is refused (`stdin is over 16MiB, the verb's
+  max`), never cut. Bad lines are named: `stdin, line 17, column 5: …`.
+- Formats: `text` (as is), `lines` (one string per line), `json` (one value),
+  `ndjson` (one JSON value per line, blank lines skipped).
+- A **streaming** verb ("is streamed from standard input" in its help) runs
+  while the pipe is open and sends records in batches as they come; Ctrl-C
+  ends the input there (what arrived is still sent), a second Ctrl-C stops.
+- With `slop app verb … --values` (and MCP), give the flag's value as JSON:
+  `{"events": [{…}, {…}]}`, or the NDJSON text as one string.
+
 ## How the CLI finds verbs
 
 App verbs are not built into the binary. On every `slop on <store> …` the CLI:
@@ -223,6 +262,11 @@ built-in command: use `slop on` for that app, or another name.
 | `… which ships no command-line verbs` | The app has no `slop.verbs` | Use the app's pages or `slop call <store> <action>` |
 | `unknown flag: --x` / `accepts between 1 and 1 arg(s)` | A positional argument given as a flag, or missing | Read the usage line: `<name>` is positional |
 | `unknown flag: --format` | A text verb | It prints text only |
+| `… reads --events from stdin (…), and stdin is a terminal` | Nothing piped into a verb that needs input | `… \| slop …`, `slop … < file`, or `--events '<text>'` |
+| `… and stdin was empty` | An empty pipe or `< /dev/null` | Check the producer's output |
+| `stdin, line N, column C: …` | That line is not valid JSON (`ndjson` takes one value per line) | Fix the line, or filter the input (`jq -c .`) |
+| `stdin is over 16MiB, the verb's max` | More input than the verb takes | Split the input; streaming verbs have no total |
+| A verb waits and prints nothing | It reads stdin, and stdin is an open pipe (a script, a harness) | Pass the flag inline or add `< /dev/null` |
 | `permission_denied: … needs interact; you have view` | Your level on that store | `slop explain can <store> interact`; ask the owner for a grant |
 | `<app>@N's verbs: …` | The app's verb files have an error | Tell the app's author; `slop call <store> <action>` still works |
 | Old verbs after a push | The store does not follow `main`, or the push went to another ref | `slop app status <store>` shows the snapshot it runs |
