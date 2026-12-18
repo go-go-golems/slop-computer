@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 260" class="wf" xml:space="preserve" role="img" aria-label="A stat tile showing a live count, with its doc card open on hover">
+<style>.wf{font-family:Inter,system-ui,sans-serif}.wf text{font-feature-settings:'calt' 0,'liga' 0}
+.wf .bg{fill:#dff1f7}.wf .bx{fill:#ffffff;stroke:#06222e;stroke-width:1.5}.wf .pn{fill:#ffffff;stroke:#b9d3dc;stroke-width:1}
+.wf .hd{fill:#eef7fa}.wf .fl{fill:#eef7fa}.wf .t{fill:#06222e;font-size:13px}.wf .ts{fill:#5d7682;font-size:11px}
+.wf .tb{fill:#06222e;font-size:14px;font-weight:600}.wf .th{fill:#06222e;font-size:16px;font-weight:600}.wf .tx{fill:#06222e;font-size:30px;font-weight:600}.wf .txa{fill:#ff2e7e;font-size:30px;font-weight:600}
+.wf .tm{fill:#06222e;font:12px 'JetBrains Mono',ui-monospace,monospace}.wf .tma{fill:#ff2e7e;font:12px 'JetBrains Mono',ui-monospace,monospace}
+.wf .tmm{fill:#5d7682;font:12px 'JetBrains Mono',ui-monospace,monospace}.wf .ta{fill:#ff2e7e;font-size:12px;font-weight:600}
+.wf .ln{fill:none;stroke:#06222e;stroke-width:2}.wf .la{fill:none;stroke:#ff2e7e;stroke-width:2}.wf .lm{fill:none;stroke:#5d7682;stroke-width:1.2}
+.wf .ax{stroke:#b9d3dc;stroke-width:1}.wf .br{fill:#06222e;opacity:.78}.wf .ba{fill:#ff2e7e}.wf .ac{fill:#ff2e7e}.wf .mk{fill:#5d7682}.wf .mka{fill:#ff2e7e}
+.wf .hl{fill:#ff2e7e;opacity:.14}.wf .term{fill:#06222e}.wf .tt{fill:#dff1f7;font:12px 'JetBrains Mono',ui-monospace,monospace}
+.wf .tta{fill:#ff6fa5;font:12px 'JetBrains Mono',ui-monospace,monospace}.wf .dsh{stroke-dasharray:5 4}.wf .dot{stroke-dasharray:2 4}.wf .sh{fill:#06222e;opacity:.08}
+.wf .ar{fill:none;stroke:#5d7682;stroke-width:1.5}.wf .ara{fill:none;stroke:#ff2e7e;stroke-width:1.8}.wf .hot{stroke:#ff2e7e;stroke-width:2}
+.wf .cot{fill:#fff;font-size:12px;font-weight:700}.wf .bt{fill:#06222e}.wf .btt{fill:#ffffff;font-size:12px;font-weight:600}
+.wf .ghost{fill:none;stroke:#ff2e7e;stroke-width:1.8;stroke-dasharray:6 4}</style>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="260" class="bg"/>
+<rect x="19" y="24" width="400" height="220" rx="10" class="sh"/><rect x="16" y="20" width="400" height="220" rx="10" class="bx"/><path d="M17,50 h398" class="ax"/><circle cx="32" cy="35" r="4" class="fl"/><circle cx="46" cy="35" r="4" class="fl"/><text x="62" y="40" class="tb">Tap · k1</text><rect x="36" y="66" width="170" height="110" rx="6" class="pn"/><text x="48" y="88" class="ts">Page faults · boot-17</text><text x="48" y="122" class="tx">12,408</text><text x="48" y="164" class="ts">+38 per second</text><rect x="222" y="66" width="174" height="110" rx="6" class="pn"/><text x="234" y="88" class="ts">Boot phase</text><text x="234" y="122" class="tx">initcalls</text><text x="234" y="164" class="ts">since 14:01:52</text><text x="196" y="86" class="ts">ⓘ</text><circle cx="196" cy="200" r="10" class="ac"/><text x="196" y="204" class="cot" text-anchor="middle">1</text><rect x="435" y="45" width="272" height="114" rx="8" class="sh"/><rect x="432" y="40" width="272" height="114" rx="8" class="bx"/><text x="444" y="62" class="tb">Page faults</text><text x="444" y="82" class="t">Count of mm.fault events in this run.</text><text x="444" y="98" class="t">Pushed by the OG from the QEMU</text><text x="444" y="114" class="t">tracepoint hook, one per fault.</text><text x="444" y="130" class="ta">type mm.fault · 12,408 so far</text><text x="444" y="146" class="ta">rate 38/s over the last minute</text><path d="M206,82 L428,70" class="ar" marker-end="url(#arr)"/><text x="36" y="224" class="ts">1  doc({…}) is static; the last two lines come from doc(ctx =&gt; …)</text>
+</svg>
