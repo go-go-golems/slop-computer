@@ -547,7 +547,7 @@ func invoker(reg *Registry, c Caller, b Board, stderr io.Writer, o options) jsve
 		if sf != nil {
 			cmd := strings.TrimSpace(o.cmd + " " + verb.FullPath())
 			var err error
-			if in, err = sf.resolve(current(parsed, sf.Flag), o.stdin, verb.FullPath(), cmd); err != nil {
+			if in, err = sf.resolve(ctx, current(parsed, sf.Flag), o.stdin, verb.FullPath(), cmd); err != nil {
 				return nil, err
 			}
 		}

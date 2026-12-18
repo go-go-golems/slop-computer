@@ -206,10 +206,13 @@ func readLine(br *bufio.Reader, limit int64) ([]byte, error) {
 	}
 }
 
-// pull takes what the reader has sent, without waiting.
-func (s *stream) pull() {
+// pull takes what the reader has sent, without waiting, until buf holds
+// want records. The rest stays in the channel: its capacity is all that is
+// read ahead, so a verb slower than its producer slows the reader, and
+// through the pipe the producer, instead of growing buf.
+func (s *stream) pull(want int) {
 	s.interrupted()
-	for s.ch != nil && !s.ended {
+	for s.ch != nil && !s.ended && len(s.buf) < want {
 		select {
 		case r, ok := <-s.ch:
 			s.take(r, ok)
@@ -243,8 +246,10 @@ func (s *stream) interrupted() {
 		return
 	}
 	s.ended = true
-	defer s.close()
-	for s.ch != nil {
+	s.close()
+	// What had arrived: at most the channel's capacity, and one record the
+	// reader may still have been sending as it stopped.
+	for i := 0; s.ch != nil && i <= cap(s.ch); i++ {
 		select {
 		case r, ok := <-s.ch:
 			if !ok || r.err != nil {
@@ -261,7 +266,11 @@ func (s *stream) interrupted() {
 // result, or a rejection. It calls no JavaScript: next() runs inside goja's
 // for-await step, which must not see the VM's stack change under it.
 func (s *stream) answer(w *waiter) (goja.Value, goja.Value, bool) {
-	s.pull()
+	want := 1
+	if w.batch > 0 {
+		want = w.batch
+	}
+	s.pull(want)
 	n := len(s.buf)
 	take := 0
 	if w.batch > 0 {

@@ -23,6 +23,7 @@ package appverbs
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -620,11 +621,30 @@ func jsonKind(v any) string {
 
 // fromStdin reads the field's value from the CLI's stdin: nil when nothing
 // was piped (a terminal, no stdin, or an empty pipe; empty says which).
-func (f *StdinField) fromStdin(in *Stdin) (*input, bool, error) {
+// The read ends with ctx too: a producer that keeps the pipe open and
+// writes nothing must not outlive Ctrl-C or a deadline. A read of a pipe
+// cannot be interrupted, so the reading goroutine is left to the read: the
+// command is ending, and nothing reads what it gets.
+func (f *StdinField) fromStdin(ctx context.Context, in *Stdin) (*input, bool, error) {
 	if in == nil || in.R == nil || in.Terminal {
 		return nil, false, nil
 	}
-	data, err := io.ReadAll(io.LimitReader(in.R, f.Max+1))
+	type read struct {
+		data []byte
+		err  error
+	}
+	got := make(chan read, 1)
+	go func() {
+		data, err := io.ReadAll(io.LimitReader(in.R, f.Max+1))
+		got <- read{data, err}
+	}()
+	var r read
+	select {
+	case r = <-got:
+	case <-ctx.Done():
+		return nil, false, fmt.Errorf("reading stdin: %w", context.Cause(ctx))
+	}
+	data, err := r.data, r.err
 	if err != nil {
 		return nil, false, fmt.Errorf("reading stdin: %w", err)
 	}
@@ -638,7 +658,7 @@ func (f *StdinField) fromStdin(in *Stdin) (*input, bool, error) {
 // resolve is the value the verb gets, on the command line: the inline flag
 // (stdin then stays unread), what was piped, the default, or nil (null).
 // verb and cmd name it in messages ("batch", "slop tap lab batch").
-func (f *StdinField) resolve(cur any, in *Stdin, verb, cmd string) (*input, error) {
+func (f *StdinField) resolve(ctx context.Context, cur any, in *Stdin, verb, cmd string) (*input, error) {
 	wrap := func(inp *input, err error) (*input, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: --%s: %w", verb, f.Flag, err)
@@ -654,7 +674,7 @@ func (f *StdinField) resolve(cur any, in *Stdin, verb, cmd string) (*input, erro
 	if f.Stream && in != nil && in.R != nil && !in.Terminal {
 		return &input{live: in.R}, nil // read as the verb asks (stream.go)
 	}
-	inp, empty, err := f.fromStdin(in)
+	inp, empty, err := f.fromStdin(ctx, in)
 	if err != nil || inp != nil {
 		return wrap(inp, err)
 	}

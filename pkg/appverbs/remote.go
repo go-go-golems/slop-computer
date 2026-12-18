@@ -95,7 +95,9 @@ func Values(reg *Registry, verb *jsverbs.VerbSpec, in map[string]any) (*values.V
 		if !ok {
 			return nil, fmt.Errorf("%s has no field %q", verb.FullPath(), k)
 		}
-		if v == nil {
+		// null is "not given", except for a JSON stdin field, where it is a
+		// value like any other (as `echo null | slop … verb` gives it).
+		if v == nil && (sf == nil || k != sf.Flag || sf.Format != FormatJSON) {
 			continue
 		}
 		if sf != nil && k == sf.Flag {

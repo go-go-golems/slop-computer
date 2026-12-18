@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 // verbSource is one verb file, as app.verbs would send it.
@@ -273,6 +274,8 @@ function note(text) { return JSON.stringify(text) + "\n" }
 __verb__("note", { output: "text", fields: { text: { type: "stdin", help: "The note" } } });
 function cfg(c) { return JSON.stringify(c) + "\n" }
 __verb__("cfg", { output: "text", fields: { c: { type: "stdin", format: "json", default: {"a": 1} } } });
+function needj(c) { return JSON.stringify(c) + "\n" }
+__verb__("needj", { output: "text", fields: { c: { type: "stdin", format: "json", required: true } } });
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -292,6 +295,12 @@ __verb__("cfg", { output: "text", fields: { c: { type: "stdin", format: "json", 
 		{"cfg", map[string]any{"c": "a string is a JSON string"}, `"a string is a JSON string"`},
 		{"cfg", map[string]any{"c": []any{true}}, `[true]`},
 		{"cfg", map[string]any{}, `{"a":1}`},
+		// An explicit null is a JSON value: it is given, so neither the
+		// default nor "needs" applies (review of PR #73). For other formats
+		// null is "not given".
+		{"cfg", map[string]any{"c": nil}, `null`},
+		{"needj", map[string]any{"c": nil}, `null`},
+		{"note", map[string]any{"text": nil}, `null`},
 	} {
 		res, err := run(c.path, c.in)
 		if err != nil || res != c.want+"\n" {
@@ -326,5 +335,27 @@ func TestStdinTypeScript(t *testing.T) {
 	src := verbSource("verbs/index.ts", "interface Ev { type: string }\nfunction count(events: Ev[]): string {\n  return events.filter((e: Ev) => e.type === 'a').length + '\\n'\n}\n__verb__(\"count\", { output: \"text\", fields: { events: { type: \"stdin\", format: \"ndjson\" } } });\n")
 	if out, errs, err := runIn(t, src, piped("{\"type\":\"a\"}\n{\"type\":\"b\"}\n{\"type\":\"a\"}\n"), "count"); err != nil || strings.TrimSpace(out) != "2" {
 		t.Fatalf("ts: %v %q %s", err, out, errs)
+	}
+}
+
+// A pipe that stays open and sends nothing does not keep a verb waiting
+// after its context ends (Ctrl-C, a deadline). Review of PR #73.
+func TestStdinReadEndsWithContext(t *testing.T) {
+	pr, pw := io.Pipe()
+	defer func() { _ = pw.Close() }()
+	src := verbSource("verbs/index.js", strings.Replace(echo, "%q", `"text"`, 1))
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	var errw bytes.Buffer
+	t0 := time.Now()
+	_, err := stdout(t, func() error {
+		return Execute(ctx, src, &fake{}, Board{ID: "s-1", Title: "T", Type: "t", App: "t"},
+			[]string{"slop", "tl", "T"}, "t's verbs", []string{"echo"}, &errw, &errw, WithStdin(Stdin{R: pr}))
+	})
+	if err == nil || !strings.Contains(err.Error(), "reading stdin") || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("want a stdin read that ends with the deadline, got %v (%s)", err, errw.String())
+	}
+	if d := time.Since(t0); d > 2*time.Second {
+		t.Fatalf("the read ended %v after the deadline", d)
 	}
 }

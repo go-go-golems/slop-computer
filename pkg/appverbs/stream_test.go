@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/dop251/goja"
 )
 
 // streamVerbs read a stream field in the ways a verb may.
@@ -254,5 +256,59 @@ __verb__("spin", { output: "text", fields: { events: { type: "stdin", format: "l
 	})
 	if err == nil || !strings.Contains(err.Error(), "stopped by a second Ctrl-C") || !strings.Contains(errw.String(), "read 2") {
 		t.Fatalf("second ctrl-c: %v %q", err, errw.String())
+	}
+}
+
+// A verb slower than its producer does not grow the stream's buffer: next()
+// takes from the channel only what it needs, so the channel stays full and
+// the reader (and, through the pipe, the producer) waits. Review of PR #73.
+func TestStreamBufferBounded(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i < 3*streamBuffer; i++ {
+		fmt.Fprintf(&b, "line %d\n", i)
+	}
+	vm := goja.New()
+	f := &StdinField{Name: "events", Flag: "events", Format: FormatLines, Max: DefaultStdinMax, Stream: true}
+	s := newStream(vm, f, nil, strings.NewReader(b.String()), "t", nil)
+	defer s.finish()
+	s.start()
+	full := func() {
+		t.Helper()
+		for deadline := time.Now().Add(2 * time.Second); len(s.ch) < cap(s.ch); {
+			if time.Now().After(deadline) {
+				t.Fatalf("the reader did not fill the channel: %d of %d", len(s.ch), cap(s.ch))
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	for i, batch := range []int{0, 0, 10, 333, 0} {
+		full()
+		v, rej, ok := s.answer(&waiter{batch: batch})
+		if !ok || rej != nil || v == nil {
+			t.Fatalf("answer %d: %v %v %v", i, ok, rej, v)
+		}
+		if len(s.buf) != 0 {
+			t.Fatalf("answer %d (batch %d): %d records left in buf, want 0: the rest belongs in the channel", i, batch, len(s.buf))
+		}
+	}
+	// Every line still arrives, in order, once the verb asks for them.
+	seen := 1 + 1 + 10 + 333 + 1
+	for {
+		v, rej, ok := s.answer(&waiter{batch: maxBatchMax})
+		if !ok {
+			time.Sleep(time.Millisecond)
+			continue
+		}
+		if rej != nil {
+			t.Fatal(rej)
+		}
+		o := v.(*goja.Object)
+		if o.Get("done").ToBoolean() {
+			break
+		}
+		seen += len(o.Get("value").Export().([]any))
+	}
+	if seen != 3*streamBuffer {
+		t.Fatalf("saw %d lines, want %d", seen, 3*streamBuffer)
 	}
 }
