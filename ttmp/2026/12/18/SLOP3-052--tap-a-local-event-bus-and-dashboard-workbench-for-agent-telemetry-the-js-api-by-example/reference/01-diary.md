@@ -346,3 +346,159 @@ The page, the agent and the example boards come next. The handler code is in the
 - Handler views: rows go to `derived.view = <name>` (and `<name>.<part>`, for example `irq-spans.open`). A build writes `<name>@<tag>`, where the tag is the version (or `<version>r<n>` for a rebuild). The swap deletes the live views and renames the tagged ones in the same turn.
 - Handler document `handlers/<name>`: `{spec, state: building|live, cursor, processed, error: {seq, type, message}, build: {spec, tag, cursor, head, error}}`.
 - Room tick: `{seq, types}` from ingest, `{seq, views}` from handlers, plus `handlers`, `runs` and `reset` markers.
+
+## Step 6: Implementation, step 2: the UI DSL, the page and 17 example boards with the verbs that feed them
+
+This step put the boards on the screen. It adds the DSL for components, params, `dash`, handlers, fragments and libs, and an IR with nodes, queries and edges, plus explain, diff and overrides. The page draws a board from its source in the store's db, runs its queries in one actor turn, and redraws only the panels whose queries read a type that just arrived. The examples are 17 boards and 6 handlers. Each comes with the commands that feed it (`slop tap <store> demo …`) and installs with `slop tap <store> examples install`.
+
+Most of the time went into what a person sees. The board tour script found panel errors and empty boards, and the screenshots found the rest: a null stat, a tail showing the oldest events, colliding labels, and stats reading a bucketed query.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 5.
+**Assistant interpretation:** Continue the implementation: the page and many examples, each with verbs that produce its data; screenshots for the report.
+**Inferred user intent:** A workbench that is useful on first open, with examples the agent and the person can copy from.
+**Commit (code):** 241ed7a5 "SLOP3-052: Tap DSL: ui components, params, dash, handlers, fragments, libs; IR with edges, explain, diff; overrides; source tracking"; 5d478baf "SLOP3-052: Tap page: boards from db, renderer with SVG charts, live ticks, params, editor with completions, IR/docs drawers, examples and explorer; 17 example boards, 6 handlers; examples/board/handler verbs"
+
+### What I did
+- `apps/tap/verbs/lib/dsl.js`:
+  - `create(env)` returns a scope with `ui` (20 kinds), `param` (slider, select, toggle, text), `tap`, `dash`, `handler`/`handler.spans`, `fragment`, `lib`.
+  - Nodes and queries are immutable proxies that remember their source text (`toSource()`), so an override can add a node as source.
+  - `build()` resolves params (`latest`/`previous` from the runs) and produces the IR: nodes, queries, edges from type, param and query to node, and `runtimeParams` read from `c.params.X` in runtime lambdas. Tails without an order get `.latest(limit)`.
+  - Also `explain`, `diff`, `toYAML`, `applyOps` (set/add/remove/move/edit with SETTABLE lists and diagnostics), and `grammar()` for completion and the agent's prompt.
+- `apps/tap/verbs/lib/core.js` additions:
+  - `series(bucket, how)` per group (a correlated `json_group_array`), for the per-CPU sparks;
+  - aggregates inside functions and `when` (`avg().round(1)`);
+  - `x.runStart(run)` to align runs, which qualifies the outer row (see below).
+- `apps/tap/verbs/lib/catalog.js`: the boards first-look, workbench, kernel-boot, fault-latency, per-cpu, irq, sched, memory, locks, block-io, qemu-host, subsystems, alerts, oops, boot, boot-compare and og-work. The handlers are faults-by-cpu, irq-spans, boot-stages, slow-alert, lock-waits and test-suites.
+- `apps/tap/verbs/lib/scenarios.js`: `seedPlan(now)`, five boots with a regression from boot-17, shared by `demo seed` and the page's "seed demo data" button. Memory pressure produces OOM kills.
+- Actor: `queryMany` (a board's queries in one turn, each `{rows}` or `{error}`, at most 40) and `state` (head, runs, handlers, and types on request).
+- Page:
+  - `index.html`, `style.css`.
+  - `js/render.js` draws stat, table, tail, line/area/bar charts with crosshair tooltips, rules, bands and marks, plus timeline, heat, spark, each-tiles, md and json.
+  - `js/app.js`: routing, side bar, params bar, a 1 s refetch throttle on room ticks by the types a query reads, Source/IR/Docs drawers, the examples page and the explorer.
+- Verbs: `examples ls/show/install`, `board ls/show/check/save/set/rm`, `handler ls/install/rebuild/rm/resume/rows`.
+- `apps/tap/test/catalog.test.js` loads the demo plan into `node:sqlite`, runs every catalog handler, builds every board, and runs every query.
+- Scripts `05-browser.mjs` (playwright-core, `openApp`, `appFrame`) and `06-tour.mjs` (every board, full-page shots to `screenshots/<prefix>-NN-<board>.png`, panel errors reported).
+
+### Why
+- Boards live in the db (`boards/<name>` with `source` and `overrides`), not in files. The agent and the person edit the same document, and the page subscribes to the collection.
+- The page sends the compiled SQL. The actor executes it read-only, so a board needs no actor change, and the CLI's `q` uses the same compiler.
+- Overrides are kept beside the source: a small change by the agent stays visible and can be removed on its own. `bake` folds them in only when the result builds to the same IR.
+
+### What worked
+- Node tests: core 14, dsl 10, catalog 2. Every example board's queries run on demo data.
+- `06-tour.mjs`: all 17 boards `ok`, no `.panel-err`, final shots `screenshots/tour-01-first-look.png` … `tour-17-og-work.png`.
+- `slop tap tap examples install --all`: 6 handlers live, 17 boards saved.
+
+### What didn't work
+- `examples install --all` → `requires at least 1 arg(s)`: a `stringList` argument is required unless it has `default: []`.
+- The page itself answered `401 this API needs a bearer token`: a mount API policy without `"prefix":"/api"` covers the whole mount.
+- Duck-typing checks (`x._isQuery`) on proxies threw "not a method". Names starting with `_` now pass through, and `E` returns undefined for `_is*`.
+- Boards were empty because the "latest" run was not boot-19: the OG's events started earlier than the kernel's. The seed now starts boot-19 last.
+- `x.runStart(e.run)` compiled to `(SELECT min(ts) FROM events WHERE run = run)`, which is always true, so boot-compare's alignment was wrong. Outer columns are now qualified with the table name (`events.run`), and a test pins it. The subquery per row then took 3,697 ms on the demo data; `sql/004_events_run_ts.sql` (an index on `(run, ts)`) brought it to 11 ms.
+- `examples install` refused boot-stages after a reinstall: `failed_precondition … installed with other code`. Specs come back from storage with sorted keys (they pass through Go), so `JSON.stringify` comparison saw a change. Specs are now compared canonically.
+- From the screenshots:
+  - a stat showed "null" (`append(null)`);
+  - the events tail showed the oldest events;
+  - a direct label collided with the threshold label;
+  - fault-latency's stats read the bucketed query (the first bucket);
+  - a hidden json node was visible (`[hidden]` lost to `display:flex`).
+  All are fixed.
+
+### What I learned
+- An app's `db` documents round-trip through Go maps, so key order is not preserved. Anything compared by its JSON text must be canonicalized.
+- A full-page screenshot per board catches problems a DOM check cannot: wrong numbers, empty charts, overlap.
+
+### What was tricky to build
+- Keeping the IR's edges honest. A runtime lambda's `c.params.threshold` is a dependency the query does not show, so edges come from the param attributes and from a regex over the lambda source. Explain uses them to say what reruns and what only repaints when a param moves.
+- Column order in tables: rows lose key order on the way back through the actor, so `colsOf` rebuilds the order from the query's spec (bucket, group keys, aggregates, select).
+
+### What warrants a second pair of eyes
+- `queryMany` runs up to 40 queries in one actor turn. A board with heavy window-function queries over a large log could hold the actor for a long time. Consider a time budget per turn.
+- `x.runStart` is a correlated subquery per row. It is fast with the index, but it is evaluated per row.
+
+### What should be done in the future
+- Saved queries (`tap.query(name)`) are in the DSL; the explorer saves them, but no example uses one yet.
+
+### Code review instructions
+- `apps/tap/verbs/lib/dsl.js` (`build`, `applyOps`, `explain`), `apps/tap/js/app.js` (`onTick`, `fetchQueries`, `applyParam`), `apps/tap/js/render.js` (`BoardRender`, `chartLine`, `bars`).
+- Validate: `node --test apps/tap/test/`; serve with `scripts/03-serve.sh`, `04-setup.sh`, then `slop tap tap demo seed`, `examples install --all`, `node 06-tour.mjs`.
+
+### Technical details
+- The tick path: ingest emits `{seq, types}` on the room. The page marks dirty every query whose `reads` include one of the types (or `*`), throttles to one fetch a second, and sends all dirty queries in one `queryMany`.
+
+## Step 7: Density, the agent, a host test and the help page
+
+The user asked mid-step for "a bit less whitespace in between dashboard elements, a bit more professional". I flattened the panels (no shadows, 5 px radius, a hairline header), set an 8 px gap, made the header and side bar compact, put labels in small caps, and tightened the tables, charts and stats. In the same pass I fixed axis units: one unit per axis, picked from the largest tick, instead of a unit per tick.
+
+Then the agent (`js/agent.js`), a Go host test, `slop help tap` and the README. The agent works end to end on `--llm fake`: the fake model's `/tool run_js {json}` calls the tool, so the whole path from session to tool to `ws` to db to page is tested without a model.
+
+### Prompt Context
+**User prompt (verbatim):** "a bit less whitespace in between dashboard elements, a bit more \"professional\" if you know what i mean"
+**Assistant interpretation:** Denser, flatter dashboards: smaller gaps and paddings, quieter chrome.
+**Inferred user intent:** A tool that looks like an engineering console, not a landing page.
+**Commit (code):** 5d478baf (style, with the page); 86f9f43c "SLOP3-052: Tap agent: use('agent') with one run_js tool, a ws workspace (types, rows, boards, overrides, handlers, plans), Auto/Ask/Read-only modes; host test"; 4f17853a "SLOP3-052: slop help tap; README; handler install takes a program that calls .install()". PR: https://github.com/go-go-golems/slop-computer/pull/72
+
+### What I did
+- `style.css`:
+  - a `--gap` of 8 px, `--r` of 5 px, no shadows;
+  - panel heads with a hairline;
+  - stat values at 24 px with small-caps labels;
+  - a compact header and side bar, with the active item marked by an accent bar;
+  - params in a strip under a hairline;
+  - sections marked by a top rule instead of a dashed box.
+- `js/render.js`:
+  - `axisFmt`: one unit for the whole axis;
+  - bar labels truncated to the bar width;
+  - time categories sorted;
+  - the spark scales to its box.
+- `js/agent.js`:
+  - `ws`: types, peek, sql, rows, runs, boards, `board(name)`, create, open, install, handlers, rebuild, `save.query`/`save.note`, pin, plan, undo, bake, examples, `example(name)`.
+  - `board(name)`: source, set, add, remove, move, `param().value`, overrides, ir, explain, rows.
+  - `run_js` runs an `AsyncFunction` with `ws, tap, ui, param, x, dash, handler, fragment, lib, console`, and returns YAML (`result`, `log`, `plan`).
+  - Modes: Auto applies, Ask collects a plan card with Apply/Discard, Read-only throws.
+  - Overrides within one call build on each other, and each is checked by building the board before anything is written.
+  - The system prompt: the workspace rules, the build-time (⚙) and runtime (▶) distinction, and handler constants. `describe()` adds the grammar, the types, the boards and the open board's source and IR.
+- `pkg/host/tap_test.go`: `TestTap`.
+- `pkg/doc/applications/04-tap.md` (`slop help tap`), `apps/tap/README.md`.
+- `handler install --code` accepts a program (consts, several handlers) that calls `.install()` itself.
+- `scripts/07-agent.mjs`: the agent end to end, with screenshots `agent-01` … `agent-04`.
+
+### Why
+- One tool, as decided in Step 4: the agent writes the same JavaScript a person writes in the Source drawer, and `ws` is the only way to change anything, so the mode applies to every change in one place.
+- Overrides are validated before they are written. An agent's bad path fails in its own tool call with the diagnostic (`"since" belongs to its query. Use 'lat.query.since'`) instead of breaking the board for the person.
+
+### What worked
+- `07-agent.mjs` on the local server, all ok:
+  - `ws.types()` returns 20 types with fields (`lat_us:int …`);
+  - in Ask mode, a plan (set `lat.query.since` and add a per-CPU bar after `lat`) shows a plan card; after Apply the board has `slow-cpu` and 2 overrides;
+  - Read-only refuses a change;
+  - a bad path returns the diagnostic;
+  - Auto applies at once (3 overrides).
+- `GOWORK=off go test -tags sqlite_fts5 ./pkg/host -run 'TestTap$'` → `ok … 0.702s`.
+- Help examples checked against the server: the board from the page builds with `board check`; the handler installs and its rows read back; `q` and `describe` as written.
+
+### What didn't work
+- The first help page invented a board API that does not exist (`.params({…})` with a `.view(fn)` taking params, `param.select('latest')`). `board check` caught it: `TypeError: param.select(name, options): a list, tap.runs()…`. I rewrote the example from the real grammar (as in the catalog) and checked it again.
+- The handler example in the help page did not install as a program. The verb wrapped the code in `return ( … )`. It now runs code that calls `.install()` as a program.
+- The first agent test sent its second message while the first was still running (`waitForFunction` timeout). It now waits for `ag.running` to clear.
+- `go test ./cmd/...` failed with `no space left on device`: the machine's disk is full (50 MB free; `/tmp` and `/var/tmp` hold about 96 GB from other work). The `cmd/slop/cmds` tests were not run. The host test ran before the disk filled.
+
+### What I learned
+- Checking documentation examples by running them is cheap and found two wrong examples in one page.
+
+### What was tricky to build
+- Ask mode inside one tool call: the code runs to completion and collects its changes. The tool result waits for the person's Apply or Discard and then reports what happened, so the model learns in the same round whether its plan was applied.
+
+### What warrants a second pair of eyes
+- `run_js` runs model-written code in the page with the person's session. It can do anything the page can (`claude.use('db')` writes within the store's rules). The mode governs `ws`, not the page. This is the same trust as the Source drawer, but driven by a model.
+
+### What should be done in the future
+- Persona testing on a real model (the user's next request): see Step 8.
+
+### Code review instructions
+- `apps/tap/js/agent.js` (`mutate`, `addOp`, `runJs`, `approve`), `pkg/host/tap_test.go`, `pkg/doc/applications/04-tap.md`.
+- Validate: `PW_DIR=… node scripts/07-agent.mjs` against `03-serve.sh`.
+
+### Technical details
+- A tool result is `result:` / `log:` / `plan: {status, ops}` in YAML, truncated at 24,000 characters.

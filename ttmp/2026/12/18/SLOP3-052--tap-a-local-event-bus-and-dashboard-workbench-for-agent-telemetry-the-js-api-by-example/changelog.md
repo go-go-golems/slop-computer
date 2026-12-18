@@ -11,3 +11,11 @@ Designed Tap's JS API as 19 examples (explanation, code, SVG wireframe) in examp
 ## 2026-12-18
 
 First review: new Function for handlers kept; percentiles compile to SQL window functions (nearest rank, verified against brute force); the builder agent has one run_js tool; the OG uses the person's slop login locally (CLI token, and as bearer on the NDJSON route). Examples 1, 4, 15, 16 and the design doc updated; artifact updated to version 1797620212-e0de.
+
+## 2026-12-18
+
+Implemented Tap (PR #72): actor, query DSL, UI DSL with IR, 17 example boards and 6 handlers with feed verbs, the page, the run_js agent, slop help tap, host test; screenshots of every board and the agent
+
+### Related Files
+
+- /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/js/agent.js — the builder agent
