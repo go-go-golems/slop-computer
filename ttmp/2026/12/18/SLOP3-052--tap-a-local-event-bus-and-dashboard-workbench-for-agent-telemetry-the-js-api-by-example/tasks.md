@@ -16,4 +16,4 @@
 - [x] Live widgets in the chat (ws.show), screenshots with a layout check (ws.screenshot), tiles, exports (PNG, SVG, working HTML, CSV, JSON, chat as Markdown/HTML), images in the chat <!-- t:luii -->
 - [ ] Redeploy the improved Tap (v3+) to slop.f after the persona rounds settle <!-- t:e2rb -->
 - [ ] Persona round for the OG's CLI surface (push, batch, api search) with SLOP3-026's boxed agent <!-- t:hh2l -->
-- [ ] Project report in the go-go-parc vault (deep dive, textbook style) <!-- t:hoin -->
+- [x] Project report in the go-go-parc vault (deep dive, textbook style) <!-- t:hoin -->

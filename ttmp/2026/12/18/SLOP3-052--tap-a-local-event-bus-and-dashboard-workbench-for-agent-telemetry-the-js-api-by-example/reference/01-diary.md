@@ -852,3 +852,29 @@ The script drives `run_js` in the real page with the model marked text-only (`Ta
 - `js/agent.js`: `ws.screenshot`, `paramInfo`, `screenOf`, the board handle's `param`/`params`/`rows`/`open`, `ws.retune`, `installSpec`'s diff note, `ws.sql`, `ws.rows`, `refHint`, the run_js env's `register`.
 - `verbs/lib/dsl.js` (`fn`, `fmap`, `unitmap`, the empty path), `verbs/lib/core.js` (`x.max…`, `latest`, the row proxy), `js/render.js` (cell tones), `js/app.js` (`setParamNow`).
 - `scripts/10-round2.mjs`; `node --test test/core.test.js test/dsl.test.js`.
+
+## Step 14: batch reads NDJSON on stdin, as it comes
+
+PR #73 (SLOP3-053, a `stdin` field type for app verbs) was merged, so I merged origin/main into this branch and moved Tap's `batch` verb onto it. The OG can now pipe a producer straight into Tap: `tail -f trace.ndjson | slop tap <store> batch` stores events every 250 ms or every 1,000 events while the pipe stays open. Before, a file or a pipe had to go through `curl` to the store's HTTP route.
+
+### Prompt Context
+**User prompt (verbatim):** "I merged #73 btw."
+**Assistant interpretation:** The pending step "switch batch to stdin once #73 merges" can be done now.
+**Inferred user intent:** The OG's command line should take its events the natural way, from a pipe.
+**Commit (code):** f773157f "SLOP3-052: batch reads NDJSON on stdin as it comes (SLOP3-053's stdin field, streamed)" (after the merge 1df10738)
+
+### What I did
+- The field is `json: { type: "stdin", format: "ndjson", stream: true, required: true }`, so the flag stays `--json` and inline callers keep working. The verb iterates `json_.batches({ max: 1000, ms: 250 })`, flattens lines that are arrays, skips empty chunks, applies `--run`, and sends at most 5,000 events per actor call.
+- A bad line rejects the stream. The verb appends "(N events stored before it)" to the error's message and rethrows the same error, so its `invalid_argument` code is kept.
+- `slop help tap` shows the three forms: a redirect, `tail -f … |`, and `--json` inline.
+- `scripts/11-batch-stdin.sh`, 6/6: a file of 2,500 events in 3 chunks; an inline array with `--run`; a slow pipe (one event every 0.7 s), where 3 of 4 events were stored 1.6 s in, before the pipe closed; a bad line on line 3 (exit 1, the 2 events before it stored); a line `[]`; an empty pipe.
+
+### What didn't work
+- My script expected `< /dev/null` to fail, as SLOP3-053's docs say a required field does ("… and stdin was empty"). A streamed field becomes a live stream as soon as stdin is a pipe (`stdin.go`: `if f.Stream && in != nil && in.R != nil && !in.Terminal`), so emptiness is only known at the end, and `required` refuses only a terminal. For `batch`, answering `n: 0` is honest, and the script now expects that.
+
+### What warrants a second pair of eyes
+- Any CLI that runs `batch` must know stdin fields. The persona checker for alert-threshold pushes test faults with `batch --json`, so a persona round on this version must use a CLI built after the merge (`slop-v5` in my scratch). Round 3 runs on v4 with the old binary and is unaffected.
+
+### Code review instructions
+- `apps/tap/verbs/index.js` (`batch`), `pkg/doc/applications/04-tap.md` (Push events).
+- `SLOP_BIN=<a CLI with stdin fields> TAP_TEST=… scripts/11-batch-stdin.sh` against the local test server.
