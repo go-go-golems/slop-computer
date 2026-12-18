@@ -58,6 +58,7 @@ any page code.
 | the capability pages you use | all | `capability-user`, `capability-agent`, `capability-sample`, `capability-room`, … |
 | `access-control`, `llm-access` | "Invitations", "Guests", the llm table | who gets in and who pays |
 | `pinboard`, `grove`, `chat` | skim | finished apps with their setup, tests and help pages |
+| `app-help-pages` | before step 9 | the help pages an app ships itself (`slop.docs`), for the agents that use it |
 
 The chat app's builder line-counted `building-apps` and moved on, then
 reported that nothing documents browser tests; that page's **Testing**
@@ -298,21 +299,34 @@ the ones an app's test needs; `pkg/host/chat_test.go` uses each of them.
   server-configuration`): opening a view then answers `429`. Raise it in
   the `--config` file of the test server.
 
-## 9. Write the app's help page
+## 9. Write the app's help pages
 
-An app that ships with slop gets a help page in
-`pkg/doc/applications/NN-<app>.md` with `SectionType: Application` and the
-app's name as its slug (`slop help chat`), plus a short
-`apps/<app>/README.md` that points to it. `TestEveryPageLoads`
-(`pkg/doc/doc_test.go`) checks that it parses.
+Two kinds of page, for two readers:
 
-Cover: setting it up (the step 7 commands), who pays, how access and
-invites behave, what each participant can and cannot do (including what a
-hostile one can still do), the data layout, and the tests.
+- **The app's own pages**, for the people and agents who use it: markdown
+  files in the app's tree (`apps/<app>/docs/*.md`) listed under
+  `slop.docs` in `app.json`. They travel with the app's verbs, at the same
+  snapshot, and are read with `slop <alias> <store> help`, searched with
+  `help --search`, and named in the `--help` of the verbs their `Commands`
+  front matter lists. Any app can ship them, also one that does not ship
+  with slop. Cover what an agent driving the app from the command line
+  needs: an overview that maps tasks to verbs and levels, the data, whole
+  command lines with real output, and the errors.
+- **slop's page about the app**, for an app that ships with slop: a page
+  in `pkg/doc/applications/NN-<app>.md` with `SectionType: Application` and
+  the app's name as its slug (`slop help chat`), plus a short
+  `apps/<app>/README.md` that points to it. Cover setting it up (the step 7
+  commands), who pays, how access and invites behave, what each
+  participant can and cannot do (including what a hostile one can still
+  do), the data layout, and the tests. `TestEveryPageLoads`
+  (`pkg/doc/doc_test.go`) checks that it parses.
 
-- **Check:** `go run ./cmd/slop help <app>` prints it;
+- **Check:** `slop push` succeeds (it refuses app pages that do not load);
+  `slop <alias> <store> help` lists the pages with no `help:` lines on
+  stderr; `go run ./cmd/slop help <app>` prints slop's page;
   `GOWORK=off go test -tags sqlite_fts5 ./pkg/doc/` passes.
-- **Answered by:** the existing pages `pinboard`, `grove`, `chat`.
+- **Answered by:** `app-help-pages`; `apps/pinboard/docs/` (the app's
+  pages) and the existing pages `pinboard`, `grove`, `chat`.
 
 ## 10. Deploy
 

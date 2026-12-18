@@ -177,7 +177,10 @@ step.
 ## The verbs: slop pb
 
 `slop pb <board> …` works on a fresh machine: the CLI asks the server which
-app the board runs and learns the alias (see `slop help using-app-verbs`). In the commands below `<board>` is an id or,
+app the board runs and learns the alias (see `slop help using-app-verbs`).
+Pinboard also ships help pages with its verbs (`apps/pinboard/docs/`):
+`slop pb <board> help` lists them (`overview`, `collections`, `recipes`),
+`slop pb <board> help --search <words>` searches them and the verbs. In the commands below `<board>` is an id or,
 with `pb`, a title. Positional arguments are shown in angle brackets.
 
 | Verb | Arguments | Level |

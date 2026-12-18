@@ -267,6 +267,20 @@ Adds to a counter (made at 0 if new). The name is positional:
 slop ty <tally> counter add coffee --by 2`;
 ```
 
+A `doc` block (or `long`) explains one verb. For what is about several
+verbs or none (the app's data, workflows, recipes, errors), ship **help
+pages**: markdown files listed under `slop.docs` in `app.json`, shown by
+`slop ty <tally> help`, `help <slug>` and `help --search <words>`, and named
+in the `--help` of the verbs their `Commands` list:
+
+```json
+"slop": { "verbs": { "alias": "ty", "include": ["verbs/*.js"] }, "docs": ["docs/*.md"] }
+```
+
+The page format, the checks at push and how to write pages agents can
+use: `slop help app-help-pages`. No verb may be named `help` at the top:
+that word shows the pages.
+
 ### Reading stdin
 
 A verb may read what the person pipes in, through **one** field of type
@@ -546,6 +560,7 @@ each push.
 ## See Also
 
 - `slop help using-app-verbs` — running any app's verbs: discovery, aliases, the cache
+- `slop help app-help-pages` — help pages shipped with the app (`slop.docs`)
 - `slop help actors` — the actions verbs call
 - `slop help app-manifest` — every `app.json` field
 - `slop help pinboard` — a complete app with verbs (`slop pb <board> …`)
