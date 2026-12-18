@@ -623,7 +623,8 @@ Recipes:
       return receiptOf(spec, r, st.extra.handlers.find((x) => x.name === spec.name), wait);
     }, detail);
   }
-  // synthesis of rounds 1-3: in 9 of 9 alert runs the agent read dryRun.emitted as alerts in the log.
+  // synthesis of rounds 1-3: all 9 alert runs confused a dry run, a rebuild and the log; several read
+  // dryRun.emitted as alerts in the log.
   // The receipt names what was simulated, what a replay does, and the state afterwards
   function receiptOf(spec, r, hh, waited) {
     const dr = r.dryRun || {}, v = spec.version || 1;
