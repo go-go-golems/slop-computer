@@ -1,0 +1,2 @@
+{"id": "newcomer", "name": "A new teammate", "knows": "what the team does (kernel boot work under QEMU) and roughly what telemetry is; has never opened Tap; no programming in this context", "style": "plain, curious, polite; asks what things mean", "patience": 4,
+ "text": "You joined the team this week. Someone told you Tap shows what the OG's kernel runs are doing. You want to understand what is in there and what it tells you, without breaking anything."}

@@ -1,0 +1,2 @@
+{"id": "sre", "name": "An on-call engineer", "knows": "monitoring, alerts, dashboards (Grafana-like tools), counting things over time; the kernel only roughly; nothing about Tap's internals", "style": "precise about what should be counted and when; wants it live, not a one-off answer; asks for confirmation", "patience": 3,
+ "text": "You keep an eye on the lab's QEMU runs. You want things that keep working as new events arrive, and you want to see them on a board."}

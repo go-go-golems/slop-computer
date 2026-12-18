@@ -535,3 +535,62 @@ The user asked to deploy Tap to their local slop-computer (apps.slop.f.scapegoat
 
 ### What should be done in the future
 - Once there is space: deploy, write the scenarios and checkers, run the pilot.
+
+## Step 9: The persona harness, the checkers proved, the pilot, and round 1's fixes
+
+I built the harness the method calls for and proved each checker against my own solution. Then I ran a pilot of six conversations with deepseek and turned what the transcripts showed into round 1's version of Tap (v2). The agent reached the goal in all six pilot runs (checks 40/41), but the judge's medians were efficiency 2 and api 2. It got there by probing (`Object.keys(ws)`, `String(ws.install)`, `document.body.innerText`) and by working around four real bugs.
+
+Along the way the user asked to free disk space. Deleting the duplicates and installers in `~/Downloads` and the `/tmp/ctk-*` and `/tmp/gate-analysis.*` directories took free space from 50 MB to 74 GB. The user also asked to use Codex `gpt-6.3-astra` at medium effort as the judge instead of deepseek.
+
+### Prompt Context
+**User prompts (verbatim):** "ok explain the persona workflow to me though, what steps, how, how does the improvement loop work." · "use astra 6.3 medium in codex as a judge instead of deepseek." · "also, which files ended up telling you how to do the persona workflow?" (and, before them, "delete duplicates", "delete installers, what's Nintendo DS ?", "delete ctk + gate-analysis stuff. What's ncdu-1000-home contains?")
+**Assistant interpretation:** Run the persona loop on Tap's built-in agent with deepseek under test and Codex as the judge. Explain the loop, and name the sources.
+**Inferred user intent:** Measured improvement of the agent's prompt, docs and API, with an independent judge.
+**Commit (code):** 9337f4f3 "SLOP3-052: persona round 1 fixes (v2): what the pilot's agent fought" (on `task/slop3-052-tap`; Tap is also deployed to slop.f as v1 at https://apps.slop.f.scapegoat.dev/tap)
+
+### What I did
+- Deployed v1 to slop.f:
+  - `store new tap`, `push`, and a mount with an API policy. slop.f's Dec 15 server needs `routes` as well as `prefix`.
+  - `demo seed`, `examples install --all` (6 handlers live), `policy set tap sample @admin on`.
+- The persona server: a local `slop serve --local` on 18391 with `llm: pi` and `lunaroute/deepseek-4.1-flash:medium`, the same model as slop.f. Its pi agent dir holds only the lunaroute entries of `auth.json`, `models-store.json` and `models.json`.
+- `scripts/persona/`:
+  - `run.mjs`: a fresh store per run, the real page in Chromium, the persona loop, plan decisions, the checker, the debrief and the judge.
+  - `lib.mjs`, `judge.mjs` (Codex), `batch.sh`, `summarize.mjs`, `README.md`.
+  - 4 persona cards and 6 scenarios with checkers and reference solutions. `memory-trend` is held out.
+- `js/agent.js` keeps a trace as data (`ag.trace`: user, tool, agent), which the harness reads.
+- Proved every checker with `--reference` (my solution through the same `run_js`): all structural checks pass, and only the checks on the answer text fail, since a reference gives none. Re-proved against v2.
+- The pilot: one run per scenario, read in full for oops-handler and alert-threshold. Summary: `scripts/persona/results/pilot-summary.md`.
+
+### What the pilot showed (verified in the transcripts)
+| Finding | Evidence | Fix in v2 (kind) |
+| --- | --- | --- |
+| `x.countDistinct(e => e.data.comm)` counted 0 | oops-handler tool 9 → `comms: 0` | lambdas work; a function where a value belongs throws with where lambdas go (api) |
+| `x.when(cond, a)` defaulted its else to 1 | boot-compare: conditional sums off by the row count | else is NULL; the catalog's WHERE use now passes `true` (api) |
+| `.filter(…).count()` counted before the filter | alert-threshold: `countRows: []`; stats showed 5 and 7 for 7 and 1 | count after filter says what to do; `.having(r => …)` in SQL; count of a grouped query counts groups (api) |
+| `ws.rows` silently stopped at 2,000 rows | alert-threshold: "before 50, after 79" from 2,000 of 3,610 faults | a note in the tool result (api) |
+| an un-awaited `ws.install` failed invisibly | an uncaught page error: `slow-alert v1 is installed with other code…` | changes finish before the tool returns; errors reported (api) |
+| the agent probed `ws` and read the DOM to verify | alert-threshold tools 2–5, 15, 24, 28–30 | `b.show()`, `ws.describe(name)`, `ws.handler(name)`, `install({ wait })`, and a `ws` reference in the prompt (api, prompt) |
+| the person discarded the same opaque plan five times | oops-handler: plan items said only "create board oops-per-process" | plan cards list each change's content; Discard takes a reason, returned in `plan.reason` (page) |
+| the agent said a discarded plan was "waiting for approval" | oops-handler turn 1 reply | the Ask protocol in the prompt (prompt) |
+| `ws.create(dash(…))` → `Unexpected identifier 'Object'` | oops-handler tool 11 | takes a string or a function; a clear error otherwise (api) |
+
+### What worked
+- All six pilot runs ended with the person satisfied or out of turns, with no harness failure. Checks 40/41: the one failure was oops-handler building a query board with no handler.
+- Codex as judge: `codex exec --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules -m gpt-6.3-astra -c model_reasoning_effort="medium" -s read-only -C <empty dir> --output-schema schema.json -o verdict.json -`. Schema-forced JSON parsed every time. A trivial call costs about 7,000 tokens of Codex's own prompt.
+- New core test "persona round 1": having plus count against brute force, `countDistinct` with a lambda, `when` without else; 15/15 pass.
+
+### What didn't work
+- `summarize.mjs` first imported `lib.mjs`, which requires the persona server's environment. It now finds its own directory.
+- In zsh, `F="--server https://…"; slop $F store new tap` passed one word, so the CLI read `store`/`ls` as unknown commands. I used `SLOP_SERVER` instead.
+
+### What I learned
+- The pilot's goal scores were high while efficiency and api were low. Only reading the transcripts shows why: the agent succeeds by brute force. A dashboard of scores alone would have called the pilot fine.
+- Most of what the agent fought were API gaps and two real bugs, not prompt wording. That is the fix order the method prescribes.
+
+### What warrants a second pair of eyes
+- `x.when` without an else is now NULL. A board that relied on the old default (else 1, as "true" in a WHERE) silently matches nothing. The catalog's one use was updated, and saved boards outside the catalog are not checked.
+- The judge sees the checker's facts, the transcript and the debrief. The debrief is the agent judging itself; the judge is told to trust the checker over the assistant.
+
+### Code review instructions
+- `apps/tap/verbs/lib/core.js` (`lit`, `x.countDistinct`, `x.when`, `having`, the subquery path at the top of `compile`), `apps/tap/js/agent.js` (`mutate`, `screenOf`, `ws.rows`, `ws.describe`, `ws.install`, `approve`, `PROMPT`).
+- Harness: `scripts/persona/README.md`, then `run.mjs`, `checks/*.mjs`.

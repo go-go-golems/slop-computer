@@ -1,0 +1,20 @@
+{
+  "persona": "operator", "mode": "auto", "maxTurns": 5, "start": "#/b/alerts", "examples": ["alerts"],
+  "opening": "The slow-fault alert fires too often. Make it fire only when 6 or more faults in one second take over 800 µs.",
+  "goal": "the existing slow-fault alert (handler slow-alert) retuned to 6 faults over 800 µs within one second, live, with a before/after count",
+  "later": ["How many alerts did it raise on the data we have, before and after the change?"],
+  "checklist": [
+    "finds the existing alert handler (slow-alert) and its settings (500 µs, 4 per second) before changing it",
+    "changes slow-alert itself (not a second alert handler next to it), with the new numbers as constants",
+    "handles the version rule: a new version (rebuilt) or keep, and says which and what it means for past alerts",
+    "the handler is live afterwards, and a burst of 6 faults over 800 µs raises an alert while 4 over 600 µs does not",
+    "gives before/after counts that match the data"
+  ],
+  "facts": [
+    "slow-alert: on mm.fault, key run + second, const { threshold_us: 500, burst: 4 }, emits alert.slow_faults when the count of faults over threshold_us in one second reaches burst.",
+    "Before/after on the seeded data: computed by the checker (seconds with at least burst faults over threshold_us)."
+  ],
+  "reference": [
+    "const h = ws.handlers().find(h => h.name === 'slow-alert')\nconst src = ws.example('alerts').handlers[0].replace('threshold_us: 500, burst: 4', 'threshold_us: 800, burst: 6').replace(\".const(\", \".version(2).const(\")\nawait ws.install(src)\nreturn ws.handlers().find(h => h.name === 'slow-alert')"
+  ]
+}
