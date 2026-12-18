@@ -15,5 +15,8 @@
     "sample": {},
     "agent": {}
   },
-  "slop": { "verbs": { "alias": "pb", "include": ["verbs/*.js"], "title": "board/meta" } }
+  "slop": {
+    "verbs": { "alias": "pb", "include": ["verbs/*.js"], "title": "board/meta" },
+    "docs": ["docs/*.md"]
+  }
 }
