@@ -131,6 +131,7 @@ input, select, textarea { font: inherit; color: inherit; }
 .tbl th { position: sticky; top: 0; background: var(--tint); text-align: left; font: 600 10px var(--sans); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 4px 10px; border-bottom: 1px solid var(--line); }
 .tbl td { padding: 3px 10px; border-bottom: 1px solid var(--line-2); vertical-align: top; }
 .tbl .num { text-align: right; font-family: var(--mono); }
+.tbl td.cell-bad { color: var(--bad-ink); font-weight: 600; } .tbl td.cell-warn { color: var(--warn-ink); font-weight: 600; } .tbl td.cell-hot { color: var(--accent-ink); font-weight: 600; } .tbl td.cell-good { color: var(--good-ink); } .tbl td.cell-dim { color: var(--muted); }
 .tbl tr.tone-bad td:first-child { box-shadow: inset 3px 0 0 var(--bad); } .tbl tr.tone-bad td { color: var(--bad-ink); }
 .tbl tr.tone-warn td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
 .tbl tr.hl td { background: color-mix(in srgb, var(--accent) 5%, var(--paper)); } .hl-mark { color: var(--accent); font-size: 9px; vertical-align: 1px; }

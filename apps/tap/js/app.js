@@ -272,6 +272,16 @@
     clearTimeout(paramTimer);
     paramTimer = setTimeout(() => applyParam(name), 120);
   }
+  // the agent's change: applied now (no debounce), awaited, and the bar shows it. v undefined resets to the default
+  async function setParamNow(name, v) {
+    const vals = paramsFor(st.cur);
+    if (v === undefined) delete vals[name]; else vals[name] = v;
+    localStorage.setItem('tap.params', JSON.stringify(st.params));
+    clearTimeout(paramTimer);
+    await applyParam(name);
+    const old = document.querySelector('#main .params');
+    if (old && st.ir) { const nb = paramsBar(st.ir); if (nb) old.replaceWith(nb); }
+  }
   async function applyParam(name) {
     if (!st.board) return;
     const old = st.ir;
@@ -653,6 +663,6 @@
     setInterval(() => { liveText(); if (!st.ticks.length) refreshState(false); }, 15000);
   }
 
-  window.TapApp = { st, call, env, evaluate, openBoard, drawer, panes, refreshState, installExamples, setOverrides, runIds, build, fetchQueries, boardDocs, setParam, paramsFor, flash, side, tickHooks };
+  window.TapApp = { st, call, env, evaluate, openBoard, drawer, panes, refreshState, installExamples, setOverrides, runIds, build, fetchQueries, boardDocs, setParam, setParamNow, paramsFor, flash, side, tickHooks };
   start();
 })();

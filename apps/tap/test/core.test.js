@@ -204,3 +204,12 @@ test('percentiles rank only values that are there (review of PR #72)', () => {
   const rows = run(d, C.events('m').bucket('1s').agg({ p95: (e) => e.data.lat.p(95) }));
   assert.deepStrictEqual(rows.map((r) => [r.t, r.p95]), [[1000, 40], [5000, null]]);
 });
+
+test('persona round 2: x.max(fn), latest after agg, .and on a row', () => {
+  const d = db();
+  const [r] = run(d, C.events('mm.fault').agg({ last: C.x.max((e) => e.ts), lo: C.x.min((e) => e.data.lat_us), p95: C.x.p(95, (e) => e.data.lat_us), n: C.x.count() }));
+  const [t] = run(d, C.events('mm.fault').agg({ last: (e) => e.ts.max(), lo: (e) => e.data.lat_us.min(), p95: (e) => e.data.lat_us.p(95) }));
+  assert.deepStrictEqual({ last: r.last, lo: r.lo, p95: r.p95 }, { ...t });
+  assert.throws(() => C.events('kernel.oops').groupBy((e) => ({ comm: e.data.comm })).agg({ n: C.x.count() }).order('n', 'desc').latest(2), /\.order\('n', 'desc'\)\.limit\(2\)/);
+  assert.throws(() => C.events('mm.fault').where((e) => e.and(e.data.cpu.eq(1))), /a row has no \.and: combine conditions on them/);
+});

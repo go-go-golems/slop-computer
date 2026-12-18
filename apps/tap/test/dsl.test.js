@@ -131,3 +131,19 @@ test('grammar lists components, methods and fragments', () => {
   assert.ok(g.components['chart.line'].methods.some((m) => /^rule:/.test(m)));
   assert.ok(g.fragments.thresholds.methods.some((m) => /^warn/.test(m)));
 });
+
+test('persona round 2: a table tones and formats columns; tone errors show the forms', () => {
+  const s = D.create({ warn() {} });
+  const q = s.tap.events('boot.stage').groupBy((e) => ({ stage: e.data.stage })).agg({ d17: (e) => e.data.dur_ms.sum() });
+  const t = s.ui.table(q).tone({ d17: (v) => (v > 0 ? 'hot' : 'ok') }).format({ d17: (v) => '+' + v }).unit({ d17: 'ms' }).tone('stage', () => 'dim').id('t');
+  const ir = s.dash('x').view(t).register().build({});
+  const n = ir.nodes.t;
+  assert.strictEqual(typeof n.fns['tone:d17'], 'function');
+  assert.strictEqual(typeof n.fns['tone:stage'], 'function');
+  assert.strictEqual(typeof n.fns['format:d17'], 'function');
+  assert.strictEqual(n.attrs['unit:d17'], 'ms');
+  assert.ok(!Object.keys(n.fns).some((k) => /object Object/.test(k)));
+  assert.throws(() => s.ui.table(q).tone(15), /a column's cells, \.tone\('d17'/);
+  assert.throws(() => s.ui.stat(q).tone(15, { crit: 40 }), /\.warn\(250\)\.crit\(500\)/);
+  assert.throws(() => s.ui.table(q).format('d17'), /a column, then a function/);
+});

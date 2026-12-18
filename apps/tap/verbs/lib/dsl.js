@@ -29,7 +29,7 @@
   const Q_KINDS = { stat: 1, table: 1, tail: 1, 'chart.line': 1, 'chart.bar': 1, 'chart.area': 1, timeline: 1, spark: 1, each: 1, json: 1, heat: 1 };
   const KINDS = {
     stat: { label: ['label', 'The caption under the number.'], value: ['fn', 'Pick the value from the rows: (rows, c) => … (▶). Default: the first column of the first row.'], sub: ['fn', 'A line under the value: string, or (v, c) => … (▶).'], format: ['fn', 'Format the value: v => … (▶).'], tone: ['fn', "ok | warn | bad | hot | dim, or (v, c) => one of them (▶)."], unit: ['unit', 'Format in this unit: µs, ns, ms, s, B, KiB, MiB, %.'], spark: ['spark', 'A sparkline under the value: the column of a bucketed query.'] },
-    table: { columns: ['columns', 'Show these columns, in order.'], format: ['fmap', "Format a column: .format('lat', v => …) (▶)."], sort: ['sort', "Sort by a column: .sort('lat', 'desc')."], highlight: ['fn', 'Mark rows: (r, c) => true | "note" (▶).'], tone: ['fn', 'Tone a row: (r, c) => ok | warn | bad (▶).'], limit: ['limit', 'Show at most this many rows.'], unit: ['unitmap', "A column's unit: .unit('lat', 'µs')."] },
+    table: { columns: ['columns', 'Show these columns, in order.'], format: ['fmap', "Format a column: .format('lat', v => …) or .format({ lat: v => …, d17: v => … }) (▶)."], sort: ['sort', "Sort by a column: .sort('lat', 'desc')."], highlight: ['fn', 'Mark rows: (r, c) => true | "note" (▶).'], tone: ['fn', "Tone a row, (r, c) => ok | warn | bad | hot | dim, or a column's cells, .tone('d17', v => …) or .tone({ d17: v => … }) (▶)."], limit: ['limit', 'Show at most this many rows.'], unit: ['unitmap', "A column's unit: .unit('lat', 'µs')."] },
     tail: { limit: ['limit', 'Keep this many events.'], fields: ['columns', 'Show these data fields inline.'], format: ['fn', 'One line per event: (e, c) => … (▶).'], tone: ['fn', 'Tone an event line: (e, c) => … (▶).'] },
     'chart.line': null, 'chart.bar': null, 'chart.area': null,
     timeline: { lane: ['lane', 'The column that names the lane.'], start: ['start', 'The start column.'], end: ['end', 'The end column.'], clock: ['clock', 'The unit of start and end: ms (default), ns, us, s.'], label: ['fn', 'Text on a span: (s, c) => … (▶).'], tone: ['fn', 'Tone a span: (s, c) => … (▶).'] },
@@ -148,10 +148,30 @@
         case 'spark': n.attrs.spark = a0; break;
         case 'hide': n.fns.hide = a0; break;
         case 'band': n.fns.band = a0; break;
-        case 'fn': if (typeof a0 !== 'function' && !(typeof a0 === 'string' && (name === 'tone' || name === 'sub'))) throw new TypeError('.' + name + '(fn): pass a function (▶ runtime)' + (name === 'tone' ? ", or a tone: 'ok', 'warn', 'bad', 'hot', 'dim'" : '')); n.fns[name] = a0; break;
+        case 'fn':
+          // a table tones a row, (r, c) => …, or a column's cells: .tone('d17', v => …), .tone({ d17: v => …, d18: v => … })
+          if (name === 'tone' && n.kind === 'table' && ((typeof a0 === 'string' && typeof args[1] === 'function') || (a0 && typeof a0 === 'object' && !Array.isArray(a0) && !isNode(a0)))) {
+            const m = typeof a0 === 'string' ? { [a0]: args[1] } : a0;
+            Object.keys(m).forEach((k) => { if (typeof m[k] !== 'function') throw new TypeError(".tone({ " + k + ": v => … }): each column's tone is a function of its value (▶ runtime)"); n.fns['tone:' + k] = m[k]; });
+            break;
+          }
+          if (typeof a0 !== 'function' && !(typeof a0 === 'string' && (name === 'tone' || name === 'sub'))) {
+            if (name === 'tone') throw new TypeError(n.kind === 'table'
+              ? ".tone on a table: a row, .tone((r, c) => r.d17 > 0 ? 'hot' : 'ok'), or a column's cells, .tone('d17', v => v > 0 ? 'hot' : 'ok') or .tone({ d17: v => …, d18: v => … }) (▶ runtime)"
+              : ".tone(v => v < 40 ? 'bad' : 'ok') (▶ runtime), or a tone: 'ok', 'warn', 'bad', 'hot', 'dim'. Thresholds: .warn(250).crit(500) (amber and red at or above)");
+            throw new TypeError('.' + name + '(fn): pass a function (▶ runtime)' + (name === 'sub' ? ', or a string' : ''));
+          }
+          n.fns[name] = a0; break;
         case 'fn:key': n.fns.key = a0; break;
-        case 'fmap': if (typeof a0 === 'function') n.fns.format = a0; else { n.fns['format:' + a0] = args[1]; } break;
-        case 'unitmap': if (args.length > 1) n.attrs['unit:' + a0] = args[1]; else n.attrs.unit = a0; break;
+        // .format(fn) | .format('lat', fn) | .format({ lat: fn, d17: fn }); r2: an object was stored under "format:[object Object]"
+        case 'fmap':
+          if (typeof a0 === 'function') n.fns.format = a0;
+          else if (a0 && typeof a0 === 'object') Object.keys(a0).forEach((k) => { if (typeof a0[k] !== 'function') throw new TypeError(".format({ " + k + ": v => … }): each column's format is a function (▶ runtime)"); n.fns['format:' + k] = a0[k]; });
+          else { if (typeof args[1] !== 'function') throw new TypeError(".format('" + a0 + "', v => …): a column, then a function of its value (▶ runtime)"); n.fns['format:' + a0] = args[1]; }
+          break;
+        case 'unitmap':
+          if (a0 && typeof a0 === 'object') Object.keys(a0).forEach((k) => { n.attrs['unit:' + k] = a0[k]; });
+          else if (args.length > 1) n.attrs['unit:' + a0] = args[1]; else n.attrs.unit = a0; break;
         case 'docs+': n.docs = st.docs.concat([a0]); break;
         case 'rules+': n.rules = (st.rules || []).concat([{ v: a0, opts: args[1] || {} }]); break;
         case 'marks+': if (!a0 || !a0._isQuery) throw new TypeError('.marks(query, { at, label }): the first argument is a query'); n.marks = (st.marks || []).concat([{ query: a0, opts: args[1] || {} }]); break;
@@ -631,6 +651,8 @@
             const a = Object.assign({}, st.attrs); a[path[0]] = op.value;
             return mk(Object.assign({}, st, { attrs: a, title: path[0] === 'title' ? op.value : st.title }));
           }
+          // r2: b.set('freemem', q) to replace a node
+          if (!path.length || path[0] === '') throw new TypeError("b.set('" + id + "', …) needs an attribute: b.set('" + id + ".title', 'Free memory'), b.set('" + id + ".query.bucket', '10s'). To replace the node: b.remove('" + id + "') then b.add(node, { after }), or b.source(text) for the whole board");
           const qhint = QSET.indexOf(path[0]) >= 0 && st.query ? " \"" + path[0] + "\" belongs to its query. Use '" + id + ".query." + path[0] + "'." : '';
           throw new TypeError(id + ' is a ' + st.kind + '; "' + path.join('.') + '" is not settable.' + qhint + ' Settable here: ' + SETTABLE.filter((k) => k === 'title' || (KINDS[st.kind] || {})[k] || ['span'].indexOf(k) >= 0).concat(['attrs.*']).concat(st.query ? QSET.map((k) => 'query.' + k) : []).join(', ') + '.');
         });

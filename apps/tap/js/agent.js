@@ -18,7 +18,7 @@
   const note = (m) => { if (run && run.notes.indexOf(m) < 0) run.notes.push(m); };
   function mutate(label, apply, detail) {
     if (ag.mode === 'read') throw new Error('read-only mode: ' + label + ' was not done. Ask the person to switch to Ask or Auto.');
-    if (ag.mode === 'ask' && run) { run.pending.push({ label, apply, plan: run.plan, detail: detail || [] }); return { planned: label, note: 'waits for the person: this tool call returns their decision in plan.status' }; }
+    if (ag.mode === 'ask' && run) { run.pending.push({ label, apply, plan: run.plan, detail: detail || [] }); return { planned: label, note: 'not done yet: the person applies or discards the plan after this code returns; the tool result says which (plan: applied | discarded). Check the change in your next call, not in this one.' }; }
     if (run) run.applied++;
     const p = Promise.resolve().then(apply).then((r) => { ag.applied.push(label); return r === undefined ? { applied: label } : r; });
     // a change the code did not await still finishes before the tool returns, and its error is reported
@@ -34,7 +34,7 @@
     await new Promise((r) => setTimeout(r, 350));
   }
   const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  function boardDoc(name) { const d = st.boards[name]; if (!d && run && run.pending.some((p) => p.label === 'create board ' + name)) throw new Error('board ' + name + ' is in the plan, waiting for the person: it exists once they apply it, and this tool call returns their decision (plan.status). Check it in your next call.'); if (!d) { const near = C.nearest(name, Object.keys(st.boards)); throw new Error('no board ' + JSON.stringify(name) + (near ? '. Did you mean "' + near + '"?' : '. Boards: ' + Object.keys(st.boards).join(', '))); } return d; }
+  function boardDoc(name) { const d = st.boards[name]; if (!d && run && run.pending.some((p) => p.label === 'create board ' + name)) throw new Error('board ' + name + ' is in this call\'s plan: it exists once the person applies it, after this code returns. The tool result says whether they did (plan: applied | discarded); look at the board in your next call.'); if (!d) { const near = C.nearest(name, Object.keys(st.boards)); throw new Error('no board ' + JSON.stringify(name) + (near ? '. Did you mean "' + near + '"?' : '. Boards: ' + Object.keys(st.boards).join(', '))); } return d; }
   // checking a board's source builds it; a handler(…).install() in it is not run here
   const noInstall = (spec) => ({ name: spec.name, notInstalled: 'board source is only checked here' });
   function check(name, source, overrides) {
@@ -52,13 +52,28 @@
     const d = boardDoc(name);
     const base = (run && run.virtual[name]) || virt[name] || d.overrides || [];
     const ops = base.concat([Object.assign({}, op, { by: 'agent', ts: Date.now() })]);
-    check(name, d.source, ops);   // diagnostics now, before anything is written
+    try { check(name, d.source, ops); }   // diagnostics now, before anything is written
+    catch (e) {
+      // r2: b.set('window', '1h') for a param
+      const m = /has no node "([^"]+)"/.exec(e.message), pid = m && String(op.at || op.id || '').split('/')[0];
+      if (m && paramInfo(name).some((p) => p.name === pid)) throw new Error(pid + ' is a param of ' + name + ', not a panel: await b.param(' + JSON.stringify(pid) + ').value(v) sets the person\'s view; b.param(' + JSON.stringify(pid) + ').value() reads it. Its saved default is in the source (b.source(text))');
+      throw e;
+    }
     if (run) run.virtual[name] = ops; else virt[name] = ops;
     const label = name + ': ' + op.op + ' ' + (op.at || op.id || (op.src || '').slice(0, 60)) + (op.value !== undefined ? ' = ' + JSON.stringify(op.value) : '') + (op.after ? ' after ' + op.after : op.before ? ' before ' + op.before : '');
     return mutate(label, async () => { await writeBoard(name, { overrides: ops }); delete virt[name]; return { op: op.op, board: name, overrides: ops.length, check: 'ws.board(' + JSON.stringify(name) + ').show()' }; }, detail);
   }
   // what the person sees on the open board: params, and every panel's value, rows, emptiness, error
+  // declared params: default, the person's choice, and the value queries use (latest → a run id)
+  function paramInfo(name) {
+    const d = boardDoc(name);
+    const ir = st.ir && st.ir.board === name ? st.ir : check(name, d.source, d.overrides).build({ overrides: d.overrides || [], runs: A.runIds(), params: A.paramsFor(name), openRun: st.head.run });
+    const view = A.paramsFor(name);
+    return (ir.params || []).map((p) => ({ name: p.name, kind: p.kind, default: p.default, view: p.name in view ? view[p.name] : undefined, value: ir.values[p.name] }));
+  }
   function screenOf(name) {
+    // r2: show() returned another board's panels when the board had not opened
+    if (!(st.ir && st.ir.board === name && st.cur === name)) throw new Error('board ' + name + ' did not open (the page shows ' + (st.cur ? 'board ' + st.cur : st.view) + ')' + (document.querySelector('.board-err') ? ': ' + document.querySelector('.board-err').textContent.trim().slice(0, 200) : '') + '. Its source may fail to build: ws.board(' + JSON.stringify(name) + ').ir() says why');
     const txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     const panels = [...document.querySelectorAll('#board .panel[data-node]')].map((el) => {
       const rows = el.querySelectorAll('tbody tr').length, items = el.querySelectorAll('.tail li').length;
@@ -79,7 +94,10 @@
       if (nt) o.note = nt;
       return o;
     });
-    return { board: name, open: true, params: st.ir ? st.ir.values : {}, boardError: txt(document.querySelector('.board-err')) || undefined, warnings: txt(document.querySelector('#warnings')) || undefined, panels };
+    const params = {};
+    // run params read "boot-19 (latest)": the run the queries use, and what the control says
+    paramInfo(name).forEach((p) => { const v = p.view !== undefined ? p.view : p.default; params[p.name] = p.value === null || p.value === undefined || String(v) === String(p.value) ? (p.value === undefined || p.value === null ? v : p.value) : p.value + ' (' + v + ')'; });
+    return { board: name, open: true, params, boardError: txt(document.querySelector('.board-err')) || undefined, warnings: txt(document.querySelector('#warnings')) || undefined, panels };
   }
   function describePlanBoard(src) {
     try { const b = check('new', src, []); const ir = b.build({ runs: A.runIds() }); return ['board ' + ir.board + ' "' + (ir.title || '') + '"'].concat(Object.values(ir.nodes).filter((n) => !/^(grid|row|stack|section|tabs)$/.test(n.kind)).map((n) => n.kind + (n.title ? ' "' + n.title + '"' : '') + (n.query ? ' ← ' + (ir.queries[n.query].src || '').slice(0, 110) : ''))); } catch (e) { return []; }
@@ -111,15 +129,39 @@
       },
       remove: (id) => addOp(name, { op: 'remove', id: String(id) }),
       move: (id, p) => addOp(name, Object.assign({ op: 'move', id: String(id) }, pos(p))),
-      param: (p) => ({ value: (v) => { if (st.cur !== name) A.openBoard(name); A.setParam(p, v); return { param: p, value: v, note: "the person's view only; not saved to the board" }; } }),
+      // r2: .value() with no argument set the param to null. Now: .value() reads, .value(v) sets, .reset() returns to the default
+      params: () => paramInfo(name),
+      param: (p) => {
+        const info = () => { const all = paramInfo(name), i = all.find((x) => x.name === p); if (!i) throw new Error('board ' + name + ' has no param ' + JSON.stringify(p) + '. Params: ' + (all.map((x) => x.name).join(', ') || 'none')); return i; };
+        const setTo = async (v) => {
+          info(); await openAndWait(name);
+          await A.setParamNow(p, v);
+          const i = info();
+          return { param: p, view: i.view === undefined ? '(default) ' + i.default : i.view, value: i.value, note: "the person's view only; the saved default is in the source" };
+        };
+        return {
+          value: function (v) {
+            if (arguments.length === 0) return info();
+            if (v === null || v === undefined) throw new Error('b.param(' + JSON.stringify(p) + ').value(' + v + '): .reset() returns to the default; a run param takes \'all\' for every run');
+            return setTo(v);
+          },
+          reset: () => setTo(undefined),
+        };
+      },
       overrides: () => boardDoc(name).overrides || [],
       // what the person sees (opens the board if it is not open)
       show: async () => { await openAndWait(name); return screenOf(name); },
       screenshot: async (id, o) => { await openAndWait(name); return ws.screenshot(id || name, o); },
       ir: () => check(name, boardDoc(name).source, boardDoc(name).overrides).build({ overrides: boardDoc(name).overrides || [], runs: A.runIds(), params: A.paramsFor(name) }).summary(),
       explain: (w) => check(name, boardDoc(name).source, boardDoc(name).overrides).build({ overrides: boardDoc(name).overrides || [], runs: A.runIds(), params: A.paramsFor(name) }).explain(typeof w === 'string' ? (st.extra.types[w] || /\./.test(w) ? { type: w } : { param: w }) : w),
-      rows: (id) => { if (st.cur !== name || !st.render) throw new Error('open the board first: ws.open(' + JSON.stringify(name) + ')'); return st.render.rowsOf(id); },
-      open: () => { location.hash = '#/b/' + name; return { opened: name }; },
+      // a panel's rows with the person's params (opens the board)
+      rows: async (id) => {
+        await openAndWait(name);
+        if (!st.ir.nodes[id]) throw new Error('board ' + name + ' has no panel ' + JSON.stringify(id) + '. Panels: ' + Object.keys(st.ir.nodes).filter((k) => !/^(grid|row|stack)-/.test(k)).join(', '));
+        return st.render.rowsOf(id);
+      },
+      open: async () => { await openAndWait(name); return { opened: name, current: st.cur === name }; },
+      _isWsBoard: true, name,
     };
     return self;
   }
@@ -147,12 +189,14 @@
       o = o || {};
       const h = st.extra.handlers.find((x) => x.name === name);
       if (!h) throw new Error('no handler ' + JSON.stringify(name) + '. Handlers: ' + st.extra.handlers.map((x) => x.name).join(', '));
-      const bad = Object.keys(o).filter((k) => ['const', 'init', 'retain', 'where', 'keep', 'wait'].indexOf(k) < 0);
-      if (bad.length) throw new Error('ws.retune(name, { const, init, retain, where, keep, wait }): ' + bad.join(', ') + ' cannot be retuned; reinstall the handler for other changes');
+      const bad = Object.keys(o).filter((k) => ['const', 'init', 'retain', 'where', 'doc', 'keep', 'wait'].indexOf(k) < 0);
+      if (bad.length) throw new Error('ws.retune(name, { const, init, retain, where, doc, keep, wait }): ' + bad.join(', ') + ' cannot be retuned; reinstall the handler for other changes');
       const spec = JSON.parse(JSON.stringify(h.spec || {}));
       spec.name = name; spec.version = o.keep ? (h.version || 1) : (h.version || 1) + 1;
       if (o.const) spec.const = Object.assign({}, spec.const || {}, o.const);
       ['init', 'retain', 'where'].forEach((k) => { if (o[k] !== undefined) spec[k] = o[k]; });
+      // r2: a retune left the doc saying "4 or more faults over 500 µs"
+      if (o.doc !== undefined) spec.doc = Object.assign({}, spec.doc || {}, typeof o.doc === 'string' ? { summary: o.doc } : o.doc);
       return installSpec(spec, { keep: !!o.keep, wait: o.wait !== false });
     },
     types: () => {
@@ -166,6 +210,8 @@
     sql: async (q, args) => {
       if (q && q._isQuery) { note('ws.sql(query) ran ws.rows(query): ws.sql takes SQL text'); return ws.rows(q, args && !Array.isArray(args) ? args : undefined); }
       if (typeof q !== 'string') throw new Error('ws.sql(text, args): a SELECT as a string; for a query built with tap.events(…), use ws.rows(query, params)');
+      // r2: `FROM (${q.toSQL({})})` gave "no such table: object Object"
+      if (/\[object Object\]/.test(q)) throw new Error('ws.sql: the text contains [object Object]: q.toSQL() returns { sql, args }, not text. Run the query: await ws.rows(q); count its rows: await ws.rows(q.count()). As SQL: const c = q.toSQL(params); await ws.sql(`SELECT count(*) AS n FROM (${c.sql})`, c.args)');
       return (await A.call('query', { sql: q, args: args || [] })).rows;
     },
     rows: async (q, params) => {
@@ -173,13 +219,17 @@
       if (!q || !q._isQuery) throw new Error('ws.rows(query, params): a query built with tap.events(…) or tap.derived(…); for runs, ws.runs(); for SQL text, ws.sql(text)');
       const P = Object.assign({}, st.ir ? st.ir.values : {}, params || {});
       let c;
+      // r2: ws.rows(q, { run }) returned every run's rows: params bind param.… values, they do not filter
+      const unread = Object.keys(params || {}).filter((k) => { try { return q.toSQL(P).params.indexOf(k) < 0; } catch (e) { return false; } });
+      if (unread.length) throw new Error('ws.rows(query, params): the query reads no param ' + unread.join(', ') + ' (params fill param.… values a query uses). ' + (unread.indexOf('run') >= 0 ? "For one run: query.run('boot-18')" : 'Filter in the query: .where(e => …), .run(id), .since(\'5m\')'));
       try { c = q.toSQL(P); } catch (e) { throw new Error(e.message + (/has no value/.test(e.message) ? '. Give it: ws.rows(query, { ' + (/param "(\w+)"/.exec(e.message) || [0, 'name'])[1] + ': … })' : '')); }
       const r = await A.call('query', { sql: c.sql, args: c.args });
       const sp = q.spec();
       if (r.rows.length === 2000 && !sp.limit && !sp.latest && !(sp.agg || sp.bucket || sp.groupBy || sp.count)) note('ws.rows: 2000 rows, the default limit: there may be more. Aggregate in SQL (.agg, .bucket, .having, .count) or pass .limit(n) (at most 10000)');
       return C.applyPost(sp, C.shapeRows(sp, r.rows), { params: P });
     },
-    runs: () => st.extra.runs.slice(0, 20).map((r) => ({ id: r.id, n: r.n, started: R.clock(r.started), open: r.open || undefined })),
+    // r2: started was a clock string; start is epoch ms, like ts (x.runStart(e.run) in a query)
+    runs: () => st.extra.runs.slice(0, 20).map((r) => ({ id: r.id, n: r.n, start: r.started, started: R.clock(r.started), open: r.open || undefined })),
     boards: () => Object.keys(st.boards).map((k) => ({ name: k, title: st.boards[k].title, group: st.boards[k].group, overrides: (st.boards[k].overrides || []).length || undefined })),
     board: (name) => boardHandle(name || st.cur),
     create: (source, o) => {
@@ -247,12 +297,25 @@
         tmp = new L.Live({ node: target, where: 'shot', params: o.params });
         host = h('div', { style: 'position:fixed;left:-20000px;top:0;width:' + (o.width || 760) + 'px' });
         document.body.append(host); el = L.frame(tmp, 'chat'); host.append(el); await tmp.ready; await frames(); what = 'preview of ' + tmp.title;
-      } else if (typeof target === 'string' && L.find(target)) { el = document.querySelector('[data-widget="' + target + '"]'); what = 'widget ' + target; }
+      } else if (target && target._isWsBoard) { return ws.screenshot(target.name, o); }   // r2: ws.screenshot(ws.board('x'))
+      else if (target && typeof target === 'object' && typeof target.widget === 'string') { return ws.screenshot(target.widget, o); }   // the result of ws.show
+      else if (typeof target === 'string' && /^[\w-]+\/[\w-]+$/.test(target) && st.boards[target.split('/')[0]]) { await openAndWait(target.split('/')[0]); return ws.screenshot(target.split('/')[1], o); }
+      else if (typeof target === 'string' && L.find(target)) {
+        el = document.querySelector('[data-widget="' + target + '"]');
+        if (!el) { A.drawer('agent'); await frames(); el = document.querySelector('[data-widget="' + target + '"]'); }   // the chat is drawn while the drawer is open
+        what = 'widget ' + target;
+      }
       else if (target === 'tiles') { location.hash = '#/tiles'; await new Promise((r) => setTimeout(r, 1500)); el = document.getElementById('main'); what = 'tiles'; }
       else if (typeof target === 'string' && st.boards[target]) { await openAndWait(target); el = document.getElementById('main'); what = 'board ' + target; }
       else if (typeof target === 'string' && st.ir && st.ir.nodes[target]) { el = document.querySelector('#board [data-node="' + target + '"]'); what = 'panel ' + target + ' on ' + st.cur; }
       else if (target === undefined && st.cur) { await openAndWait(st.cur); el = document.getElementById('main'); what = 'board ' + st.cur; }
-      if (!el) throw new Error('ws.screenshot(target): a board (' + Object.keys(st.boards).slice(0, 6).join(', ') + '…), a panel id on the open board' + (st.ir ? ' (' + Object.keys(st.ir.nodes).filter((k) => !/^grid-|^row-|^stack-/.test(k)).join(', ') + ')' : '') + ', a chat widget id (w1…), \'tiles\', or a ui node or query to preview');
+      else if (typeof target === 'string') {
+        // a panel id on a board that is not open: the boards whose source or overrides name it
+        const on = Object.keys(st.boards).filter((k) => { const d = st.boards[k]; return (d.source || '').indexOf("id('" + target + "')") >= 0 || (d.source || '').indexOf('id("' + target + '")') >= 0 || JSON.stringify(d.overrides || []).indexOf("id('" + target + "')") >= 0; });
+        if (on.length === 1) { await openAndWait(on[0]); if (st.ir && st.ir.nodes[target]) return ws.screenshot(target, o); }
+        else if (on.length > 1) throw new Error('ws.screenshot(' + JSON.stringify(target) + '): a panel on ' + on.join(' and ') + ': name the board, ws.screenshot(' + JSON.stringify(on[0] + '/' + target) + ')');
+      }
+      if (!el) throw new Error('ws.screenshot(target): a board name or ws.board(name), "board/panel", a panel id, a chat widget (\'w1\' or what ws.show returned), \'tiles\', or a ui node or query to preview. Boards: ' + Object.keys(st.boards).slice(0, 8).join(', ') + (st.ir ? '. Panels on ' + st.cur + ': ' + Object.keys(st.ir.nodes).filter((k) => !/^grid-|^row-|^stack-/.test(k)).join(', ') : ''));
       try {
         const shot = await L.png(el, { scale: 1, max: 1560, width: o.width && !tmp ? o.width : undefined });
         const issues = L.lint(el);
@@ -261,7 +324,15 @@
           if (run.images.length < 4) run.images.push(shot.blob);
           if (run.card) { const url = URL.createObjectURL(shot.blob); run.card.shots.append(h('img', { class: 'shot', src: url, alt: what, title: what + ' (click to enlarge)', onclick: (e) => e.target.classList.toggle('big') })); run.card.shots.hidden = false; }
         }
-        return { screenshot: what, size: shot.w + '×' + shot.h, image: sees ? 'attached: you see it after this result' : 'not sent: this model reads text only. issues is what the check found; b.show() gives each panel\'s value', issues: issues.length ? issues : 'none found (checked: clipped text, overlapping or cut-off labels, empty charts, errors)' };
+        // r2: a text-only model read "issues: none found" as "the board is right": give it what the image shows as text
+        const out = { screenshot: what, size: shot.w + '×' + shot.h, image: sees ? 'attached: you see it after this result' : 'not sent: this model reads text only; shows is the same view as text', issues: issues.length ? issues : 'none found', checked: 'clipped text, overlapping or cut-off labels, empty charts, error messages. Not checked: whether the numbers are right (compare shows with ws.rows)' };
+        if (!sees) {
+          if (/^board /.test(what)) out.shows = screenOf(st.cur);
+          else if (/^panel /.test(what)) out.shows = (screenOf(st.cur).panels || []).find((p) => p.id === String(target)) || null;
+          else if (/^widget /.test(what)) out.shows = L.find(target).shows();
+          else if (tmp) out.shows = tmp.shows();
+        }
+        return out;
       } finally { if (tmp) { tmp.drop(); host.remove(); } }
     },
     tile: (x, o) => {
@@ -305,13 +376,13 @@
     'You are the dashboard builder inside Tap, a local telemetry workbench. A coding agent (the OG) instruments a Linux kernel under QEMU and pushes events (a type and any JSON) into Tap, each with a seq, ts (ms) and run (a boot). You help the person explore those events and build boards, queries and handlers.',
     'You act through one tool, run_js: an async function body that runs in the page with ws, tap, ui, param, x, dash, handler, fragment, lib and console in scope. return a value and it comes back as YAML, with console.log lines and notes (warnings from ws). Everything you need is in ws and below: do not inspect ws or the DOM to find methods; ws.describe(name) explains a board, handler or event type.',
     `ws (await every call that returns a promise):
-- look: ws.types() → types with fields and notes · await ws.peek(type, n) · await ws.rows(query, params?) → rows (2000 unless .limit(n); count in SQL, not in JS) · await ws.sql('SELECT …', args?) on tables events(seq, ts, run, source, type, data JSON) and derived(view, key, data, seq, ts, run) · ws.runs() · ws.boards() · ws.handlers() · ws.handler(name) → its spec (on, key, reduce, const, version) · ws.describe(name)
-- a board: const b = ws.board(name); await b.show() → what the person sees now: params and every panel's value, rows, EMPTY or error (check your work with it) · b.source() · b.ir() · b.explain('mm.fault' | 'threshold') · await b.set('lat.query.since', '5m') / ('p95.label', 'p95') / ('p95.attrs.warn', 300) · await b.add(ui.….id('new-id'), { after: 'lat' }) · await b.remove(id) · await b.move(id, { before | after | into: id }) · await b.param('run').value('boot-18') (the person's view, not saved) · ws.undo(name)
+- look: ws.types() → types with fields and notes · await ws.peek(type, n) · await ws.rows(query, params?) → rows (2000 unless .limit(n); count in SQL, not in JS) · await ws.sql('SELECT …', args?) on tables events(seq, ts, run, source, type, data JSON) and derived(view, key, data, seq, ts, run) · ws.runs() → id, n, start (epoch ms) · ws.boards() · ws.handlers() · ws.handler(name) → its spec (on, key, reduce, const, version) · ws.describe(name)
+- a board: const b = ws.board(name); await b.show() → what the person sees now: params and every panel's value, rows, EMPTY or error (check your work with it) · b.source() · b.ir() · b.explain('mm.fault' | 'threshold') · await b.set('lat.query.since', '5m') / ('p95.label', 'p95') / ('p95.attrs.warn', 300) · await b.add(ui.….id('new-id'), { after: 'lat' }) · await b.remove(id) · await b.move(id, { before | after | into: id }) · await b.param('run').value('boot-18') sets the person's view (not saved); b.param('run').value() reads it; await b.param('run').reset(); b.params() → each param's default, view and resolved value · await b.rows(panel id) → a panel's rows · ws.undo(name)
 - a new board: await ws.create(\`…source…\`) with the source as a string (or a function () => { … }) that ends in dash('name')….register(); ws.examples() and ws.example(name).source to start from
-- handlers: ws.retune(name, { const: { threshold_us: 800 } }) changes constants (or init, retain) and keeps the rest; await ws.install(handler('name').on('type').key(e => …).reduce((s, e, c) => ({ … }), { init }).const({ k: 1 }).version(n), { wait: true }) → { state: 'live', rows }. Reinstalling a name with the same version and other code is refused: bump .version(n + 1) (replays the whole log into new rows; old emitted events stay) or pass { keep: true } (old rows continue with the new code). Lambdas run in the actor: no outside variables; pass them with .const and read c.const.k. c.emit(type, data) pushes an event.
+- handlers: ws.retune(name, { const: { threshold_us: 800 }, doc: 'summary' }) changes constants (or init, retain, where, doc) and keeps the rest; await ws.install(handler('name').on('type').key(e => …).reduce((s, e, c) => ({ … }), { init }).const({ k: 1 }).version(n), { wait: true }) → { state: 'live', rows }. Reinstalling a name with the same version and other code is refused: bump .version(n + 1) (replays the whole log into new rows; old emitted events stay) or pass { keep: true } (old rows continue with the new code). Lambdas run in the actor: no outside variables; pass them with .const and read c.const.k. c.emit(type, data) pushes an event.
 - group changes: await ws.plan('title', async () => { … }) · ws.save.query(name, q) · ws.save.note(title, text)
 - show, don't only tell: await ws.show(ui.chart.line(q)… | ui.table(q) | q, { title }) draws a live widget in this chat (any mode, changes nothing): answer with it when a chart or table says it better. The person can pin it as a tile, add it to the board, or export it. ws.tile(node | 'w1', { title }) pins one (a change); ws.tiles()
-- see what the person sees: await ws.screenshot(board | panel id | 'w1' | node) → issues found on screen (clipped text, overlapping or cut-off labels, empty charts, errors), and the image itself when your model reads images. b.screenshot(id?) for a board's panel
+- see what the person sees: await ws.screenshot(board name | ws.board(name) | 'board/panel' | panel id | 'w1' or what ws.show returned | node) → issues found on screen (clipped text, overlapping or cut-off labels, empty charts, errors), and the image itself when your model reads images. b.screenshot(id?) for a board's panel
 - look things up: help('ws.install'), help('having'), help('ui.stat'), help.search('per cpu count') → methods, recipes, example code, and this store's types and fields. Use them instead of reading ws's source.`,
     'Every query on a board, widget or tile is live: it reruns when events of the types it reads arrive (about once a second), so a grouped count on a board is already a live count. A handler is for state kept event by event (running totals that must survive retention, alerts with c.emit, spans) or work too costly to recompute. ts is epoch milliseconds; a run is one boot (x.runStart(e.run) aligns runs at 0).',
     'Modes: Auto applies each change at once. Ask shows the changes as a plan card and your tool call waits for the person: when it returns, plan.status says applied or discarded, with their reason; change the plan to their reason. Never tell the person a plan is still waiting after the call returned. Read-only: only look.',
@@ -335,7 +406,7 @@ Recipes:
     run = { pending: [], plan: null, virtual: {}, inflight: [], notes: [], applied: 0, images: [], card };
     const t0 = Date.now();
     // handler(…).install() in the agent's code goes through mutate, like ws.install: Ask plans it, Read-only refuses it
-    const scope = D.create(A.env({ install: (spec, o) => installSpec(spec, o) }));
+    const scope = D.create(A.env({ install: (spec, o) => installSpec(spec, o), register: (b) => { if (b && b.name && !st.boards[b.name]) note('dash(' + JSON.stringify(b.name) + ').register() built the board in this call only: await ws.create(source) saves it (the source as a string, or a function)'); } }));
     let result, error = null;
     try {
       const f = new AsyncFunction('ws', 'tap', 'ui', 'param', 'x', 'dash', 'handler', 'fragment', 'lib', 'console', 'help', code);
@@ -355,7 +426,7 @@ Recipes:
         await A.refreshState();
       } else plan = { status: 'discarded by the person', reason: d.reason || '(none given)', ops: pending.map((p) => p.label) };
     }
-    const out = error ? 'error: ' + error.message + (/is not defined/.test(error.message) ? '\n(in scope: ws, tap, ui, param, x, dash, handler, fragment, lib, console, help)' : '') : C.yaml(cleanse({ result: result === undefined ? null : result, log: logs.length ? logs : undefined, notes: notes.length ? notes : undefined, plan: plan || undefined }));
+    const out = error ? 'error: ' + error.message + refHint(error) : C.yaml(cleanse({ result: result === undefined ? null : result, log: logs.length ? logs : undefined, notes: notes.length ? notes : undefined, plan: plan || undefined }));
     finishCard(card, out, !!error);
     ag.trace.push({ kind: 'tool', code, out, error: !!error, ms: Date.now() - t0, plan: plan ? plan.status : null, mode: ag.mode, at: Date.now() });
     const text = out.length > 24000 ? out.slice(0, 24000) + '\n… (truncated)' : out;
@@ -379,6 +450,12 @@ Recipes:
     if (spec.init && typeof spec.init === 'object' && Object.keys(spec.init).length === 1 && spec.init.init && typeof spec.init.init === 'object') note('the initial state is { init: { … } }: .reduce(fn, init) takes the state itself, as in .reduce(fn, ' + JSON.stringify(spec.init.init) + ')');
     const o = Object.assign({}, opts || {}); const wait = o.wait; delete o.wait;
     const cur = st.extra.handlers.find((x) => x.name === spec.name);
+    // r2: a hand-rebuilt spec dropped .retain('2m'): say what a reinstall changes besides the code
+    if (cur && cur.spec) {
+      const was = cur.spec, diff = [];
+      ['retain', 'init', 'const', 'where', 'on', 'key'].forEach((k) => { const a = JSON.stringify(was[k] === undefined ? null : was[k]), b = JSON.stringify(spec[k] === undefined ? null : spec[k]); if (a !== b) diff.push(k + ': ' + a + ' → ' + b); });
+      if (diff.length) note('install handler ' + spec.name + ' changes ' + diff.join('; ') + (diff.some((d) => /^retain: "/.test(d) && / → null$/.test(d)) ? '. retain is dropped: rows are kept for every key forever. ws.retune(name, { const }) keeps the rest of the spec' : ''));
+    }
     const detail = ['on ' + [].concat(spec.on || []).join(' ') + (spec.key ? ', key ' + spec.key : ''), spec.const ? 'const ' + JSON.stringify(spec.const) : '', cur ? (cur.version === (spec.version || 1) ? (o.keep ? 'same version, keeps its rows' : 'same version') : 'v' + cur.version + ' → v' + (spec.version || 1) + ': replays the log into new rows') : 'new handler: replays the log'].filter(Boolean);
     return mutate('install handler ' + spec.name + ' v' + (spec.version || 1) + ' on ' + [].concat(spec.on || [spec.spans && spec.spans.start]).join(' '), async () => {
       const r = await A.call('handlerInstall', Object.assign({ spec }, o));
@@ -388,7 +465,16 @@ Recipes:
       await A.refreshState(); return r;
     }, detail);
   }
+  // r2: "p is not defined", "ws is not defined", "runs3 is not defined"
+  function refHint(e) {
+    const m = /^(\w+) is not defined/.exec(e && e.message || '');
+    if (!m) return '';
+    if (m[1] === 'p') return "\n(a query lambda gets params as its second argument: (e, p) => e.run.eq(p.a))";
+    if (m[1] === 'ws') return '\n(board and handler source is evaluated on its own, with tap, ui, param, x, dash, handler, fragment, lib: not ws, and not variables of your code)';
+    return '\n(each run_js call starts fresh: variables of earlier calls are gone. In scope: ws, tap, ui, param, x, dash, handler, fragment, lib, console, help)';
+  }
   function cleanse(v) {
+    if (v && v._isWsBoard) return { board: v.name };
     if (v && (v._isQuery || v._isNode || v._isBoard)) return v._isQuery ? v.describe() : v._isNode ? v.describe() : { board: v.name };
     if (Array.isArray(v)) return v.map(cleanse);
     if (v && typeof v === 'object') { const o = {}; Object.keys(v).forEach((k) => { o[k] = cleanse(v[k]); }); return o; }

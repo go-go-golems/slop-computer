@@ -244,7 +244,8 @@
           const f = n.fns['format:' + k];
           const u = n.attrs['unit:' + k];
           const txt = f ? this.call(n, 'format ' + k, f, [v, c, r], v) : u ? fmtUnit(v, u) : v !== null && typeof v === 'object' ? JSON.stringify(v) : typeof v === 'number' ? fmtNum(v) : v;
-          tr.append(h('td', { class: typeof v === 'number' ? 'num' : '', text: txt === undefined || txt === null ? '—' : String(txt), title: note || undefined }));
+          const ct = n.fns['tone:' + k] ? this.call(n, 'tone ' + k, n.fns['tone:' + k], [v, c, r], '') : '';
+          tr.append(h('td', { class: (typeof v === 'number' ? 'num' : '') + (TONES[ct] && ct !== 'ok' ? ' cell-' + ct : ''), text: txt === undefined || txt === null ? '—' : String(txt), title: note || undefined }));
         });
         if (note) tr.firstChild.prepend(h('span', { class: 'hl-mark', title: note, text: '◆ ' }));
         tb.append(tr);

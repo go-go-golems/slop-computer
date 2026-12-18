@@ -175,6 +175,8 @@
         if (name === 'then' || name === 'toJSON') return undefined;
         if (cols.indexOf(name) >= 0) return E({ k: 'col', name }, ctx);
         if (source === 'derived') return E({ k: 'path', base: 'data', path: [String(name)] }, ctx);
+        // r2: e.and(…) to combine conditions
+        if (name === 'and' || name === 'or' || name === 'not') throw new TypeError('a row has no .' + name + ': combine conditions on them, e.data.cpu.eq(2).' + name + '(e.run.eq(\'boot-19\')), or x.' + name + '(a, b)');
         const near = nearest(name, cols);
         throw new TypeError('events have ' + cols.join(', ') + '; "' + name + '" is not one of them.' + (near ? ' Did you mean e.' + near + '?' : ' JSON fields are under e.data: e.data.' + name + '.'));
       },
@@ -205,6 +207,18 @@
     when: (c, a, b) => E({ k: 'when', c: nodeOf(c), a: nodeOf(a), b: b === undefined ? { k: 'lit', v: null } : nodeOf(b) }, {}),
     runStart: (r) => E({ k: 'runStart', run: nodeOf(r) }, {}),
     now: () => E({ k: 'now' }, {}),
+  };
+  // x.max(e => e.ts) is e => e.ts.max() (r2: "x.max is not a function"); x.p(95, e => …) likewise
+  ['max', 'min', 'sum', 'avg'].forEach((fn) => {
+    x[fn] = (f) => {
+      if (typeof f === 'function' && !isExpr(f)) return (r, p) => { const v = f(r, p); return (isExpr(v) ? v : E(nodeOf(v), {}))[fn](); };
+      if (isExpr(f)) return f[fn]();
+      throw new TypeError('x.' + fn + '(e => e.data.lat_us): a lambda that picks the column (or e => e.data.lat_us.' + fn + '())');
+    };
+  });
+  x.p = (n, f) => {
+    if (typeof f === 'function' && !isExpr(f)) return (r, p) => { const v = f(r, p); return (isExpr(v) ? v : E(nodeOf(v), {})).p(n); };
+    throw new TypeError('x.p(95, e => e.data.lat_us): the percentile, then a lambda that picks the column');
   };
 
   function hasAgg(n) {
@@ -328,7 +342,11 @@
         return next({ agg: aggs });
       },
       order: (f, dir) => next({ order: { by: typeof f === 'string' ? { k: 'out', name: f } : nodeOf(lam(f, 'order')), dir: String(dir || 'asc').toLowerCase() === 'desc' ? 'DESC' : 'ASC' } }),
-      latest: (n) => next({ latest: Math.max(1, Math.min(10000, Number(n) || 1)) }),
+      latest: (n) => {
+        // r2: .order('n', 'desc').latest(2) after .agg returned every group
+        if (s.agg || s.groupBy || s.bucket) throw new TypeError('.latest(n) keeps the newest n events (by seq); rows of .agg have no seq. The top groups: .order(\'n\', \'desc\').limit(' + (Number(n) || 1) + ')');
+        return next({ latest: Math.max(1, Math.min(10000, Number(n) || 1)) });
+      },
       limit: (n) => next({ limit: Math.max(1, Math.min(10000, Number(n) || 1)) }),
       count: () => {
         if (s.post.length) throw new TypeError('.count() counts in SQL, but .' + s.post[s.post.length - 1].op + '() runs in the page after SQL. Filter the groups in SQL with .having(r => r.slow.gte(4)).count(), or count the rows on a stat: .value((v, c) => c.rows.length)');
