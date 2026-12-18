@@ -37,8 +37,22 @@
       st.head = s.head; st.extra.runs = s.runs || []; st.extra.handlers = s.handlers || [];
       if (s.types) st.extra.types = s.types;
       liveText();
+      followRuns();
       return s;
     } catch (e) { console.warn('state', e); }
+  }
+  // A run param set to latest, previous or current is resolved to a run id when the board is
+  // built, so its SQL names that run. When a run starts (or the open run changes), such a
+  // board is built again; one whose run params name runs stays as it is.
+  function runKey() { return runIds().slice(0, 2).join(',') + '|' + (st.head.run || ''); }
+  function followsRuns(ir) {
+    const vals = paramsFor(ir.board);
+    return (ir.params || []).some((p) => (p.kind === 'current' || (p.kind === 'select' && p.options && p.options._isRuns)) && ['latest', 'previous', 'current'].indexOf(p.name in vals ? vals[p.name] : p.default) >= 0);
+  }
+  function followRuns() {
+    if (st.view !== 'board' || !st.ir || st.preview !== null || st.irRuns === undefined || st.irRuns === runKey()) return;
+    st.irRuns = runKey();
+    if (followsRuns(st.ir)) openBoard(st.cur);
   }
   function liveText() {
     const now = Date.now();
@@ -142,7 +156,7 @@
     st.scope = ev.scope; st.board = ev.board;
     let ir;
     try { ir = build(ev.board, opts.noOverrides ? null : doc); } catch (e) { showBoardError(name, e); return; }
-    st.ir = ir; st.data = {}; st.qerr = {}; st.dirty.clear();
+    st.ir = ir; st.irRuns = runKey(); st.data = {}; st.qerr = {}; st.dirty.clear();
     st.onSeq = st.head.seq;
     main.innerHTML = '';
     main.append(boardHead(), h('div', { class: 'warnings', id: 'warnings' }, st.warnings.map((w) => h('div', { text: '⚠ ' + w }))), h('div', { class: 'board', id: 'board' }, [h('div', { class: 'empty', text: 'running ' + Object.keys(ir.queries).length + ' queries…' })]));
@@ -265,7 +279,7 @@
     try { ir = build(st.board, st.preview !== null ? null : st.boards[st.cur]); } catch (e) { R.toast(e.message, 'bad'); return; }
     const ex = ir.explain({ param: name });
     const changed = Object.keys(ir.queries).filter((q) => !old.queries[q] || old.queries[q].sql !== ir.queries[q].sql || JSON.stringify(old.queries[q].args) !== JSON.stringify(ir.queries[q].args));
-    st.ir = ir; st.render.opts.ir = ir;
+    st.ir = ir; st.irRuns = runKey(); st.render.opts.ir = ir;
     await fetchQueries(ir, changed);
     ir.order.forEach((id) => st.render.paint(id));
     // show what moved: SQL reruns vs runtime repaints (the IR's edges)

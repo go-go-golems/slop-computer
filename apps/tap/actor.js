@@ -145,7 +145,8 @@ function chunk(spec, view, cursor, live) {
     viewsOf(spec.name, view).forEach((v) => sql.run('DELETE FROM derived WHERE view = ? AND ts < ?', v, newest - ms));
   }
   const last = evs.length ? evs[evs.length - 1].seq : cursor;
-  return { n: evs.length, last: Math.max(last, evs.length < CHUNK ? head() : last), more: evs.length === CHUNK, changed: dirty.size, emitted: emits.length };
+  const types = {}; emits.forEach((m) => { types[m.type] = (types[m.type] || 0) + 1; });
+  return { n: evs.length, last: Math.max(last, evs.length < CHUNK ? head() : last), more: evs.length === CHUNK, changed: dirty.size, emitted: emits.length, types };
 }
 // the views a run into `view` writes: name and name.<part>, with view's @tag (or none)
 function viewsOf(name, view) {
@@ -162,7 +163,7 @@ let liveHead = -1;   // the head the last live pass reached, in this runtime
 function runLive(ctx) {
   const h0 = head();
   if (h0 === liveHead) return;   // a reactor turn delivers every commit; one pass is enough
-  const views = {};
+  const views = {}, types = {};
   let budget = 6, again = false;
   for (const s of db.collection('handlers').get().docs) {
     const d = s.data();
@@ -174,7 +175,7 @@ function runLive(ctx) {
         r = chunk(d.spec, d.spec.name, d.cursor || 0, true);
         d.cursor = r.last; d.processed = (d.processed || 0) + r.n;
         if (r.changed) views[d.spec.name] = (views[d.spec.name] || 0) + r.changed;
-        if (r.emitted) again = true;
+        if (r.emitted) { again = true; Object.keys(r.types || {}).forEach((t) => { types[t] = (types[t] || 0) + r.types[t]; }); }
       } while (r.more && --budget > 0);
       if (r.more) again = true;
     } catch (err) { fail(d.spec.name, d, err); }
@@ -182,7 +183,11 @@ function runLive(ctx) {
   }
   liveHead = again ? -1 : head();
   if (again) alarm.at(ctx.now, 'live', {});
-  if (Object.keys(views).length) room.emit('tick', { seq: head(), views });
+  // events a handler emitted are events like any other: pages rerun what reads their types
+  const tick = {};
+  if (Object.keys(views).length) tick.views = views;
+  if (Object.keys(types).length) tick.types = fitTypes(types);
+  if (Object.keys(tick).length) room.emit('tick', Object.assign({ seq: head() }, tick));
 }
 // one chunk of a build (install or rebuild); swaps the rows in when it reaches the head
 function runBuilds(ctx) {

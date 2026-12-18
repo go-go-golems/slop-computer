@@ -18,7 +18,7 @@
   function Live(o) {
     this.where = o.where || 'chat';
     this.id = o.id || 'w' + (++seq);
-    this.scope = D.create(A.env());
+    this.scope = D.create(A.env({ install: () => { throw new Error('a widget shows a node; it does not install handlers (ws.install does)'); } }));
     let node = o.node;
     if (!node && o.src) node = this.scope.evaluate('return (' + o.src + ');');
     if (node && node._isQuery) node = this.scope.ui.table(node);

@@ -57,7 +57,7 @@ test('params bind values; run, since and x.when', () => {
 test('percentiles are nearest rank, in SQL', () => {
   const q = C.events('mm.fault').bucket('1s').agg({ n: C.x.count(), p50: (e) => e.data.lat_us.p(50), p95: (e) => e.data.lat_us.p(95), worst: (e) => e.data.lat_us.max() });
   const c = q.toSQL();
-  assert.match(c.sql, /row_number\(\) OVER \(PARTITION BY g0 ORDER BY v1\)/);
+  assert.match(c.sql, /row_number\(\) OVER \(PARTITION BY g0 ORDER BY v1 IS NULL, v1\)/);
   const d = db();
   const rows = d.prepare(c.sql).all(...c.args);
   const raw = d.prepare("SELECT (ts/1000)*1000 AS t, json_extract(data,'$.lat_us') AS v FROM events WHERE type='mm.fault'").all();
@@ -188,4 +188,19 @@ test('persona round 1: having, count of groups, countDistinct with a lambda, whe
   // a lambda where a value belongs, and count() after a page filter, say what to do
   assert.throws(() => C.events('mm.fault').where((e) => C.x.when((r) => r, 1, 0)), /a function where a value is expected/);
   assert.throws(() => C.events('mm.fault').bucket('1s').agg({ n: C.x.count() }).filter((r) => r.n > 3).count(), /having/);
+});
+
+test('percentiles rank only values that are there (review of PR #72)', () => {
+  // [null, null, 10, 20, 30, 40]: count(v) is 4, so nulls must not take ranks 1 and 2
+  const d = new DatabaseSync(':memory:');
+  for (const f of fs.readdirSync(path.join(__dirname, '..', 'sql')).sort()) d.exec(fs.readFileSync(path.join(__dirname, '..', 'sql', f), 'utf8'));
+  const ins = d.prepare('INSERT INTO events(ts, run, source, type, data) VALUES (?, ?, ?, ?, ?)');
+  [null, null, 10, 20, 30, 40].forEach((v, i) => ins.run(1000 + i, 'r', 'og', 'm', JSON.stringify(v === null ? { other: 1 } : { lat: v })));
+  ins.run(1010, 'r', 'og', 'm', JSON.stringify({ lat: null }));
+  const [row] = run(d, C.events('m').agg({ p50: (e) => e.data.lat.p(50), p95: (e) => e.data.lat.p(95), p100: (e) => e.data.lat.p(100), n: C.x.count() }));
+  assert.deepStrictEqual({ p50: row.p50, p95: row.p95, p100: row.p100, n: row.n }, { p50: 20, p95: 40, p100: 40, n: 7 });
+  // per bucket too: one bucket all null gives null, not a value
+  ins.run(5000, 'r', 'og', 'm', JSON.stringify({ other: 2 }));
+  const rows = run(d, C.events('m').bucket('1s').agg({ p95: (e) => e.data.lat.p(95) }));
+  assert.deepStrictEqual(rows.map((r) => [r.t, r.p95]), [[1000, 40], [5000, null]]);
 });

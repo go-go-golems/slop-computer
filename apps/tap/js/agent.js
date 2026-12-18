@@ -35,10 +35,12 @@
   }
   const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   function boardDoc(name) { const d = st.boards[name]; if (!d && run && run.pending.some((p) => p.label === 'create board ' + name)) throw new Error('board ' + name + ' is in the plan, waiting for the person: it exists once they apply it, and this tool call returns their decision (plan.status). Check it in your next call.'); if (!d) { const near = C.nearest(name, Object.keys(st.boards)); throw new Error('no board ' + JSON.stringify(name) + (near ? '. Did you mean "' + near + '"?' : '. Boards: ' + Object.keys(st.boards).join(', '))); } return d; }
+  // checking a board's source builds it; a handler(…).install() in it is not run here
+  const noInstall = (spec) => ({ name: spec.name, notInstalled: 'board source is only checked here' });
   function check(name, source, overrides) {
-    const ev = A.evaluate(source);
-    ev.board.build({ overrides: overrides || [], runs: A.runIds(), params: A.paramsFor(name) });
-    return ev.board;
+    const board = D.create(A.env({ install: noInstall })).evaluateBoard(source);
+    board.build({ overrides: overrides || [], runs: A.runIds(), params: A.paramsFor(name) });
+    return board;
   }
   async function writeBoard(name, patch) {
     const d = st.boards[name] || {};
@@ -332,7 +334,8 @@ Recipes:
     const cons = { log: function () { logs.push(Array.prototype.map.call(arguments, (a) => typeof a === 'string' ? a : C.yaml(a)).join(' ')); }, warn: function () { cons.log.apply(null, arguments); }, error: function () { cons.log.apply(null, arguments); } };
     run = { pending: [], plan: null, virtual: {}, inflight: [], notes: [], applied: 0, images: [], card };
     const t0 = Date.now();
-    const scope = D.create(A.env());
+    // handler(…).install() in the agent's code goes through mutate, like ws.install: Ask plans it, Read-only refuses it
+    const scope = D.create(A.env({ install: (spec, o) => installSpec(spec, o) }));
     let result, error = null;
     try {
       const f = new AsyncFunction('ws', 'tap', 'ui', 'param', 'x', 'dash', 'handler', 'fragment', 'lib', 'console', 'help', code);

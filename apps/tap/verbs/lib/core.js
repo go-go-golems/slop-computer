@@ -527,7 +527,8 @@
         const ranks = [];
         keys.forEach((k, j) => {
           const n = aggs[k];
-          if (n.fn === 'p') ranks.push('row_number() OVER (' + part + 'ORDER BY v' + j + ') AS rn' + j, 'count(v' + j + ') OVER (' + part.trim() + ') AS n' + j);
+          // nulls sort last, so the ranks 1…n of the non-null values match count(v), which skips nulls
+          if (n.fn === 'p') ranks.push('row_number() OVER (' + part + 'ORDER BY v' + j + ' IS NULL, v' + j + ') AS rn' + j, 'count(v' + j + ') OVER (' + part.trim() + ') AS n' + j);
           if (n.fn === 'last') ranks.push('row_number() OVER (' + part + 'ORDER BY seq DESC) AS rl' + j);
           if (n.fn === 'first') ranks.push('row_number() OVER (' + part + 'ORDER BY seq ASC) AS rf' + j);
         });
