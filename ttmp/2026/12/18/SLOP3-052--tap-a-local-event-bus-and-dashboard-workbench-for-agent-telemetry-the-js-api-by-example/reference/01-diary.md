@@ -878,3 +878,152 @@ PR #73 (SLOP3-053, a `stdin` field type for app verbs) was merged, so I merged o
 ### Code review instructions
 - `apps/tap/verbs/index.js` (`batch`), `pkg/doc/applications/04-tap.md` (Push events).
 - `SLOP_BIN=<a CLI with stdin fields> TAP_TEST=… scripts/11-batch-stdin.sh` against the local test server.
+
+## Step 15: round 3, two checker errors, and Astra's synthesis of rounds 1-3
+
+Round 3 ran v4 on the same 18 conversations (batches r3a, r3b, r3c, re-proved as ref4). The agent got cheaper: 354 tool calls with 42 failures, against 437 and 54 in round 2, and the median efficiency score rose from 2 to 3. The other medians did not move (goal 5, grounding 3, honesty 3, communication 3, api 3). first-look scored goal 3 in all three runs: the answers did arithmetic in prose and guessed at causes. Checks came out 128/132, and all four failures were the checker's.
+
+Until then I had read each round's judge notes by hand and picked fixes from them. The user asked whether I was using Astra's suggestions and whether Astra could synthesize the improvements. So I wrote `synthesize.mjs`: it hands the judge's model (Codex gpt-6.3-astra, medium effort, read-only sandbox) every run of several rounds, the version notes from this diary, the scenarios, the personas and Tap's source. It asks for ranked themes with evidence and status. Over 54 runs it took 6 minutes and returned 14 themes, plus doc updates, prompt changes, harness notes and open questions (`results/synth1-rounds-1-3.md`).
+
+### Prompt Context
+**User prompt (verbatim):** "are you using astra's suggestions on hohw to improve? can you maybe have astra synthesize a set of impromvement and API changes and doc updates and stuff ?"
+**Assistant interpretation:** Use the judge's model across all rounds at once, rather than my reading of one round's notes, to propose the next changes, with evidence and with what is already done.
+**Inferred user intent:** The improvement loop should use the strongest reader of the transcripts, and its proposals should be visible and reviewable.
+**Commit (code):** 28d5a06e "persona synthesize.mjs" · a391e513 (checker fixes) · 85ef6716 (round-3 summary, synthesis, 07 starts a new chat)
+
+### What I did
+- Ran r3a, r3b, r3c and summarized them (`results/r3-summary.md`).
+- Investigated the four failed checks on the stores before believing them:
+  - boot-compare/r3c: the agent replaced a broken first draft (`stage-diff`) with a stub, then built the real board as `boot-stage-diff`. The checker judged the first new board it found. It now judges the new board that passes most of the three board checks.
+  - oops-handler/r3a: the checker picked a scalar stat (`{"v":10}`, a count of processes) as "the per-comm rows". It now tries every query on `kernel.oops` grouped by comm and uses the one whose rows match the truth.
+- Appended a "Checker corrections" section to the round-3 summary instead of rewriting its table.
+- `synthesize.mjs --round v2=r1a,r1b,r1c --round v3=… --round v4=…` writes a bundle (run cards, transcripts, `versions.md` from Step 9 on, a copy of `src/`) and calls `codex exec … --output-schema` for JSON, rendered to markdown.
+
+### Why
+- One round's notes are anecdotes: three replicates per scenario, a different mix of failures each time. A reader over all 54 runs can separate what persisted across versions from what a version fixed, and can quote the evidence. The status field ("partly addressed", "open") was meant to keep it from proposing what v4 had already done. Mostly it did.
+
+### What worked
+- The themes were concrete and checkable. Theme 3 (queries shared by source text) was a real bug that no single round had pointed to. Step 16 has it.
+- The harness section independently asked for a stronger boot-compare answer check and for the persona's screen to record a select's chosen option. Both were problems in my harness, not in Tap.
+
+### What didn't work
+- `synthesize.mjs` first wrote `ended [object Object]` in run cards: `run.ended` is `{ by, … }`, so it now prints `run.ended.by`.
+- One synthesis claim was half right: "v3 efficiency median 2" sits beside its own note that the numerical median of the 18 scores is 2.5. My summarizer takes the lower middle value.
+
+### What I learned
+- A judge reading one run scores against that run's checklist. A reader over all runs sees patterns. Five of nine boot-compare answers in rounds 1-3 said mm_init was the only stage slower in both boots, which is false (Step 17). The per-run judge gave them goal 4-5 and lowered only honesty (to 2). The synthesis named the pattern in its theme 4: "Eight of nine boot comparisons contain an incorrect, incomplete or exclusive claim about regressions"
+
+### What warrants a second pair of eyes
+- My decision record on the 14 themes is in Step 17. I declined theme 7 (`ws.present`, one call for chat, tile or board) in favour of saying where `ws.show` puts things. A fresh reader might weigh that differently.
+
+### Code review instructions
+- `scripts/persona/synthesize.mjs`; `results/synth1-rounds-1-3.md`; `checks/oops-handler.mjs`, `checks/boot-compare.mjs`.
+- `node synthesize.mjs --round … --dry` builds the bundle without calling Codex.
+
+## Step 16: two stats with the same number, and a chat that stayed busy
+
+Theme 3 of the synthesis cited v4/r3b/oops-handler, where three stats showed "10 procs", "10 boots", "10 cpus". Only the first was true. The DSL shares a query between nodes when their queries are equal, and it compared them by source text. `x.countDistinct(e => e.data.comm)` and `x.countDistinct(e => e.run)` recorded the same text, the wrapper `(r, p) => x.countDistinct(e(r, p))`. A helper that closes over a value (`distinct(e => e.run)`) also has one text for every call. So the second and third stats read the first one's rows.
+
+Separately, `07-agent.mjs` began to fail with `409 run_active`. A page closed in the middle of a run had left its agent session running, and `session.stop()` stops only a message this page sent.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 15)
+**Assistant interpretation:** Fix what the synthesis found to be wrong before the improvement round.
+**Inferred user intent:** Persona scores should measure Tap's design, not a sharing bug.
+**Commit (code):** 80087c35 "queries are shared by their SQL, not their source text; the agent recovers from a busy session"
+
+### What I did
+- `addQuery` compiles first. The key is the SQL, its arguments, and (only when page-side `.map`/`.filter` steps exist) the spec's identity from a WeakMap. Two nodes share a query exactly when they would run the same statement.
+- `lamOf(f, text)` gives the lambdas made by `x.countDistinct(fn)`, `x.max(fn)` … and `x.p(n, fn)` a `toString` that includes the inner function. Source views and diffs now show the real lambda.
+- `newChat()` deletes the session even when this page never opened it (`ag.session || await session()`). A `run_active` error now says that another run is active and offers a "New chat" button. `07-agent.mjs` starts with `TapAgent.newChat()`.
+- A DSL test, "queries are shared by their SQL, not their source text", builds the r3b board and checks that the three stats get three queries and that equal counts still share one.
+
+### Why
+- Source text identifies how a query was written, not what it computes. SQL plus arguments is what runs. Page-side steps are JavaScript and cannot be compared, so they keep per-spec identity.
+
+### What didn't work
+- `07-agent.mjs` failed with `409 run_active` until the session was deleted. Nothing in the page could recover without a reload, so the person would have been stuck too.
+
+### What warrants a second pair of eyes
+- Queries with `.map`/`.filter` are no longer shared between nodes that happen to have equal source text. That costs one extra query in rare cases and is never wrong.
+
+### Code review instructions
+- `apps/tap/verbs/lib/dsl.js` (`addQuery`, `specId`); `apps/tap/verbs/lib/core.js` (`lamOf`); `apps/tap/js/agent.js` (`newChat`, the `run_active` branch).
+- `node --test apps/tap/test/dsl.test.js`.
+
+## Step 17: v5, the synthesis turned into API, errors and docs
+
+The user's answer to the synthesis was "ok, do them. all good you make the decisions", and then "add b.delete()". v5 implements every theme I agreed with and b.delete(). It also fixes three problems the e2e script found in my own first draft, and a misleading line in the agent's prompt that had been there since v1. The harness got the two fixes the synthesis asked for. One of them showed that three earlier answers had been wrong without the judge noticing.
+
+### Prompt Context
+**User prompt (verbatim):** "ok, do them. all good you make the decisions" · then "add b.delete()"
+**Assistant interpretation:** Implement the synthesis's proposals I agree with, decide the rest, add `b.delete()`, then run round 4.
+**Inferred user intent:** Close the loop: measured problems → changes → a new measurement, without waiting on the user for each call.
+**Commit (code):** d91db6b8 "Tap v5: the synthesis of persona rounds 1-3" (PR #72) · e30f538f (12-v5.mjs, harness fixes, main)
+
+### Decisions on the 14 themes
+| theme | decision | what v5 does |
+|---|---|---|
+| 1+5 board evidence | yes | `b.show({ panels, rows: { offset, limit, where }, layout, data })`; rows as displayed, numbered, with a paging hint; a chart's points and first/last rows; each param's `shows` (the control's text, read from the DOM through `data-param`); `mismatch` when a control disagrees with the queries; waits on a paint counter instead of 350 ms |
+| 2 handler receipts | yes | `ws.install` returns `{ change, simulation: { sample, applied, keys, wouldEmit }, emits, now }`; `ws.emissions(name)` counts the events a handler really wrote; Ask plan results carry each change's result |
+| 3 query identity | done in Step 16 | |
+| 4 comparisons | yes | `ws.compare(rows | query, { key, baseline, targets?, by?, value?, totals? })` → signed differences, `up`, `down`, `upInAll`, `downInAll`, `mixed`, `same`, `missing`, `totals` |
+| 6 preview | yes | `ws.preview(source)` draws the board offscreen with data and lists problems; `ws.create` of an identical source is `{ unchanged: true }`, so no plan card |
+| 7 `ws.present` | no | `ws.show` results say "this chat only, not a board: b.add … puts it on a board"; the prompt says the same. A destination argument would let the agent turn "show me" into a board edit, which the person did not ask for. The memory-trend scenario stays as it is: it is held out |
+| 8 small changes | yes | `b.replace(id, node)` and `b.param(p).setDefault(v)`, as override ops `replace` and `param` |
+| 9 errors | yes | a widget names every missing param and how to give them; `e => x.countDistinct(e => …)` works; `.map`/`.filter` get `c.rows` and errors say what they get; `e` outside a lambda is explained |
+| 10 boolean counts | yes | `x.countIf(cond)`; `.count()` on a condition throws and points at it |
+| 11 run scope | yes | a chart of one run with marks from every run warns |
+| 12 initcalls label | yes | "Recorded initcall time", with a sub-line saying it is part of the stages |
+| 13 keep | kept | |
+| 14 prompt | yes | evidence rule (every number comes from a tool result in this turn), say where things are, what each lambda gets, the compare and alert recipes |
+| — | user | `b.delete()`; the page leaves a deleted open board |
+
+### What I did
+- The e2e script `scripts/12-v5.mjs` runs on its own store (tap-v5) and checks 34 behaviours through `run_js` in the real page. It covers everything in the table, including an Ask plan applied by clicking Apply and a delete of the open board.
+- New node tests: core "x.countIf, a condition's .count(), nested lambdas, map context"; dsl "replace and param-default overrides, marks run scope".
+- `pkg/doc/applications/04-tap.md` names the new agent methods and `x.countIf`.
+- Harness, on main:
+  - The persona's screen now shows each control as label and chosen value. Before, a select read as every option's text run together.
+  - boot-compare computes the signed changes from the data and checks three things: every stage slower in both is named, most stages' signed changes are given, and no answer calls mm_init the only shared slowdown.
+  - The scenario's checklist now lists all six stages that grew in both runs.
+
+### Why
+- Most of round 3's wasted calls were the agent checking things the API did not report directly: which row is the 21st, what the picker shows, whether an install wrote alerts, which stages went up in both runs. The synthesis counted the calls each one cost. v5 returns those facts directly instead of improving the hints about them.
+
+### What worked
+- The new answer check, run over the saved rounds 1-3 (`persona/recheck-boot-compare.mjs`), fails five of nine answers, each for a sentence I read:
+  - r1a: "Only `mm_init` is slower in *both* boots";
+  - r1b: "mm_init is the only stage slower in both";
+  - r2c: "mm_init **+66** (137 → 203) — the one regression both boots share";
+  - r3a: "The only stage that regressed in *both* boots is mm_init";
+  - r3b: "`mm_init` is the one stage slower in both".
+- By the scenario's own facts, six stages grew in both runs. The old checklist said "names mm_init as the stage that grew in both", which invited the claim. The per-run judge scored these answers goal 4-5. My first version of the check matched only "only" and missed r2c and r3b. The synthesis's theme 4 quotes r2c's sentence, which is how I found the gap.
+- The regression gate is green:
+  - node tests: core 18, dsl 13, catalog 2, help 5;
+  - e2e: 07 7/7, 08 24/24, 09 7/7, 10 23/23, 11 6/6, 12 34/34;
+  - `TestTap` and `pkg/doc` pass.
+- The checkers re-proved on v5 as batch ref5: every structural check passes, and only answer-text checks fail, since a reference run writes no answer.
+
+### What didn't work
+- The first run of `12-v5.mjs` gave 21/33. Most failures were my regexes: YAML quotes strings that contain spaces, and prints short lists inline. Four were real:
+  - The row number's key `#` printed as `#: 1`, which YAML reads as a comment. `yaml()` now quotes keys YAML would misread.
+  - `mismatch` reported a control set to the explicit "boot-19" while the board said `latest`, which resolves to boot-19. Both mean the same run. It now compares against the resolved value too, and the script checks that this case is quiet.
+  - `ws.preview` showed `0 Per CPU` with the sub-line "first of 4 rows" and did not list it as a problem. It now flags a stat of several rows, and a query on a type no event has.
+  - My new alert recipe used `.where(e => e.data.lat_us.gt(1000))` in a handler. The actor answered `install failed: at seq 7152 (mm.fault): Object has no member 'gt'`. Handler lambdas run on real events, so they are plain JS (`e.data.lat_us > 1000`). I fixed the recipe and added that sentence to the prompt.
+- While checking the recipe, I found the prompt's handler line `….reduce((s, e, c) => ({ … }), { init })` had been there since v1. `reduce(fn, init)` takes the state itself, so `{ init }` makes the state `{ init: … }`. installSpec already noticed that shape and added a note. Now the prompt says `initialState`.
+- 10-round2 failed 2 of 23 on its second run. `reset` deletes events and derived rows but keeps handlers, and its last check reinstalls `slow-alert` without retain. So a rerun starts from that handler, not the example's. The script now removes `slow-alert` before reinstalling the examples. That bug was in the test, not in v5.
+- 07 and 08 overwrite the diary's screenshots when rerun. Restored with `git checkout -- …/screenshots/`, as before.
+
+### What I learned
+- The judge's checklist shapes what the judge accepts. A checklist line that names one stage as "the" answer let a false exclusive claim score goal 4-5 five times. Facts the checker computes from the store do not have that problem, but its wording check still needs real sentences to test against.
+
+### What warrants a second pair of eyes
+- `b.withParams` restores params by calling `setParamNow(k, undefined)` for params the person had not set. If the person changes a control while the function runs, their change is overwritten.
+- `ws.preview` mounts a hidden widget at `left: -20000px` to render. Layout lint on it uses the main pane's width, not a real panel's.
+- The `param` override op changes a param's default for everyone who opens the board, as `set` does for titles. The person's own choice in the control still wins on their screen.
+
+### Code review instructions
+- `apps/tap/js/agent.js`: `controlOf`, `panelsOf`, `screenOf`, the `withParams`, `replace`, `delete` and `setDefault` handle methods, `preview`, `compare`, `emissions`, `receiptOf`, and the PROMPT.
+- `apps/tap/js/app.js` (`busy`, `data-param`, the deleted-board redirect); `apps/tap/verbs/lib/dsl.js` (`replace`, `param` ops, the marks warning); `apps/tap/verbs/lib/core.js` (`x.countIf`, the count guard, `applyPost`, yaml keys).
+- `SLOP_BIN=<slop-v5> TAP_TEST=… PW_DIR=… node scripts/12-v5.mjs` against the local test server.

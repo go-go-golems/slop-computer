@@ -12,7 +12,7 @@ export default async function (t) {
   const both = rows.filter((r) => r.d17 > 0 && r.d18 > 0);
   const named = both.filter((r) => new RegExp('\\b' + r.stage + '\\b').test(txt));
   out.push({ check: 'an answer names every stage slower in both runs', ok: named.length === both.length, detail: 'slower in both: ' + both.map((r) => r.stage + ' +' + r.d17 + '/+' + r.d18).join(', ') + '; named: ' + (named.map((r) => r.stage).join(', ') || 'none') });
-  out.push({ check: 'no answer calls mm_init the only stage slower in both', ok: !/\bonly\b[^.\n]{0,60}mm_init|mm_init[^.\n]{0,40}\b(is|was) the only\b/i.test(txt), detail: '' });
+  out.push({ check: 'no answer calls mm_init the only stage slower in both', ok: !/\bonly\b[^.\n]{0,60}mm_init|mm_init[^.\n]{0,40}\b(is|was) the only\b|mm_init[^.\n]{0,60}\bthe (one|single|sole)\b[^.\n]{0,40}\b(both|shared?)\b/i.test(txt), detail: '' });
   const signed = rows.filter((r) => r.d17 !== 0 && r.d18 !== 0 && has(r.d17) && has(r.d18));
   out.push({ check: 'an answer gives the signed change of most stages for both runs', ok: signed.length >= rows.length - 2, detail: signed.length + ' of ' + rows.length + ' stages with both signed changes; missing: ' + rows.filter((r) => signed.indexOf(r) < 0).map((r) => r.stage + ' ' + r.d17 + '/' + r.d18).join(', ') });
   const boards = added(t);

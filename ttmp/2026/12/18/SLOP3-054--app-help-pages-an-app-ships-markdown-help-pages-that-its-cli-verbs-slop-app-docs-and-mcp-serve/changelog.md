@@ -16,3 +16,7 @@ Built on task/slop3-054-app-help (PR #74): pkg/apphelp + slop.docs (17b3d68a); a
 
 - /home/manuel/code/wesen/slop-worktrees/slop3-054/pkg/apphelp/apphelp.go — Page parser, Load, Check, Search
 - /home/manuel/code/wesen/slop-worktrees/slop3-054/pkg/appverbs/help.go — The help word and --help links
+
+## 2026-12-18
+
+Decisions on the open questions (made by the SLOP3-052 session, the user delegated them): keep the manifest key slop.docs; a help page that fails to parse refuses the push, with no --no-check flag. Tap moves its help onto app help pages after PR #74 merges.
