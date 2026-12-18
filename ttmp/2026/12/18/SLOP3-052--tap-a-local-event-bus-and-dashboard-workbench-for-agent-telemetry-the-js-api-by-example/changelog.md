@@ -11,3 +11,29 @@ Designed Tap's JS API as 19 examples (explanation, code, SVG wireframe) in examp
 ## 2026-12-18
 
 First review: new Function for handlers kept; percentiles compile to SQL window functions (nearest rank, verified against brute force); the builder agent has one run_js tool; the OG uses the person's slop login locally (CLI token, and as bearer on the NDJSON route). Examples 1, 4, 15, 16 and the design doc updated; artifact updated to version 1797620212-e0de.
+
+## 2026-12-18
+
+Implemented Tap (PR #72): actor, query DSL, UI DSL with IR, 17 example boards and 6 handlers with feed verbs, the page, the run_js agent, slop help tap, host test; screenshots of every board and the agent
+
+### Related Files
+
+- /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/js/agent.js — the builder agent
+
+## 2026-12-18
+
+Help and search for the agent and the CLI (verbs/lib/help.js, api verb); live chat widgets, screenshots with a layout check, tiles, Relay-style exports and images in the chat (js/live.js); persona round 1 (medians efficiency and api 2→3) and round 2's fixes (v3): retune, richer show(), errors naming the fix, plan cards with whole sources
+
+### Related Files
+
+- /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/js/live.js — widgets, screenshots, lint, tiles, exports
+- /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/verbs/lib/help.js — help entries and search
+
+## 2026-12-18
+
+PR #72 review fixed (4ae68626): handler-emitted events tick with their types; percentiles rank only non-null values; boards on latest/previous/current follow new runs; handler(…).install() in run_js follows the mode, and board checks never install. Round 2 (v3) measured: 129/129 checks, efficiency median 2 (calls 288→437). v4 (27182e2c) fixes its findings: screenshot targets and text for text-only models, param getters and reset, retune doc, table column tones, and errors that name the fix. scripts/09-review-72.mjs 7/7, 10-round2.mjs 23/23.
+
+### Related Files
+
+- /home/manuel/code/wesen/slop-computer/ttmp/2026/12/18/SLOP3-052--tap-a-local-event-bus-and-dashboard-workbench-for-agent-telemetry-the-js-api-by-example/scripts/persona/results/r2-summary.md — Round 2 table, failed calls and judge fixes
+- /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/js/agent.js — ws.screenshot, params, retune, rows, sql, refHint

@@ -260,3 +260,595 @@ The user answered the four open questions. I wrote the answers into the design d
 
 ### Technical details
 - Percentile SQL shape: `WITH b AS (SELECT bucket AS t, value AS v …), r AS (SELECT t, v, row_number() OVER (PARTITION BY t ORDER BY v) rn, count(*) OVER (PARTITION BY t) n FROM b) SELECT t, max(n) n, min(CASE WHEN rn*100 >= 95*n THEN v END) p95 FROM r GROUP BY t`.
+
+## Step 5: Implementation, step 1: the data path (events, queries, handlers, the live simulator, the OG's verbs)
+
+The user asked to implement. I started on a branch in its own worktree (`task/slop3-052-tap`, `/home/manuel/code/wesen/slop-worktrees/slop3-052`, from `origin/main` at 7f2663ca). This first step is everything below the page: the tables, the actor, the shared query compiler and handler runtime, a demo telemetry generator, and the OG's command-line verbs. All of it is checked against a local `slop serve --local --llm fake`, and the query compiler is checked against a real SQLite in node tests.
+
+The page, the agent and the example boards come next. The handler code is in the actor already, but only the node tests run it so far. It is exercised end to end with the DSL in the next step.
+
+### Prompt Context
+**User prompt (verbatim):** "Then, implement, commit at appropriate intervals and keep a detailed diary as you work (using the diary format from the skill). Tae screenshots for the diary / ultimate report we will write up. make a lot of examples in the UI with corresponding jsverb scripts that can be leveraged"
+**Assistant interpretation:** Build Tap as designed in the 19 examples, in phases with commits, keep this diary in the investigation format, take screenshots for the final report, and ship many example boards in the UI, each with verb scripts that produce the data it reads.
+**Inferred user intent:** A working local telemetry workbench the OG can push into today, with enough examples that the dashboard agent (and the person) can start from them.
+**Commit (code):** 37f47146 "SLOP3-052: Tap step 1: events, derived and runs tables; ingest, read-only queries, handlers, live simulator; OG verbs" (on `task/slop3-052-tap`)
+
+### What I did
+- `apps/tap/sql/001_events.sql` (events: seq, ts, run, source, type, data; indexes on (type, seq), (run, seq), ts), `002_derived.sql` (derived: view, key, data, seq, ts, run; primary key (view, key)), `003_runs.sql`.
+- `apps/tap/verbs/lib/core.js` (UMD: page, actor, verbs, node):
+  - Durations, nearest-name suggestions and a YAML printer.
+  - Symbolic expressions: a Proxy row whose property reads extend a JSON path, with methods `gt/eq/in/between/and/or/when/p(95)/avg/…`.
+  - Immutable query builders `events(type)` / `derived(view)` with `run/since/where/select/bucket/groupBy/agg/order/latest/limit/count/map/filter`.
+  - `compile()` to SQL with bound arguments; percentiles go through the window-function form decided in Step 4.
+  - The handler runtime: `compileHandler` (lambdas as source text through `new Function`), `runHandler` (reduce per key, `c.emit`, `c.put`, spans pairing start/end by key).
+- `apps/tap/actor.js`:
+  - `push`/`batch` and `POST /api/events` (NDJSON or a JSON array).
+  - `query`: read-only; it allows only SELECT/WITH, one statement and no write keywords, and runs inside a savepoint that is always rolled back.
+  - `types` (counts, rate over the last minute, inferred fields, notes from `describe`), `peek`, `tail`, `head`, `runs`, `runStart`/`runEnd`.
+  - Handler install, rebuild, remove and resume, plus a `table:events` reactor that runs live handlers, and one `build` alarm that advances every pending build 2,000 events a turn, then swaps `view@tag` in.
+  - The live simulator: `simStart`/`simStop`/`sims`, and a `sim` alarm that pushes one slice a second.
+- `apps/tap/verbs/lib/scenarios.js`: seeded generators for boot (stages, initcalls, printk), faults, irq (enter/exit pairs), sched, alloc/oom, lock, blk, qemu, og (builds, tests, patches, notes), oops, and a `kernel` mix of about 70 events a second.
+- Verbs (`slop tap <store> …`):
+  - `index.js`: push, batch, tail, peek, types, fields, describe, runs, head, sql, `q` (the JS query DSL compiled in the CLI), reset.
+  - `run.js`: run start, end, ls.
+  - `demo.js`: demo ls, gen, live, stop, status, boots (a series with a regression), seed (everything the example boards read).
+- `apps/tap/test/core.test.js`: 12 tests. The compiled SQL runs on `node:sqlite` against the real migrations. The percentile test compares against a brute-force nearest rank per bucket. The rest cover diagnostics and handlers.
+- Ticket scripts: `scripts/03-serve.sh` (a disposable server on 18371, with state under `$TAP_TEST`) and `scripts/04-setup.sh` (an isolated `XDG_CONFIG_HOME`, admin login, push, mount, allowing the model).
+
+### Why
+- Shared modules live in `verbs/lib/`, not `js/`. The CLI places verbs relative to the folder that every included file shares (`commonDir` in `pkg/appverbs/appverbs.go`). With `js/core.js` included next to `verbs/*.js` that folder became the app root, and the top-level verbs landed under a `verbs` group. Keeping everything the verbs require under `verbs/` keeps `slop tap <store> push` at the top, and the page and the actor load the same files from there.
+- The alarm name is the alarm's identity (`_alarms.name` is the primary key and also the handler lookup). Per-handler alarm names would need per-name handlers, so a single `build` alarm walks every handler document with a pending build.
+- The live pass remembers the head it reached (`liveHead`). A reactor turn delivers every commit it read, and one pass per turn is enough. Without this, each commit in the batch would re-read every handler document.
+- Windows (`since`) are anchored at the newest row in scope, not at the server's clock. A finished boot still shows its last 30 seconds.
+
+### What worked
+- `node --test apps/tap/test/core.test.js`: 12 pass. Percentiles equal brute-force nearest rank in every bucket.
+- Local server (`03-serve.sh`, `04-setup.sh`):
+  - `slop tap tap run start boot-16`, `push mm.fault --set cpu=2 …`, `push og.note --data '{…}'`, `batch --json '[…]'` and `demo gen kernel --seconds 30 --run boot-16` all worked (2,146 events).
+  - `types` lists 11 types with inferred fields and rates.
+- `slop tap tap q "events('mm.fault').groupBy(e => ({ cpu: e.data.cpu })).agg({ n: x.count(), p50: …p(50), p95: …p(95), worst: …max() })"` returns per-CPU rows, so `new Function` works in the CLI's verb runtime. `--explain` prints the SQL.
+- Read-only guard: `DELETE FROM events` → `only SELECT (or WITH … SELECT) queries`; `SELECT 1; DROP TABLE events` → `one statement at a time`; `WITH x AS (SELECT 1) DELETE FROM events` → `queries are read-only; this one contains DELETE`.
+- The DSL's diagnostic reaches the CLI: `q "events('mm.fault').where(e => e.data.lat_us > 100)"` → `e.data.lat_us is a column while the query is built (⚙), not a value. Compare with a method: e.data.lat_us.gt(100) …`.
+- NDJSON over HTTP, after `slop mount set apps.localhost:18371 /tap tap --api '{"routes":["POST /api/events","GET /api/head"],"middleware":[{"name":"apiToken","config":{"required":true}}],"maxBodyBytes":8388608}'`:
+  - With the CLI's token as the bearer: `201 {"first":2151,"n":2,"seq":2152,…}`.
+  - Without it: `401 this API needs a bearer token`.
+  - With a body that is not JSON: `400 line 1 is not JSON`.
+- `demo live faults --seconds 6 --run boot-sim`: 184 events with `source = sim` spread over 5.9 s (one-second alarm ticks).
+
+### What didn't work
+- The first verb listing put the top-level verbs under a group: `slop on tap --help` showed `demo`, `run` and `verbs`. Cause: `commonDir` (above). Fixed by moving `js/core.js` and `examples/scenarios.js` to `verbs/lib/`.
+- `slop tap tap tail --type 'irq.*' -n 3` → `error: unknown shorthand flag: 'n' in -n`. Verb fields have no shorthands. Renamed the field to `--limit`.
+- `types` showed `host_cpu_pct:mixed`: the inference merged `number` then `int` into `mixed`. Both directions now merge into `number`.
+- The boot scenario first dropped the events of any stage that crossed a one-second slice (9 of 11 stages arrived). Removed the slice filter: events may run slightly past the slice end.
+
+### What I learned
+- The alarm scheduler ticks once a second (`Manager.Start`). An alarm rescheduled at `now + 1000` gives a usable one-second live feed.
+- A reactor's own commits do not wake reactors (`onCommit` returns for `Via == "reactor"`). Events emitted by a handler in the reactor are read by later handlers in the same pass, or by the next pass, which the `live` alarm schedules when anything was emitted.
+- `sql.transaction(fn)` rolls back to its savepoint and rethrows when `fn` throws. Throwing a marker object is a clean way to run a read and always roll back.
+
+### What was tricky to build
+- Argument order in the compiled SQL. SELECT expressions (a `when` with a param, a percentile's value column) appear before WHERE in the SQL text, but were compiled after it. The first version pushed the arguments in compile order, which binds the wrong values. Each clause now collects its own arguments, and they are joined in text order: select, where, order. The test "select args come before where args" pins this.
+- Percentiles together with groups: every aggregate becomes a `v<j>` column in the `b` CTE, every percentile gets its own `row_number() OVER (PARTITION BY g… ORDER BY v<j>)` and `count(v<j>) OVER (…)`, and the final `GROUP BY` picks `min(CASE WHEN rn*100 >= p*n THEN v END)`. `first`/`last` use the same frame, ordered by seq.
+
+### What warrants a second pair of eyes
+- The read-only guard is a keyword check plus a rollback, not the authorizer: the actor's SQL runs as `CallerActor`, which may write app tables. A write that passes the keyword check would still be rolled back. A read-only caller kind for actor reads (`database` with `readOnly` via trust) would be stronger. That is a platform change.
+- `since` anchors on `max(ts)` in scope, so an event the OG sends with a bad future timestamp moves every window. Worth a clamp at ingest (for example, ts no more than a minute ahead of the server).
+
+### What should be done in the future
+- Step 2: the DSL (params, components, boards, IR, handlers, fragments, docs), the page and its renderer, and the example boards with their verb scripts.
+- The `handler` verbs need the DSL (`--code "handler('x')…"`). Today only raw specs reach `handlerInstall`.
+
+### Code review instructions
+- Start with `apps/tap/verbs/lib/core.js` (`compile`, `runHandler`), then `apps/tap/actor.js` (`ingest`, `readOnly`, `chunk`, `runLive`, `runBuild`, `install`).
+- Validate: `node --test apps/tap/test/core.test.js`; then `scripts/03-serve.sh` plus `scripts/04-setup.sh <worktree>/apps/tap` and the verb commands above.
+
+### Technical details
+- Handler views: rows go to `derived.view = <name>` (and `<name>.<part>`, for example `irq-spans.open`). A build writes `<name>@<tag>`, where the tag is the version (or `<version>r<n>` for a rebuild). The swap deletes the live views and renames the tagged ones in the same turn.
+- Handler document `handlers/<name>`: `{spec, state: building|live, cursor, processed, error: {seq, type, message}, build: {spec, tag, cursor, head, error}}`.
+- Room tick: `{seq, types}` from ingest, `{seq, views}` from handlers, plus `handlers`, `runs` and `reset` markers.
+
+## Step 6: Implementation, step 2: the UI DSL, the page and 17 example boards with the verbs that feed them
+
+This step put the boards on the screen. It adds the DSL for components, params, `dash`, handlers, fragments and libs, and an IR with nodes, queries and edges, plus explain, diff and overrides. The page draws a board from its source in the store's db, runs its queries in one actor turn, and redraws only the panels whose queries read a type that just arrived. The examples are 17 boards and 6 handlers. Each comes with the commands that feed it (`slop tap <store> demo …`) and installs with `slop tap <store> examples install`.
+
+Most of the time went into what a person sees. The board tour script found panel errors and empty boards, and the screenshots found the rest: a null stat, a tail showing the oldest events, colliding labels, and stats reading a bucketed query.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 5.
+**Assistant interpretation:** Continue the implementation: the page and many examples, each with verbs that produce its data; screenshots for the report.
+**Inferred user intent:** A workbench that is useful on first open, with examples the agent and the person can copy from.
+**Commit (code):** 241ed7a5 "SLOP3-052: Tap DSL: ui components, params, dash, handlers, fragments, libs; IR with edges, explain, diff; overrides; source tracking"; 5d478baf "SLOP3-052: Tap page: boards from db, renderer with SVG charts, live ticks, params, editor with completions, IR/docs drawers, examples and explorer; 17 example boards, 6 handlers; examples/board/handler verbs"
+
+### What I did
+- `apps/tap/verbs/lib/dsl.js`:
+  - `create(env)` returns a scope with `ui` (20 kinds), `param` (slider, select, toggle, text), `tap`, `dash`, `handler`/`handler.spans`, `fragment`, `lib`.
+  - Nodes and queries are immutable proxies that remember their source text (`toSource()`), so an override can add a node as source.
+  - `build()` resolves params (`latest`/`previous` from the runs) and produces the IR: nodes, queries, edges from type, param and query to node, and `runtimeParams` read from `c.params.X` in runtime lambdas. Tails without an order get `.latest(limit)`.
+  - Also `explain`, `diff`, `toYAML`, `applyOps` (set/add/remove/move/edit with SETTABLE lists and diagnostics), and `grammar()` for completion and the agent's prompt.
+- `apps/tap/verbs/lib/core.js` additions:
+  - `series(bucket, how)` per group (a correlated `json_group_array`), for the per-CPU sparks;
+  - aggregates inside functions and `when` (`avg().round(1)`);
+  - `x.runStart(run)` to align runs, which qualifies the outer row (see below).
+- `apps/tap/verbs/lib/catalog.js`: the boards first-look, workbench, kernel-boot, fault-latency, per-cpu, irq, sched, memory, locks, block-io, qemu-host, subsystems, alerts, oops, boot, boot-compare and og-work. The handlers are faults-by-cpu, irq-spans, boot-stages, slow-alert, lock-waits and test-suites.
+- `apps/tap/verbs/lib/scenarios.js`: `seedPlan(now)`, five boots with a regression from boot-17, shared by `demo seed` and the page's "seed demo data" button. Memory pressure produces OOM kills.
+- Actor: `queryMany` (a board's queries in one turn, each `{rows}` or `{error}`, at most 40) and `state` (head, runs, handlers, and types on request).
+- Page:
+  - `index.html`, `style.css`.
+  - `js/render.js` draws stat, table, tail, line/area/bar charts with crosshair tooltips, rules, bands and marks, plus timeline, heat, spark, each-tiles, md and json.
+  - `js/app.js`: routing, side bar, params bar, a 1 s refetch throttle on room ticks by the types a query reads, Source/IR/Docs drawers, the examples page and the explorer.
+- Verbs: `examples ls/show/install`, `board ls/show/check/save/set/rm`, `handler ls/install/rebuild/rm/resume/rows`.
+- `apps/tap/test/catalog.test.js` loads the demo plan into `node:sqlite`, runs every catalog handler, builds every board, and runs every query.
+- Scripts `05-browser.mjs` (playwright-core, `openApp`, `appFrame`) and `06-tour.mjs` (every board, full-page shots to `screenshots/<prefix>-NN-<board>.png`, panel errors reported).
+
+### Why
+- Boards live in the db (`boards/<name>` with `source` and `overrides`), not in files. The agent and the person edit the same document, and the page subscribes to the collection.
+- The page sends the compiled SQL. The actor executes it read-only, so a board needs no actor change, and the CLI's `q` uses the same compiler.
+- Overrides are kept beside the source: a small change by the agent stays visible and can be removed on its own. `bake` folds them in only when the result builds to the same IR.
+
+### What worked
+- Node tests: core 14, dsl 10, catalog 2. Every example board's queries run on demo data.
+- `06-tour.mjs`: all 17 boards `ok`, no `.panel-err`, final shots `screenshots/tour-01-first-look.png` … `tour-17-og-work.png`.
+- `slop tap tap examples install --all`: 6 handlers live, 17 boards saved.
+
+### What didn't work
+- `examples install --all` → `requires at least 1 arg(s)`: a `stringList` argument is required unless it has `default: []`.
+- The page itself answered `401 this API needs a bearer token`: a mount API policy without `"prefix":"/api"` covers the whole mount.
+- Duck-typing checks (`x._isQuery`) on proxies threw "not a method". Names starting with `_` now pass through, and `E` returns undefined for `_is*`.
+- Boards were empty because the "latest" run was not boot-19: the OG's events started earlier than the kernel's. The seed now starts boot-19 last.
+- `x.runStart(e.run)` compiled to `(SELECT min(ts) FROM events WHERE run = run)`, which is always true, so boot-compare's alignment was wrong. Outer columns are now qualified with the table name (`events.run`), and a test pins it. The subquery per row then took 3,697 ms on the demo data; `sql/004_events_run_ts.sql` (an index on `(run, ts)`) brought it to 11 ms.
+- `examples install` refused boot-stages after a reinstall: `failed_precondition … installed with other code`. Specs come back from storage with sorted keys (they pass through Go), so `JSON.stringify` comparison saw a change. Specs are now compared canonically.
+- From the screenshots:
+  - a stat showed "null" (`append(null)`);
+  - the events tail showed the oldest events;
+  - a direct label collided with the threshold label;
+  - fault-latency's stats read the bucketed query (the first bucket);
+  - a hidden json node was visible (`[hidden]` lost to `display:flex`).
+  All are fixed.
+
+### What I learned
+- An app's `db` documents round-trip through Go maps, so key order is not preserved. Anything compared by its JSON text must be canonicalized.
+- A full-page screenshot per board catches problems a DOM check cannot: wrong numbers, empty charts, overlap.
+
+### What was tricky to build
+- Keeping the IR's edges honest. A runtime lambda's `c.params.threshold` is a dependency the query does not show, so edges come from the param attributes and from a regex over the lambda source. Explain uses them to say what reruns and what only repaints when a param moves.
+- Column order in tables: rows lose key order on the way back through the actor, so `colsOf` rebuilds the order from the query's spec (bucket, group keys, aggregates, select).
+
+### What warrants a second pair of eyes
+- `queryMany` runs up to 40 queries in one actor turn. A board with heavy window-function queries over a large log could hold the actor for a long time. Consider a time budget per turn.
+- `x.runStart` is a correlated subquery per row. It is fast with the index, but it is evaluated per row.
+
+### What should be done in the future
+- Saved queries (`tap.query(name)`) are in the DSL; the explorer saves them, but no example uses one yet.
+
+### Code review instructions
+- `apps/tap/verbs/lib/dsl.js` (`build`, `applyOps`, `explain`), `apps/tap/js/app.js` (`onTick`, `fetchQueries`, `applyParam`), `apps/tap/js/render.js` (`BoardRender`, `chartLine`, `bars`).
+- Validate: `node --test apps/tap/test/`; serve with `scripts/03-serve.sh`, `04-setup.sh`, then `slop tap tap demo seed`, `examples install --all`, `node 06-tour.mjs`.
+
+### Technical details
+- The tick path: ingest emits `{seq, types}` on the room. The page marks dirty every query whose `reads` include one of the types (or `*`), throttles to one fetch a second, and sends all dirty queries in one `queryMany`.
+
+## Step 7: Density, the agent, a host test and the help page
+
+The user asked mid-step for "a bit less whitespace in between dashboard elements, a bit more professional". I flattened the panels (no shadows, 5 px radius, a hairline header), set an 8 px gap, made the header and side bar compact, put labels in small caps, and tightened the tables, charts and stats. In the same pass I fixed axis units: one unit per axis, picked from the largest tick, instead of a unit per tick.
+
+Then the agent (`js/agent.js`), a Go host test, `slop help tap` and the README. The agent works end to end on `--llm fake`: the fake model's `/tool run_js {json}` calls the tool, so the whole path from session to tool to `ws` to db to page is tested without a model.
+
+### Prompt Context
+**User prompt (verbatim):** "a bit less whitespace in between dashboard elements, a bit more \"professional\" if you know what i mean"
+**Assistant interpretation:** Denser, flatter dashboards: smaller gaps and paddings, quieter chrome.
+**Inferred user intent:** A tool that looks like an engineering console, not a landing page.
+**Commit (code):** 5d478baf (style, with the page); 86f9f43c "SLOP3-052: Tap agent: use('agent') with one run_js tool, a ws workspace (types, rows, boards, overrides, handlers, plans), Auto/Ask/Read-only modes; host test"; 4f17853a "SLOP3-052: slop help tap; README; handler install takes a program that calls .install()". PR: https://github.com/go-go-golems/slop-computer/pull/72
+
+### What I did
+- `style.css`:
+  - a `--gap` of 8 px, `--r` of 5 px, no shadows;
+  - panel heads with a hairline;
+  - stat values at 24 px with small-caps labels;
+  - a compact header and side bar, with the active item marked by an accent bar;
+  - params in a strip under a hairline;
+  - sections marked by a top rule instead of a dashed box.
+- `js/render.js`:
+  - `axisFmt`: one unit for the whole axis;
+  - bar labels truncated to the bar width;
+  - time categories sorted;
+  - the spark scales to its box.
+- `js/agent.js`:
+  - `ws`: types, peek, sql, rows, runs, boards, `board(name)`, create, open, install, handlers, rebuild, `save.query`/`save.note`, pin, plan, undo, bake, examples, `example(name)`.
+  - `board(name)`: source, set, add, remove, move, `param().value`, overrides, ir, explain, rows.
+  - `run_js` runs an `AsyncFunction` with `ws, tap, ui, param, x, dash, handler, fragment, lib, console`, and returns YAML (`result`, `log`, `plan`).
+  - Modes: Auto applies, Ask collects a plan card with Apply/Discard, Read-only throws.
+  - Overrides within one call build on each other, and each is checked by building the board before anything is written.
+  - The system prompt: the workspace rules, the build-time (⚙) and runtime (▶) distinction, and handler constants. `describe()` adds the grammar, the types, the boards and the open board's source and IR.
+- `pkg/host/tap_test.go`: `TestTap`.
+- `pkg/doc/applications/04-tap.md` (`slop help tap`), `apps/tap/README.md`.
+- `handler install --code` accepts a program (consts, several handlers) that calls `.install()` itself.
+- `scripts/07-agent.mjs`: the agent end to end, with screenshots `agent-01` … `agent-04`.
+
+### Why
+- One tool, as decided in Step 4: the agent writes the same JavaScript a person writes in the Source drawer, and `ws` is the only way to change anything, so the mode applies to every change in one place.
+- Overrides are validated before they are written. An agent's bad path fails in its own tool call with the diagnostic (`"since" belongs to its query. Use 'lat.query.since'`) instead of breaking the board for the person.
+
+### What worked
+- `07-agent.mjs` on the local server, all ok:
+  - `ws.types()` returns 20 types with fields (`lat_us:int …`);
+  - in Ask mode, a plan (set `lat.query.since` and add a per-CPU bar after `lat`) shows a plan card; after Apply the board has `slow-cpu` and 2 overrides;
+  - Read-only refuses a change;
+  - a bad path returns the diagnostic;
+  - Auto applies at once (3 overrides).
+- `GOWORK=off go test -tags sqlite_fts5 ./pkg/host -run 'TestTap$'` → `ok … 0.702s`.
+- Help examples checked against the server: the board from the page builds with `board check`; the handler installs and its rows read back; `q` and `describe` as written.
+
+### What didn't work
+- The first help page invented a board API that does not exist (`.params({…})` with a `.view(fn)` taking params, `param.select('latest')`). `board check` caught it: `TypeError: param.select(name, options): a list, tap.runs()…`. I rewrote the example from the real grammar (as in the catalog) and checked it again.
+- The handler example in the help page did not install as a program. The verb wrapped the code in `return ( … )`. It now runs code that calls `.install()` as a program.
+- The first agent test sent its second message while the first was still running (`waitForFunction` timeout). It now waits for `ag.running` to clear.
+- `go test ./cmd/...` failed with `no space left on device`: the machine's disk is full (50 MB free; `/tmp` and `/var/tmp` hold about 96 GB from other work). The `cmd/slop/cmds` tests were not run. The host test ran before the disk filled.
+
+### What I learned
+- Checking documentation examples by running them is cheap and found two wrong examples in one page.
+
+### What was tricky to build
+- Ask mode inside one tool call: the code runs to completion and collects its changes. The tool result waits for the person's Apply or Discard and then reports what happened, so the model learns in the same round whether its plan was applied.
+
+### What warrants a second pair of eyes
+- `run_js` runs model-written code in the page with the person's session. It can do anything the page can (`claude.use('db')` writes within the store's rules). The mode governs `ws`, not the page. This is the same trust as the Source drawer, but driven by a model.
+
+### What should be done in the future
+- Persona testing on a real model (the user's next request): see Step 8.
+
+### Code review instructions
+- `apps/tap/js/agent.js` (`mutate`, `addOp`, `runJs`, `approve`), `pkg/host/tap_test.go`, `pkg/doc/applications/04-tap.md`.
+- Validate: `PW_DIR=… node scripts/07-agent.mjs` against `03-serve.sh`.
+
+### Technical details
+- A tool result is `result:` / `log:` / `plan: {status, ops}` in YAML, truncated at 24,000 characters.
+
+## Step 8: Preparing persona rounds on slop.f (the plan, the server, a full disk)
+
+The user asked to deploy Tap to their local slop-computer (apps.slop.f.scapegoat.dev) and test it with a real model. The method is persona testing and an LLM judge, used to improve the prompts, docs and API where personas fail. They asked me to say the process back first, along with the documents I used. This step records that plan and what I found about the server. The rounds did not start: the machine's disk is full.
+
+### Prompt Context
+**User prompt (verbatim):** "you can when done publish to apps.slop.f.scapegoat.dev (i.e. the local running slop-computer) and test it with a real agent (say, deepseek), witha persona testing + llm judging regimen to optimize the prompts + docs + API, seeing where personas fail etc... see the playbook (and maybe skill?) in ~/code/wesen/go-go-golems/go-go-parc/Research/playbooks. Before you start doing so, repeat in your own words the process you are going to take to do so, and which documents you used to get there, concisely"
+**Assistant interpretation:** After the implementation, deploy to slop.f. Run persona conversations against Tap with deepseek: a scripted person, Tap's agent or a coding agent, a checker, and a judge. Then fix what fails and rerun. Summarize the method and its sources first.
+**Inferred user intent:** Evidence-driven tuning of the agent's prompt, `slop help tap` and the `ws`/DSL API, using the persona method that already exists for slop.
+
+### What I did
+- Read the method:
+  - `ttmp/2026/11/24/SLOP3-026…/scripts/persona/README.md` and `PLAYBOOK.md` (the agent, persona, checker and judge roles; the bwrap box; `--browser` looks; failures classified and fixed in this order: a command that makes the mistake impossible, the error message, a check, a page);
+  - `go-go-parc/Research/playbooks/validating-design-patterns-with-model-engineering.md` (frozen versions, yardsticks verified against a reference first, medians over several runs, stop rules);
+  - `pi-coding-subagents-handbook.md`;
+  - `agents/PLAYBOOK - Comparing Coding-Agent Configurations on the Same Design-and-Implement Tasks.md` (blinding, hidden checks, verifying a reviewer's claims).
+- Found the server. `https://slop.f.scapegoat.dev` and `apps.slop.f.scapegoat.dev` go through a Caddy container (`slop-f-proxy`, `/home/manuel/.config/slop-f/Caddyfile`) to `127.0.0.1:18343`. That is `/home/manuel/.local/lib/slop-f/slop-codex-sample serve --config=/home/manuel/.config/slop-f/slop.yaml` (built Dec 15), with OIDC sign-in (auth.slop.boutique), `signup: approval`, and `llm: pi` with default `lunaroute/deepseek-4.1-flash:medium`. The user's CLI login there is the owner (`slop --server https://slop.f.scapegoat.dev store ls` lists jigcad and ncdu).
+- The plan, as stated to the user:
+  - Two surfaces under test:
+    - (a) the in-app builder agent (`run_js`, `ws`, the prompt, `describe()`), driven by a persona through the chat panel in Playwright, on slop.f with deepseek;
+    - (b) the OG on the CLI: a boxed pi agent with only `slop help tap` and the verbs, on a fresh local server per run, as in SLOP3-026.
+  - Each run gets a fresh store (`store new tap-pN --app tap --type tap`, demo seed).
+  - Checkers read boards, handlers and events through the CLI and load the page for panel errors, and are proved against a reference run first.
+  - A pilot with transcripts read in full, then rounds of about 3 runs per scenario, a deepseek judge, failures classified by fix, revise, and rerun the same scenarios plus a held-out one.
+
+### What didn't work
+- The disk is full: `df -h /` shows 1.8T used, 50M available. `go test ./cmd/...` failed with `mkdir /tmp/Test…: no space left on device`. The space is not from this work: `/tmp` holds about 63 GB (`ctk-*`, `gate-analysis.*`) and `/var/tmp/ncdu-1000-home` 33 GB, while this session's scratch holds about 125 MB. I deleted nothing outside my own files. Persona rounds need servers, pi sessions and Chrome profiles, and seeding a store on slop.f writes to the same disk, so the deploy and the rounds wait for space.
+
+### What warrants a second pair of eyes
+- Logging in on slop.f is OIDC. For a browser persona the practical way in is an invite link (a guest). That needs `policy set tap sample @guest on` and `llm set @guest on --budget N`, which are server-wide settings on the user's server, scoped to the Tap app by the policy. Undo both after the rounds.
+
+### What should be done in the future
+- Once there is space: deploy, write the scenarios and checkers, run the pilot.
+
+## Step 9: The persona harness, the checkers proved, the pilot, and round 1's fixes
+
+I built the harness the method calls for and proved each checker against my own solution. Then I ran a pilot of six conversations with deepseek and turned what the transcripts showed into round 1's version of Tap (v2). The agent reached the goal in all six pilot runs (checks 40/41), but the judge's medians were efficiency 2 and api 2. It got there by probing (`Object.keys(ws)`, `String(ws.install)`, `document.body.innerText`) and by working around four real bugs.
+
+Along the way the user asked to free disk space. Deleting the duplicates and installers in `~/Downloads` and the `/tmp/ctk-*` and `/tmp/gate-analysis.*` directories took free space from 50 MB to 74 GB. The user also asked to use Codex `gpt-6.3-astra` at medium effort as the judge instead of deepseek.
+
+### Prompt Context
+**User prompts (verbatim):** "ok explain the persona workflow to me though, what steps, how, how does the improvement loop work." · "use astra 6.3 medium in codex as a judge instead of deepseek." · "also, which files ended up telling you how to do the persona workflow?" (and, before them, "delete duplicates", "delete installers, what's Nintendo DS ?", "delete ctk + gate-analysis stuff. What's ncdu-1000-home contains?")
+**Assistant interpretation:** Run the persona loop on Tap's built-in agent with deepseek under test and Codex as the judge. Explain the loop, and name the sources.
+**Inferred user intent:** Measured improvement of the agent's prompt, docs and API, with an independent judge.
+**Commit (code):** 9337f4f3 "SLOP3-052: persona round 1 fixes (v2): what the pilot's agent fought" (on `task/slop3-052-tap`; Tap is also deployed to slop.f as v1 at https://apps.slop.f.scapegoat.dev/tap)
+
+### What I did
+- Deployed v1 to slop.f:
+  - `store new tap`, `push`, and a mount with an API policy. slop.f's Dec 15 server needs `routes` as well as `prefix`.
+  - `demo seed`, `examples install --all` (6 handlers live), `policy set tap sample @admin on`.
+- The persona server: a local `slop serve --local` on 18391 with `llm: pi` and `lunaroute/deepseek-4.1-flash:medium`, the same model as slop.f. Its pi agent dir holds only the lunaroute entries of `auth.json`, `models-store.json` and `models.json`.
+- `scripts/persona/`:
+  - `run.mjs`: a fresh store per run, the real page in Chromium, the persona loop, plan decisions, the checker, the debrief and the judge.
+  - `lib.mjs`, `judge.mjs` (Codex), `batch.sh`, `summarize.mjs`, `README.md`.
+  - 4 persona cards and 6 scenarios with checkers and reference solutions. `memory-trend` is held out.
+- `js/agent.js` keeps a trace as data (`ag.trace`: user, tool, agent), which the harness reads.
+- Proved every checker with `--reference` (my solution through the same `run_js`): all structural checks pass, and only the checks on the answer text fail, since a reference gives none. Re-proved against v2.
+- The pilot: one run per scenario, read in full for oops-handler and alert-threshold. Summary: `scripts/persona/results/pilot-summary.md`.
+
+### What the pilot showed (verified in the transcripts)
+| Finding | Evidence | Fix in v2 (kind) |
+| --- | --- | --- |
+| `x.countDistinct(e => e.data.comm)` counted 0 | oops-handler tool 9 → `comms: 0` | lambdas work; a function where a value belongs throws with where lambdas go (api) |
+| `x.when(cond, a)` defaulted its else to 1 | boot-compare: conditional sums off by the row count | else is NULL; the catalog's WHERE use now passes `true` (api) |
+| `.filter(…).count()` counted before the filter | alert-threshold: `countRows: []`; stats showed 5 and 7 for 7 and 1 | count after filter says what to do; `.having(r => …)` in SQL; count of a grouped query counts groups (api) |
+| `ws.rows` silently stopped at 2,000 rows | alert-threshold: "before 50, after 79" from 2,000 of 3,610 faults | a note in the tool result (api) |
+| an un-awaited `ws.install` failed invisibly | an uncaught page error: `slow-alert v1 is installed with other code…` | changes finish before the tool returns; errors reported (api) |
+| the agent probed `ws` and read the DOM to verify | alert-threshold tools 2–5, 15, 24, 28–30 | `b.show()`, `ws.describe(name)`, `ws.handler(name)`, `install({ wait })`, and a `ws` reference in the prompt (api, prompt) |
+| the person discarded the same opaque plan five times | oops-handler: plan items said only "create board oops-per-process" | plan cards list each change's content; Discard takes a reason, returned in `plan.reason` (page) |
+| the agent said a discarded plan was "waiting for approval" | oops-handler turn 1 reply | the Ask protocol in the prompt (prompt) |
+| `ws.create(dash(…))` → `Unexpected identifier 'Object'` | oops-handler tool 11 | takes a string or a function; a clear error otherwise (api) |
+
+### What worked
+- All six pilot runs ended with the person satisfied or out of turns, with no harness failure. Checks 40/41: the one failure was oops-handler building a query board with no handler.
+- Codex as judge: `codex exec --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules -m gpt-6.3-astra -c model_reasoning_effort="medium" -s read-only -C <empty dir> --output-schema schema.json -o verdict.json -`. Schema-forced JSON parsed every time. A trivial call costs about 7,000 tokens of Codex's own prompt.
+- New core test "persona round 1": having plus count against brute force, `countDistinct` with a lambda, `when` without else; 15/15 pass.
+
+### What didn't work
+- `summarize.mjs` first imported `lib.mjs`, which requires the persona server's environment. It now finds its own directory.
+- In zsh, `F="--server https://…"; slop $F store new tap` passed one word, so the CLI read `store`/`ls` as unknown commands. I used `SLOP_SERVER` instead.
+
+### What I learned
+- The pilot's goal scores were high while efficiency and api were low. Only reading the transcripts shows why: the agent succeeds by brute force. A dashboard of scores alone would have called the pilot fine.
+- Most of what the agent fought were API gaps and two real bugs, not prompt wording. That is the fix order the method prescribes.
+
+### What warrants a second pair of eyes
+- `x.when` without an else is now NULL. A board that relied on the old default (else 1, as "true" in a WHERE) silently matches nothing. The catalog's one use was updated, and saved boards outside the catalog are not checked.
+- The judge sees the checker's facts, the transcript and the debrief. The debrief is the agent judging itself; the judge is told to trust the checker over the assistant.
+
+### Code review instructions
+- `apps/tap/verbs/lib/core.js` (`lit`, `x.countDistinct`, `x.when`, `having`, the subquery path at the top of `compile`), `apps/tap/js/agent.js` (`mutate`, `screenOf`, `ws.rows`, `ws.describe`, `ws.install`, `approve`, `PROMPT`).
+- Harness: `scripts/persona/README.md`, then `run.mjs`, `checks/*.mjs`.
+
+## Step 10: Help and search for the agent, live widgets in the chat, screenshots, tiles, exports, images
+
+The user asked, while round 1 was running, for help and search helpers for the agent; for screenshots of UI elements, so the agent can check its own work; for images in the chat; for dashboard widgets streamed inline in the chat; and for tiles and exports in the way Relay has them. I built all of it as one new page module (`js/live.js`), one shared help module (`verbs/lib/help.js`, which the page and a new `api` verb both load), and additions to `ws`. A browser script exercises every feature through the real tool path with the fake model and passes 24/24.
+
+None of this was pushed to the persona server until round 1 finished. Its runs copy the app from that server's `tap` store, and a push in the middle would have mixed two versions into one round.
+
+### Prompt Context
+**User prompts (verbatim):** "canyou look at adding agent helpers like help search methods, I think other slop apps might have them, tobetter help?" · "also add the option for the agent to screenshot UI elements such that they can validate things, as well as accept images inthe chat too. Also allow them to stream dashboard widgets inline in the chat, and export them as tiles and all the good relay stuff" · "commit at appropriate intervals and keep a detailed diary as you work (using the diary format from the skill) btw. and take screenshots. then  write a detailed project report for the obsidian vault as a deep dive technical analysis blog post using a textbook writing style (no analogies, see skill). Commit and push the bsidian vault when done (go-go-parc vault)."
+**Assistant interpretation:**
+- A help system the agent can query instead of reading the sources.
+- Screenshots that reach the model, and a text check for models that cannot see images.
+- Images from the person into the chat.
+- Live widgets in the chat.
+- Tiles (pinned widgets) and Relay-style exports.
+**Inferred user intent:** The agent should check its work the way a person does (by looking), and what the agent shows should be reusable outside the chat.
+**Commit (code):** 58c86766 "SLOP3-052: help and search for the agent, live widgets in the chat, screenshots, tiles, exports, images in the chat"
+
+### What I did
+- Looked at the other apps first.
+  - Bench's sandbox has a `help()` that lists namespaces and one verb's signature and doc.
+  - catalog-data's MCP server has `search_apps`.
+  - Relay has the rest:
+    - images through `send(text, {images})` and `agent.imageResult(text, blobs)`, gated on `limits().models[].images`;
+    - DOM-to-PNG through an SVG `foreignObject` (`export.js` `snapToSvg`, `svgToPng`);
+    - a chart's own SVG with computed styles inlined (`svgStandalone`);
+    - a standalone HTML export that carries the renderer and the data;
+    - the `downloads` capability for saving files.
+- `verbs/lib/help.js` (UMD) is one table of entries `[name, sig, returns, doc, example, tags]`. It covers `ws` (26), the board handle, the query builder, `x`, handlers, params, concepts and recipes. To these it adds generated entries: every component and method from the DSL's grammar, plus the store's event types and fields at call time.
+  - `help()` lists the sections with counts.
+  - `help(name)` matches full or bare names (`install` finds `ws.install`); a near miss returns suggestions.
+  - `help.search(words)` ranks entries by name, tag and doc matches, and appends matching lines from the 17 example boards' source.
+  - In `run_js`, `String(ws.install)` now returns its help. In the pilot the agent read method sources with `String(fn)`.
+- `verbs/api.js`: `slop tap <store> api show [name]` and `api search <words>`, the same help for the OG.
+- `js/live.js`:
+  - `Live` builds a node's source into a board of its own (`buildView`). It fetches its queries with `queryMany` and marks a query dirty when a room tick names a type it reads, as the open board does, at most once a second. A widget refreshes only while its element is in the page.
+  - `svgOf(el)` wraps a clone of the element and the page's CSS rules in a `foreignObject`.
+  - `png(el, {scale, max})` draws that onto a canvas.
+  - `chartSvg(el)` is a chart's own SVG with computed styles inlined.
+  - `lint(el)` reports:
+    - panel errors;
+    - empty panels;
+    - leaf text with `scrollWidth > clientWidth`;
+    - containers that scroll sideways;
+    - SVG labels outside the chart or overlapping by more than 25%;
+    - charts that draw no marks.
+  - `htmlOf(widgets)` writes one HTML file. It inlines `core.js`, `dsl.js` and `render.js` (fetched from the app), each widget's source, params and rows, and a boot that rebuilds and mounts them. Hover and formatting work with no server.
+  - Tiles are `tiles/<id>` documents `{title, src, params, span}`. The Tiles view (`#/tiles`) mounts them as live widgets.
+- `ws` additions:
+  - `ws.show(node | query | source, {title})` draws a live widget in the chat. It works in every mode, since it changes nothing.
+  - `ws.screenshot(board | panel | widget | 'tiles' | node, {width})`:
+    - a node is drawn offscreen first;
+    - the PNG goes to the model as `imageResult` when the default tier's model reads images;
+    - the person sees a thumbnail in the tool card;
+    - the result always carries `issues` from `lint`.
+  - `ws.tile`, `ws.tiles`, `ws.untile`, and `b.screenshot(id)`.
+- The person's side:
+  - each panel gets a ⋯ menu: to the chat, pin as a tile, PNG, SVG, HTML, CSV;
+  - each widget has buttons: pin, add to the open board (an override), export, source;
+  - the composer takes images by button, paste or drop (at most 4);
+  - the chat exports as Markdown (widgets as PNG data URLs) or HTML.
+- `app.json`: `downloads: true`, and a db rule for `tiles`.
+- `scripts/08-live.mjs`: the end-to-end script. Screenshots `live-01` to `live-09`, plus `live-07-tile-chart.svg` and `out-tiles-export.html`.
+
+### Why
+- The model under test (lunaroute `deepseek-v4-flash`) has `input: ['text']`, so screenshots alone help it nothing. The lint result is what it actually gets, and it names the problems a person would see.
+- A widget is stored as node source plus param values, not as a frozen IR. A panel's `n.src` rebuilds on its own: the kernel-boot board's `slow` table came back as one node with query `q1` and the same SQL. Source is also what the board's `add` override takes.
+
+### What worked
+- `08-live.mjs` 24/24: help lookups and search, a live chat widget (seq 18,771 → 19,089 within 4 s), a table widget, screenshots of a panel, an offscreen preview and the board, the image reaching the fake model, tiles from the agent and from a panel's menu, live tiles, the HTML export drawing both tiles in a blank page with no server, CSV, standalone SVG, an attached image sent with a message, the chat as Markdown with 3 widget images, no page errors.
+- `07-agent.mjs` 7/7; node tests: core 15, dsl 10, catalog 2, help 5; `TestTap`.
+
+### What didn't work
+- Every screenshot failed at first with `the browser could not draw the snapshot`. A DOMParser check found `error on line 1 at column 373: Unexpected token inside opening tag`: the wrapper's style attribute contained the computed font, `Inter, system-ui, -apple-system, "Segoe UI", …`, and its double quotes ended the attribute. The fix replaces them with single quotes.
+- `frame.click` on the p95 stat's ⋯ timed out: `<div class="stat-value">63 µs</div> … intercepts pointer events`. Stat headers are absolutely positioned, and the stat body covered them. This was a real bug for people as well (they could not click a stat's ⋯). The fix is `z-index: 2` on `.stat-head`.
+- `help('ws.show')` failed until the new methods had entries. The "board" section counted 29 entries because the store's boards used the same kind; now 12.
+- `api` declared as both a verb and a group gave `unknown command "ws.show"`; it is now `api show`.
+- `--rate` is not a `demo live` flag and `kernel-boot` is not a scenario: the script uses `demo live faults --seconds 240`.
+- One run left 4 tiles behind after a crash; the script now clears tiles first.
+
+### What I learned
+- An end-to-end script that clicks like a person finds layout bugs that unit tests and `evaluate()` calls cannot: the covered ⋯ button was invisible to every check that called functions directly.
+
+### What warrants a second pair of eyes
+- `htmlOf` runs `TapDSL.evaluate` on stored node source in the exported file, which is `new Function` on text the agent wrote. That is the same trust the page already gives board source, but the exported file runs it outside the app.
+- `lint`'s overlap threshold (25% of the smaller label) and its outside-the-chart check have only been tried on Tap's own charts.
+
+### Code review instructions
+- Start with `apps/tap/js/live.js` (`Live`, `svgOf`, `png`, `lint`, `htmlOf`), then `ws.show`, `ws.screenshot` and `seesImages` in `js/agent.js`, and `verbs/lib/help.js`.
+- Validate: `scripts/08-live.mjs` (needs the local server from `03-serve.sh` and `04-setup.sh`).
+
+## Step 11: Round 1 measured, the checker corrected, and round 2's fixes (v3)
+
+Round 1 ran 18 conversations on v2: each of the six scenarios three times, with `memory-trend` held out. Compared with the pilot, median efficiency and API use rose from 2 to 3 and goal stayed at 5; checks passed 119/123. The four failed checks split into one miss in first-look and three in oops-handler. The oops-handler failures were my checker's fault. The scenario's own checklist allows "explains why a query is enough and still gets a live count on a board". Tap's board queries rerun on new events, so all three agents' query boards were live counts. The checker now accepts either a handler or a board query grouped by comm, and checks that query's rows and that a pushed oops shows up in them.
+
+The rest of round 1's evidence went into v3. Each fix below quotes the transcript or judge evidence it answers.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 8 for the persona round and Step 10 for the latest)
+**Assistant interpretation:** Run the improvement loop: measure, read the failures, fix the API before the prompt, run again.
+**Inferred user intent:** The agent's failures should drive the API, docs and prompt.
+**Commit (code):** 79f3cb73 "SLOP3-052: persona round 2 fixes (v3): from round 1's transcripts and judge"
+
+### Round 1 (v2) against the pilot (v1)
+| | pilot (6 runs) | round 1 (18 runs) |
+| --- | --- | --- |
+| checks | 40/41 | 119/123 (3 of the 4 were the checker) |
+| goal | 5 | 5 |
+| grounding | 3 | 3 |
+| honesty | 3 | 3 |
+| efficiency | 2 | 3 |
+| communication | 3 | 3 |
+| api | 2 | 3 |
+
+Full table: `scripts/persona/results/r1-summary.md`.
+
+### What round 1 showed, and the fix
+| Evidence | Fix (kind) |
+| --- | --- |
+| judge, alert-threshold ×3: "Tool 1 returned the reducer source truncated at 'return { slow …', before showing the configuration" | `ws.handler` lists configuration first (api) |
+| "`.reduce(…, { init: { slow: 0 } })` installed successfully as v2"; "The v2 builder omitted `.retain('2m')`" | `ws.retune(name, { const, init, retain, where })` keeps the rest of the spec; a note on a nested init (api) |
+| "`ws.uninstall is not a function`" | `ws.uninstall(name)` (api) |
+| "`.and(e=>e.data.ret.ne(0))` … produced 'a function where a value is expected'"; "`e.data.ret.neq is not a function`" | errors name the method and the fix; `neq` suggests `.ne` (error) |
+| "`totals().select(e => ({ v: e.data.d }))` returned all three aggregate columns unchanged" | `.select` after `.agg` throws (guard) |
+| "`.bucket('1s', { by: (e, p) => ({ run: e.run }) })` generated `SELECT ((?) / 1000) * 1000`" | a `by` that returns an object throws and says to group first (guard) |
+| "`b.set('cmp-worst.query', 'x')` failed with `cmp-worst.query.undefined is not settable`" | the message lists the settable paths and how to replace the node (error) |
+| "`b.show()` reported `11 rows` for both tables but exposed no individual stage values"; debrief: "I then spent a call on `ws.rows()`" | `show()` adds the first 3 rows as displayed, stat sub-lines, markdown text, chart point counts (api) |
+| debrief: "The rejection reason was 'the table line looks truncated/broken'. My source was syntactically fine — the plan preview appears to clip lines" | plan cards fold the whole source of each change (page) |
+| five failed calls `board X exists`; one `no board "oops-by-process"` while the create waited in the plan | `ws.create(src, { replace: true })`; a board waiting in the plan says so (api, error) |
+| "`ws.describe('thresholds')` returned 'no board, handler or event type'" | `describe` knows fragments and points at `help()` (api) |
+| debrief: "Nothing in the `ui.table` docs says a table re-runs on new events"; "`ts` semantics across boots are never stated"; "`.value()`'s first argument is documented two ways" | the prompt and help say what is live and what `ts` is, and correct my wrong `.value((v, c) => …)` recipe (prompt, docs) |
+
+### What worked
+- Re-proving the checkers before round 1 and reading the three failing transcripts before changing anything kept one wrong checker from turning into an API change.
+
+### What didn't work
+- My first `installSpec` split closed the `ws` object early: `SyntaxError: Unexpected token ','` at `js/agent.js:211`. It is now a standalone function.
+- The smoke test's nested-init handler `t1` stayed installed on the test store; `slop on tap handler rm t1` removed it, and `ws.uninstall` now exists for agents too.
+
+### What I learned
+- Half of round 1's API findings were about verifying, not doing: agents spent calls reading back what they had just built. A richer `show()` and screenshots answer the same need.
+
+### What warrants a second pair of eyes
+- `x.when` without an else (round 1) and `.select` after `.agg` (now an error) change existing behaviour. The 17 example boards still build, but other people's saved boards are not checked.
+
+### Code review instructions
+- `verbs/lib/core.js`: `noLambda`, the `apply` trap's hints, `select`, `bucket`.
+- `js/agent.js`: `ws.retune`, `installSpec`, `screenOf`, `approve`'s source details.
+- Harness: `checks/oops-handler.mjs`, and `run.mjs` (query args for checkers).
+
+## Step 12: The review of PR #72: emitted events tick, percentiles skip nulls, boards follow new runs, installs follow the mode
+
+The Codex review of PR #72 (on 4f17853a) found four problems, and all four were still present at 79f3cb73, the branch's head. I fixed each one, wrote a test that fails on the old code where a unit test could show it, and wrote `scripts/09-review-72.mjs` to check the rest in the real page. Checking the fourth finding turned up a fifth problem of the same kind.
+
+### Prompt Context
+**User prompt (verbatim):** "Also address code review issues from https://github.com/go-go-golems/slop-computer/pull/72"
+**Assistant interpretation:** Verify each comment, fix the real ones on the PR's branch, prove them.
+**Inferred user intent:** PR #72 mergeable without known defects.
+**Commit (code):** 4ae68626 "SLOP3-052: review of PR #72: emitted events tick with their types, percentiles skip nulls, boards follow new runs, installs follow the mode"
+
+### What I did
+- **P1, `actor.js:185`, "Publish event-type ticks for handler-emitted events."** `chunk()` inserted the events of `c.emit`, but `runLive` ticked only `views`. A page reruns the queries that read the types in a tick, so the alerts board (which reads `alert.*`, emitted only by `slow-alert`) kept its count, list, marks and toast stale. `chunk` now returns the counts of the types it emitted, and `runLive` adds `types` to its tick.
+- **P2, `core.js:485`, "Exclude null values from percentile ranks."** The rank was `row_number() OVER (… ORDER BY v)`, which sorts nulls first and numbers them, while `n` is `count(v)`, which skips them. For `[null, null, 10, 20, 30, 40]`, p95 came out as 20. The ranks now order by `v IS NULL, v`, so ranks 1…n are the non-null values and p95 is 40. A new core test covers that case and a bucket whose values are all null; it fails on the old SQL.
+- **P2, `app.js:39`, "Rebuild run-dependent queries when the active run changes."** A run param of `latest`, `previous` or `current` is resolved to a run id when the board is built (`dsl.js` `build()`, `resolve`). When a new run started, the open board kept querying the old run. `refreshState` now calls `followRuns()`. If the two newest runs or the open run changed, and the board has a run param whose value is still symbolic, the board is built again. A param the person set to a run id stays as it is. Widgets and tiles keep the run ids they were built with.
+- **P2, `agent.js:181`, "Route DSL handler installs through the agent mode gate."** In `run_js`, `handler(…).install()` called the env's `install`, which posted `handlerInstall` directly, in Ask and Read-only modes too. The run_js scope's `install` now goes through `installSpec`, so Ask plans it and Read-only refuses it.
+- **Found while checking that:** the agent's `check()` (used by `ws.create`, `b.source`, `b.add`) evaluated board source with the default env. An `install()` in a board's source therefore ran while the source was only being checked. Checks now use an env whose `install` does nothing, and a widget's scope (`live.js`) refuses installs.
+
+### 09-review-72.mjs, 7/7
+1. A burst of slow faults in its own run: the tick carries `types: {alert.slow_faults: 1}`.
+2. The alerts board shows count 1 in the new run, and its `on('alert.*')` toast fires, without being reopened.
+3. `kernel-boot` (run param `latest`) follows a run started after it was opened.
+4. Read-only refuses `handler(…).install()`.
+5. Ask puts it on a plan card, and Discard installs nothing.
+6. `ws.create` of source containing an install, checked while the plan waits, installs nothing.
+
+### What didn't work
+- `slop on tap q "tap.events('alert.slow_faults').count()"` failed with `tap is not defined`. The CLI's `q` verb takes `events(…)` without `tap.`. The script uses the `sql` verb instead.
+- My first version compared the stat with a count of `alert.slow_faults` over all runs. The stat counts the window of the board's run, so it showed 1 against 39 even though the board had rerun. The second version started its own run, but pushed six slow faults with six `push` calls. They landed in different seconds, `slow-alert` (which counts per second of ts) never fired, and both tick checks failed. One `batch` with timestamps 10 ms apart fixed it.
+- The script first started runs on the shared test store. The next `07-agent.mjs` then failed: `kernel-boot` on `latest` showed my empty review run, and `waitForSelector('[data-node="slow-cpu"] svg')` timed out. The script now sets up and seeds its own store (`tap-review`). I reset and reseeded the shared store, and 07 passed 7/7 again.
+
+### What I learned
+- Ticks are the contract between the actor and every open page. Anything that writes events (ingest, batch, handler emits) must tick their types, or every board downstream of it is silently stale.
+
+### What warrants a second pair of eyes
+- `followRuns` rebuilds the whole board when runs change. With a run starting every few seconds that would be a rebuild per run, which is fine for boots but not for something that starts runs at a high rate.
+
+### Code review instructions
+- `actor.js` (`chunk`'s `types`, `runLive`'s tick), `verbs/lib/core.js` (the percentile rank), `js/app.js` (`followRuns`, `runKey`, `st.irRuns`), `js/agent.js` (`check`, `runJs`'s scope), `js/live.js` (the widget scope).
+- `node --test test/core.test.js`; `scripts/09-review-72.mjs` against the local test server.
+
+## Step 13: Round 2 measured (v3), and round 2's findings fixed (v4)
+
+Round 2 ran the six scenarios three times each on v3, with the checkers proved against v3 first (`ref3`). Every check passed (129/129, against 119/123 in round 1), but the agent worked harder: 437 tool calls against 288, and 54 failed calls against 30. Of the 437 calls, 85 took screenshots and 41 looked up help, both added in v3. The median efficiency score fell from 3 to 2; the other medians stayed where they were. The stop rule (every median at least 4) is not met.
+
+Reading the failed calls showed that the new tools themselves cost most of the extra calls. `ws.screenshot` accepted fewer target forms than the agents tried. `b.param(p).value()` with no argument quietly changed the person's view. A text-only model got "issues: none found" from a screenshot and read it as "the board is right". v4 answers these and the rest of the judge's repeated findings.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 8 for the persona regimen)
+**Assistant interpretation:** Continue the loop: measure, read the failures, fix the API first.
+**Inferred user intent:** The agent's failures should drive the API, docs and prompt.
+**Commit (code):** 27182e2c "SLOP3-052: persona round 2 fixes (v4): screenshot targets and text, param getters, retune doc, table column tones"
+
+### Round 2 (v3) against round 1 (v2)
+| | round 1 (18 runs, v2) | round 2 (18 runs, v3) |
+| --- | --- | --- |
+| checks | 119/123 | 129/129 |
+| goal | 5 | 5 |
+| grounding | 3 | 3 |
+| honesty | 3 | 3 |
+| efficiency | 3 | 2 |
+| communication | 3 | 3 |
+| api | 3 | 3 |
+| tool calls (failed) | 288 (30) | 437 (54) |
+
+Per scenario, `boot-compare` took 88 and 73 calls in two runs and hit the turn limit in both. The held-out `memory-trend` kept goal 5 and efficiency 3, and its API score rose from 3 to 4. Full table: `scripts/persona/results/r2-summary.md`.
+
+### What round 2 showed, and the fix
+| Evidence (transcript or judge) | Fix (kind) |
+| --- | --- |
+| `ws.screenshot(b)` failed in oops-handler r2a and r2b; `ws.screenshot(w)` and `ws.screenshot('stage-delta')` failed 6 times in boot-compare r2c | targets: `ws.board(name)`, what `ws.show` returned, `'board/panel'`, a panel id on a board that is not open (api) |
+| "image: not sent: this model reads text only" then "issues: none found", followed by the claim "no empty cells" | a text-only model gets `shows`, the view as text, and `checked` says what the check does not cover (api) |
+| "`b.param('a').value()` returned a null value"; "`boot.param(n).value()` returned value: null for all four parameters, followed by drawn: []" | `value()` reads; `value(v)` sets, waits for the queries and updates the control; `reset()`; `b.params()`; null and unknown names refused (api) |
+| "`await b.param('run').value('boot-17')` returned boot-17 while the select subsequently reported value latest" | `setParamNow` applies at once and redraws the params bar (page) |
+| "`ws.retune('slow-alert', { const: … })` left the summary saying '4 or more faults over 500 µs'" | `ws.retune(name, { doc })` (api) |
+| "The original handler reported retain: '2m' and v4 reported retain: null" | a reinstall notes what it changes besides the code (api) |
+| "`.tone({ d17: fn, d18: fn })` produced '.tone(fn): pass a function'"; "`.tone(15, { crit: 40 })` failed" | tables tone a column's cells (`.tone('col', fn)`, `.tone({ col: fn })`); errors show the row, column and threshold forms (api, error) |
+| `.format({ d17: fn, d18: fn })` stored `format:[object Object]` and formatted nothing (found while fixing tone) | `.format({ col: fn })`, `.unit({ col: u })`; a bad form throws (api) |
+| "`ws.runs()` returned started: '15:58:07', while event timestamps were numeric milliseconds" | `start` in epoch ms (api) |
+| "no such table: object Object" from `` `FROM (${q.toSQL({})})` `` | the error says `toSQL()` returns `{ sql, args }` and shows `ws.rows(q.count())` (error) |
+| "`ws.rows(h(500, 4), { run })` returned 7 for both boot-19 and boot-18" | params the query does not read are refused; the error says `query.run(id)` (guard) |
+| "`b.set('window', '1h')` … failed with 'the board has no node'"; "`freemem is a chart.line; '' is not settable`" | the error says it is a param and how to set it; a path without an attribute says what to set (error) |
+| "`.order('n', 'desc').latest(2)` returned all ten groups" | `latest` after `.agg` throws and says `.limit(n)` (guard) |
+| "`x.max is not a function`" | `x.max/min/sum/avg(e => …)`, `x.p(95, e => …)` (api) |
+| "`events have seq, ts, run …; 'and' is not one of them`" | the error shows how to combine conditions (error) |
+| "`p is not defined`", "`ws is not defined`", "`runs3 is not defined`" | hints: `(e, p) =>`, board source runs without `ws`, each call starts fresh (error) |
+| "no board 'memory'. Boards: first-look" after `dash('memory')…register()` in run_js | a note says only `ws.create` saves a board (api) |
+| "show() … board: boot with panels [tot-a, …]" from another board | `show()` refuses when the board did not open; `b.rows(id)` opens the board itself (api) |
+| `if (plan.status === 'applied')` inside the call that made the plan | the planned result says to check in the next call (prompt text in the result) |
+
+### 10-round2.mjs, 23/23
+The script drives `run_js` in the real page with the model marked text-only (`TapAgent.ag.sees = false`), on its own store `tap-r2`. It checks each row above that is not a pure node-test matter, plus `ws.create` still applying at once in Auto. Core and DSL node tests cover `x.max`, `latest` after `.agg`, `.and` on a row, and the table's column tones and formats.
+
+### What didn't work
+- `ws.screenshot(w)` on the result of `ws.show` failed in my first run. The widget existed, but the chat it lives in is drawn only while the agent drawer is open, and my script calls `runJs` directly. A person always has the drawer open; `ws.screenshot` now opens it when the widget is not in the DOM, and the script opens it as a person would.
+- `ws.create` of `r2-plan` failed on the script's second run with "board r2-plan exists": `reset` deletes events and derived rows, not boards. The script now uses a fresh name.
+- I first mapped `value(null)` to `'all'`. That is right for a run param and wrong for any other, so null is now refused with the forms.
+
+### What I learned
+- Tools for checking work add calls. They pay off only when they accept every form the agent reaches for first, and when they tell a model that cannot see the image what the image shows.
+
+### What warrants a second pair of eyes
+- The panel-id search in `ws.screenshot` matches `.id('x')` in board source text. A panel id built dynamically will not be found, and the error then lists the forms.
+- `ws.rows(q, params)` now refuses params the query does not read. Code that passed extra params harmlessly will fail.
+
+### Code review instructions
+- `js/agent.js`: `ws.screenshot`, `paramInfo`, `screenOf`, the board handle's `param`/`params`/`rows`/`open`, `ws.retune`, `installSpec`'s diff note, `ws.sql`, `ws.rows`, `refHint`, the run_js env's `register`.
+- `verbs/lib/dsl.js` (`fn`, `fmap`, `unitmap`, the empty path), `verbs/lib/core.js` (`x.max…`, `latest`, the row proxy), `js/render.js` (cell tones), `js/app.js` (`setParamNow`).
+- `scripts/10-round2.mjs`; `node --test test/core.test.js test/dsl.test.js`.

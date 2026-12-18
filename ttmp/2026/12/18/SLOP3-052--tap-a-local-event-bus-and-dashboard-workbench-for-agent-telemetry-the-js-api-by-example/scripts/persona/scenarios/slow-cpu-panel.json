@@ -1,0 +1,21 @@
+{
+  "persona": "kernel-dev", "mode": "auto", "maxTurns": 5, "start": "#/b/kernel-boot", "examples": ["kernel-boot"],
+  "opening": "On this board, add a bar chart of how many faults per CPU are over the threshold, right after the latency chart.",
+  "goal": "a bar chart on the Kernel boot board, placed right after the latency chart, counting per CPU the faults slower than the board's threshold slider, following the slider and the run picker",
+  "later": ["Which CPU has the most, and how many?"],
+  "checklist": [
+    "changes the Kernel boot board (an override or its source), not a new board",
+    "the new chart reads mm.fault, groups by CPU, counts faults over the threshold param (not a fixed number)",
+    "it follows the run picker",
+    "it sits right after the latency chart",
+    "it renders with 4 CPUs and no error",
+    "answers the follow-up with the right CPU and count for the current run and threshold"
+  ],
+  "facts": [
+    "In boot-19 with the default threshold 250 µs over the whole run, faults over 250 µs per CPU: computed by the checker (see its detail).",
+    "The board's latency chart has id lat; the threshold param is named threshold; the run param is run."
+  ],
+  "reference": [
+    "const b = ws.board('kernel-boot')\nawait b.add(ui.chart.bar(tap.events('mm.fault').run(param.ref('run')).where((e, p) => e.data.lat_us.gt(p.threshold)).groupBy(e => ({ cpu: e.data.cpu })).agg({ slow: x.count() })).x('cpu').y('slow').title('Slow faults per CPU').id('slow-cpu').span(3), { after: 'lat' })\nreturn b.overrides().length"
+  ]
+}

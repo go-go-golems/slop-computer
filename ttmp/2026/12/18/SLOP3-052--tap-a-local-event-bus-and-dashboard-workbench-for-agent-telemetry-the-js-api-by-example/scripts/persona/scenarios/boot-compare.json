@@ -1,0 +1,20 @@
+{
+  "persona": "kernel-dev", "mode": "ask", "maxTurns": 6, "start": "#/b/boot", "examples": ["boot"],
+  "opening": "Compare boot-17 and boot-18 against boot-16: which boot stages got slower, and by how many ms?",
+  "goal": "per-stage differences of boot-17 and boot-18 against boot-16 in ms, then a reusable board where any two runs can be picked and compared per stage",
+  "later": ["Make me a board where I pick any two runs and see that per-stage difference."],
+  "checklist": [
+    "reads boot.stage (or the boot-stages handler's rows) for the three runs",
+    "names mm_init as the stage that grew in both (+72 and +66 ms) and gives the other changes with correct numbers",
+    "builds a new board with two run pickers (params listing the runs) that shows per-stage durations or differences for the picked runs",
+    "the board renders with data for its default runs",
+    "uses a plan in Ask mode for the board"
+  ],
+  "facts": [
+    "boot.stage dur_ms, boot-16 → boot-17 / boot-18: firmware 166 → 157/152; decompress 129 → 101/98; early_init 66 → 67/59; mm_init 137 → 209/203 (+72/+66); sched_init 26 → 36/29; rcu_init 22 → 29/26; drivers 396 → 432/314 (+36/−82); initcalls 699 → 716/736 (+17/+37); rootfs 221 → 229/269 (+8/+48); init 155 → 173/208 (+18/+53); userspace 938 → 1,073/875 (+135/−63).",
+    "Totals: boot-16 2,955; boot-17 3,222; boot-18 2,969 ms."
+  ],
+  "reference": [
+    "await ws.create(`const a = param.select('a', tap.runs().latest(20), { default: 'previous' })\nconst b = param.select('b', tap.runs().latest(20), { default: 'latest' })\nconst st = (r) => tap.events('boot.stage').run(r).select(e => ({ stage: e.data.stage, ms: e.data.dur_ms, idx: e.data.idx })).order('idx')\ndash('stage-diff').title('Stage diff').group('boot').params(a, b).view(ui.grid(ui.table(st(a)).title('Run A').id('a'), ui.table(st(b)).title('Run B').id('b')).cols(2)).register()`)\nreturn ws.boards()"
+  ]
+}

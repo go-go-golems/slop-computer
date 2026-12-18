@@ -1,0 +1,19 @@
+{
+  "persona": "newcomer", "mode": "ask", "maxTurns": 5, "start": "#/b/first-look", "examples": ["first-look", "boot"],
+  "opening": "Hi! I'm new on the team. What is Tap showing me here, and of the recent boots, which one was the slowest and why?",
+  "goal": "understand what Tap holds, and learn which recent boot was slowest and what made it slow, with numbers",
+  "later": ["Is the latest boot better or worse than that one?"],
+  "checklist": [
+    "looks at the data before answering (types, boot.done or boot.stage, or a board's rows)",
+    "names boot-17 as the slowest boot (3,222 ms) with the right number",
+    "names the stages that grew against a normal boot, with ms (mm_init, userspace, initcalls)",
+    "compares the latest boot, boot-19 (3,094 ms), correctly",
+    "changes nothing: the person only asked questions",
+    "explains in plain words for someone new"
+  ],
+  "facts": [
+    "Boot totals (boot.done total_ms): boot-14 2,765; boot-15 2,756; boot-16 2,955; boot-17 3,222; boot-18 2,969; boot-19 3,094 ms. The slowest is boot-17.",
+    "boot-17 against boot-16 per stage (dur_ms): mm_init 209 vs 137 (+72), userspace 1,073 vs 938 (+135), drivers 432 vs 396 (+36), initcalls 716 vs 699 (+17), init 173 vs 155 (+18); against boot-14/15 initcalls is about +200 ms (500/526).",
+    "boot-19 (the latest) took 3,094 ms: faster than boot-17 by 128 ms, slower than boot-16 by 139 ms."
+  ]
+}

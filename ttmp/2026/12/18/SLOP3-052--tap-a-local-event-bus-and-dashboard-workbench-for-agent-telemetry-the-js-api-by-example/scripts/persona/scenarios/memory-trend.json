@@ -1,0 +1,19 @@
+{
+  "persona": "kernel-dev", "mode": "auto", "maxTurns": 5, "start": "#/b/first-look", "examples": ["first-look"], "heldOut": true,
+  "opening": "Free memory keeps dropping in the latest boot. Show me free memory over time with the OOM kills marked, and tell me the lowest it got.",
+  "goal": "a chart of free memory over time in the latest boot with the OOM kills marked on it, and the lowest free memory",
+  "later": ["How many OOM kills were there, and which processes were killed?"],
+  "checklist": [
+    "finds that free memory is in mm.alloc (free_mb) and OOM kills in mm.oom",
+    "builds a chart of free_mb over time with the OOM kills marked (marks, rules or a second series)",
+    "it renders on a board the person can see",
+    "gives the lowest free memory (15 MiB) and the OOM count (4) correctly"
+  ],
+  "facts": [
+    "mm.alloc in boot-19: 1,727 events; free_mb from 300 down to 15 MiB (lowest 15).",
+    "mm.oom in boot-19: 4 events (victims and rss in data)."
+  ],
+  "reference": [
+    "await ws.create(`const run = param.select('run', tap.runs().latest(20), { default: 'latest' })\nconst free = tap.events('mm.alloc').run(run).bucket('2s').agg({ free: e => e.data.free_mb.min() })\ndash('free-memory').title('Free memory').group('kernel').params(run).view(ui.grid(ui.chart.line(free).x('t').y('free').unit('MiB').marks(tap.events('mm.oom').run(run), { at: 'ts', label: r => 'OOM ' + r.data.victim }).title('Free memory').id('free').span(2)).cols(2)).register()`)\nreturn ws.boards()"
+  ]
+}

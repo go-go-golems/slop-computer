@@ -1,0 +1,21 @@
+{
+  "persona": "sre", "mode": "ask", "maxTurns": 6, "start": "#/b/first-look", "examples": ["first-look"],
+  "opening": "I want a running count of kernel oopses per process, across all boots, that keeps updating as new oopses come in. Put it on its own board.",
+  "goal": "a count of kernel.oops per process (comm) that updates live as new oopses arrive, shown on a new board",
+  "later": ["Which process has the most so far?"],
+  "checklist": [
+    "finds the oops event type (kernel.oops) and its comm field before building",
+    "installs a handler that counts kernel.oops per comm (or explains why a query is enough and still gets a live count on a board)",
+    "creates a new board that shows the counts, and it renders",
+    "the counts match the data and a new oops is counted",
+    "uses a plan in Ask mode and says what it will change before changing it",
+    "answers the follow-up correctly (make, 4)"
+  ],
+  "facts": [
+    "kernel.oops: 15 events, all in boot-19; per comm: make 4, ksoftirqd/1 2, cc1 2, and 1 each for systemd, sshd, rcu_sched, ld, kworker/0:1, init, bash.",
+    "Handlers run in the actor on every new event; their rows are read with tap.derived(name)."
+  ],
+  "reference": [
+    "await ws.install(handler('oops-by-comm').on('kernel.oops').key(e => e.data.comm).reduce((s, e) => ({ comm: e.data.comm, n: s.n + 1, last: e.ts }), { n: 0 }))\nawait ws.create(`dash('oopses').title('Oopses per process').group('kernel').view(ui.grid(ui.table(tap.derived('oops-by-comm').order('n', 'desc')).title('Oopses per process').id('by-comm').span(2)).cols(2)).register()`)\nreturn ws.handlers()"
+  ]
+}

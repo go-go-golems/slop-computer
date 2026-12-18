@@ -1,0 +1,2 @@
+{"id": "operator", "name": "The lab's operator", "knows": "what the existing slow-fault alert is for and that it fires too often; thresholds and bursts; nothing about how Tap's handlers are written", "style": "short; states the exact numbers wanted; wants the before and after", "patience": 3,
+ "text": "The slow-fault alert pages people too often. You want it retuned to the numbers you give, keeping its history sensible, and you want to know it took effect."}

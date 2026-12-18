@@ -243,7 +243,7 @@ the parameter name in kebab case (`orderBy` → `--order-by`).
 
 | Field option | Meaning |
 | --- | --- |
-| `type` | `string` (default), `bool`, `int`, `float`, `stringList`, `intList`, `floatList`, `choice`, `choiceList`, `date`. File-reading types (`file`, `stringFromFile`, `objectFromFile`, `keyValue`…) are refused: `--path is a file field, which reads files; app verbs take plain values`. |
+| `type` | `string` (default), `bool`, `int`, `float`, `stringList`, `intList`, `floatList`, `choice`, `choiceList`, `date`, and `stdin` (piped input, see "Reading stdin" below). File-reading types (`file`, `stringFromFile`, `objectFromFile`, `keyValue`…) are refused: `--path is a file field, which reads files; app verbs take plain values`. |
 | `argument: true` | Positional instead of a flag, in declaration order. Required unless it has a `default` (usage then shows `[b (default: dflt)]`). |
 | `default` | The value when not given. |
 | `help` | The flag's help text. |
@@ -266,6 +266,98 @@ verb: addCounter
 Adds to a counter (made at 0 if new). The name is positional:
 slop ty <tally> counter add coffee --by 2`;
 ```
+
+### Reading stdin
+
+A verb may read what the person pipes in, through **one** field of type
+`stdin`. It is the way to hand a verb more data than a flag holds: the output
+of another program, or a file the shell opens.
+
+```js
+function hits(names) {
+  const b = require("slop").board();
+  for (const name of names) b.call("count", { name, by: 1 });
+  return { counted: names.length };
+}
+__verb__("hits", {
+  parents: ["counter"],
+  short: "Count one hit per line of stdin",
+  fields: { names: { type: "stdin", format: "lines", required: true, help: "Counter names, one per line" } },
+});
+```
+
+```sh
+$ printf 'coffee\ntea\ncoffee\n' | slop ty t1 counter hits
+$ slop ty t1 counter hits < names.txt
+$ slop ty t1 counter hits --names $'coffee\ntea'      # inline: the same text, as a flag
+```
+
+| Option | Meaning |
+| --- | --- |
+| `format` | `text` (default): one string, exactly the bytes. `lines`: a list of strings (a `\r` before each newline and the empty line after a final newline are dropped). `json`: one JSON value. `ndjson`: a list of JSON values, one per line, blank lines skipped. |
+| `max` | The most the CLI reads: bytes, or `"512KiB"`, `"16MiB"` (default 16MiB, at most 64MiB). More is an error, never cut short. |
+| `required` | Nothing piped is an error. |
+| `default` | The value when nothing is piped and the flag is not given (a string, or a list for `lines` and `ndjson`). Without one the parameter is `null`. |
+| `stream` | `true` for `lines` and `ndjson`: an async iterable instead of a list (below). |
+| `help`, `short` | As for any field; the help adds `(stdin, <format>)`. |
+
+What the CLI does:
+
+- It reads stdin **only** for a verb that declares a stdin field, and only
+  into that field. Other verbs never touch stdin.
+- A **terminal** is never read: `slop ty t1 counter hits` typed at a prompt
+  fails with `hits reads --names from stdin (lines of text), and stdin is a
+  terminal: pipe it in (… | slop ty t1 counter hits), …`; an optional field
+  gets its default.
+- The field keeps its **flag** (`--names`): its text is parsed as stdin would
+  be, and when it is given stdin is not read at all.
+- Errors name the line: `hits: --names: stdin, line 3, column 7: invalid
+  character 'x' looking for beginning of value` (`ndjson`, `json`).
+- `--help` says the verb reads stdin, in which format and up to what size.
+- Through `slop app verb … --values` and MCP the field is an ordinary JSON
+  value: a string (`text`), a list of strings (`lines`), any value (`json`),
+  a list (`ndjson`); `lines` and `ndjson` also take the text as one string.
+
+There is no `file` type on purpose: a file field would let the verb's code
+pick a path on the person's machine. With stdin the person picks what the
+verb sees.
+
+#### Streams
+
+For input that keeps coming (a trace, a log, a long pipe), `stream: true`
+makes the parameter an async iterable, read as the verb asks for it. A verb
+has no timers, so the CLI batches for it: `batches({ max, ms })` hands over a
+list when it holds `max` records (default 100, at most 10000), when `ms`
+milliseconds have passed since its first record arrived (default 1000, `0` =
+only by size or at the end), or at the end of the input.
+
+```js
+async function ingest(events) {
+  const b = require("slop").board();
+  let n = 0;
+  for await (const chunk of events.batches({ max: 500, ms: 250 })) {
+    n += b.call("ingest", { events: chunk }).n;
+  }
+  return { ingested: n };
+}
+__verb__("ingest", { short: "Ingest events as they come",
+  fields: { events: { type: "stdin", format: "ndjson", stream: true, help: "Events, one per line" } } });
+```
+
+```sh
+$ tail -f events.ndjson | slop ty t1 ingest
+```
+
+- `for await (const e of events)` reads one record at a time instead.
+- A stream is read once: a second `for await` over it throws. `break` stops
+  reading.
+- `max` bounds **one record** in a stream (default 1MiB); there is no total.
+- A bad line rejects with an `Error` (`code: "invalid_argument"`, the line
+  number in the message); records before it were delivered.
+- Ctrl-C ends the input: the records that arrived reach the verb, which
+  returns normally. A second Ctrl-C stops the CLI.
+- With the flag, a JSON value or the default, the stream goes over those
+  records, so the same code works through MCP.
 
 ## The slop module
 
@@ -290,13 +382,16 @@ handle it, or let it escape and the CLI prints `error: <code>: <message>`
 and exits 1. A verb may throw its own: `const e = new Error("nope"); e.code =
 "permission_denied"; throw e` prints `error: permission_denied: nope`.
 `console.log(...)` writes to stderr (objects as JSON). A verb may be `async`;
-its promise must settle before it returns.
+its promise must settle before it returns, except while it waits on its
+stdin stream (above): nothing else can make it wait.
 
 ## What verbs cannot do
 
 - No file system, process, network or timers: `require("fs")`, `"path"`,
   `"os"`, `"http"`, `"child_process"` fail with `Invalid module`; `fetch`,
   `process`, `setTimeout`, `Buffer` are undefined.
+- No stdin unless the verb declares a `stdin` field, and then only what is
+  piped into it, never a terminal.
 - No other store: `board()` is the one store on the command line.
 - No file-reading flag types (above).
 - `require` reaches only files matched by `include` (a relative path such as
@@ -436,7 +531,16 @@ each push.
 | `unknown flag: --format` | The verb has `output: "text"` | It prints text only |
 | `Invalid module` | `require` of a Node module or a file outside `include` | Verbs have only `slop`; add shared files to `include` |
 | `this command runs on <store> only` | `board()` was given another store | A verb works on the store on its command line only |
-| `is a file field, which reads files` | A file-reading field type | Take the content as a string flag |
+| `is a file field, which reads files` | A file-reading field type | Take the content on stdin (`type: "stdin"`), or as a string flag |
+| `a verb reads stdin into one field at most` | Two `stdin` fields on one verb | Keep one; take the rest as flags |
+| `a stdin field takes no argument` (or `bind`, `section`, `choices`) | A stdin field is not positional and not in a section | Drop the option |
+| `max 1GiB is over the ceiling of 64MiB` | `max` above 64MiB | Lower it, or use `stream: true` |
+| `stream: true reads records: give format lines or ndjson` | `stream` with `text` or `json` | Use `lines` or `ndjson` |
+| `reads --x from stdin (…), and stdin is a terminal` | A required stdin field and nothing piped | Pipe it in, redirect a file (`< file`), or pass `--x '<text>'` |
+| `stdin, line 3, column 7: invalid character …` | Bad JSON on that line (`ndjson`, `json`) | Fix the line; each `ndjson` line is one value |
+| `stdin is over 16MiB, the verb's max` | Input above `max` | Split it, raise `max` (up to 64MiB), or stream |
+| `the verb's promise never settled` | An `async` verb waits on something other than its stdin stream | Verbs have no timers: await only `b.call` results and the stream |
+| `already being read: iterate over it once` | A second `for await` over one stream | Read it once; keep what you need |
 | `permission_denied: <action> needs interact; you have view` | Your level on the store | `slop explain can <store> interact`; ask for a grant |
 
 ## See Also
