@@ -265,9 +265,6 @@ func stdinField(name string, m map[string]any) (*StdinField, error) {
 	if f.Stream && f.Format != FormatLines && f.Format != FormatNDJSON {
 		return nil, fmt.Errorf("stream: true reads records: give format lines or ndjson, not %s", f.Format)
 	}
-	if f.Stream {
-		return nil, errors.New("stream: true is not supported yet")
-	}
 	f.Max = DefaultStdinMax
 	if f.Stream {
 		f.Max = DefaultRecordMax
@@ -383,7 +380,7 @@ func stdinHelp(r *Registry) {
 		}
 		var b strings.Builder
 		if f.Stream {
-			fmt.Fprintf(&b, "Stdin: --%s is streamed from standard input: %s, each at most %s, until the input ends.", f.Flag, f.what(), formatSize(f.Max))
+			fmt.Fprintf(&b, "Stdin: --%s is streamed from standard input: %s, each at most %s, until the input ends (Ctrl-C ends it too; a second Ctrl-C stops).", f.Flag, f.what(), formatSize(f.Max))
 		} else {
 			fmt.Fprintf(&b, "Stdin: --%s is read from standard input: %s, at most %s.", f.Flag, f.what(), formatSize(f.Max))
 		}
@@ -401,9 +398,10 @@ func stdinHelp(r *Registry) {
 
 // input is a stdin field's value before it becomes JavaScript.
 type input struct {
-	text    *string  // format text
-	value   string   // format json: the value's JSON text
-	records []string // lines and ndjson: each record's JSON text
+	text    *string   // format text
+	value   string    // format json: the value's JSON text
+	records []string  // lines and ndjson: each record's JSON text
+	live    io.Reader // a stream's stdin, not read yet
 }
 
 // errEmpty marks an input with nothing in it.
@@ -622,7 +620,7 @@ func jsonKind(v any) string {
 
 // fromStdin reads the field's value from the CLI's stdin: nil when nothing
 // was piped (a terminal, no stdin, or an empty pipe; empty says which).
-func (f *StdinField) fromStdin(in *Stdin) (inp *input, empty bool, err error) {
+func (f *StdinField) fromStdin(in *Stdin) (*input, bool, error) {
 	if in == nil || in.R == nil || in.Terminal {
 		return nil, false, nil
 	}
@@ -633,7 +631,7 @@ func (f *StdinField) fromStdin(in *Stdin) (inp *input, empty bool, err error) {
 	if len(data) == 0 {
 		return nil, true, nil
 	}
-	inp, err = f.parse(data, "stdin")
+	inp, err := f.parse(data, "stdin")
 	return inp, false, err
 }
 
@@ -653,16 +651,20 @@ func (f *StdinField) resolve(cur any, in *Stdin, verb, cmd string) (*input, erro
 	case string: // the inline flag
 		return wrap(f.parse([]byte(v), "the value"))
 	}
+	if f.Stream && in != nil && in.R != nil && !in.Terminal {
+		return &input{live: in.R}, nil // read as the verb asks (stream.go)
+	}
 	inp, empty, err := f.fromStdin(in)
 	if err != nil || inp != nil {
 		return wrap(inp, err)
 	}
 	if f.Required {
-		state := "stdin is a terminal"
-		if empty {
+		state := "there is no stdin"
+		switch {
+		case empty:
 			state = "stdin was empty"
-		} else if in == nil || in.R == nil {
-			state = "there is no stdin"
+		case in != nil && in.Terminal:
+			state = "stdin is a terminal"
 		}
 		return nil, fmt.Errorf("%s reads --%s from stdin (%s), and %s: pipe it in (… | %s), redirect a file (%s < file), or pass --%s '%s'",
 			verb, f.Flag, f.what(), state, cmd, cmd, f.Flag, f.placeholder())
@@ -674,8 +676,8 @@ func (f *StdinField) resolve(cur any, in *Stdin, verb, cmd string) (*input, erro
 }
 
 // toJS makes the value the verb's parameter gets: a string, or native
-// JavaScript values made by the VM's JSON.parse (objects keep their keys'
-// order, unlike wrapped Go maps).
+// JavaScript values (objects keep their keys' order, unlike wrapped Go
+// maps).
 func (f *StdinField) toJS(vm *goja.Runtime, inp *input) (goja.Value, error) {
 	if inp == nil {
 		return goja.Null(), nil
@@ -683,19 +685,78 @@ func (f *StdinField) toJS(vm *goja.Runtime, inp *input) (goja.Value, error) {
 	if inp.text != nil {
 		return vm.ToValue(*inp.text), nil
 	}
-	src := inp.value
-	if f.Format != FormatJSON {
-		src = "[" + strings.Join(inp.records, ",") + "]"
+	if f.Format == FormatJSON {
+		return jsonValue(vm, inp.value)
 	}
-	return jsonParse(vm, src)
+	items := make([]any, len(inp.records))
+	for i, r := range inp.records {
+		v, err := jsonValue(vm, r)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = v
+	}
+	return vm.NewArray(items...), nil
 }
 
-func jsonParse(vm *goja.Runtime, src string) (goja.Value, error) {
-	parse, ok := goja.AssertFunction(vm.Get("JSON").ToObject(vm).Get("parse"))
-	if !ok {
-		return nil, errors.New("JSON.parse is not a function")
+// jsonValue builds the JavaScript value of JSON text (already checked by
+// oneJSON, so nested at most 10000 deep) as JSON.parse would, without
+// calling into the VM: a stream's next() runs inside goja's for-await step,
+// where a nested call would change the VM's stack under it.
+func jsonValue(vm *goja.Runtime, src string) (goja.Value, error) {
+	dec := json.NewDecoder(strings.NewReader(src))
+	dec.UseNumber()
+	return buildJSON(vm, dec)
+}
+
+func buildJSON(vm *goja.Runtime, dec *json.Decoder) (goja.Value, error) {
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, err
 	}
-	return parse(goja.Undefined(), vm.ToValue(src))
+	switch t := tok.(type) {
+	case json.Delim:
+		if t == '[' {
+			items := []any{}
+			for dec.More() {
+				v, err := buildJSON(vm, dec)
+				if err != nil {
+					return nil, err
+				}
+				items = append(items, v)
+			}
+			_, err := dec.Token()
+			return vm.NewArray(items...), err
+		}
+		o := vm.NewObject()
+		for dec.More() {
+			k, err := dec.Token()
+			if err != nil {
+				return nil, err
+			}
+			v, err := buildJSON(vm, dec)
+			if err != nil {
+				return nil, err
+			}
+			// an own property, as JSON.parse makes: "__proto__" too
+			if err := o.DefineDataProperty(k.(string), v, goja.FLAG_TRUE, goja.FLAG_TRUE, goja.FLAG_TRUE); err != nil {
+				return nil, err
+			}
+		}
+		_, err := dec.Token()
+		return o, err
+	case json.Number:
+		f, err := t.Float64()
+		if err != nil {
+			return nil, err
+		}
+		return vm.ToValue(f), nil
+	case string:
+		return vm.ToValue(t), nil
+	case bool:
+		return vm.ToValue(t), nil
+	}
+	return goja.Null(), nil
 }
 
 // setValue puts v in the parsed values as the field's value, adding the

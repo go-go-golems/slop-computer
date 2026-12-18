@@ -559,11 +559,24 @@ func invoker(reg *Registry, c Caller, b Board, stderr io.Writer, o options) jsve
 		installConsole(vm, stderr)
 		stop := context.AfterFunc(ctx, func() { vm.Interrupt(verb.FullPath() + ": " + context.Cause(ctx).Error()) })
 		defer stop()
+		var s *stream
 		if sf != nil {
 			if parsed == nil {
 				parsed = values.New()
 			}
-			v, err := sf.toJS(vm, in)
+			var v goja.Value
+			var err error
+			if sf.Stream {
+				var live io.Reader
+				if in != nil {
+					live = in.live
+				}
+				s = newStream(vm, sf, in, live, verb.FullPath(), o.stdin != nil)
+				defer s.close()
+				v, err = s.object()
+			} else {
+				v, err = sf.toJS(vm, in)
+			}
 			if err != nil {
 				return nil, fmt.Errorf("%s: --%s: %w", verb.FullPath(), sf.Flag, err)
 			}
@@ -575,8 +588,11 @@ func invoker(reg *Registry, c Caller, b Board, stderr io.Writer, o options) jsve
 		if err != nil {
 			return nil, unwrap(err)
 		}
-		if _, pending := out.(*goja.Promise); pending {
-			return nil, errors.New(verb.FullPath() + ": the verb's promise never settled")
+		if p, pending := out.(*goja.Promise); pending {
+			if s == nil {
+				return nil, errors.New(verb.FullPath() + ": the verb's promise never settled")
+			}
+			return s.drive(ctx, p)
 		}
 		return out, nil
 	}
@@ -712,24 +728,30 @@ func unwrap(err error) error {
 func unwrapException(err error) error {
 	var ex *goja.Exception
 	if errors.As(err, &ex) {
-		if obj, ok := ex.Value().(*goja.Object); ok {
-			if c := obj.Get("code"); c != nil && !goja.IsUndefined(c) && !goja.IsNull(c) {
-				msg := ex.Value().String()
-				if m := obj.Get("message"); m != nil && !goja.IsUndefined(m) {
-					msg = m.String()
-				}
-				out := &verbs.Error{Code: c.String(), Message: msg}
-				if x := obj.Get("extra"); x != nil && !goja.IsUndefined(x) && !goja.IsNull(x) {
-					if m, ok := x.Export().(map[string]any); ok && len(m) > 0 {
-						out.Extra = m // the fix the server or the verb gave
-					}
-				}
-				return out
-			}
-		}
-		return errors.New(ex.Value().String())
+		return thrown(ex.Value())
 	}
 	return err
+}
+
+// thrown is a value the verb threw (or rejected its promise with) as an
+// error. Reading it runs the verb's code: call it under a recover.
+func thrown(v goja.Value) error {
+	if obj, ok := v.(*goja.Object); ok {
+		if c := obj.Get("code"); c != nil && !goja.IsUndefined(c) && !goja.IsNull(c) {
+			msg := v.String()
+			if m := obj.Get("message"); m != nil && !goja.IsUndefined(m) {
+				msg = m.String()
+			}
+			out := &verbs.Error{Code: c.String(), Message: msg}
+			if x := obj.Get("extra"); x != nil && !goja.IsUndefined(x) && !goja.IsNull(x) {
+				if m, ok := x.Export().(map[string]any); ok && len(m) > 0 {
+					out.Extra = m // the fix the server or the verb gave
+				}
+			}
+			return out
+		}
+	}
+	return errors.New(v.String())
 }
 
 func installConsole(vm *goja.Runtime, w io.Writer) {
