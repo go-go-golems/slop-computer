@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"github.com/go-go-golems/slop-computer/pkg/appverbs"
 	"github.com/go-go-golems/slop-computer/pkg/cliconfig"
@@ -189,7 +190,17 @@ func execute(cmd *cobra.Command, src *appverbs.Source, c *client.Client, board a
 	if board.Title != "" {
 		label = board.Title + " (" + board.ID + ")"
 	}
-	return appverbs.Execute(cmd.Context(), src, c, board, []string{"slop", name, rest[0]}, src.App+"'s verbs on "+label+appGuide(src), rest[1:], cmd.OutOrStdout(), cmd.ErrOrStderr())
+	return appverbs.Execute(cmd.Context(), src, c, board, []string{"slop", name, rest[0]}, src.App+"'s verbs on "+label+appGuide(src), rest[1:], cmd.OutOrStdout(), cmd.ErrOrStderr(),
+		appverbs.WithStdin(stdinOf(cmd.InOrStdin())))
+}
+
+// stdinOf is the CLI's standard input for a verb with a stdin field
+// (SLOP3-053): a terminal is never read.
+func stdinOf(r io.Reader) appverbs.Stdin {
+	if f, ok := r.(*os.File); ok {
+		return appverbs.Stdin{R: f, Terminal: term.IsTerminal(int(f.Fd()))}
+	}
+	return appverbs.Stdin{R: r}
 }
 
 // runAlias is slop <alias> <store> …: always on the alias's remote. A

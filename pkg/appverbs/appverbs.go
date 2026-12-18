@@ -164,27 +164,64 @@ func scanOptions() jsverbs.ScanOptions {
 	return o
 }
 
-// Scan reads a source's files into a jsverbs registry. Only functions with
+// Registry is a source's scanned verbs, with what jsverbs does not keep:
+// each verb's stdin field (SLOP3-053).
+type Registry struct {
+	*jsverbs.Registry
+	stdin map[*jsverbs.VerbSpec]*StdinField
+}
+
+// Stdin is the verb's stdin field, or nil.
+func (r *Registry) Stdin(v *jsverbs.VerbSpec) *StdinField {
+	if r == nil {
+		return nil
+	}
+	return r.stdin[v]
+}
+
+// Scan reads a source's files into a registry. Only functions with
 // __verb__ metadata become commands; the other files (shared code such as
 // core.js) are there for require().
-func Scan(src *Source) (*jsverbs.Registry, error) {
+func Scan(src *Source) (*Registry, error) {
 	files := make([]jsverbs.SourceFile, 0, len(src.Files))
 	strip := commonDir(src.Files)
 	for _, f := range src.Files {
 		files = append(files, jsverbs.SourceFile{Path: strings.TrimPrefix(f.Path, strip), Source: []byte(f.Source)})
 	}
-	reg, err := jsverbs.ScanSources(files, scanOptions())
+	opts := scanOptions()
+	stdin := newStdinParser()
+	opts.Parser = stdin
+	reg, err := jsverbs.ScanSources(files, opts)
 	if err != nil {
 		return nil, err
+	}
+	if err := stdin.err(); err != nil {
+		return nil, err
+	}
+	r := &Registry{Registry: reg, stdin: map[*jsverbs.VerbSpec]*StdinField{}}
+	for _, v := range reg.Verbs() {
+		found := stdin.fields[v.File.RelPath+"#"+v.FunctionName]
+		if len(found) > 1 {
+			names := make([]string, 0, len(found))
+			for _, f := range found {
+				names = append(names, "--"+f.Flag)
+			}
+			slices.Sort(names)
+			return nil, fmt.Errorf("%s: %s: a verb reads stdin into one field at most, not %s", v.SourceRef(), v.FullPath(), strings.Join(names, " and "))
+		}
+		for _, f := range found {
+			r.stdin[v] = f
+		}
 	}
 	if err := topLevel(reg); err != nil {
 		return nil, err
 	}
 	argumentHelp(reg)
+	stdinHelp(r)
 	if err := checkTypes(reg); err != nil {
 		return nil, err
 	}
-	return reg, nil
+	return r, nil
 }
 
 // topLevel moves the verbs of the folder's index.js that give no parents to
@@ -282,7 +319,7 @@ func outputAsFormat(parent *cobra.Command, args []string) []string {
 }
 
 // Lookup finds a verb by its command path ("clip add", or "add" at the top).
-func Lookup(reg *jsverbs.Registry, fullPath string) (*jsverbs.VerbSpec, bool) {
+func Lookup(reg *Registry, fullPath string) (*jsverbs.VerbSpec, bool) {
 	for _, v := range reg.Verbs() {
 		if v.FullPath() == fullPath {
 			return v, true
@@ -313,16 +350,29 @@ func commonDir(files []File) string {
 	return dir + "/"
 }
 
+// Option configures Execute.
+type Option func(*options)
+
+type options struct {
+	stdin *Stdin
+	cmd   string // the command line before the verb's words, for messages
+}
+
+// WithStdin gives the verbs that declare a stdin field the CLI's standard
+// input (SLOP3-053). Without it, nothing is piped: such a verb gets its
+// inline flag, its default, or a "pipe it in" error.
+func WithStdin(in Stdin) Option { return func(o *options) { o.stdin = &in } }
+
 // Execute runs one command line (the words after the store) against a
 // source's verbs on b. use is the command path shown in help, such as
 // ["slop", "pb", "Kitchen"]; its last word is how the person named the store.
-func Execute(ctx context.Context, src *Source, c Caller, b Board, use []string, short string, args []string, stdout, stderr io.Writer) error {
+func Execute(ctx context.Context, src *Source, c Caller, b Board, use []string, short string, args []string, stdout, stderr io.Writer, opts ...Option) error {
 	use = dispatchWords(use, b)
 	reg, err := Scan(src)
 	if err != nil {
 		return fmt.Errorf("%s's verbs: %w", src.Key(), err)
 	}
-	commands, err := Commands(reg, c, b, stderr)
+	commands, err := Commands(reg, c, b, stderr, append([]Option{func(o *options) { o.cmd = strings.Join(use, " ") }}, opts...)...)
 	if err != nil {
 		return err
 	}
@@ -478,14 +528,29 @@ type Board struct {
 
 // Commands builds the Glazed commands of a registry, each running locally
 // on b through c.
-func Commands(reg *jsverbs.Registry, c Caller, b Board, stderr io.Writer) ([]cmds.Command, error) {
-	return reg.CommandsWithInvoker(Invoker(c, b, stderr))
+func Commands(reg *Registry, c Caller, b Board, stderr io.Writer, opts ...Option) ([]cmds.Command, error) {
+	o := options{}
+	for _, f := range opts {
+		f(&o)
+	}
+	return reg.CommandsWithInvoker(invoker(reg, c, b, stderr, o))
 }
 
-// Invoker runs a verb in a fresh goja runtime whose only native module is
-// slop, scoped to b.
-func Invoker(c Caller, b Board, stderr io.Writer) jsverbs.VerbInvoker {
-	return func(ctx context.Context, reg *jsverbs.Registry, verb *jsverbs.VerbSpec, parsed *values.Values) (interface{}, error) {
+// invoker runs a verb in a fresh goja runtime whose only native module is
+// slop, scoped to b. A verb's stdin field gets its value first: from Values
+// (app.verb), or on the command line from the inline flag, the piped stdin
+// (o.stdin) or its default.
+func invoker(reg *Registry, c Caller, b Board, stderr io.Writer, o options) jsverbs.VerbInvoker {
+	return func(ctx context.Context, _ *jsverbs.Registry, verb *jsverbs.VerbSpec, parsed *values.Values) (interface{}, error) {
+		sf := reg.Stdin(verb)
+		var in *input
+		if sf != nil {
+			cmd := strings.TrimSpace(o.cmd + " " + verb.FullPath())
+			var err error
+			if in, err = sf.resolve(current(parsed, sf.Flag), o.stdin, verb.FullPath(), cmd); err != nil {
+				return nil, err
+			}
+		}
 		vm := goja.New()
 		jsrt.ForAppCode(vm)
 		r := require.NewRegistry(require.WithLoader(reg.RequireLoader()))
@@ -494,6 +559,18 @@ func Invoker(c Caller, b Board, stderr io.Writer) jsverbs.VerbInvoker {
 		installConsole(vm, stderr)
 		stop := context.AfterFunc(ctx, func() { vm.Interrupt(verb.FullPath() + ": " + context.Cause(ctx).Error()) })
 		defer stop()
+		if sf != nil {
+			if parsed == nil {
+				parsed = values.New()
+			}
+			v, err := sf.toJS(vm, in)
+			if err != nil {
+				return nil, fmt.Errorf("%s: --%s: %w", verb.FullPath(), sf.Flag, err)
+			}
+			if err := setValue(reg, verb, parsed, sf.Flag, v); err != nil {
+				return nil, err
+			}
+		}
 		out, err := reg.InvokeInVM(ctx, vm, func(p string) (goja.Value, error) { return req.Require(p) }, verb, parsed)
 		if err != nil {
 			return nil, unwrap(err)
