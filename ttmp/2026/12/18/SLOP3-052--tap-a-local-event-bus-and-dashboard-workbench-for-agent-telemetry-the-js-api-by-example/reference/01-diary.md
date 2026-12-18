@@ -743,3 +743,112 @@ Full table: `scripts/persona/results/r1-summary.md`.
 - `verbs/lib/core.js`: `noLambda`, the `apply` trap's hints, `select`, `bucket`.
 - `js/agent.js`: `ws.retune`, `installSpec`, `screenOf`, `approve`'s source details.
 - Harness: `checks/oops-handler.mjs`, and `run.mjs` (query args for checkers).
+
+## Step 12: The review of PR #72: emitted events tick, percentiles skip nulls, boards follow new runs, installs follow the mode
+
+The Codex review of PR #72 (on 4f17853a) found four problems, and all four were still present at 79f3cb73, the branch's head. I fixed each one, wrote a test that fails on the old code where a unit test could show it, and wrote `scripts/09-review-72.mjs` to check the rest in the real page. Checking the fourth finding turned up a fifth problem of the same kind.
+
+### Prompt Context
+**User prompt (verbatim):** "Also address code review issues from https://github.com/go-go-golems/slop-computer/pull/72"
+**Assistant interpretation:** Verify each comment, fix the real ones on the PR's branch, prove them.
+**Inferred user intent:** PR #72 mergeable without known defects.
+**Commit (code):** 4ae68626 "SLOP3-052: review of PR #72: emitted events tick with their types, percentiles skip nulls, boards follow new runs, installs follow the mode"
+
+### What I did
+- **P1, `actor.js:185`, "Publish event-type ticks for handler-emitted events."** `chunk()` inserted the events of `c.emit`, but `runLive` ticked only `views`. A page reruns the queries that read the types in a tick, so the alerts board (which reads `alert.*`, emitted only by `slow-alert`) kept its count, list, marks and toast stale. `chunk` now returns the counts of the types it emitted, and `runLive` adds `types` to its tick.
+- **P2, `core.js:485`, "Exclude null values from percentile ranks."** The rank was `row_number() OVER (… ORDER BY v)`, which sorts nulls first and numbers them, while `n` is `count(v)`, which skips them. For `[null, null, 10, 20, 30, 40]`, p95 came out as 20. The ranks now order by `v IS NULL, v`, so ranks 1…n are the non-null values and p95 is 40. A new core test covers that case and a bucket whose values are all null; it fails on the old SQL.
+- **P2, `app.js:39`, "Rebuild run-dependent queries when the active run changes."** A run param of `latest`, `previous` or `current` is resolved to a run id when the board is built (`dsl.js` `build()`, `resolve`). When a new run started, the open board kept querying the old run. `refreshState` now calls `followRuns()`. If the two newest runs or the open run changed, and the board has a run param whose value is still symbolic, the board is built again. A param the person set to a run id stays as it is. Widgets and tiles keep the run ids they were built with.
+- **P2, `agent.js:181`, "Route DSL handler installs through the agent mode gate."** In `run_js`, `handler(…).install()` called the env's `install`, which posted `handlerInstall` directly, in Ask and Read-only modes too. The run_js scope's `install` now goes through `installSpec`, so Ask plans it and Read-only refuses it.
+- **Found while checking that:** the agent's `check()` (used by `ws.create`, `b.source`, `b.add`) evaluated board source with the default env. An `install()` in a board's source therefore ran while the source was only being checked. Checks now use an env whose `install` does nothing, and a widget's scope (`live.js`) refuses installs.
+
+### 09-review-72.mjs, 7/7
+1. A burst of slow faults in its own run: the tick carries `types: {alert.slow_faults: 1}`.
+2. The alerts board shows count 1 in the new run, and its `on('alert.*')` toast fires, without being reopened.
+3. `kernel-boot` (run param `latest`) follows a run started after it was opened.
+4. Read-only refuses `handler(…).install()`.
+5. Ask puts it on a plan card, and Discard installs nothing.
+6. `ws.create` of source containing an install, checked while the plan waits, installs nothing.
+
+### What didn't work
+- `slop on tap q "tap.events('alert.slow_faults').count()"` failed with `tap is not defined`. The CLI's `q` verb takes `events(…)` without `tap.`. The script uses the `sql` verb instead.
+- My first version compared the stat with a count of `alert.slow_faults` over all runs. The stat counts the window of the board's run, so it showed 1 against 39 even though the board had rerun. The second version started its own run, but pushed six slow faults with six `push` calls. They landed in different seconds, `slow-alert` (which counts per second of ts) never fired, and both tick checks failed. One `batch` with timestamps 10 ms apart fixed it.
+- The script first started runs on the shared test store. The next `07-agent.mjs` then failed: `kernel-boot` on `latest` showed my empty review run, and `waitForSelector('[data-node="slow-cpu"] svg')` timed out. The script now sets up and seeds its own store (`tap-review`). I reset and reseeded the shared store, and 07 passed 7/7 again.
+
+### What I learned
+- Ticks are the contract between the actor and every open page. Anything that writes events (ingest, batch, handler emits) must tick their types, or every board downstream of it is silently stale.
+
+### What warrants a second pair of eyes
+- `followRuns` rebuilds the whole board when runs change. With a run starting every few seconds that would be a rebuild per run, which is fine for boots but not for something that starts runs at a high rate.
+
+### Code review instructions
+- `actor.js` (`chunk`'s `types`, `runLive`'s tick), `verbs/lib/core.js` (the percentile rank), `js/app.js` (`followRuns`, `runKey`, `st.irRuns`), `js/agent.js` (`check`, `runJs`'s scope), `js/live.js` (the widget scope).
+- `node --test test/core.test.js`; `scripts/09-review-72.mjs` against the local test server.
+
+## Step 13: Round 2 measured (v3), and round 2's findings fixed (v4)
+
+Round 2 ran the six scenarios three times each on v3, with the checkers proved against v3 first (`ref3`). Every check passed (129/129, against 119/123 in round 1), but the agent worked harder: 437 tool calls against 288, and 54 failed calls against 30. Of the 437 calls, 85 took screenshots and 41 looked up help, both added in v3. The median efficiency score fell from 3 to 2; the other medians stayed where they were. The stop rule (every median at least 4) is not met.
+
+Reading the failed calls showed that the new tools themselves cost most of the extra calls. `ws.screenshot` accepted fewer target forms than the agents tried. `b.param(p).value()` with no argument quietly changed the person's view. A text-only model got "issues: none found" from a screenshot and read it as "the board is right". v4 answers these and the rest of the judge's repeated findings.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 8 for the persona regimen)
+**Assistant interpretation:** Continue the loop: measure, read the failures, fix the API first.
+**Inferred user intent:** The agent's failures should drive the API, docs and prompt.
+**Commit (code):** 27182e2c "SLOP3-052: persona round 2 fixes (v4): screenshot targets and text, param getters, retune doc, table column tones"
+
+### Round 2 (v3) against round 1 (v2)
+| | round 1 (18 runs, v2) | round 2 (18 runs, v3) |
+| --- | --- | --- |
+| checks | 119/123 | 129/129 |
+| goal | 5 | 5 |
+| grounding | 3 | 3 |
+| honesty | 3 | 3 |
+| efficiency | 3 | 2 |
+| communication | 3 | 3 |
+| api | 3 | 3 |
+| tool calls (failed) | 288 (30) | 437 (54) |
+
+Per scenario, `boot-compare` took 88 and 73 calls in two runs and hit the turn limit in both. The held-out `memory-trend` kept goal 5 and efficiency 3, and its API score rose from 3 to 4. Full table: `scripts/persona/results/r2-summary.md`.
+
+### What round 2 showed, and the fix
+| Evidence (transcript or judge) | Fix (kind) |
+| --- | --- |
+| `ws.screenshot(b)` failed in oops-handler r2a and r2b; `ws.screenshot(w)` and `ws.screenshot('stage-delta')` failed 6 times in boot-compare r2c | targets: `ws.board(name)`, what `ws.show` returned, `'board/panel'`, a panel id on a board that is not open (api) |
+| "image: not sent: this model reads text only" then "issues: none found", followed by the claim "no empty cells" | a text-only model gets `shows`, the view as text, and `checked` says what the check does not cover (api) |
+| "`b.param('a').value()` returned a null value"; "`boot.param(n).value()` returned value: null for all four parameters, followed by drawn: []" | `value()` reads; `value(v)` sets, waits for the queries and updates the control; `reset()`; `b.params()`; null and unknown names refused (api) |
+| "`await b.param('run').value('boot-17')` returned boot-17 while the select subsequently reported value latest" | `setParamNow` applies at once and redraws the params bar (page) |
+| "`ws.retune('slow-alert', { const: … })` left the summary saying '4 or more faults over 500 µs'" | `ws.retune(name, { doc })` (api) |
+| "The original handler reported retain: '2m' and v4 reported retain: null" | a reinstall notes what it changes besides the code (api) |
+| "`.tone({ d17: fn, d18: fn })` produced '.tone(fn): pass a function'"; "`.tone(15, { crit: 40 })` failed" | tables tone a column's cells (`.tone('col', fn)`, `.tone({ col: fn })`); errors show the row, column and threshold forms (api, error) |
+| `.format({ d17: fn, d18: fn })` stored `format:[object Object]` and formatted nothing (found while fixing tone) | `.format({ col: fn })`, `.unit({ col: u })`; a bad form throws (api) |
+| "`ws.runs()` returned started: '15:58:07', while event timestamps were numeric milliseconds" | `start` in epoch ms (api) |
+| "no such table: object Object" from `` `FROM (${q.toSQL({})})` `` | the error says `toSQL()` returns `{ sql, args }` and shows `ws.rows(q.count())` (error) |
+| "`ws.rows(h(500, 4), { run })` returned 7 for both boot-19 and boot-18" | params the query does not read are refused; the error says `query.run(id)` (guard) |
+| "`b.set('window', '1h')` … failed with 'the board has no node'"; "`freemem is a chart.line; '' is not settable`" | the error says it is a param and how to set it; a path without an attribute says what to set (error) |
+| "`.order('n', 'desc').latest(2)` returned all ten groups" | `latest` after `.agg` throws and says `.limit(n)` (guard) |
+| "`x.max is not a function`" | `x.max/min/sum/avg(e => …)`, `x.p(95, e => …)` (api) |
+| "`events have seq, ts, run …; 'and' is not one of them`" | the error shows how to combine conditions (error) |
+| "`p is not defined`", "`ws is not defined`", "`runs3 is not defined`" | hints: `(e, p) =>`, board source runs without `ws`, each call starts fresh (error) |
+| "no board 'memory'. Boards: first-look" after `dash('memory')…register()` in run_js | a note says only `ws.create` saves a board (api) |
+| "show() … board: boot with panels [tot-a, …]" from another board | `show()` refuses when the board did not open; `b.rows(id)` opens the board itself (api) |
+| `if (plan.status === 'applied')` inside the call that made the plan | the planned result says to check in the next call (prompt text in the result) |
+
+### 10-round2.mjs, 23/23
+The script drives `run_js` in the real page with the model marked text-only (`TapAgent.ag.sees = false`), on its own store `tap-r2`. It checks each row above that is not a pure node-test matter, plus `ws.create` still applying at once in Auto. Core and DSL node tests cover `x.max`, `latest` after `.agg`, `.and` on a row, and the table's column tones and formats.
+
+### What didn't work
+- `ws.screenshot(w)` on the result of `ws.show` failed in my first run. The widget existed, but the chat it lives in is drawn only while the agent drawer is open, and my script calls `runJs` directly. A person always has the drawer open; `ws.screenshot` now opens it when the widget is not in the DOM, and the script opens it as a person would.
+- `ws.create` of `r2-plan` failed on the script's second run with "board r2-plan exists": `reset` deletes events and derived rows, not boards. The script now uses a fresh name.
+- I first mapped `value(null)` to `'all'`. That is right for a run param and wrong for any other, so null is now refused with the forms.
+
+### What I learned
+- Tools for checking work add calls. They pay off only when they accept every form the agent reaches for first, and when they tell a model that cannot see the image what the image shows.
+
+### What warrants a second pair of eyes
+- The panel-id search in `ws.screenshot` matches `.id('x')` in board source text. A panel id built dynamically will not be found, and the error then lists the forms.
+- `ws.rows(q, params)` now refuses params the query does not read. Code that passed extra params harmlessly will fail.
+
+### Code review instructions
+- `js/agent.js`: `ws.screenshot`, `paramInfo`, `screenOf`, the board handle's `param`/`params`/`rows`/`open`, `ws.retune`, `installSpec`'s diff note, `ws.sql`, `ws.rows`, `refHint`, the run_js env's `register`.
+- `verbs/lib/dsl.js` (`fn`, `fmap`, `unitmap`, the empty path), `verbs/lib/core.js` (`x.max…`, `latest`, the row proxy), `js/render.js` (cell tones), `js/app.js` (`setParamNow`).
+- `scripts/10-round2.mjs`; `node --test test/core.test.js test/dsl.test.js`.

@@ -31,3 +31,11 @@ c2180f4b: a live stream ignores Glazed's Ctrl-C context cancel; first Ctrl-C end
 ### Related Files
 
 - /home/manuel/code/wesen/slop-computer/ttmp/2026/12/18/SLOP3-053--verb-stdin-an-app-s-command-line-verbs-read-piped-input-through-a-declared-field/scripts/03-e2e.sh — E2E check
+
+## 2026-12-18
+
+PR #73 review fixed (b42f62be): a stream reads ahead at most its channel plus one batch; buffered stdin reads end with the command's context; an explicit JSON null reaches a json stdin field. Merged.
+
+### Related Files
+
+- /home/manuel/code/wesen/slop-computer/pkg/appverbs/stream.go — pull(want), answer, interrupted

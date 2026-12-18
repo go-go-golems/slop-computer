@@ -28,3 +28,12 @@ Help and search for the agent and the CLI (verbs/lib/help.js, api verb); live ch
 
 - /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/js/live.js — widgets, screenshots, lint, tiles, exports
 - /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/verbs/lib/help.js — help entries and search
+
+## 2026-12-18
+
+PR #72 review fixed (4ae68626): handler-emitted events tick with their types; percentiles rank only non-null values; boards on latest/previous/current follow new runs; handler(…).install() in run_js follows the mode, and board checks never install. Round 2 (v3) measured: 129/129 checks, efficiency median 2 (calls 288→437). v4 (27182e2c) fixes its findings: screenshot targets and text for text-only models, param getters and reset, retune doc, table column tones, and errors that name the fix. scripts/09-review-72.mjs 7/7, 10-round2.mjs 23/23.
+
+### Related Files
+
+- /home/manuel/code/wesen/slop-computer/ttmp/2026/12/18/SLOP3-052--tap-a-local-event-bus-and-dashboard-workbench-for-agent-telemetry-the-js-api-by-example/scripts/persona/results/r2-summary.md — Round 2 table, failed calls and judge fixes
+- /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/js/agent.js — ws.screenshot, params, retune, rows, sql, refHint

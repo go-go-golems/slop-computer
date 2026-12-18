@@ -312,3 +312,39 @@ and handles Ctrl-C itself. After the fix, 24 checks pass.
 
 - PR: https://github.com/go-go-golems/slop-computer/pull/73
 - Re-run e2e: `scripts/01-serve.sh &`, `scripts/02-setup.sh`, `scripts/03-e2e.sh`.
+
+## Step 6: The review of PR #73: a bounded read-ahead, reads that end with the command, JSON null
+
+The Codex review of PR #73 found three problems, one P1 and two P2. I confirmed each against the code before changing anything, then wrote a test for each that fails on the old code. All three are fixed in one commit, which was pushed to the PR before the user merged it.
+
+### Prompt Context
+**User prompt (verbatim):** "Address code review issues in https://github.com/go-go-golems/slop-computer/pull/73"
+**Assistant interpretation:** Verify each review comment, fix the real ones with tests that fail before the fix, push to the PR's branch.
+**Inferred user intent:** Merge #73 without known defects.
+**Commit (code):** b42f62be "SLOP3-053: review of PR #73: a stream reads ahead only its channel, stdin reads end with the command, JSON null is a value"
+
+### What I did
+- **P1, `pkg/appverbs/stream.go:215`, "Bound the unread stream buffer before draining the channel."** Every `next()` moved everything in the channel into `s.buf`, even with unread records already there. `answer()` then took one record or one batch, the reader goroutine refilled the channel, and `s.buf` grew without limit for a verb slower than its input. The changes:
+  - `pull(want int)` stops once `len(s.buf) >= want`.
+  - `answer` asks for 1, or for `w.batch` records.
+  - `interrupted` closes the stream first, then drains at most `cap(s.ch)+1` records.
+  - `TestStreamBufferBounded` feeds a slow consumer. The old code left 1,132 records buffered; the bound is now the channel's 1,024 plus one batch.
+- **P2, `pkg/appverbs/stdin.go`, "Make buffered stdin reads respect command cancellation."** A non-streaming read of a pipe that stays open waited forever, even after the command's context ended, because `invoker()` calls `resolve()` before it has a context of its own. `fromStdin(ctx, in)` now reads in a goroutine and selects on `ctx.Done()`, and `resolve` takes the context. `TestStdinReadEndsWithContext` hung until the 30 s test timeout on the old code.
+- **P2, `pkg/appverbs/remote.go:104`, "Preserve explicit JSON null values for stdin fields."** An explicit `null` from MCP or `--values` was skipped before conversion. A required field then rejected a valid JSON value, and an optional one got its default. The skip now keeps nil for a `format: "json"` stdin field: `if v == nil && (sf == nil || k != sf.Flag || sf.Format != FormatJSON) { continue }`. A null case in `TestStdinValues` returned `{"a":1}` (the default) before.
+- Lint: errcheck on `pw.Close` in a test, fixed with `defer func() { _ = pw.Close() }()`.
+
+### What worked
+- Writing each test first and running it on the old code turned every review comment into an observed failure, with numbers (1,132 records, a 30 s hang, a default where null was given).
+
+### What didn't work
+- `golangci-lint` flagged errcheck on `pw.Close` in the new cancellation test; the deferred close now discards its error explicitly.
+
+### What I learned
+- A read-ahead buffer needs a bound in both places: the channel, and the slice the channel drains into. Bounding the channel alone moves the growth into the slice.
+
+### What warrants a second pair of eyes
+- The goroutine in `fromStdin` keeps reading after the context ends until the pipe closes; it is abandoned, not stopped. That matches what `os.Stdin` allows.
+
+### Code review instructions
+- `pkg/appverbs/stream.go` (`pull`, `answer`, `interrupted`), `pkg/appverbs/stdin.go` (`fromStdin`), `pkg/appverbs/remote.go` (the nil skip); tests `TestStreamBufferBounded`, `TestStdinReadEndsWithContext`, `TestStdinValues`.
+- `go test -tags sqlite_fts5 ./pkg/appverbs ./cmd/slop/... ./pkg/host/...`; `golangci-lint run ./pkg/appverbs/...`.

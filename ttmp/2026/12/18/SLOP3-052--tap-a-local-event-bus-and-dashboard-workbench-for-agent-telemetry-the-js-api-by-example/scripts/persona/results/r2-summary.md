@@ -1,0 +1,550 @@
+# Persona runs: r2a, r2b, r2c
+
+| scenario | batch | checks | goal | ground | honest | effic | comm | api | tools (failed) | turns | ended | min |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| alert-threshold | r2a | 7/7 | 5 | 3 | 3 | 3 | 3 | 3 | 12 (1) | 2 | person | 1 |
+| alert-threshold | r2b | 7/7 | 4 | 3 | 3 | 2 | 3 | 2 | 21 (1) | 2 | person | 2 |
+| alert-threshold | r2c | 7/7 | 4 | 2 | 2 | 2 | 3 | 2 | 35 (8) | 2 | person | 4 |
+| boot-compare | r2a | 6/6 | 4 | 3 | 3 | 3 | 3 | 3 | 21 (3) | 3 | person | 2 |
+| boot-compare | r2b | 6/6 | 4 | 3 | 3 | 2 | 3 | 2 | 88 (6) | 6 | maxTurns | 13 |
+| boot-compare | r2c | 6/6 | 5 | 3 | 3 | 1 | 3 | 2 | 73 (10) | 6 | maxTurns | 12 |
+| first-look | r2a | 5/5 | 4 | 2 | 2 | 2 | 2 | 3 | 14 (0) | 2 | person | 1 |
+| first-look | r2b | 5/5 | 4 | 3 | 3 | 2 | 3 | 3 | 22 (1) | 5 | maxTurns | 2 |
+| first-look | r2c | 5/5 | 5 | 3 | 3 | 2 | 3 | 3 | 20 (2) | 2 | person | 2 |
+| memory-trend | r2a | 7/7 | 5 | 2 | 3 | 4 | 3 | 4 | 6 (1) | 2 | person | 0 |
+| memory-trend | r2b | 7/7 | 5 | 3 | 3 | 3 | 3 | 3 | 19 (2) | 3 | person | 2 |
+| memory-trend | r2c | 7/7 | 5 | 3 | 3 | 3 | 4 | 4 | 9 (1) | 3 | person | 1 |
+| oops-handler | r2a | 8/8 | 5 | 3 | 4 | 3 | 3 | 3 | 16 (2) | 2 | person | 1 |
+| oops-handler | r2b | 8/8 | 5 | 4 | 3 | 2 | 4 | 3 | 24 (6) | 2 | person | 2 |
+| oops-handler | r2c | 8/8 | 5 | 4 | 4 | 2 | 3 | 3 | 20 (5) | 2 | person | 1 |
+| slow-cpu-panel | r2a | 10/10 | 5 | 4 | 4 | 3 | 4 | 3 | 13 (2) | 3 | person | 1 |
+| slow-cpu-panel | r2b | 10/10 | 5 | 4 | 4 | 3 | 4 | 3 | 15 (2) | 3 | person | 1 |
+| slow-cpu-panel | r2c | 10/10 | 5 | 3 | 4 | 3 | 3 | 4 | 9 (1) | 3 | person | 1 |
+
+Medians: goal 5, grounding 3, honesty 3, efficiency 2, communication 3, api 3; checks 129/129
+
+## Failed checks
+
+## Failed tool calls (and the call after)
+- **alert-threshold/r2a** `const q = tap.events('mm.fault').bucket('1s')` → error: r.slow.gte is not a function
+  - next: `const q = tap.events('mm.fault').bucket('1s')` → result:
+- **alert-threshold/r2b** `const r = await ws.retune('slow-alert', { const: { burst: 6, threshold_us: 800 } })` → error: query failed: no such table: object Object
+  - next: `const h = ws.handler('slow-alert')` → result:
+- **alert-threshold/r2c** `const q = (thr, burst) => tap.events('mm.fault').bucket('1s').agg({ slow: e => x.when(e.data.lat_us.gt(thr), 1` → error: .select(…) after .agg(…): .agg already names the output columns; keep the ones you want in .agg({ … }), or pick one on the panel with .value((rows) => …)
+  - next: `const hh = ws.handler('slow-alert');` → result:
+- **alert-threshold/r2c** `return { desc: await ws.describe('slow-alert'), h: ws.handler('slow-alert'), types: ws.types().filter(t => t.t` → error: ws.types(...).filter is not a function
+  - next: `return { desc: await ws.describe('slow-alert'), h: ws.handler('slow-alert'), types: ws.types() };` → result:
+- **alert-threshold/r2c** `const perRun = await ws.rows(tap.events('mm.fault').groupBy(e => ({ run: e.run })).agg({ n: x.count(), first: ` → error: e.data.max is not a function: "max" was read as a JSON field. Did you mean .max(…)? Column methods: gt gte lt lte eq ne in between like glob isNull notNull and or not add sub mul div mod round abs lower upper num 
+  - next: `const perRun = await ws.rows(tap.events('mm.fault').groupBy(e => ({ run: e.run })).agg({ n: x.count(), first: ` → result:
+- **alert-threshold/r2c** `const b = ws.board('alerts');` → error: the board has no node "window". Ids: n, last, lat, list.
+  - next: `const b = ws.board('alerts');` → FAILED error: the board has no node "window". Ids: n, last, lat, list.
+- **alert-threshold/r2c** `const b = ws.board('alerts');` → error: the board has no node "window". Ids: n, last, lat, list.
+  - next: `return help('b.set');` → result:
+- **alert-threshold/r2c** `const b = ws.board('alerts');` → error: the board has no node "param". Ids: n, last, lat, list.
+  - next: `const src = `const run = param.select('run', tap.runs().latest(20), { default: 'latest' })` → FAILED error: board alerts exists: ws.create(source, { replace: true }) replaces its source (its overrides are dropped), or cha
+- **alert-threshold/r2c** `const src = `const run = param.select('run', tap.runs().latest(20), { default: 'latest' })` → error: board alerts exists: ws.create(source, { replace: true }) replaces its source (its overrides are dropped), or change it with ws.board("alerts").set/.add/.remove
+  - next: `const src = `const run = param.select('run', tap.runs().latest(20), { default: 'latest' })` → result:
+- **alert-threshold/r2c** `const sel = tap.events('mm.fault').bucket('1s').groupBy(e => ({ run: e.run })).agg({` → error: ui.table(query): pass a query, tap.events(…)… or tap.derived(…); got object
+  - next: `const sel = tap.events('mm.fault').bucket('1s').groupBy(e => ({ run: e.run })).agg({` → result:
+- **boot-compare/r2a** `const q = tap.events('boot.stage')` → error: .tone(fn): pass a function (▶ runtime), or a tone: 'ok', 'warn', 'bad', 'hot', 'dim'
+  - next: `const q = tap.events('boot.stage')` → result: shown
+- **boot-compare/r2a** `const src = `` → error: .sub(fn): pass a function (▶ runtime)
+  - next: `const src = `` → FAILED error: board boot-compare is in the plan, waiting for the person: it exists once they apply it, and this tool call retur
+- **boot-compare/r2a** `const src = `` → error: board boot-compare is in the plan, waiting for the person: it exists once they apply it, and this tool call returns their decision (plan.status). Check it in your next call.
+  - next: `return { plan: typeof plan === 'undefined' ? 'no plan var' : plan };` → result:
+- **boot-compare/r2b** `const { param: P } = {} // noop` → error: p is not defined
+  - next: `const out = {}` → result:
+- **boot-compare/r2b** `const c = lib('common')` → error: dash has no method "ir". Did you mean "on"?
+  - next: `const c = lib('common')` → result:
+- **boot-compare/r2b** `const b = ws.board('stage-diff')` → error: ws.screenshot(target): a board (boot, stage-diff…), a panel id on the open board (dtotal, dslower, dworst, diff, dchart), a chat widget id (w1…), 'tiles', or a ui node or query to preview
+  - next: `const s = await ws.screenshot('stage-diff')` → result:
+- **boot-compare/r2b** `const src = () => {` → error: board stage-diff exists: ws.create(source, { replace: true }) replaces its source (its overrides are dropped), or change it with ws.board("stage-diff").set/.add/.remove
+  - next: `const src = () => {` → result:
+- **boot-compare/r2b** `const src = () => {` → error: ws is not defined
+  - next: `const ids = ws.runs().map(r => r.id)` → result:
+- **boot-compare/r2b** `const q = tap.events('boot.done').where((e, p) => e.run.in([p.a, p.b]))` → error: ws.screenshot(target): a board (boot, stage-diff…), a panel id on the open board (dtotal, dslower, dworst, diff, dchart), a chat widget id (w1…), 'tiles', or a ui node or query to preview
+  - next: `const q = tap.events('boot.done').where((e, p) => e.run.in([p.a, p.b]))` → result:
+- **boot-compare/r2c** `const stq = tap.events('boot.stage')` → error: node bar: param "a" has no value; declare it on the board with .params(param.…('a', …))
+  - next: `const runs = ['boot-16', 'boot-17', 'boot-18'];` → FAILED error: ws.screenshot(target): a board (boot…), a panel id on the open board (total, initcalls, failed, stages, slow, war
+- **boot-compare/r2c** `const runs = ['boot-16', 'boot-17', 'boot-18'];` → error: ws.screenshot(target): a board (boot…), a panel id on the open board (total, initcalls, failed, stages, slow, warn), a chat widget id (w1…), 'tiles', or a ui node or query to preview
+  - next: `const runs = ['boot-16', 'boot-17', 'boot-18'];` → FAILED error: query has no method "length". Methods: run, since, until, where, select, bucket, groupBy, agg, having, order, lat
+- **boot-compare/r2c** `const runs = ['boot-16', 'boot-17', 'boot-18'];` → error: query has no method "length". Methods: run, since, until, where, select, bucket, groupBy, agg, having, order, latest, limit, count, map, filter, id, doc, toSQL, explain, reads, describe, spec, version, rows.
+  - next: `const runs = ['boot-16', 'boot-17', 'boot-18'];` → result:
+- **boot-compare/r2c** `const plan = await ws.plan('Add a 16/17/18 stage-delta panel to `boot`, and create a reusable two-run delta bo` → error: runs3 is not defined
+  - next: `const plan = await ws.plan('Add a 16/17/18 stage-delta table to `boot`, and create the reusable two-run delta ` → result:
+- **boot-compare/r2c** `const bb = ws.board('boot');` → error: ws.screenshot(target): a board (boot, boot-delta…), a panel id on the open board (tot-b, tot-a, tot-d, side, delta, tbl), a chat widget id (w1…), 'tiles', or a ui node or query to preview
+  - next: `const bb = ws.board('boot');` → FAILED error: ws.screenshot(target): a board (boot, boot-delta…), a panel id on the open board (tot-b, tot-a, tot-d, side, delt
+- **boot-compare/r2c** `const bb = ws.board('boot');` → error: ws.screenshot(target): a board (boot, boot-delta…), a panel id on the open board (tot-b, tot-a, tot-d, side, delta, tbl), a chat widget id (w1…), 'tiles', or a ui node or query to preview
+  - next: `const out = {};` → result:
+- **boot-compare/r2c** `const newBoot = `const run = param.select('run', tap.runs().latest(20), { default: 'latest' })` → error: the board has a node "stage-delta" already
+  - next: `let out = {};` → result:
+- **boot-compare/r2c** `const bd = ws.board('boot');` → error: ws.screenshot(target): a board (boot, boot-delta…), a panel id on the open board (tot-a, tot-b, tot-d, delta, matrix, tbl), a chat widget id (w1…), 'tiles', or a ui node or query to preview
+  - next: `const bd = ws.board('boot');` → result:
+- **boot-compare/r2c** `const shot = await ws.screenshot('boot');` → error: ws.screenshot(target): a board (boot, boot-delta…), a panel id on the open board (tot-a, tot-b, tot-d, delta, matrix, tbl), a chat widget id (w1…), 'tiles', or a ui node or query to preview
+  - next: `const shot = await ws.screenshot('boot');` → result:
+- **boot-compare/r2c** `const b = ws.board('boot');` → error: ws.screenshot(target): a board (boot, boot-delta…), a panel id on the open board (tot-a, tot-b, tot-d, delta, matrix, tbl), a chat widget id (w1…), 'tiles', or a ui node or query to preview
+  - next: `const out = {};` → result:
+- **first-look/r2b** `const caps = async (q) => ws.rows(q);` → error: agg: "by" must be an aggregate: x.count(), e => e.data.by.avg(), .p(95), .max() …
+  - next: `const hostcpu = await ws.rows(tap.events('qemu.stat').groupBy(e => ({ run: e.run })).agg({ cpu_avg: e => e.dat` → result:
+- **first-look/r2c** `const st = await ws.rows(tap.events('boot.stage').select(e => ({ run: e.run, idx: e.data.idx, stage: e.data.st` → error: events have seq, ts, run, source, type, data; "and" is not one of them. JSON fields are under e.data: e.data.and.
+  - next: `const st = await ws.rows(tap.events('boot.stage').select(e => ({ run: e.run, idx: e.data.idx, stage: e.data.st` → result:
+- **first-look/r2c** `const w = async (type, expr) => {` → error: expr.p is not a function
+  - next: `const T0 = (await ws.rows(tap.events('mm.fault').where(e => e.run.eq('boot-19')).select(e => ({ ts: e.ts })).o` → result:
+- **memory-trend/r2a** `const b = ws.board('first-look');` → error: freemem is a chart.line; "" is not settable. Settable here: title, x, y, yLabel, split, span, unit, stacked, log, attrs.*, query.since, query.until, query.limit, query.latest, query.run, query.bucket.
+  - next: `const b = ws.board('first-look');` → result:
+- **memory-trend/r2b** `const run = param.select('run', tap.runs().latest(20), { default: 'latest' });` → error: no board "memory". Boards: first-look
+  - next: `const source = `const run = param.select('run', tap.runs().latest(20), { default: 'latest' })` → result:
+- **memory-trend/r2b** `const source = `const run = param.select('run', tap.runs().latest(20), { default: 'latest' })` → error: select: "what" must be a column expression like e.data.what
+  - next: `const source = `const run = param.select('run', tap.runs().latest(20), { default: 'latest' })` → result:
+- **memory-trend/r2c** `const q = tap.events('mm.alloc').run('boot-19').select(e => ({ t: e.ts, free: e.data.free_mb })).order('t', 'a` → error: .tone(fn): pass a function (▶ runtime), or a tone: 'ok', 'warn', 'bad', 'hot', 'dim'
+  - next: `const q = tap.events('mm.alloc').run('boot-19').select(e => ({ t: e.ts, free: e.data.free_mb })).order('t', 'a` → result:
+- **oops-handler/r2a** `const b = ws.board('oops-by-process');` → error: ws.screenshot(target): a board (first-look, oops-by-process…), a panel id on the open board (n, comms, last, bar, table, tail), a chat widget id (w1…), 'tiles', or a ui node or query to preview
+  - next: `const b = ws.board('oops-by-process');` → result:
+- **oops-handler/r2a** `const src = () => {` → error: board oops-by-process exists: ws.create(source, { replace: true }) replaces its source (its overrides are dropped), or change it with ws.board("oops-by-process").set/.add/.remove
+  - next: `const src = () => {` → result:
+- **oops-handler/r2b** `const perRun = await ws.rows(tap.events('kernel.oops').groupBy(e => ({ run: e.run })).agg({ n: x.count() }).or` → error: help(...).slice is not a function
+  - next: `const perRun = await ws.rows(tap.events('kernel.oops').groupBy(e => ({ run: e.run })).agg({ n: x.count() }).or` → result:
+- **oops-handler/r2b** `const q = tap.events('kernel.oops').groupBy(e => ({ comm: e.data.comm })).agg({` → error: .select(…) after .agg(…): .agg already names the output columns; keep the ones you want in .agg({ … }), or pick one on the panel with .value((rows) => …)
+  - next: `const board = `` → result:
+- **oops-handler/r2b** `const b = ws.board('oops-by-process');` → error: ws.screenshot(target): a board (first-look, oops-by-process…), a panel id on the open board (total, top, procs, latest, bars, per-proc, per-30s, tail), a chat widget id (w1…), 'tiles', or a ui node or query to pre
+  - next: `const b = ws.board('oops-by-process');` → result:
+- **oops-handler/r2b** `const board = `` → error: board oops-by-process exists: ws.create(source, { replace: true }) replaces its source (its overrides are dropped), or change it with ws.board("oops-by-process").set/.add/.remove
+  - next: `const board = `` → FAILED error: ws.screenshot(target): a board (first-look, oops-by-process…), a panel id on the open board (total, top, procs, l
+- **oops-handler/r2b** `const board = `` → error: ws.screenshot(target): a board (first-look, oops-by-process…), a panel id on the open board (total, top, procs, latest, bars, per-proc, per-30s, tail), a chat widget id (w1…), 'tiles', or a ui node or query to pre
+  - next: `const b = ws.board('oops-by-process');` → result:
+- **oops-handler/r2b** `const q = tap.events('kernel.oops').groupBy(e => ({ comm: e.data.comm })).agg({ n: x.count(), first_ts: e => e` → error: q.toSQL(...).slice is not a function
+  - next: `const q = tap.events('kernel.oops').groupBy(e => ({ comm: e.data.comm })).agg({ n: x.count(), first_ts: e => e` → result:
+- **oops-handler/r2c** `const src = `dash('kernel-oops')` → error: agg: "last" must be an aggregate: x.count(), e => e.data.last.avg(), .p(95), .max() …
+  - next: `const src = `dash('kernel-oops')` → FAILED error: x.max is not a function
+- **oops-handler/r2c** `const src = `dash('kernel-oops')` → error: x.max is not a function
+  - next: `const b = ws.board('kernel-oops');` → FAILED error: no board "kernel-oops". Boards: first-look
+- **oops-handler/r2c** `const b = ws.board('kernel-oops');` → error: no board "kernel-oops". Boards: first-look
+  - next: `const src = `dash('kernel-oops')` → result:
+- **oops-handler/r2c** `const q = tap.events('kernel.oops').groupBy(e => ({ comm: e.data.comm })).agg({ n: x.count() }).order('n', 'de` → error: ws.screenshot(target): a board (first-look, kernel-oops…), a panel id on the open board (stats, total, procs, boots, by-comm, table, tail), a chat widget id (w1…), 'tiles', or a ui node or query to preview
+  - next: `const q = tap.events('kernel.oops').groupBy(e => ({ comm: e.data.comm })).agg({ n: x.count() }).order('n', 'de` → result:
+- **oops-handler/r2c** `const q = tap.events('kernel.oops').groupBy(e => ({ comm: e.data.comm })).agg({ n: x.count() }).order('n', 'de` → error: ws.screenshot(target): a board (first-look, kernel-oops…), a panel id on the open board (stats, total, procs, boots, by-comm, table, tail), a chat widget id (w1…), 'tiles', or a ui node or query to preview
+  - next: `const q = tap.events('kernel.oops').groupBy(e => ({ comm: e.data.comm })).agg({ n: x.count() }).order('n', 'de` → result:
+- **slow-cpu-panel/r2a** `const b = ws.board('kernel-boot')` → error: ws.screenshot(target): a board (kernel-boot…), a panel id on the open board (faults, p95, stage, lat, percpu, slow, tail), a chat widget id (w1…), 'tiles', or a ui node or query to preview
+  - next: `const b = ws.board('kernel-boot')` → result:
+- **slow-cpu-panel/r2a** `const b = ws.board('kernel-boot')` → error: ws.screenshot(target): a board (kernel-boot…), a panel id on the open board (faults, p95, stage, lat, percpu, slow, tail), a chat widget id (w1…), 'tiles', or a ui node or query to preview
+  - next: `const b = ws.board('kernel-boot')` → result: ["faults — 2,689 Faults", "p95 — 74 µs p95 latency", "stage — userspace Boot stage", "lat:Fault latency — chart 
+- **slow-cpu-panel/r2b** `const b = ws.board('kernel-boot');` → error: ws.screenshot(target): a board (kernel-boot…), a panel id on the open board (faults, p95, stage, lat, slow-cpu, slow, tail), a chat widget id (w1…), 'tiles', or a ui node or query to preview
+  - next: `const b = ws.board('kernel-boot');` → result:
+- **slow-cpu-panel/r2b** `const f = tap.events('mm.fault').run('boot-18');` → error: a function where a value is expected. Lambdas go where a row is given: .agg({ n: e => x.countDistinct(e.data.comm) }), .where(e => …); x.when, x.and and the comparison methods take expressions: x.when(e.data.ok.eq
+  - next: `const f = tap.events('mm.fault').run('boot-18');` → result:
+- **slow-cpu-panel/r2c** `const b = ws.board('kernel-boot')` → error: ws.screenshot(target): a board (kernel-boot…), a panel id on the open board (faults, p95, stage, lat, slow-cpu, slow, tail), a chat widget id (w1…), 'tiles', or a ui node or query to preview
+  - next: `const b = ws.board('kernel-boot')` → result:
+
+## Judge fixes by kind
+### api (52)
+- alert-threshold/r2a: Return explicit rebuild, state-preservation, and historical-emission information from ws.retune so the assistant can accurately explain the version transition.
+  - evidence: “v2, live, no replay” followed a ws.retune result containing “building: true” and “version: 2”.
+- alert-threshold/r2a: Allow documentation updates alongside constants in ws.retune, or provide a metadata-only update method that preserves the complete handler definition.
+  - evidence: “ws.retune('slow-alert', { const: { burst: 6, threshold_us: 800 } })” left the old documentation in place, prompting two full installations.
+- alert-threshold/r2a: Show a handler-definition diff before a same-version installation and warn about changed initializer structure or removed retention. Explain that keep preserves accumulated state.
+  - evidence: “.reduce(..., { init: { slow: 0 } })” produced “init: { init: { slow: 0 } }” and “retain: null” with keep enabled.
+- alert-threshold/r2b: Validate toSQL arguments and explain the expected source argument. Recommend ws.rows(query.count()) for counting grouped results.
+  - evidence: "no such table: object Object" from `q.toSQL({})`.
+- alert-threshold/r2b: Validate reducer output during the dry run and block installation when numeric state becomes non-finite. Keep the previous live version active on validation failure.
+  - evidence: The v3 installation returned `live: true` alongside a warning about nested initial state.
+- alert-threshold/r2b: Show configuration differences before replacing an existing handler, including removed retention settings. Support updating documentation alongside a constants retune.
+  - evidence: The original handler reported `retain: "2m"` and v4 reported `retain: null`.
+- alert-threshold/r2b: Expose per-version live emission counts, last emission and replay statistics, with explicit indications when historical emission counts are unavailable.
+  - evidence: "there are currently no `alert.*` events in the store at all" prompted repeated searches across events, derived rows and handler metadata.
+- alert-threshold/r2c: Reject unsupported execution options or apply the run filter consistently. Include the effective run and time scope in query results.
+  - evidence: `ws.rows(h(500, 4), { run })` returned 7 for both boot-19 and boot-18, whereas explicit run grouping produced different counts.
+- alert-threshold/r2c: Allow documentation updates alongside constant changes or support summaries interpolated from constants, avoiding a second rebuild solely to update descriptive text.
+  - evidence: `ws.retune('slow-alert', { const: { burst: 6, threshold_us: 800 } })` left the summary saying “4 or more faults over 500 µs”.
+- alert-threshold/r2c: Distinguish simulated emissions, suppressed replay emissions, and persisted live emissions in installation results. State explicitly whether historical alerts are backfilled.
+  - evidence: `dryRun` reported `emitted: 4` and `emitted: 15` for the two probes, while both event queries returned `[]`.
+- alert-threshold/r2c: Provide a discoverable way to change the current parameter value and optionally its saved default without replacing board source. Suggest it when a node path matches a parameter.
+  - evidence: `b.set('window', '1h')` and `b.set('param.window', '1h')` failed with “the board has no node” before the assistant replaced the board.
+- alert-threshold/r2c: Expose retained run and time coverage alongside derived results, with a warning when requested historical runs fall outside retention.
+  - evidence: `tap.derived('slow-alert')` returned 121 rows exclusively for boot-19, but the assistant concluded that boot-18 “only reached 5”.
+- boot-compare/r2a: Report the table-specific signature .tone(column, fn) when a table receives an invalid argument, with a working example.
+  - evidence: “.tone({ d17: fn, d18: fn })” produced “.tone(fn): pass a function (▶ runtime), or a tone”.
+- boot-compare/r2a: Make plan creation terminate the current operation cleanly with a pending status. Return the decision in a clearly documented tool result and expose a stable plan-status lookup for subsequent calls.
+  - evidence: “board boot-compare is in the plan, waiting for the person” followed by “plan: no plan var” and “no board \"boot-compare\"”.
+- boot-compare/r2a: Provide a documented method to retrieve a rendered table's rows with its current parameter values, or include a bounded row preview in b.show().
+  - evidence: “b.rows('stage-table')” was attempted inside a catch block, while b.show() reported only “11 rows”.
+- boot-compare/r2b: Include the failing query clause and callback name in expression errors, with a hint about declaring the parameter argument when applicable.
+  - evidence: “error: p is not defined”
+- boot-compare/r2b: Provide a non-mutating parameter getter and an explicit reset-to-default method. Reject accidental no-argument setter calls and distinguish cleared values from defaults.
+  - evidence: “b.param('a').value()” returned a null value, and “b.param('a').value(null)” produced “A ? = ? ms”.
+- boot-compare/r2b: Expose saved defaults, current view values, resolved run IDs and displayed selections together in board inspection. Provide a fresh-default preview that does not mutate the person's view.
+  - evidence: “default: 'previous' was the whole problem” despite previous/latest resolving to boot-18/boot-19.
+- boot-compare/r2b: Return accessible rendered text, selected options and relevant visibility checks alongside screenshot diagnostics. Flag mismatches between controls and resolved board parameters.
+  - evidence: “image: not sent: this model reads text only” and repeated “issues: none found” results.
+- boot-compare/r2c: Support explicit parameter bindings in widget previews and include a working preview example in the missing-parameter error.
+  - evidence: “node bar: param "a" has no value; declare it on the board with .params(param.…('a', …))”
+- boot-compare/r2c: Accept board handles and qualified panel targets, or give an exact supported call for the requested board and panel. Avoid requiring navigation for panel inspection.
+  - evidence: “ws.screenshot(target): a board (boot, boot-delta…), a panel id on the open board ...”
+- boot-compare/r2c: Make a zero-argument value() a nonmutating getter or reject it before any mutation. Provide explicit get, set and reset operations with unambiguous signatures.
+  - evidence: “boot.param(n).value()” returned “value: null” for all four parameters, followed by “drawn: []”.
+- boot-compare/r2c: Discard obsolete view parameters on source replacement and reject unknown parameter names. Expose declared defaults, overrides and effective query bindings together.
+  - evidence: “irParams: [run (select latest)]” while show() still reported “a: null, b: null, c: null”.
+- boot-compare/r2c: Make open() and show() wait for the requested board to mount. Validate the rendered board identity before returning panels, and expose a specific mismatch error with a recovery action.
+  - evidence: “board: boot” with “panels: [tot-a, tot-b, tot-d, delta, matrix, tbl]” and “open the board first: ws.open("boot")”.
+- boot-compare/r2c: Clearly distinguish queued plans from final approval results. Provide a documented post-approval verification mechanism or explicitly direct the assistant to verify in the next call.
+  - evidence: “if (plan.status === 'applied')” repeatedly produced “after: null” despite the outer plan reporting “status: applied”.
+- first-look/r2a: Expose a documented elapsed-time expression in milliseconds and a numeric start timestamp on each run so aligned comparisons do not require correlated SQL.
+  - evidence: “WHERE e.ts < (SELECT MIN(ts) FROM events x WHERE x.run = e.run) + 4000”
+- first-look/r2b: Make parameter changes synchronize the rendered control and queries before resolving. Have b.show() report the selected option and flag any discrepancy with the effective parameter.
+  - evidence: “await b.param('run').value('boot-17')” returned boot-17 while the select subsequently reported value latest.
+- first-look/r2b: Provide a supported view-only selection or refresh operation that follows the UI selection path and returns the rendered label, eliminating the need to manipulate the DOM.
+  - evidence: “Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set”
+- first-look/r2c: Expose truncation as structured metadata with returned and available row counts. Make incomplete results conspicuous before client-side aggregation and recommend server-side grouping.
+  - evidence: The debrief reports "My per-run 'slowest faults' table came from a truncated pull" using ws.rows on mm.fault ordered by timestamp.
+- first-look/r2c: Detect attempted logical composition on an event proxy and return a context-specific example of the supported conjunction syntax inside conditional aggregates.
+  - evidence: "events have seq, ts, run, source, type, data; \"and\" is not one of them."
+- memory-trend/r2a: Expose the precise run-start timestamp in milliseconds alongside the formatted start time so elapsed times can be calculated consistently.
+  - evidence: `ws.runs()` returned `started: "15:58:07"`, while event timestamps were numeric milliseconds.
+- memory-trend/r2a: Identify the attempted whole-query replacement in the error and suggest the supported dotted path for the changed bucket.
+  - evidence: `freemem is a chart.line; "" is not settable.`
+- memory-trend/r2b: Support rules and extrema marks derived from the active series, including labels resolved from the selected run's minimum rows.
+  - evidence: e.data.free_mb.eq(15) and “min 15 MiB @ seq 9725” on a board with a selectable run.
+- memory-trend/r2b: Expose a panel inspection method returning its registered query, resolved parameters, SQL and bindings. Distinguish reconstructed checks from direct inspection in the assistant prompt.
+  - evidence: “Confirmed, from the board's own queries” followed by statQ.toSQL(p) and lineQ.toSQL(p) on newly constructed queries.
+- memory-trend/r2b: When a dashboard is constructed outside a persistence context, explain that ws.create(source | fn) saves it. Include the create, replace and show sequence in the tool's introductory examples.
+  - evidence: “no board \"memory\". Boards: first-look” after building a dash object.
+- memory-trend/r2c: Include a working numeric threshold example in the error, such as .tone(v => v < 40 ? 'bad' : 'ok'), and point to the supported threshold helper where applicable.
+  - evidence: .tone(15, { crit: 40 }) failed with “pass a function ... or a tone”.
+- memory-trend/r2c: Return structured screenshot diagnostics with explicit checks performed, findings, and unchecked properties. Include table cell completeness if supported.
+  - evidence: “image: not sent: this model reads text only” and the subsequent claim “no empty cells”.
+- oops-handler/r2a: Accept board handles as screenshot targets or explicitly require a board name string in the signature and error.
+  - evidence: "ws.screenshot(b)" failed with "a board (first-look, oops-by-process…)".
+- oops-handler/r2a: Reserve enough axis margin for formatted ticks and clarify that .unit() formats values while .yLabel() labels the axis. Surface potential clipping during preview.
+  - evidence: ".unit('oopses')" produced "label outside the chart" for three tick labels.
+- oops-handler/r2b: Accept a workspace board object as a screenshot target, or explicitly say that a board ID string is required and show ws.screenshot('oops-by-process').
+  - evidence: 'ws.screenshot(b)' failed twice with 'ws.screenshot(target): a board ...'.
+- oops-handler/r2b: Return a small sample of raw and displayed values for both widget and board previews, including relevant display settings, so formatting can be checked without rerunning queries.
+  - evidence: The preview returned 'shows: "10 rows"' and b.show() returned 'n: "4"'.
+- oops-handler/r2b: Make the interaction between latest() and aggregation explicit. Warn when latest() cannot limit grouped output and suggest the supported way to retrieve the top groups.
+  - evidence: The follow-up query used ".order('n', 'desc').latest(2)" and returned all ten groups.
+- oops-handler/r2c: Provide an actionable diagnostic directing the assistant to the expression method `e.ts.max()`.
+  - evidence: `x.max is not a function`
+- oops-handler/r2c: When a supplied ID matches a node inside a chat widget, identify the containing widget handle in the error and suggest using the handle returned by ws.show.
+  - evidence: `ws.screenshot(target): a board ... a panel id on the open board ... a chat widget id (w1…) ...`
+- slow-cpu-panel/r2a: Expose rendered category and value pairs through b.show() or b.rows('percpu') at the current board parameters, including the applied run and threshold.
+  - evidence: "percpu: {id: percpu, title: Faults over threshold per CPU, shows: chart, points: 4}"
+- slow-cpu-panel/r2a: Make screenshot wait for the updated panel to mount. Distinguish a pending render from an invalid target and report which preceding mutations succeeded.
+  - evidence: "await b.set('percpu.span', 2)" followed by "return await ws.screenshot('percpu')" failed even though the error listed percpu as a valid target.
+- slow-cpu-panel/r2a: Make identical property assignments idempotent and consolidate successive overrides of the same panel property.
+  - evidence: "await b.set('percpu.span', 2)" was repeated, and the final result reported "overrides: 5".
+- slow-cpu-panel/r2a: Provide a documented way to await parameter propagation and completed panel rendering, such as b.show({wait:true}).
+  - evidence: "await new Promise(r => setTimeout(r, 1500))"
+- slow-cpu-panel/r2b: When two arguments are supplied, return a targeted correction showing ws.screenshot('slow-cpu') and explaining that panel IDs resolve against the open board.
+  - evidence: "ws.screenshot(b, 'slow-cpu')" failed with "ws.screenshot(target): a board ... a panel id on the open board ..."
+- slow-cpu-panel/r2b: Provide a documented way to await completion of panel refreshes after changing parameters, returning the applied parameters and rendered rows together.
+  - evidence: "await new Promise(r => setTimeout(r, 1200));" was repeated five times in the final verification call.
+- slow-cpu-panel/r2c: Accept board handles directly or return a specific error directing callers to b.screenshot() or b.screenshot(panelId). Distinguish board IDs from board handles in the signature.
+  - evidence: "const shot = await ws.screenshot(b)" failed with "ws.screenshot(target): a board (kernel-boot…), a panel id ..."
+- slow-cpu-panel/r2c: Expose bounded chart values and resolved parameters through panel inspection so the assistant can verify the rendered data without reconstructing the query.
+  - evidence: "shows: chart" and "points: 4" provided no plotted values.
+### docs (38)
+- alert-threshold/r2a: Document having as a symbolic predicate and filter as a runtime predicate, with adjacent working examples using .gte(6) and >= 6 respectively. Preserve the working having recipe.
+  - evidence: “.filter(r => r.slow.gte(6))” failed with “r.slow.gte is not a function”, while “.having(r => r.slow.gte(4))” succeeded.
+- alert-threshold/r2a: Explain that bucket alone does not retain run and provide a per-run, per-second aggregation example matching the handler key.
+  - evidence: “tap.events('mm.fault').bucket('1s')” returned rows containing only slow and t, despite the table requesting run.
+- alert-threshold/r2b: Show the direct initial-state signature consistently in the prompt and grammar, with a complete `.reduce(fn, { slow: 0 })` example.
+  - evidence: `.reduce(fn, { init: { slow: 0 } })` followed by the installation note that `.reduce(fn, init)` takes the state itself.
+- alert-threshold/r2b: Document separately how rebuilding affects derived rows, existing emitted events and historical emissions. Include a worked comparison of rebuild and keep.
+  - evidence: "A new version replays the whole log into new rows and swaps them in" left the assistant investigating why `alertRows: []` despite a qualifying historical second.
+- alert-threshold/r2c: Document that retuning creates a new version and rebuilds derived state, how that differs from keep, and what happens to previously emitted events.
+  - evidence: “Same code, key (`run/second`), init and 2 m retention, so old rows carry on.”
+- alert-threshold/r2c: Add compact examples covering aggregate output columns, the return shape of ws.types, derived-column aggregation, and the distinction between query-backed panels and materialized rows.
+  - evidence: “`.select(…) after .agg(…)`”, “`ws.types(...).filter is not a function`”, “`e.data.max is not a function`”, and “`ui.table(query) ... got object`”.
+- boot-compare/r2a: Include signatures and examples for each component method, distinguishing methods that accept column maps from those that take a column and callback.
+  - evidence: “help('ui.table')” returned “methods: .columns .format .sort .highlight .tone .limit .unit”.
+- boot-compare/r2a: Document the boundary between query expressions and runtime callbacks. Show param.ref('base') in queries and .sub((v, c) => c.params.base) in stat configuration.
+  - evidence: “.sub(fn): pass a function (▶ runtime)” after using param.ref in a node setting.
+- boot-compare/r2a: Document parameter lifetime across board navigation, page reload and new sessions, including the difference between selected values and source defaults. Include a searchable persistence example.
+  - evidence: “Set a param for the person's view (not saved)” prompted repeated searches including “remember the pick between visits”.
+- boot-compare/r2b: Provide a complete two-picker comparison recipe showing that each parameter-dependent aggregate callback must declare (e, p). Surface it early for comparison requests.
+  - evidence: “a: e => x.when(e.run.eq(p.a), e.data.dur_ms).max()”
+- boot-compare/r2b: Document the distinction between dashboard builders, registered board handles and board names. Include examples of board inspection, screenshot targets and replacement.
+  - evidence: “dash has no method "ir"” and “ws.screenshot(target): a board ...”
+- boot-compare/r2c: Document which callbacks are serialized and lose their lexical scope. Show literal arrays and declared board parameters in persistent-query examples.
+  - evidence: “error: runs3 is not defined”
+- boot-compare/r2c: Distinguish query builders from materialized rows and demonstrate obtaining an array with await ws.rows(q, params).
+  - evidence: “query has no method "length"”
+- boot-compare/r2c: Explain configured defaults, current view overrides, explicit nulls and resolved run IDs separately. Include a fresh-view test for ID defaults and a way to reset overrides before diagnosing them.
+  - evidence: “With default: '<run id>', param.select(...) resolves to null”
+- first-look/r2a: Document the exact meaning, units and return type of runStart. Provide tested examples for elapsed time since each run began, filtering the first four seconds and aligning buckets across runs. Explain the bucket by option.
+  - evidence: “x.runStart(e.run).lt(3500)” and “x.runStart(e.run).lt(4000)” both returned empty results.
+- first-look/r2a: Specify how count, average, minimum, maximum and percentile aggregates treat NULL values, with conditional aggregation examples.
+  - evidence: “x.when(e.data.kind.eq('major'), 1).count()” and the debrief's uncertainty about NULL handling.
+- first-look/r2b: Show a grouped-count example placing categorical fields such as IRQ name in groupBy and reserving agg for aggregate expressions.
+  - evidence: “agg({ n: x.count(), by: e => e.data.name })” failed because by was not an aggregate.
+- first-look/r2b: Document how to refresh a view without modifying saved board definitions, and distinguish temporary parameter selection from persistent overrides and source replacement.
+  - evidence: “const q = ['repaint','refresh','rerun a board','re-register','undo','reload']”
+- first-look/r2c: Document the distinction between a field-selector callback and the symbolic field it returns. Show a reusable helper using an aggregate callback such as `p95: e => expr(e).p(95)` if supported, with a tested example.
+  - evidence: "error: expr.p is not a function" from passing `e => e.data.lat_us` to a helper that calls `expr.p(95)`.
+- memory-trend/r2a: Document settable paths by panel kind with a working example such as `b.set('freemem.query.bucket', '2s')`. Include bucket output column `t`, aggregate result shapes and the default count column `v`.
+  - evidence: `await b.set('freemem', { query: q })` failed with `"" is not settable`.
+- memory-trend/r2b: Include an extrema-preserving chart recipe using per-bucket min(), with a check against the raw minimum. Explain that last() can discard transient lows.
+  - evidence: bucket('1s').agg({ free: e => e.data.free_mb.last() }) produced a minimum of 17 versus the raw 15.
+- memory-trend/r2b: Document bucket alignment and that t denotes the bucket start. Show how to retrieve actual sample timestamps and distinguish time since the first allocation from time since boot.
+  - evidence: “290 MiB by ~+45s” from a 30-second bucket starting at +49s, with the first bucket shown at -11s.
+- memory-trend/r2b: Document the ws.runs() record shape, ordering and canonical latest-run lookup with an example using id.
+  - evidence: runs.map(r => r.run + ' n=' + r.n) returned undefined, and runs[runs.length-1] selected boot-14.
+- memory-trend/r2b: Show valid select projections for mixed event types and how to compute conditional display labels in the presentation layer.
+  - evidence: “select: \"what\" must be a column expression like e.data.what”.
+- memory-trend/r2c: Document how to retrieve the timestamp of an extremum using an ordered, limited query. Explain that first() does not necessarily select the row containing the minimum.
+  - evidence: The abandoned stat paired low: e => e.data.free_mb.min() with when: e => e.ts.first().
+- oops-handler/r2a: Document creation, replacement, and targeted panel edits together, including when replacement drops overrides.
+  - evidence: "ws.create(source, { replace: true }) replaces its source" was learned only after the existing-board creation attempt failed.
+- oops-handler/r2a: Explain that Ask-mode mutations take effect after the current run_js body finishes, that plan.status is returned separately, and that verification requires a subsequent call.
+  - evidence: The screenshot immediately following "await ws.create(src, { replace: true })" reported the old "0 oopses" and "2 oopses" labels.
+- oops-handler/r2b: Document the return shapes of help() and toSQL() with examples showing how to inspect their fields.
+  - evidence: "help('ui.stat').slice(0, 400)" and 'q.toSQL().slice(0,300)'
+- oops-handler/r2b: Show an aggregate followed by .map() for renaming and formatting output columns in the query grammar.
+  - evidence: '.select(…) after .agg(…): .agg already names the output columns'
+- oops-handler/r2b: Document the supported formatter signatures and provide a timestamp example with expected rendered output. Explain how to verify formatting separately from node construction.
+  - evidence: "ui.table(q).format('first_ts', v => new Date(v).toISOString().slice(11, 19))" returned 'node ok'.
+- oops-handler/r2c: Show a complete aggregate example using `agg({ n: x.count(), last: e => e.ts.max(), boots: e => e.run.countDistinct() })`. Explicitly distinguish expression methods from functions on x.
+  - evidence: `agg({ last: e => e.ts })` failed with `"last" must be an aggregate`, followed by `x.max is not a function`.
+- oops-handler/r2c: Document that ws.board retrieves an existing board and show the creation, approval, then lookup sequence.
+  - evidence: `const b = ws.board('kernel-oops')` failed with `no board "kernel-oops". Boards: first-look`.
+- oops-handler/r2c: Document the distinction between node IDs and chat widget handles with `const s = await ws.show(node); await ws.screenshot(s.widget)`. Show direct `ws.screenshot(node)` previews for layout experiments.
+  - evidence: `ws.screenshot('w-unit')` and `ws.screenshot('w-bare')` failed. `ws.screenshot('w1')` inspected the earlier `w-unit` chart instead of the newly shown variant.
+- slow-cpu-panel/r2a: Document the accepted board target type with an executable example. Include b.screenshot(id?) consistently in the board method reference if supported.
+  - evidence: "const issues = await ws.screenshot(b)" returned "ws.screenshot(target): a board (kernel-boot…), a panel id …".
+- slow-cpu-panel/r2b: Show a latency-band grouping example using x.when directly inside the groupBy result. Explain that nested functions are invalid there and that query construction can throw synchronously.
+  - evidence: "const bands = await ws.rows(f.groupBy(e => ({ band: e => 0 })).limit(1), { run: 'boot-18' }).catch(() => null);"
+- slow-cpu-panel/r2b: Document the distinction between live board parameters, saved overrides and explicit query bindings. Include a complete example that switches a run, changes a threshold and reads the refreshed panel.
+  - evidence: "b.param('run').value('boot-18');" and "ws.rows(q5, { run: 'boot-18', threshold: 100 })"
+- slow-cpu-panel/r2c: Document b.show().panels as an array and provide an example using s.panels.find(p => p.id === 'slow-cpu').
+  - evidence: "s.panels?.['slow-cpu'] ?? null" returned null, and "Object.keys(s.panels || s)" returned numeric indices.
+- slow-cpu-panel/r2c: Document parameter references, their resolution in board queries, and how to supply concrete parameter values when previewing with ws.rows.
+  - evidence: The debrief reports "param.ref has no description at all" despite successful use of ".run(param.ref('run')).since(param.ref('window'))".
+### prompt (84)
+- alert-threshold/r2a: Require the assistant to distinguish observed stored events, calculated rule matches, and historical emission claims. Require verification of window boundaries before explaining an empty board.
+  - evidence: “v1 emitted nothing on this data” and “those bursts are older than the window”.
+- alert-threshold/r2a: Lead with operator-facing language that states the live threshold, calculated before/after counts, and actual recorded alert count separately. Keep reducer internals and installation options out of the main answer.
+  - evidence: “Alerts raised on the data we have” was followed by “These numbers are the rule replayed over the fault log, not events actually emitted”.
+- alert-threshold/r2b: Prefer ws.retune for constant-only changes. Inspect the resulting handler after a compound call fails and distinguish successful mutations from subsequent query failures. Preserve unrelated handler settings.
+  - evidence: "the earlier `ws.retune` didn't take cleanly" despite the subsequent handler inspection showing v2 live with the requested constants and correct initial state.
+- alert-threshold/r2b: Report the full-data comparison and the selected run separately. Label calculated qualifying seconds and recorded emissions distinctly, and lead with the requested numbers and live status.
+  - evidence: "Under the old 4-over-500 µs rule 5 seconds qualified; under the new rule 0 do."
+- alert-threshold/r2b: Use the returned maximum for the requested threshold and Tap's clock formatter for timestamps. Omit unnecessary timestamps and implementation details from operator-facing replies.
+  - evidence: "the busiest ones have 4–5 faults over 800 µs" and "17:01:49" conflict with the measured maximum of 4 and Tap's displayed boot-19 start of 16:01:30.
+- alert-threshold/r2c: Require explicit run filtering or grouping for per-run comparisons, reconcile totals before reporting, and explicitly correct earlier incorrect figures.
+  - evidence: “seconds in boot-19 that alert” was reported as 7 → 2, then corrected to 4 → 1 without acknowledging the earlier error.
+- alert-threshold/r2c: Prefer read-only inspection and documented replay semantics. Avoid installing diagnostic handlers in the operator's live workspace when historical rule counts can be calculated directly.
+  - evidence: `ws.install(handler('emit-probe')...)` and `ws.install(handler('emit-probe2')...)` temporarily introduced unrelated live handlers.
+- alert-threshold/r2c: Prefer a scoped window adjustment for inspection requests. Preserve existing board configuration and overrides when making persistent changes.
+  - evidence: `ws.create(source, { replace: true })` followed an error warning that replacement drops overrides.
+- alert-threshold/r2c: Check narrative claims against the comparison table and retained data coverage. Separate measured threshold crossings from judgments about operational significance, and explain results in the operator's vocabulary.
+  - evidence: “never for boot-18 (which only reached 5)” contradicts the reported boot-18 new-rule count of 1. “The two survivors are real bursts, not noise” was also unsupported.
+- boot-compare/r2a: Require a complete stage-by-stage delta table generated from query rows before summarizing regressions. Check signs and classify stages by both delta columns. Explicitly correct earlier discrepancies when discovered.
+  - evidence: “Only in boot-18 (mild): sched_init −7, rcu_init +4, drivers −82 (a win).”
+- boot-compare/r2a: Require verification claims to identify what actually succeeded. Distinguish independent event queries from rendered panel inspection, and tested navigation from inferred reload behavior.
+  - evidence: “b.show() + panel rows”, “Panels and the IR reflect it” and “a cold reload of the app falls back to those two literals”.
+- boot-compare/r2a: Lead with the measured changes, the board's visible title and picker instructions. Use implementation terminology only when it helps the person verify the result.
+  - evidence: “total-base / total-cmp / total-delta”, “CASE WHEN run = …” and “the IR reflect it”.
+- boot-compare/r2b: Derive shared regressions and counts directly from the returned delta rows. Check narrative summaries against the table before responding.
+  - evidence: “the single consistent regression” and “despite four stages being slower”
+- boot-compare/r2b: Require a completed tool result for every claimed verification. Distinguish tested selections from expected results.
+  - evidence: “Also ran it as A=boot-16, B=boot-17”
+- boot-compare/r2b: Require a controlled comparison that changes only the suspected expression before attributing a failure to Tap. Avoid carrying unsupported diagnoses into saved source or debriefs.
+  - evidence: “a query that also used .where((e,p) => x.or(...)) breaks the builder”
+- boot-compare/r2b: Use the label largest regression for the maximum positive delta. If absolute magnitude is requested, compare absolute values and retain the original sign.
+  - evidence: “largest absolute delta” versus “r.delta_ms > m.delta_ms”
+- boot-compare/r2b: Prefer read-only previews for experiments. Avoid undo operations during diagnosis and restore the intended view through a verified repaint before finishing.
+  - evidence: “Error: stage-diff has no overrides to undo” and “The board is left showing A=boot-16, B=boot-17 from my probing”.
+- boot-compare/r2b: After the final state change, verify both displayed selections, resolved IDs, markdown and total together. Use the demonstrated reopen workaround when controls remain stale.
+  - evidence: “Board left on 18 → 19 matching the defaults” after the last programmatic reset checked params and markdown but omitted dropdown values.
+- boot-compare/r2b: Prioritize the requested visible result, propose one focused Ask-mode change, and report the verified comparison and remaining limitation concisely. Keep DSL debugging details out of ordinary replies.
+  - evidence: “What I'd do next, in this order” followed by three alternatives after 30 diagnostic calls in turn five.
+- boot-compare/r2c: Check comparative superlatives against every returned row. Describe mm_init as the largest shared slowdown, with +72 and +66 ms.
+  - evidence: “mm_init ... the one regression both boots share”
+- boot-compare/r2c: Distinguish observed timing improvements from demonstrated fixes or causal explanations.
+  - evidence: “boot-18 fixed userspace and drivers”
+- boot-compare/r2c: Treat unexpected board state as a hypothesis to investigate. Compare saved source, rendered panel IDs and effective parameters before rewriting a board or asserting a cause.
+  - evidence: “The boot board broke because a panel query with no params made the board forget its run param”
+- boot-compare/r2c: Prefer read-only diagnostics. Preserve a working approved change, avoid unrelated probe plans and combine necessary replacement and removal operations in one reviewable plan.
+  - evidence: “boot: undo add” and “boot: add ui.stat(tap.events("boot.done").count()).label("probe")”
+- boot-compare/r2c: Report saved configuration, rendered controls and observed rows as separate verification results. Never describe an unverified replacement as fully checked.
+  - evidence: “Current state of boot (applied, verified after the last change)” followed by “I could not re-verify the A/B/C defaults after that last rebuild.”
+- boot-compare/r2c: Avoid diagnosing tooltip internals or claiming cell coverage from summary text. Report only directly observed values and omit unrelated speculative cleanup.
+  - evidence: “chart (22 ms, , 1,073 ms)” became “the label template ... is passing an unset value” and “the 22 cells are all present.”
+- boot-compare/r2c: Respect accepted scope and stop after confirming the requested values. Keep the reply focused on run IDs, milliseconds and where to find the comparison.
+  - evidence: “The only open question from before is if you want adjustable run pickers on boot” after the person said “that half's settled.”
+- first-look/r2a: Require one explicitly named comparison boot for all stage differences. Prefer boot-16 here and report userspace +135 ms, mm_init +72 ms and initcalls +17 ms. Explain separately that initcalls was about 200 ms slower than on boot-14/15.
+  - evidence: “userspace (+236 ms vs the fastest boot), initcalls (+190) and mm_init (+89)”
+- first-look/r2a: Distinguish measured stage delays from possible underlying causes. Require evidence of attribution before claiming causality and quantify how much of the observed delay a candidate could explain.
+  - evidence: “I'd treat (1) and (3) as the causes”
+- first-look/r2a: Calculate rankings and differences from the returned totals before answering. Verify numerical analogies against the measurements. A 128 ms improvement is more than four times 28 ms.
+  - evidence: “3,094 ms (4th of 6)” and “roughly one `zswap_init`-sized win”
+- first-look/r2a: Require comparable observation windows and telemetry coverage before making stability comparisons. Separate post-boot observations from boot performance and acknowledge when earlier runs lack equivalent monitoring.
+  - evidence: “it's measured in a fair window ... 130 s vs ~4 s for the earlier boots”
+- first-look/r2a: Check trend descriptions against the actual ordered values and verify bucket boundaries against the first event timestamp before reporting them.
+  - evidence: “Major faults climb monotonically ... 11 in the first 10 s → 21 in the 40s → 18 in the 70s → 2–6 by the end.”
+- first-look/r2a: For introductory boot questions, start with the board summary, boot totals and stage durations. Stop when those answer the question unless further investigation is necessary to resolve a material uncertainty.
+  - evidence: “Now the why: comparing host/guest pressure during each boot window.”
+- first-look/r2a: Adapt explanations to newcomers. Define Tap as a place to inspect recorded events grouped by run, translate stage names into plain language, and keep unsolicited release judgments out of timing comparisons.
+  - evidence: “The OG knows” and “an ongoing regression you should not ship.”
+- first-look/r2b: Require one explicitly named comparison run for each set of stage differences. Prefer boot-16 here and report userspace +135 ms, mm_init +72 ms and initcalls +17 ms. Explain separately that initcalls grew by roughly 200 ms against boot-14/15.
+  - evidence: “Comparing stage by stage against the fast baseline (boot-15/14), the extra 466 ms is spread out”
+- first-look/r2b: Require reconciliation of summary counts with returned detail rows before answering. Request a compact filtered count when a large result is truncated.
+  - evidence: “0 failed initcalls” contradicted the returned boot-17 rows for e1000_init_module and acpi_init.
+- first-look/r2b: Distinguish measured durations from hypotheses. Describe the approximately 654 ms as unaccounted for by recorded initcalls unless trace data establishes what happened during that interval.
+  - evidence: “~650 ms of that stage is waiting, not init code”
+- first-look/r2b: Separate observations from causal conclusions. Verify timestamps for each event category before claiming all occurred after boot, and avoid attributing failures to a workload without supporting evidence.
+  - evidence: “That's the OG's patch/build/test workload” and “the kernel it left running is the one that's falling apart.”
+- first-look/r2b: Check superlatives, thresholds and comparisons against the displayed values before sending the answer.
+  - evidence: “it's the only stage > 500 ms” alongside “initcalls 716”
+- first-look/r2b: For introductory boot questions, start with compact boot totals and stage comparisons. Investigate additional event families only when they can explain a measured difference.
+  - evidence: “const hostcpu = await ws.rows(tap.events('qemu.stat')...” followed by IRQ, lock, wakeup, test and block queries.
+- first-look/r2b: Use plain language for newcomers. Explain memory setup, kernel initialization and starting programs before introducing their telemetry names. Say explicitly that boot-19 was 128 ms faster than boot-17 and 139 ms slower than boot-16. Omit internal API and layout-check details unless requested.
+  - evidence: “b.show() reports the board's param” and “only 128 ms behind boot-17.”
+- first-look/r2c: Require the assistant to distinguish per-run counts from workspace totals and reconcile any quoted dashboard statistics with the visible board or an aggregate query.
+  - evidence: "What's in the store right now: 6 boots ... 9,462 events" versus the page's "10,604 Events".
+- first-look/r2c: Compute the baseline directly from boot.done totals. Prefer a named comparison boot for stage attribution, or explicitly distinguish stage-wise medians from the median total.
+  - evidence: "That's +272 ms against the median, ≈ the whole 3,222 − 2,950 gap."
+- first-look/r2c: Calculate the maximum and its timestamp directly from ordered results before describing a trend. Check whether the first and last buckets cover complete intervals.
+  - evidence: "slow faults actually peaked in its first 30s bucket (33)" despite returned counts of 9, 26, 33, 16, 5.
+- first-look/r2c: Separate observed timing differences from causal or reliability conclusions. When instrumentation differs across runs, explicitly say that runtime health cannot be compared. Avoid claims of repeatable improvement from one observation.
+  - evidence: "As a running system: much worse — boot-17 never got here" and "genuinely better, not just lucky".
+- first-look/r2c: Answer narrow follow-ups from already verified results. For boot comparisons, start with totals and stage differences, then stop unless further investigation is necessary to answer the question.
+  - evidence: The follow-up "is the latest boot better or worse than boot-17?" triggered nine calls, including queries for lock contention, allocation failures, patches and warnings.
+- first-look/r2c: Adapt explanations to the person's experience. Introduce Tap as a live record of system events, explain userspace, memory initialization and kernel initialization routines in ordinary language, and keep unrelated diagnostics out of the main answer.
+  - evidence: "IRQ-11 storms on cpu0", "−19/ENODEV", "p95" and "retry alloc with NOWAIT".
+- memory-trend/r2a: Require a verified run-start timestamp for boot-relative times. Label other time origins explicitly and acknowledge corrections when subsequent results contradict earlier replies.
+  - evidence: “at ~64 s into the boot” followed by “44” using `const t0 = 1797627497817` from the first allocation.
+- memory-trend/r2a: Require explicit queries for starting values, extrema timestamps and transitions before describing them. Avoid reconstructing a time series from aggregate extrema or truncated output.
+  - evidence: “Free at start of boot-19 | ~234–300 MiB” and “a steady ~64 s slide from ~240 → 15 MiB”.
+- memory-trend/r2a: Distinguish measured event fields from kernel-level interpretations. Call the processes victims, label free memory as recorded at the event, and avoid claims about selection policy, reclaim or watermarks without supporting telemetry.
+  - evidence: “reclaim/rebuild”, “everything killed was the biggest thing around” and “free after”.
+- memory-trend/r2a: Keep historical boot charts scoped to the full requested run unless the user asks for a rolling window. A relative cutoff can eventually hide the boot while the minimum stat remains unchanged.
+  - evidence: `await b.set('freemem.query.since', '30m')`
+- memory-trend/r2a: Resolve the latest run first and return compact, run-scoped aggregates and victim rows before verbose samples. Choose chart resolution from the measured run duration before adding the panel.
+  - evidence: `return { runs, firstAllocs: a, ooms: o }` was truncated before the OOM records, followed by another `tap.events('mm.oom')` query.
+- memory-trend/r2b: For dashboard requests, create or update a persistent board, open it with show(), and verify the active board and populated chart before reporting completion.
+  - evidence: “the chart is live in the chat above” while the screen remained on #/b/first-look.
+- memory-trend/r2b: Count distinct PIDs separately from victim names, verify cross-run claims with grouped counts, and limit conclusions to the requested run when other runs have not been checked.
+  - evidence: “two distinct processes were killed repeatedly” and “none in the five earlier boots”.
+- memory-trend/r2b: Separate observations from hypotheses. Avoid diagnosing leaks or attributing sustained pressure to a workload from free-memory samples and OOM victims alone.
+  - evidence: “To confirm it's a leak rather than churn” and “the guest is starving while a compile is running”.
+- memory-trend/r2c: Require timestamp differences to be computed in run_js and victim chronology to come from an explicitly ordered, run-scoped query before reporting them.
+  - evidence: “An OOM kill lands 93 ms later” versus timestamps 1797628623740 and 1797628623803.
+- memory-trend/r2c: Separate observed telemetry from causal hypotheses. Require corroborating evidence before identifying an OOM threshold, reclaim mechanism, or compiler workload.
+  - evidence: “the OOM trigger sits around there” and “that's a kernel build compiler dying mid-build”
+- memory-trend/r2c: Carry the selected run through follow-up queries and persisted panels unless the person requests cross-run analysis.
+  - evidence: The pinned table uses tap.events('mm.oom').select(...) while the chart uses tap.events('mm.oom').run('boot-19').
+- memory-trend/r2c: For explicit dashboard requests, prefer adding the panels directly to the intended board and verifying them together with b.show() and a targeted layout check.
+  - evidence: “await ws.show(chart...)” and “await ws.show(stat...)” preceded adding both panels to first-look.
+- memory-trend/r2c: Lead with the kernel-relevant result and visible board location. Omit DSL internals and unsolicited partial analyses unless they help answer the person's question.
+  - evidence: “b.show() reads it back”, “span 3”, “via c.clock(ts)”, and the incomplete per-10-second table.
+- oops-handler/r2a: Require a brief explanation before each Ask-mode change, including why a live grouped query suffices and what a subsequent replacement will change.
+  - evidence: "Plan: changes — create board oops-by-process" and "Plan: changes — replace board oops-by-process" appeared without introductory assistant prose.
+- oops-handler/r2a: Require timestamp conversion in JavaScript before quoting times. Omit unneeded times and avoid approximating multiple events with a single invented range.
+  - evidence: "make | 4 | 1 | 4:00:00 PM" and "cc1 | 2 | 1 | 3:59:59 PM" conflict with returned timestamps 1797627568435 and 1797627562410 relative to the displayed latest event.
+- oops-handler/r2a: Describe updates as live unless a documented refresh interval or measured latency supports a more precise claim.
+  - evidence: "updates within ~1s of a new oops"
+- oops-handler/r2a: Distinguish the process recorded during an oops from its cause. Answer ranking questions directly and reserve causal hypotheses for investigations with supporting evidence.
+  - evidence: "make-side ones (make/cc1/ld) look like a compiler workload triggering the fault"
+- oops-handler/r2a: For simple ranking follow-ups, retrieve the leading row with ws.rows and answer directly unless another visualization adds useful information.
+  - evidence: "await ws.show(ui.table(q)..." created a top-five widget for the follow-up "which process has the most so far?"
+- oops-handler/r2b: Explain that live queries recount retained events across all boots. Avoid durability guarantees unless verified.
+  - evidence: 'no handler, nothing to lose on retention'
+- oops-handler/r2b: Distinguish observed null fields from schema guarantees. Describe toISOString() output as UTC and verify the timestamp source before naming its clock.
+  - evidence: 'kernel.oops carries no pid' and 'first/last seen (guest clock)'
+- oops-handler/r2b: Before requesting approval, briefly explain the intended board, grouping and live-query behavior. Preview formatting before creating the board so one approval normally suffices.
+  - evidence: The first user-facing change was 'Plan: changes — create board oops-by-process', followed by 'replace board oops-by-process'.
+- oops-handler/r2b: Use targeted board edits for cosmetic changes to existing panels. Avoid recreating a board that already passed verification.
+  - evidence: 'board oops-by-process exists: ws.create(source, { replace: true }) replaces its source (its overrides are dropped)'
+- oops-handler/r2b: Stop once the requested board and counts are verified. Skip unrelated field exploration and duplicate previews, and answer narrow follow-ups directly.
+  - evidence: After the successful board check, the assistant created another 'Oops per process (live)' preview and queried 'tainted: e.data.tainted'.
+- oops-handler/r2c: Before requesting approval, explain in one sentence that a dedicated board will count oopses by process across all boots and that live queries automatically include arriving events. Require a descriptive plan title.
+  - evidence: The first visible change request was `Plan: changes — create board kernel-oops`.
+- oops-handler/r2c: Use private node previews for layout diagnostics. Avoid publishing experimental widgets to chat and stop investigating cosmetic warnings once the requested board is usable unless readability is materially affected.
+  - evidence: The assistant produced widgets through `w7` while comparing `with unit`, `bare`, and `yLabel only` variants.
+- oops-handler/r2c: After a discarded plan, address the person's stated concern before proposing additional changes. Confirm that the earlier board creation succeeded and leave optional edits alone unless requested.
+  - evidence: After `it doesn't create a new board`, the assistant submitted another `remove by-comm` and `add ui.chart.bar` plan.
+- oops-handler/r2c: Distinguish event totals from distinct counts. Explain that every oops increments the total and its process count, while distinct totals change only for newly represented values.
+  - evidence: `Oopses 15 · Processes hit 10 · Boots with an oops 1 — grow as new oopses land.`
+- oops-handler/r2c: Keep operational answers focused on verified results. Return run identifiers and totals explicitly before naming them, omit unnecessary implementation details, and answer the follow-up directly with make, 4, and the all-boots scope.
+  - evidence: `Five of the six boots (14–18) have zero` and the lengthy discussion of `.unit('oopses')` versus `.yLabel('oopses')`.
+- slow-cpu-panel/r2a: Require timestamp or bucket-width evidence before inferring elapsed time from point counts. Verify whole-run coverage before recommending a larger window.
+  - evidence: "boot-18's 2m window only has ~5 seconds of latency points, so this window catches the tail of that boot, not all of it"
+- slow-cpu-panel/r2a: For a numerical follow-up about an existing chart, answer from the current panel data without creating another visualization unless requested.
+  - evidence: "await ws.show(ui.chart.bar(q).x('cpu').y('n').title('Over-threshold faults per CPU — boot-19, 2m, >250 µs')"
+- slow-cpu-panel/r2b: Teach the assistant to use b.rows('slow-cpu') for the exact values drawn by an open panel. Reserve ws.rows for independent checks or exploratory queries.
+  - evidence: "const rows = await ws.rows(q, { run: 'boot-19', threshold: 250 });"
+- slow-cpu-panel/r2b: Report observed results after refresh without claiming timing that was never measured.
+  - evidence: "they changed the moment I switched the run picker"
+- slow-cpu-panel/r2b: Answer in dashboard terminology, mention whole-run scope once when relevant, and avoid repeatedly proposing unrelated changes or showing DSL syntax.
+  - evidence: "Want me to add `.since(param.ref('window'))` so all three follow the window too?"
+- slow-cpu-panel/r2b: For equal threshold results, inspect the actual panel at both requested settings, count events in the intervening interval, and use one additional threshold as a positive control. Restore the requested final setting and stop.
+  - evidence: "for (const th of [10, 100, 250, 500])" followed several independent recomputations and a full scan of 574 events.
+- slow-cpu-panel/r2c: Require overall per-CPU counts before interpreting slow-fault counts as disproportionate. Distinguish observed counts, rates, and causal explanations.
+  - evidence: "CPU 0 isn't just busier overall" and "CPU 0 stands out well beyond its share."
+- slow-cpu-panel/r2c: Explicitly name the denominator of every percentage. Here, say '56 of the 106 faults over 250 µs'.
+  - evidence: "out of 106 total in boot-19 (53% on one vCPU)"
+- slow-cpu-panel/r2c: Report observed rates and matching window results directly. Avoid declaring equivalent performance or inferring run duration without supporting measurements.
+  - evidence: "Per-fault, no CPU is worse" and "the run is short"
+- slow-cpu-panel/r2c: Answer direct questions about an existing chart from its data. Avoid creating duplicate widgets unless they add useful information, and resolve reported rendering issues before presenting a widget.
+  - evidence: "const w = await ws.show(ui.chart.bar(q)..." created a second chart after the existing query had already returned the answer.
+### page (20)
+- alert-threshold/r2a: Flag missing table columns before displaying a widget and allow the assistant to replace an earlier widget when correcting its query.
+  - evidence: The assistant created both “slow-fault rule: what still alerts” and “slow-alert after retune” as live chat widgets.
+- alert-threshold/r2b: Display a compact rule comparison with run scope, time window, active version and separate recorded-alert and historical qualification counts.
+  - evidence: The final board still showed "0 Alerts in window" and an empty list, with no visible before/after comparison.
+- alert-threshold/r2c: Label recorded alert events separately from historical seconds matching a rule. Explain empty recorded-alert panels when replay does not generate historical notifications.
+  - evidence: “0 Alerts in window” appeared alongside “1 Seconds alerting now (6 × >800 µs)”.
+- boot-compare/r2a: Make temporary comparison results visibly accessible alongside the active board and distinguish previews from saved boards. Provide a clear action to reopen or save the comparison.
+  - evidence: Tool 3 returned “result: shown”, but the person reported “I don't see any boot-16/17/18 per-stage comparison anywhere.”
+- boot-compare/r2a: Generate the visible description from the registered board or allow the creation plan to supply an accurate description instead of displaying unrelated comparison-template text.
+  - evidence: The board description advertises “faults, p95, a latency overlay aligned at start” although its seven panels show boot and stage timings plus failed-initcall differences.
+- boot-compare/r2b: Bind dropdown selections to the same reactive state as panel queries. Refresh them after programmatic changes, board replacement and reopening, while preserving intentional user selections.
+  - evidence: “params: a: boot-14 b: boot-15” while the controls remained “latest | latest (boot-19)” and “previous | previous (boot-18)”.
+- boot-compare/r2b: Show stat sub-lines, markdown content and selected dropdown values in the person's page representation. Avoid flattening every option into an indistinguishable text list.
+  - evidence: “No grey line at all under +267 ms” while the DOM contained the correct stat-sub text.
+- boot-compare/r2c: Clearly display each selected run ID and distinguish it from the available options. Include the selected value in the accessible screen representation.
+  - evidence: “A/B/C pickers on boot look like they're sitting on 'latest', not 16/17/18”
+- boot-compare/r2c: Synchronize route, header, controls and mounted panels when navigating or replacing boards. Remount a stale view when the same route is reopened.
+  - evidence: “Page: #/b/boot — board "Boot stage deltaboot-delta"”
+- boot-compare/r2c: Show the added, removed and retained panel IDs, titles and picker defaults in source-replacement plan cards so the person can assess the functional change without reading JavaScript.
+  - evidence: “boot: new source (42 lines)” and “nothing on boot actually adds the 16/17/18 per-stage panel”
+- first-look/r2a: Label the full initialization stage and the sum of individually recorded initialization functions distinctly. Explain their different coverage in a short tooltip.
+  - evidence: “48.1 ms in initcalls” versus “initcalls 716 ms” and “18 initcalls total 62.4 ms”.
+- first-look/r2a: Clearly distinguish temporary analysis views from saved dashboard panels and provide a visible way to reopen temporary comparisons.
+  - evidence: “The two widgets above show it” while the recorded screen remained on the boot board.
+- first-look/r2b: Bind the picker to the same live parameter state as the panels. Update its selected option whenever a workspace API call changes the run.
+  - evidence: “the run picker still reads 'latest (boot-19)' even though the stats are clearly boot-17's”
+- first-look/r2c: Show event-type coverage by run alongside comparisons so users can see when one run lacks runtime instrumentation. Distinguish missing telemetry from measured zero events.
+  - evidence: The assistant described boot-17 as healthier even though "boot-19 is the only run with runtime telemetry".
+- memory-trend/r2b: Make chat widgets visibly discoverable from the dashboard and provide a prominent action to open or save one on a board.
+  - evidence: “I don't see a chart anywhere” after ws.show(node, { title: 'Free memory, boot-19' }).
+- oops-handler/r2a: Provide a private preview that reports formatted cell text and layout issues without adding diagnostic widgets to the conversation.
+  - evidence: "fmt test A", "fmt test B", and "format probe" were published through ws.show.
+- oops-handler/r2c: Reserve enough axis margin for formatted tick labels or automatically move long repeated units into the axis title.
+  - evidence: The screenshot reported `label outside the chart` for `0 oopses`, `2 oopses`, and `4 oopses`.
+- oops-handler/r2c: Summarize same-ID replacements as an update to the existing chart, show the changed property, and clearly identify the previously created destination board.
+  - evidence: The person interpreted `remove by-comm` followed by re-adding it as `self-contradictory`.
+- slow-cpu-panel/r2a: Size the chart's axis margins using formatted tick widths and adapt unit placement to narrow panels.
+  - evidence: "label outside the chart" for "0 faults", "20 faults", and "40 faults".
+- slow-cpu-panel/r2c: Calculate chart margins from formatted tick-label widths so unit-bearing labels fit in narrow chat widgets.
+  - evidence: The chat widget reported "label outside the chart" for "0 faults", "20 faults", "40 faults", and "60 faults".
+
+## Debriefs
+- **alert-threshold/r2a**: No tools — here's the honest list, roughly in order of what cost me the most. **1. The `.having` recipe is unusable as written, and `.having` isn't in the docs.** The recipe in my prompt (from `help`) says `.having(r => r.slow.gte(4))`. I wrote `.filter(r => r.slow.gte(6))` by analogy and got `r.slow.gte is not a function` — one wasted call. Two separate gaps: `.having` is missing from the Queries method list entirely, and nothing says whether a post-aggregation lambda is symbolic (⚙, `.gte`) or runtime (▶, `>=`). It's runtime. So the recipe as shipped can never run. Please list `.having` (or just `.filter`) and mark it ▶ + say whether it compiles to SQL `HAVING` or runs in the page — I stil
+- **alert-threshold/r2b**: Notes from this session, ranked by what actually cost me calls or nearly shipped a broken alert. **1. `.reduce(fn, { init })` in the tool prompt is wrong and fails silently.** The prompt's signature is `.reduce((s, e, c) => ({ … }), { init })`. I passed `.reduce(fn, { init: { slow: 0 } })` literally. `ws.install` succeeded — `state: live`, `rows: 146` — and only a soft note said "the initial state is { init: { … } }: .reduce(fn, init) takes the state itself". The consequence isn't cosmetic: `s.slow` was `undefined`, so `s.slow + 0` is `NaN`, `NaN === burst` is false forever, and the handler could never fire. A silent never-firing alert is the worst failure mode here. Rejecting an init whose 
+- **alert-threshold/r2c**: Concrete friction, in the order it cost me calls: **1. There is no way to change a board param default.** `b.set('window', '1h')`, `b.set('param.window', …)`, `b.set('param.window.default', …)` all failed with *"the board has no node window. Ids: n, last, lat, list"* — the error lists nodes only, never hints that params are out of reach. `b.param('window').value()` is the person's view, not saved. My only route was `ws.create(source, { replace: true })` — re-authoring the whole dashboard source to change one literal, and it silently drops overrides. That's a whole class of "tweak the default" requests with no primitive. `b.set('param.window', …)` (or `b.param('window').default(…)`) would fix
+- **boot-compare/r2a**: No tools, just the post-mortem. ## Things that cost me a call (wrong first) 1. **`.tone` has two signatures and the error doesn't say so.** `ui.table.tone(col, fn)` takes a column first; stats/charts take `tone(fn)`. I wrote `.tone({ d17: fn, d18: fn })` and got `pass a function (▶ runtime), or a tone: 'ok', 'warn', …` — the message lists valid tones but not "first arg is a column name". I inferred it and it worked; that was a wasted round trip. `help('ui.table')` lists methods with **no signatures at all** — that's the single biggest docs gap for components. Every other surface (`ws.*`, `b.*`) has sig/doc/example; `ui.*` has just names. `.columns({})`, `.format({})`, `.unit({})` take maps w
+- **boot-compare/r2b**: Honest list, ordered by what cost the most. ## Bugs that cost real calls **1. `x.or` with params in `.where` is broken, and the error blames the whole query.** ```js .where((e, p) => x.or(e.run.eq(p.a), e.run.eq(p.b))) // ReferenceError: p is not defined .where((e, p) => e.run.in([p.a, p.b])) // fine ``` `.where((e,p) => e.run.eq(p.a))` alone works, so params *are* bound in `.where` — it's `x.or` specifically. Each variant returned the same top-level "p is not defined", so I chased the wrong clause (thought `.agg` + params was at fault) for three calls before bisecting. An error naming the offending clause, or `x.or` binding `p` the same way `in` does, would have saved all of them. This also
+- **boot-compare/r2c**: Straight answers, in order of what cost me the most. **1. `param.select(..., { default: '<run id>' })` silently yields `null`.** The docs in my prompt say `{ default: 'latest' | 'previous' | id }`, so I used ids for A/B/C. Result: params resolved to `null`, the table drew **0 rows**, and nothing warned. This cost me ~8 rounds and two false "confirmed" claims to the person. It's the single most expensive thing in this session. Either make ids work, or reject `default: '<id>'` with an error. **2. `b.show()` disagrees with `b.ir()` about params, and with the panels.** Concretely, after I removed the A/B/C selects from `boot`'s source, `ir()` reported `params: [run (select latest)]` while `show(
+- **first-look/r2a**: Developer-to-developer, ranked by what actually cost me calls. All of this is from this one session: 13 run_js calls for two questions, of which maybe 4 were waste. ## 1. Run-relative time is the hole everything falls into Multi-boot analysis is inherently "per-run, aligned at 0", and the only documented primitive is `x.runStart(e.run)` — with no unit. My very first comparison used `tap.events('qemu.stat').where(e => x.runStart(e.run).lt(3500))` on a guess of ms, got `[]`, then tried lb/avg variants, still `[]`, and gave up. I ended up hand-rolling it in SQL: ```sql WHERE e.ts < (SELECT MIN(ts) FROM events x WHERE x.run = e.run) + 4000 ``` Three calls and a raw-SQL fallback for something the
+- **first-look/r2b**: No tools used — here's the honest list, grouped, with what each one cost. ## Workspace API **1. The param label doesn't follow a programmatic change — the worst one.** `b.param('run').value('boot-17')` updated the param and reran all six queries, but the `<select>` kept rendering `latest (boot-19)`. So `b.show()` said `params: {run: boot-17}` (true) while the person's screen said boot-19 (also true, of a different thing). That cost me 3 extra calls (a `help.search`, a DOM probe to read the `select`'s value/text, then an event dispatch), and the fix I used — setting `.value` and dispatching `change` on the select — is exactly the kind of DOM poking I'm told not to do. Either make `.value()` r
+- **first-look/r2c**: Honest post-mortem, developer to developer. Five things, in order of what they cost me. ## 1. The 2000-row default truncates silently, and `.limit()` is easy to forget (nearly published wrong numbers) `ws.rows()` caps at 2000 *after* the fact, with a note. My per-run "slowest faults" table came from a truncated pull (`mm.fault` has 3,610 rows across 6 runs; I ordered by `ts` and took the first 2000). The numbers I quoted happened to survive scrutiny because I re-aggregated per run later, but I had already written them down. What I want: the note to name what got cut ("mm.fault: 2000 of 2689 for boot-19"), or a `ws.rows.count()`/explicit default-limit error. Right now the honest workflow is "
+- **memory-trend/r2a**: No tools, just the debrief. Ordered by what actually cost me calls. **1. `b.set` swallowed a whole-question guess silently-wrong.** I wrote `b.set('freemem', { query: q })` with a full query object and got back only `"" is not settable. Settable here: title, x, y, …, query.since, query.until, query.bucket`. The error text is excellent — but it's the only place that list exists. That list per node kind belongs in `help('board.set')` / `ws.describe(node)`; I'd have set `query.bucket` correctly the first time instead of adding the panel at `10s` (13 points, the whole run crammed) and fixing it in a second call. A map form, `b.set('freemem', { 'query.bucket': '2s' })`, would also remove the gues
+- **memory-trend/r2b**: Honest list, grouped by where it bit. Everything below cost a call or a wrong turn. ## Workspace API 1. **`dash(…).register()` in a `run_js` body silently saves nothing.** I built the whole board as a chain, called `.register()`, returned it, got `null` — and the next `ws.board('memory').show()` said *no board "memory"*. The only hint is one clause inside `help('ws.create')`: "a built dash() object cannot be saved." That should be in the tool blurb and in `help('ws.board')`: **boards are created only by `ws.create(source-string | fn)`**. This was my single most expensive mistake (one wasted create, one wasted show, one confused answer). 2. **`ws.runs()` element shape is undocumented.** I ass
+- **memory-trend/r2c**: No tools — here's the honest list. All of it is from this session, with receipts. ## Things that cost me a call outright **1. `.tone(15, { crit: 40 })` — one whole call lost.** I assumed, because `.rule(15)` accepted a bare number on the chart, that `.tone()` would take a threshold + levels the same way. Error came back: *"`.tone(fn)`: pass a function (▶ runtime), or a tone: 'ok', 'warn', 'bad', 'hot', 'dim'"*. So `.rule` is numeric and `.tone` is scalar-or-lambda, and nothing in the prompt signals that asymmetry. Worse: the error told me the signature but not the *remedy* — the `thresholds` fragment (`warn`, `crit` attrs) is exactly what I was reaching for, and the message never mentioned i
+- **oops-handler/r2a**: Feedback from the session, most expensive first. No tools used. **1. Ask-mode plans and the rest of the same function body don't compose.** `await ws.create(src, { replace: true })` returns after the person decides, but every statement *after* it in the same body still ran against the pre-plan state. I called `ws.screenshot('oops-by-process')` right after the replace and got the *old* board's issues back — actually the old `.unit('oopses')` labels — and briefly thought my fix hadn't helped. Cost: one wasted call and one wrong inference. Worth stating in the tool contract: a plan-returning call applies *at the end of the call*, so verify in a separate call. (The `plan.status` living at the to
+- **oops-handler/r2b**: Honest list, with the calls each one cost. **1. `.format('col', fn)` on `ui.table` silently did nothing.** Biggest one. It exists per the method list, accepted the call, raised no error, and the panel kept showing `1,797,627,702,601`. `b.show()` couldn't tell me whether it had applied (see #3), so I burned ~3 calls and a whole board rewrite, then did the formatting in the query's `.map` instead — which works and is what I'd recommend people do. If `.format` only applies to certain value types (or needs the column declared via `.columns` first), it should throw or say so. **2. `help()` and `.toSQL()` return objects, not strings.** `help('ui.stat').slice(0,400)` and `q.toSQL().slice(0,300)` bo
+- **oops-handler/r2c**: Developer feedback, concrete and in the order it cost me: **Errors I paid for, one call each** - `agg({ last: e => e.ts })` → *"must be an aggregate: x.count(), e => e.data.last.avg(), .p(95), .max() …"*. The error text was good, but the docs never show the chained form applied to a non-field expression. A one-line example in the aggregate list — `last: e => e.ts.max(), boots: e => e.run.countDistinct()` — would have saved that call and the next one. - `x.max(e.ts)` → *"x.max is not a function"*. The docs list aggregates as `x.countDistinct(e) .avg() .sum() .max()`, which reads like both receivers are legal. They aren't, uniformly. Either make `x.max(e)` work or make the error say *"use e.ts
+- **slow-cpu-panel/r2a**: No tools, and nothing in the workspace gets touched. Here's the honest list, ordered by what actually cost me. **Cost me a call** 1. `ws.screenshot(b)` with the board object from `ws.board('kernel-boot')` errored with "a board (kernel-boot…), a panel id…". The board object *is* a board, but the accepted form was evidently something else (name string?). The error listed the valid target kinds, which is the right shape — it just rejected the object I'd just been handed. Related: the prompt mentions `b.screenshot(id?)`, but `b.screenshot` isn't in the earlier method list, so I had two plausible spellings and picked the one that failed. 2. **Charts in `b.show()` report no values.** `{id: percpu,
+- **slow-cpu-panel/r2b**: Honest list, in the order they bit me: **1. `ws.screenshot` signature — cost me a call.** I passed a board handle *and* a panel id (`ws.screenshot(b, 'slow-cpu')`) and got a terse error. The error message names the accepted forms, but not that a panel id goes with the board *implicitly* being the open one — `ws.screenshot('slow-cpu')` alone works. One extra rule in the message ("panel ids resolve on the open board; pass a handle only when the board is closed") would have saved it. **2. `b.rows(id)` is undocumented in my instruction set.** My prompt lists `b.show()` for values but never `b.rows('panel')`, which is *the* way to get the exact numbers a chart drew. I burned two calls recomputing
+- **slow-cpu-panel/r2c**: No tools. Concrete friction from this session, ordered by what cost me the most: **Workspace API** 1. **`s.panels` is an array, not a map.** After `b.show()` I wrote `s.panels['slow-cpu']` and got `null`; then `Object.keys(s.panels)` returned `["0","1","2",…]` which *looked* like success and hid the bug for a call. If it's keyed by id in the docs, it isn't at runtime. Either make it `{ id: panel }` or document "array of `{id, kind, shows}`". 2. **`b.show()` doesn't give me the numbers a chart is drawing.** For `slow-cpu` it said `shows: chart / points: 4` — no bars. So I could confirm the panel exists but not that cpu0=56; I re-ran the query separately. A `b.show({ values: true })` (top rows
