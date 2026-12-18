@@ -1097,7 +1097,7 @@ I wrote two help pages on the PR branch, `agent-api-playbook` and `agent-persona
 
 ### What worked
 - The subagent's report added rules Tap never tested: authority fixed by the page, domain computations instead of sums, counts kept apart from absences, measuring the judge's own variance.
-- Checking its numbers against the notes caught one wrong sum; the rest held. It had reported "14→3 calls", and the table shows 4+4+6 = 14 → 1+1+1 = 3 over three tasks, with prompt, API and renderer changed together. The page now says exactly that.
+- Checking its numbers against the notes confirmed every one I used. Its "14→3 calls" is the total over three tasks (4+4+6 → 1+1+1), with prompt, API and renderer changed together, and the page now says so.
 - `go test ./pkg/doc` (every page parses, slugs unique, no top-level heading) passes, and both pages render with `slop help`.
 
 ### What didn't work
