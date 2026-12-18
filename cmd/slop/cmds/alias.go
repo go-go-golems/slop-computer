@@ -240,7 +240,7 @@ func stage(cfg *cliconfig.Config, name string, a cliconfig.Alias, app string) (c
 	if err != nil {
 		return a, "", err
 	}
-	if err := noVerbs(a.PinnedStore(), src); err != nil {
+	if err := noVerbs(a.PinnedStore(), src, nil); err != nil {
 		return a, "", err
 	}
 	if app != "" && app != src.App {
@@ -286,6 +286,11 @@ func keepCopy(server, name, keep string) {
 func sourceDigest(src *appverbs.Source) string {
 	m := map[string][]byte{}
 	for _, f := range src.Files {
+		m[f.Path] = []byte(f.Source)
+	}
+	// The help pages too (SLOP3-054); a copy without pages keeps the
+	// digest it was installed with.
+	for _, f := range src.Docs {
 		m[f.Path] = []byte(f.Source)
 	}
 	return cliconfig.TreeDigest(m)

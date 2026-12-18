@@ -161,7 +161,7 @@ func runOn(cmd *cobra.Command, args []string) error {
 		}
 		return err
 	}
-	if err := noVerbs(rest[0], src); err != nil {
+	if err := noVerbs(rest[0], src, rest); err != nil {
 		return err
 	}
 	offerAlias(cfg, c.Server, src, add, cmd.ErrOrStderr())
@@ -172,17 +172,26 @@ func runOn(cmd *cobra.Command, args []string) error {
 	return execute(cmd, src, c, board, "on", rest)
 }
 
-// noVerbs is the error for a store whose app ships no verbs.
-func noVerbs(store string, src *appverbs.Source) error {
+// noVerbs is the error for a store whose app ships no verbs. An app that
+// ships help pages and no verbs still answers help (SLOP3-054): rest is the
+// command line, the store first.
+func noVerbs(store string, src *appverbs.Source, rest []string) error {
 	if len(src.Files) > 0 {
 		return nil
+	}
+	pages := ""
+	if len(src.Docs) > 0 || src.DocsProblem != "" {
+		if len(rest) > 1 && (rest[1] == "help" || rest[1] == "--help" || rest[1] == "-h") {
+			return nil
+		}
+		pages = "; its help pages: slop on " + store + " help"
 	}
 	// An agent reaching for slop on <store> usually wants to run something;
 	// with an actor, slop call does that (js-4 inventory-inherited).
 	if len(src.Actions) > 0 {
-		return fmt.Errorf("%s runs %s, which ships no command-line verbs; its actor's actions are %s: run one with slop call %s <action> '{…}' (slop store show %s lists them). Verbs are verbs/*.js files in the app's tree, see slop help app-verbs", store, src.App, strings.Join(src.Actions, ", "), store, store)
+		return fmt.Errorf("%s runs %s, which ships no command-line verbs%s; its actor's actions are %s: run one with slop call %s <action> '{…}' (slop store show %s lists them). Verbs are verbs/*.js files in the app's tree, see slop help app-verbs", store, src.App, pages, strings.Join(src.Actions, ", "), store, store)
 	}
-	return fmt.Errorf("%s runs %s, which ships no command-line verbs: they are verbs/*.js files in the app's own tree (slop pull %s <dir>, add them and a slop.verbs block to app.json, slop push), see slop help app-verbs", store, src.App, src.App)
+	return fmt.Errorf("%s runs %s, which ships no command-line verbs%s: they are verbs/*.js files in the app's own tree (slop pull %s <dir>, add them and a slop.verbs block to app.json, slop push), see slop help app-verbs", store, src.App, pages, src.App)
 }
 
 func execute(cmd *cobra.Command, src *appverbs.Source, c *client.Client, board appverbs.Board, name string, rest []string) error {
@@ -230,7 +239,7 @@ func runAlias(cmd *cobra.Command, name string, a cliconfig.Alias, args []string)
 	if err != nil {
 		return err
 	}
-	if err := noVerbs(board.ID, src); err != nil {
+	if err := noVerbs(board.ID, src, rest); err != nil {
 		return err
 	}
 	return execute(cmd, src, c, board, name, rest)
