@@ -32,7 +32,8 @@ terminal. Through MCP and `slop app verb --values` the field is an ordinary JSON
 
 - Design: [design-doc/01-verb-stdin-a-stdin-field-type-for-app-verbs.md](./design-doc/01-verb-stdin-a-stdin-field-type-for-app-verbs.md)
 - Diary: [reference/01-diary.md](./reference/01-diary.md)
-- Code: branch `task/slop3-053-verb-stdin` (worktree `slop-worktrees/slop3-053`)
+- Code: branch `task/slop3-053-verb-stdin` (worktree `slop-worktrees/slop3-053`), PR https://github.com/go-go-golems/slop-computer/pull/73
+- E2E: `scripts/01-serve.sh`, `02-setup.sh`, `03-e2e.sh` (transcript `03-e2e.out`), test app `scripts/stdin-app/`
 
 ## Key Links
 

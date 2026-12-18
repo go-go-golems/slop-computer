@@ -1,0 +1,9 @@
+{
+  "title": "Stdin test",
+  "type": "stdintest",
+  "actor": "actor.js",
+  "capabilities": {
+    "db": { "rules": [ { "path": "meta", "read": "view", "write": "admin" } ] }
+  },
+  "slop": { "verbs": { "alias": "si", "include": ["verbs/*.js"] } }
+}

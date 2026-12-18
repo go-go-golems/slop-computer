@@ -19,8 +19,16 @@ RelatedFiles:
       Note: 'Scan, Execute and the Invoker: where the stdin field is captured, resolved and handed to the verb'
     - Path: repo://pkg/appverbs/remote.go
       Note: checkTypes/plainTypes (why file fields are refused), Values and InputSchema (the MCP door)
+    - Path: repo://pkg/appverbs/stdin.go
+      Note: 'The stdin field: parser wrapper, formats, limits, resolve (flag, pipe, terminal, default), Values conversion, JS values built in Go'
+    - Path: repo://pkg/appverbs/stdin_test.go
+      Note: 'Phase 1 tests: formats, line-numbered errors, max, terminal, flag wins, help, scan refusals, Values, schema'
+    - Path: repo://pkg/appverbs/stream.go
+      Note: 'Phase 2: the stream object, reader goroutine, host loop (drive), batches, Ctrl-C'
     - Path: repo://pkg/doc/tutorials/04-app-verbs.md
       Note: The authoring tutorial to extend with the stdin field type
+    - Path: repo://ttmp/2026/12/18/SLOP3-053--verb-stdin-an-app-s-command-line-verbs-read-piped-input-through-a-declared-field/scripts/03-e2e.sh
+      Note: End-to-end check against a local server (transcript in 03-e2e.out)
 ExternalSources: []
 Summary: 'An app verb declares one field of type stdin (format text, lines, json or ndjson; a size cap; optionally a stream). The CLI reads piped input into that field only, never a terminal; MCP and app.verb pass it as an ordinary JSON value. Not a capability: the person consents by piping.'
 LastUpdated: 2026-12-18T15:00:00-05:00
@@ -29,6 +37,23 @@ WhenToUse: Read before changing pkg/appverbs stdin handling, or writing a verb t
 ---
 
 # Verb stdin: a stdin field type for app verbs
+
+## Status
+
+Phases 1 and 2 are built on `task/slop3-053-verb-stdin` (commits `9caf8b53`
+phase 1, `3cf0ebbb` streams, `3e575ec9` help pages, `c2180f4b` Ctrl-C), with
+unit tests and an end-to-end check (`scripts/03-e2e.sh`, transcript
+`scripts/03-e2e.out`). The sections below are the design as built. Where
+building changed the plan:
+
+| Planned | Built, and why |
+| --- | --- |
+| JSON handed to the VM's `JSON.parse` | Values are built in Go (`jsonValue`: `NewObject`, `DefineDataProperty`, `NewArray`), with the same result (key order kept, `__proto__` an own property). A stream's `next()` runs inside goja's for-await step (`_asyncIterNext`), which captures `vm.stack` around the call; any nested call into the VM (`JSON.parse`, a promise's resolve function) can shrink the stack under it and panic with "index out of range". |
+| `next()` always returns a promise | `next()` returns the plain `{value, done}` object when it can answer at once (`for await` awaits any value), throws when the answer is an error, and returns a pending promise only when it must wait. Only the host loop, with the VM idle, settles promises. |
+| Ctrl-C: catch the first, let the second kill | Glazed runs every command under `signal.NotifyContext(os.Interrupt, SIGTERM)` and swallows `context.Canceled`, so the first Ctrl-C cancelled the verb and exited 0 with nothing pushed (found by the e2e check). A live stream now runs on a context that forwards every end of the command's context except the `"interrupt signal received"` cause; its own handler ends the input on the first Ctrl-C and stops the verb on the second. |
+| Error text `stdin line 17: …` | `stdin, line 17, column 5: …` (`the value, line 2, …` for the flag and JSON values). |
+| A batch closes at `max` records or `ms` | Also at 16 MiB of records, so `max: 10000` of 1 MiB records cannot hold 10 GB. |
+| Empty pipe for a required stream refused | A stream cannot tell an empty pipe without reading, so it ends at once with no records; only a terminal is refused up front. |
 
 ## Executive summary
 
@@ -161,14 +186,16 @@ verbs; stdin belongs to one).
 
 | Format | JavaScript value | Parsing | Error example |
 | --- | --- | --- | --- |
-| `text` | one string, exactly the bytes (trailing newline kept) | must be UTF-8 | `--events: stdin is not UTF-8 text (byte 1031)` |
-| `lines` | array of strings | split on `\n`, a trailing `\r` dropped from each, the final empty line after a trailing newline dropped; blank lines in the middle kept | `--names: stdin line 3 is over the 1MiB limit` (stream) |
-| `json` | one JSON value | the whole input is one value; whitespace around it allowed | `--config: stdin line 4, column 12: invalid character '}' after object key` |
-| `ndjson` | array of JSON values | one value per line; blank lines skipped | `--events: stdin line 17: invalid character 'x' looking for beginning of value` |
+| `text` | one string, exactly the bytes (trailing newline kept) | must be UTF-8 | `note: --text: stdin is not UTF-8 text (byte 1031)` |
+| `lines` | array of strings | split on `\n`, a trailing `\r` dropped from each, the final empty line after a trailing newline dropped; blank lines in the middle kept | `hits: --names: stdin, line 2: not UTF-8 text (byte 5)`; in a stream `stdin, line 3 is over 1MiB, the verb's max for one record` |
+| `json` | one JSON value | the whole input is one value; whitespace around it allowed | `config: --cfg: stdin, line 3, column 7: invalid character '2' after object key` |
+| `ndjson` | array of JSON values | one value per line; blank lines skipped | `batch: --events: stdin, line 2, column 10: invalid character 'o' looking for beginning of value` |
 
 JSON is checked in Go (`encoding/json`, which reports the byte offset, turned
-into line and column) and then handed to the VM's own `JSON.parse`, so objects
-are native JavaScript objects that keep their key order, not wrapped Go maps.
+into line and column), then built into native JavaScript values in Go, as
+`JSON.parse` would make them: objects keep their key order (wrapped Go maps
+would not), and `__proto__` is an own property. (Not `JSON.parse` itself: see
+Status.)
 
 ## CLI behaviour
 
@@ -210,7 +237,7 @@ capture what the person types. For a required field the error says how to
 give the input:
 
 ```text
-error: batch reads --events from stdin (NDJSON, one JSON value per line), and stdin is a terminal: pipe it in (… | slop tap lab batch), redirect a file (< events.ndjson), or pass --events '<ndjson>'
+error: batch reads --events from stdin (NDJSON, one JSON value per line), and stdin is a terminal: pipe it in (… | slop tap lab batch), redirect a file (slop tap lab batch < file), or pass --events '<ndjson>'
 ```
 
 A person who wants to type input can do `cat | slop …` and end with Ctrl-D.
@@ -221,7 +248,7 @@ A person who wants to type input can do `cat | slop …` and end with Ctrl-D.
   ceiling (one `actor.call` body is at most 96 MiB on the server, so a verb
   can still forward a full input in one call if the actor accepts it).
 - Input above `max` is an error, never a silent truncation:
-  `error: batch: --events: stdin is over 16MiB, the verb's max (split the input, or use a verb that streams)`.
+  `error: batch: --events: stdin is over 16MiB, the verb's max (split the input)`.
 - The inline flag's text is held to the same `max`.
 - In a stream (phase 2) `max` bounds **one record** (default 1 MiB): a stream
   has no total, since it may run for hours.
@@ -234,18 +261,18 @@ the flag's own help says the same in short:
 ```text
 Push events: NDJSON on stdin
 
-Stdin: --events is read from standard input as NDJSON (one JSON value per line), at most 64MiB.
-Pipe it (… | slop tap lab batch) or redirect a file (< file); --events '<text>' gives it inline instead. Required.
+Stdin: --events is read from standard input: NDJSON, one JSON value per line, at most 64MiB.
+Pipe it in or redirect a file (… | slop … batch, or batch < file); --events '<ndjson>' gives it inline, and stdin is then not read. A terminal is never read. Required.
 
 Flags:
-      --events string   Events, one JSON object per line (stdin, ndjson)
-      --run string      The run, for events that name none
+      --events string   Events, one JSON object per line (stdin, ndjson) - <string>
+      --run string      The run, for events that name none - <string>
 ```
 
 ### Errors
 
 All errors carry the verb's path and the flag name, so a person or an agent
-can find the field: `batch: --events: stdin line 17: …`. Format errors name
+can find the field: `batch: --events: stdin, line 17, column 5: …`. Format errors name
 the line (and column for `json`). Exit status is 1, as for every verb error.
 
 ## The Values / MCP path
@@ -338,9 +365,13 @@ EOF / error ─────────────────────▶  
   runs goja's job queue before it returns (`runWrapped` → `leave`), so the
   verb's continuation runs synchronously on the VM goroutine. No goja call is
   ever made from the reader goroutine.
-- `next()` resolves at once (inside the JavaScript call) when a record or a
-  full batch is already buffered; it only defers to the host loop when it has
-  to wait.
+- `next()` answers at once when a record or a due batch is buffered, by
+  returning the plain `{value, done}` object (`for await` awaits any value),
+  and throws when the answer is an error; it returns a pending promise only
+  when it must wait. It makes no call into the VM: goja's for-await step
+  captures `vm.stack` around `next()`, and a nested call (a resolve function,
+  `JSON.parse`) can shrink the stack under it (a panic, "index out of
+  range", seen in the first test run).
 - While the verb is inside a synchronous `b.call`, the reader keeps filling
   the bounded channel (1024 records); when it is full the reader blocks, and
   so does the producer on the other end of the pipe.
@@ -353,9 +384,14 @@ EOF / error ─────────────────────▶  
   before it were delivered. The verb may catch it; uncaught, the CLI prints
   it with the line number.
 - Ctrl-C: SIGINT reaches the whole foreground process group, so the producer
-  dies too. The CLI catches the first SIGINT during a stream and ends the
-  stream as at EOF: the buffered records and the last partial batch reach the
-  verb, which returns normally. A second SIGINT cancels.
+  dies too. The first SIGINT during a live stream ends the input as at EOF:
+  the records that arrived and the last partial batch reach the verb, which
+  returns normally. A second SIGINT stops the verb ("stopped by a second
+  Ctrl-C", exit 1). Glazed cancels every command's context on SIGINT (and
+  exits 0 on `context.Canceled`), so a live stream runs on a context that
+  forwards every other end of the command's context (SIGTERM, deadlines) but
+  not that one; the stream's handler is installed when the stream is made, so
+  no Ctrl-C is lost before the first `next()`.
 
 Probe (`go test` against goja `v0.0.0-20261103151521-97b96e1e55f5`, see the
 diary): `for await` over a host iterable compiles and runs; async generators
@@ -455,3 +491,8 @@ as a flag value: the person passes it explicitly.
    noise for agents. Not done.
 5. **Ceiling.** 64 MiB for whole values; is a larger one needed before people
    switch to `stream`?
+6. **Ctrl-C on every other verb exits 0** (found while building, not
+   changed). Glazed's `signal.NotifyContext` cancels the command's context on
+   SIGINT and treats `context.Canceled` as success, so an interrupted app verb
+   prints nothing and exits 0. Should app verbs report "interrupted" and exit
+   130? Out of scope here; streams handle it themselves.
