@@ -517,9 +517,15 @@ func (d Doc) Score(words []string) (int, []string) {
 		}
 	}
 	sort.SliceStable(cands, func(a, b int) bool { return cands[a].n > cands[b].n })
-	if len(cands) > 3 {
-		cands = cands[:3]
+	var uniq []cand
+	seenLine := map[string]bool{}
+	for _, c := range cands {
+		if k := strings.Join(strings.Fields(lower[c.i]), " "); !seenLine[k] && len(uniq) < 3 {
+			seenLine[k] = true
+			uniq = append(uniq, c)
+		}
 	}
+	cands = uniq
 	sort.Slice(cands, func(a, b int) bool { return cands[a].i < cands[b].i })
 	lines := []string{}
 	for _, c := range cands {
