@@ -71,7 +71,14 @@ export async function screen(frame) {
     });
     return {
       page: location.hash, board: st.cur || null, title: txt(document.querySelector('.bhead h1')), summary: txt(document.querySelector('.bhead .summary')),
-      params: [...document.querySelectorAll('.param')].map(txt), boards: Object.keys(st.boards || {}),
+      // a control as a person reads it: its label and what it shows (round 3: the text of a select
+      // listed every option, so a person could not tell which was chosen)
+      params: [...document.querySelectorAll('#main .param')].map((p) => {
+        const label = txt(p.querySelector('label'));
+        const sel = p.querySelector('select'), out = p.querySelector('output'), sw = p.querySelector('.switch'), inp = p.querySelector('input[type=text]');
+        const shows = sel ? txt(sel.selectedOptions[0]) : out ? txt(out) : sw ? (sw.classList.contains('on') ? 'on' : 'off') : inp ? inp.value : txt(p);
+        return label + ': ' + shows;
+      }), boards: Object.keys(st.boards || {}),
       boardError: txt(document.querySelector('.board-err')), warnings: txt(document.querySelector('#warnings')), panels,
     };
   });
