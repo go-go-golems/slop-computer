@@ -19,3 +19,12 @@ Implemented Tap (PR #72): actor, query DSL, UI DSL with IR, 17 example boards an
 ### Related Files
 
 - /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/js/agent.js — the builder agent
+
+## 2026-12-18
+
+Help and search for the agent and the CLI (verbs/lib/help.js, api verb); live chat widgets, screenshots with a layout check, tiles, Relay-style exports and images in the chat (js/live.js); persona round 1 (medians efficiency and api 2→3) and round 2's fixes (v3): retune, richer show(), errors naming the fix, plan cards with whole sources
+
+### Related Files
+
+- /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/js/live.js — widgets, screenshots, lint, tiles, exports
+- /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/verbs/lib/help.js — help entries and search
