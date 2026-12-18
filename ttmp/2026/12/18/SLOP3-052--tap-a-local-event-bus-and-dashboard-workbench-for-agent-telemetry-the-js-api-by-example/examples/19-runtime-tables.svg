@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" class="wf" xml:space="preserve" role="img" aria-label="Later: a handler materializes mm.fault events into a typed table t_faults with an index, and swaps in v2 after a rebuild">
-<style>.wf{font-family:Inter,system-ui,sans-serif}.wf text{font-feature-settings:'calt' 0,'liga' 0}
+<style>.wf{font-family:Inter,system-ui,sans-serif}.wf text{white-space:pre;font-variant-ligatures:none;font-feature-settings:'calt' 0,'liga' 0}
 .wf .bg{fill:#dff1f7}.wf .bx{fill:#ffffff;stroke:#06222e;stroke-width:1.5}.wf .pn{fill:#ffffff;stroke:#b9d3dc;stroke-width:1}
 .wf .hd{fill:#eef7fa}.wf .fl{fill:#eef7fa}.wf .t{fill:#06222e;font-size:13px}.wf .ts{fill:#5d7682;font-size:11px}
 .wf .tb{fill:#06222e;font-size:14px;font-weight:600}.wf .th{fill:#06222e;font-size:16px;font-weight:600}.wf .tx{fill:#06222e;font-size:30px;font-weight:600}.wf .txa{fill:#ff2e7e;font-size:30px;font-weight:600}
@@ -11,7 +11,8 @@
 .wf .tta{fill:#ff6fa5;font:12px 'JetBrains Mono',ui-monospace,monospace}.wf .dsh{stroke-dasharray:5 4}.wf .dot{stroke-dasharray:2 4}.wf .sh{fill:#06222e;opacity:.08}
 .wf .ar{fill:none;stroke:#5d7682;stroke-width:1.5}.wf .ara{fill:none;stroke:#ff2e7e;stroke-width:1.8}.wf .hot{stroke:#ff2e7e;stroke-width:2}
 .wf .cot{fill:#fff;font-size:12px;font-weight:700}.wf .bt{fill:#06222e}.wf .btt{fill:#ffffff;font-size:12px;font-weight:600}
-.wf .ghost{fill:none;stroke:#ff2e7e;stroke-width:1.8;stroke-dasharray:6 4}</style>
+.wf .ghost{fill:none;stroke:#ff2e7e;stroke-width:1.8;stroke-dasharray:6 4}
+.wf .tm,.wf .tma,.wf .tmm,.wf .tt,.wf .tta{font-variant-ligatures:none;font-feature-settings:'calt' 0,'liga' 0}</style>
 <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
 <marker id="arra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
 <rect width="720" height="300" class="bg"/>

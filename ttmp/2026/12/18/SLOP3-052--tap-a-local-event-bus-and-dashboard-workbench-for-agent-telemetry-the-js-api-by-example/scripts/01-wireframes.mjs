@@ -14,7 +14,7 @@ mkdirSync(OUT, { recursive: true });
 // STYLE_PAGE, the same rules on CSS variables, so the inlined copies follow light and dark.
 const C_FILE = { p: '#ffffff', i: '#06222e', m: '#5d7682', a: '#ff2e7e', n: '#eef7fa', l: '#b9d3dc', g: '#dff1f7' };
 const C_PAGE = { p: 'var(--wf-paper)', i: 'var(--wf-ink)', m: 'var(--wf-muted)', a: 'var(--wf-accent)', n: 'var(--wf-tint)', l: 'var(--wf-line)', g: 'var(--wf-ground)' };
-const styleFor = (c) => `.wf{font-family:Inter,system-ui,sans-serif}.wf text{font-feature-settings:'calt' 0,'liga' 0}
+const styleFor = (c) => `.wf{font-family:Inter,system-ui,sans-serif}.wf text{white-space:pre;font-variant-ligatures:none;font-feature-settings:'calt' 0,'liga' 0}
 .wf .bg{fill:${c.g}}.wf .bx{fill:${c.p};stroke:${c.i};stroke-width:1.5}.wf .pn{fill:${c.p};stroke:${c.l};stroke-width:1}
 .wf .hd{fill:${c.n}}.wf .fl{fill:${c.n}}.wf .t{fill:${c.i};font-size:13px}.wf .ts{fill:${c.m};font-size:11px}
 .wf .tb{fill:${c.i};font-size:14px;font-weight:600}.wf .th{fill:${c.i};font-size:16px;font-weight:600}.wf .tx{fill:${c.i};font-size:30px;font-weight:600}.wf .txa{fill:${c.a};font-size:30px;font-weight:600}
@@ -26,7 +26,8 @@ const styleFor = (c) => `.wf{font-family:Inter,system-ui,sans-serif}.wf text{fon
 .wf .tta{fill:#ff6fa5;font:12px 'JetBrains Mono',ui-monospace,monospace}.wf .dsh{stroke-dasharray:5 4}.wf .dot{stroke-dasharray:2 4}.wf .sh{fill:${c.i};opacity:.08}
 .wf .ar{fill:none;stroke:${c.m};stroke-width:1.5}.wf .ara{fill:none;stroke:${c.a};stroke-width:1.8}.wf .hot{stroke:${c.a};stroke-width:2}
 .wf .cot{fill:#fff;font-size:12px;font-weight:700}.wf .bt{fill:${c.i}}.wf .btt{fill:${c.p};font-size:12px;font-weight:600}
-.wf .ghost{fill:none;stroke:${c.a};stroke-width:1.8;stroke-dasharray:6 4}`;
+.wf .ghost{fill:none;stroke:${c.a};stroke-width:1.8;stroke-dasharray:6 4}
+.wf .tm,.wf .tma,.wf .tmm,.wf .tt,.wf .tta{font-variant-ligatures:none;font-feature-settings:'calt' 0,'liga' 0}`;
 export const STYLE = styleFor(C_FILE);
 export const STYLE_PAGE = styleFor(C_PAGE);
 
@@ -119,6 +120,28 @@ const tailRows = (x, y, w, rows, hot = 0) => rows.map((r, i) => (i === hot ? R(x
 
 const W = {};
 
+W['00-overview'] = svg(720, 330, 'Tap at a glance: the OG pushes events into one log; handlers in the actor turn them into derived rows and events; boards query both and update on room ticks; the builder agent reads and edits boards and handlers', [
+  term(16, 40, 168, ['$ slop tap k1 push', '  mm.fault {…}', '$ slop tap k1 batch', '!seq 1042']),
+  T(16, 28, 'the OG (producer)', 'tb'),
+  arrow(186, 80, 226, 80),
+  T(230, 28, 'actor (server)', 'tb'),
+  R(230, 40, 236, 250, 'pn', 10),
+  R(244, 56, 208, 52, 'bx', 8), T(256, 78, 'events', 'tb'), T(256, 96, 'seq · ts · run · type · data JSON', 'ts'),
+  arrow(348, 110, 348, 132),
+  R(244, 134, 208, 52, 'bx hot', 8), T(256, 156, 'handlers', 'tb'), T(256, 174, 'reactor turn, per event (▶)', 'ts'),
+  arrow(348, 188, 348, 210), `<path d="M452,160 C492,160 492,86 456,86" class="ar" marker-end="url(#arr)"/>`, T(484, 126, 'emit', 'ts'),
+  R(244, 212, 208, 52, 'bx', 8), T(256, 234, 'derived', 'tb'), T(256, 252, 'view · key · data JSON', 'ts'),
+  T(244, 282, 'room tick {seq, types, views}', 'ta'),
+  arrow(454, 238, 508, 180), arrow(454, 66, 508, 66),
+  T(512, 28, 'the page', 'tb'),
+  win(512, 40, 192, 160, 'Kernel boot'),
+  stat(522, 78, 84, 56, 'Faults', '12k'), R(612, 78, 82, 56, 'pn'), chart(618, 98, 70, 30, [{ v: series(20, 30, 20, 0, 3), c: 'la' }]),
+  R(522, 142, 172, 48, 'pn'), bars(530, 150, 156, 28, [5, 6, 5, 8, 6], ['', '', '', '', '']),
+  R(512, 212, 192, 80, 'bx', 10), T(524, 234, 'builder agent', 'tb'), T(524, 252, 'run_js with ws:', 'ts'), T(524, 268, 'read, save, plan, mutate', 'ts'),
+  arrow(608, 212, 608, 202, 'ara'),
+  T(16, 318, 'boards are programs (⚙ built into an IR); the agent edits the same programs, or patches the live board by id', 'ts'),
+].join(''));
+
 W['01-push-and-tail'] = svg(720, 330, 'A terminal pushes one event; the Tap page shows it at the top of a live tail', [
   term(16, 24, 300, ['$ slop tap k1 push mm.fault \\', "    '{\"cpu\":3,\"addr\":\"0x7f3a\",", "      \"lat_us\":41}' --run boot-17", '!seq: 1042', 'type: mm.fault', '', '# many: batch every second', "$ slop tap k1 batch \"$(cat buf.json)\""]),
   arrow(320, 110, 372, 110),
@@ -143,7 +166,7 @@ W['03-json-fields'] = svg(720, 380, 'A query that reaches into JSON fields, the 
   code(16, 20, 330, ["tap.events('mm.fault')", '  .where(e => e.data.lat_us.gt(100))', '  .select(e => ({', '    cpu: e.data.cpu,', '    addr: e.data.addr,', '    lat: e.data.lat_us }))', '  .latest(50)']),
   win(362, 20, 342, 196, 'slow faults', '50 rows'),
   table(374, 60, 318, ['cpu', 'addr', 'lat'], [['3', '0x7f3a…', '412'], ['0', '0x5521…', '188'], ['3', '0x7f3b…', '1,204'], ['1', '0x6c00…', '131'], ['2', '0x7f3a…', '240'], ['3', '0x7f40…', '102']], { hot: [2], hotCol: 2 }),
-  code(16, 172, 330, ["SELECT json_extract(data,'$.cpu')    AS cpu,", "       json_extract(data,'$.addr')   AS addr,", "       json_extract(data,'$.lat_us') AS lat", "FROM events WHERE type = 'mm.fault'", "  AND json_extract(data,'$.lat_us') > ?", 'ORDER BY seq DESC LIMIT 50   -- [100]']),
+  code(16, 172, 330, ["SELECT json_extract(data,'$.cpu') AS cpu,", "  json_extract(data,'$.addr') AS addr,", "  json_extract(data,'$.lat_us') AS lat", "FROM events WHERE type = 'mm.fault'", "  AND json_extract(data,'$.lat_us') > ?", 'ORDER BY seq DESC LIMIT 50   -- [100]']),
   card(362, 232, 342, 'TypeError at build time', ['.where(e => e.data.lat_us > 100)', '!e.data.lat_us is a column while the', '!query is built: compare with .gt(100).', 'For JavaScript on real rows, use', '.filter(r => r.lat > 100) after select.']),
   callout(1, 338, 32), callout(2, 338, 184), callout(3, 696, 244),
 ].join(''));

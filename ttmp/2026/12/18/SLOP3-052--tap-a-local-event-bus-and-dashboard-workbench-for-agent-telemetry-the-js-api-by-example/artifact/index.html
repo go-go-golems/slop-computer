@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tap API examples</title>
+<meta name="claude:search" content="A long design document that specifies a JavaScript API for Tap, a local dashboard and event-bus app, entirely through nineteen worked examples. Each example has an explanation, code with copy buttons and an SVG wireframe, going from pushing one event to an agent-built board that compares two boots. Reads like an annotated API cookbook or a pattern guide.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--paper:light-dark(#ffffff,#0b2c3a);--ink:light-dark(#06222e,#dff1f7);--muted:light-dark(#46636f,#9dbdc9);--accent:light-dark(#e0145f,#ff5c99);--line:light-dark(#b9d3dc,#24505f);--codebg:light-dark(#f4fafc,#082633);--kw:light-dark(#0a5a78,#8fd3ff);--str:light-dark(#a8235a,#ff9cc1);
+--wf-paper:var(--paper);--wf-ink:var(--ink);--wf-muted:var(--muted);--wf-accent:light-dark(#ff2e7e,#ff5c99);--wf-tint:light-dark(#eef7fa,#123b4b);--wf-line:var(--line);--wf-ground:light-dark(#dff1f7,#0a2a38)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1080px;margin-inline:auto}
+h1,h2{font-family:'Space Grotesk',Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(26px,3.4vw,36px)}
+h3{font-family:'Space Grotesk',Inter,sans-serif;font-weight:600;font-size:20px;margin:28px 0 8px}
+p,li{max-width:70ch}a{color:var(--accent)}
+code{font:0.92em 'JetBrains Mono',ui-monospace,monospace;overflow-wrap:anywhere;font-variant-ligatures:none;font-feature-settings:'calt' 0,'liga' 0}
+.hero{background:#06222e;color:#dff1f7}
+.hero .wrap{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:960px){.hero .wrap{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:center}}
+.hero p{font-size:17px;color:#b5d3dd}
+.hero .lede{font-size:19px;color:#dff1f7}
+.hero code,.hero .mark-r{color:#ff5c99}.hero .mark-b{color:#8fd3ff}
+.hero figure{margin:0;border-radius:12px;overflow:hidden}
+nav.toc{position:relative;background:var(--paper);border-bottom:1px solid var(--line)}
+@media(min-width:900px){nav.toc{position:sticky;top:0;z-index:5}}
+nav.toc .scroll{display:flex;gap:6px;padding:10px max(5vw,16px)}
+nav.toc a{flex:none;text-decoration:none;color:var(--ink);font-size:14px;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg)}
+nav.toc a:hover,nav.toc a:focus-visible{border-color:var(--accent);color:var(--accent)}
+.scroll{overflow-x:auto}
+.guide{background:var(--paper)}
+.ex:nth-of-type(odd){background:var(--bg)}.ex:nth-of-type(even){background:var(--paper)}
+.ex header{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 20px;align-items:baseline;margin-bottom:12px}
+.ex .num{font:600 clamp(40px,6vw,64px)/1 'Space Grotesk',sans-serif;color:var(--accent);grid-row:span 2}
+.ex .meta{font-size:15px;color:var(--muted)}
+.ex .meta b{color:var(--ink);font-weight:600}
+figure.wfig{margin:20px 0;max-width:900px}
+svg.wf{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
+.wf{font-family:Inter,system-ui,sans-serif}.wf text{white-space:pre;font-variant-ligatures:none;font-feature-settings:'calt' 0,'liga' 0}
+.wf .bg{fill:var(--wf-ground)}.wf .bx{fill:var(--wf-paper);stroke:var(--wf-ink);stroke-width:1.5}.wf .pn{fill:var(--wf-paper);stroke:var(--wf-line);stroke-width:1}
+.wf .hd{fill:var(--wf-tint)}.wf .fl{fill:var(--wf-tint)}.wf .t{fill:var(--wf-ink);font-size:13px}.wf .ts{fill:var(--wf-muted);font-size:11px}
+.wf .tb{fill:var(--wf-ink);font-size:14px;font-weight:600}.wf .th{fill:var(--wf-ink);font-size:16px;font-weight:600}.wf .tx{fill:var(--wf-ink);font-size:30px;font-weight:600}.wf .txa{fill:var(--wf-accent);font-size:30px;font-weight:600}
+.wf .tm{fill:var(--wf-ink);font:12px 'JetBrains Mono',ui-monospace,monospace}.wf .tma{fill:var(--wf-accent);font:12px 'JetBrains Mono',ui-monospace,monospace}
+.wf .tmm{fill:var(--wf-muted);font:12px 'JetBrains Mono',ui-monospace,monospace}.wf .ta{fill:var(--wf-accent);font-size:12px;font-weight:600}
+.wf .ln{fill:none;stroke:var(--wf-ink);stroke-width:2}.wf .la{fill:none;stroke:var(--wf-accent);stroke-width:2}.wf .lm{fill:none;stroke:var(--wf-muted);stroke-width:1.2}
+.wf .ax{stroke:var(--wf-line);stroke-width:1}.wf .br{fill:var(--wf-ink);opacity:.78}.wf .ba{fill:var(--wf-accent)}.wf .ac{fill:var(--wf-accent)}.wf .mk{fill:var(--wf-muted)}.wf .mka{fill:var(--wf-accent)}
+.wf .hl{fill:var(--wf-accent);opacity:.14}.wf .term{fill:#06222e}.wf .tt{fill:#dff1f7;font:12px 'JetBrains Mono',ui-monospace,monospace}
+.wf .tta{fill:#ff6fa5;font:12px 'JetBrains Mono',ui-monospace,monospace}.wf .dsh{stroke-dasharray:5 4}.wf .dot{stroke-dasharray:2 4}.wf .sh{fill:var(--wf-ink);opacity:.08}
+.wf .ar{fill:none;stroke:var(--wf-muted);stroke-width:1.5}.wf .ara{fill:none;stroke:var(--wf-accent);stroke-width:1.8}.wf .hot{stroke:var(--wf-accent);stroke-width:2}
+.wf .cot{fill:#fff;font-size:12px;font-weight:700}.wf .bt{fill:var(--wf-ink)}.wf .btt{fill:var(--wf-paper);font-size:12px;font-weight:600}
+.wf .ghost{fill:none;stroke:var(--wf-accent);stroke-width:1.8;stroke-dasharray:6 4}
+.wf .tm,.wf .tma,.wf .tmm,.wf .tt,.wf .tta{font-variant-ligatures:none;font-feature-settings:'calt' 0,'liga' 0}
+.code{position:relative;margin:14px 0;max-width:1080px}
+.code pre{margin:0;padding:16px 18px;background:var(--codebg);border:1px solid var(--line);border-radius:10px;overflow-x:auto;font:13.5px/1.55 'JetBrains Mono',ui-monospace,monospace;tab-size:2}
+.code pre code{font:inherit;overflow-wrap:normal;font-variant-ligatures:none;font-feature-settings:'calt' 0,'liga' 0}
+.copy{position:absolute;top:8px;right:8px;min-height:32px;padding:4px 12px;font:600 13px Inter,sans-serif;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.copy:hover,.copy:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+.hljs-keyword,.hljs-built_in,.hljs-literal{color:var(--kw);font-weight:600}.hljs-string,.hljs-template-string{color:var(--str)}
+.hljs-number{color:var(--kw)}.hljs-comment{color:var(--muted);font-style:italic}.hljs-title{font-weight:600}
+.hljs-comment.c-build{color:var(--kw);font-style:normal}.hljs-comment.c-run{color:var(--accent);font-style:normal}
+table{border-collapse:collapse;width:100%;font-size:15px;background:var(--paper);border-radius:8px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;background:light-dark(#eef7fa,#123b4b)}
+.mark-b{color:var(--kw);font-weight:600}.mark-r{color:var(--accent);font-weight:600}
+footer{background:#06222e;color:#dff1f7;font-size:14px}
+footer code{color:#ff5c99}
+@media(max-width:600px){table{font-size:13px}.code pre{font-size:12.5px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="band hero">
+  <div class="wrap">
+    <div>
+      <h1>Tap's JS API, by example</h1>
+      <p class="lede">Agents push arbitrary JSON into one event log. Boards are programs over that log. The builder agent edits the same programs, or patches a live board by id.</p>
+      <p>Nineteen examples, from <code>slop tap push</code> to an agent-built board that compares two boots. Read them in order; each adds one idea. Lambdas marked <span class="mark-b">⚙</span> run once at build time, and those marked <span class="mark-r">▶</span> run on live data.</p>
+      <p>Step 1 is events + JSON. Typed tables made at runtime (SLOP3-051) appear only in the last example.</p>
+    </div>
+    <figure><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 330" class="wf" xml:space="preserve" role="img" aria-label="Tap at a glance: the OG pushes events into one log; handlers in the actor turn them into derived rows and events; boards query both and update on room ticks; the builder agent reads and edits boards and handlers">
+<defs><marker id="arr-00" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-00" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="330" class="bg"/>
+<rect x="16" y="40" width="168" height="98" rx="8" class="term"/><circle cx="30" cy="52" r="3.5" fill="#ff6fa5"/><circle cx="42" cy="52" r="3.5" fill="#5d7682"/><text x="28" y="76" class="tt">$ slop tap k1 push</text><text x="28" y="93" class="tt">  mm.fault {…}</text><text x="28" y="110" class="tt">$ slop tap k1 batch</text><text x="28" y="127" class="tta">seq 1042</text><text x="16" y="28" class="tb">the OG (producer)</text><path d="M186,80 L226,80" class="ar" marker-end="url(#arr-00)"/><text x="230" y="28" class="tb">actor (server)</text><rect x="230" y="40" width="236" height="250" rx="10" class="pn"/><rect x="244" y="56" width="208" height="52" rx="8" class="bx"/><text x="256" y="78" class="tb">events</text><text x="256" y="96" class="ts">seq · ts · run · type · data JSON</text><path d="M348,110 L348,132" class="ar" marker-end="url(#arr-00)"/><rect x="244" y="134" width="208" height="52" rx="8" class="bx hot"/><text x="256" y="156" class="tb">handlers</text><text x="256" y="174" class="ts">reactor turn, per event (▶)</text><path d="M348,188 L348,210" class="ar" marker-end="url(#arr-00)"/><path d="M452,160 C492,160 492,86 456,86" class="ar" marker-end="url(#arr-00)"/><text x="484" y="126" class="ts">emit</text><rect x="244" y="212" width="208" height="52" rx="8" class="bx"/><text x="256" y="234" class="tb">derived</text><text x="256" y="252" class="ts">view · key · data JSON</text><text x="244" y="282" class="ta">room tick {seq, types, views}</text><path d="M454,238 L508,180" class="ar" marker-end="url(#arr-00)"/><path d="M454,66 L508,66" class="ar" marker-end="url(#arr-00)"/><text x="512" y="28" class="tb">the page</text><rect x="515" y="44" width="192" height="160" rx="10" class="sh"/><rect x="512" y="40" width="192" height="160" rx="10" class="bx"/><path d="M513,70 h190" class="ax"/><circle cx="528" cy="55" r="4" class="fl"/><circle cx="542" cy="55" r="4" class="fl"/><text x="558" y="60" class="tb">Kernel boot</text><rect x="522" y="78" width="84" height="56" rx="6" class="pn"/><text x="534" y="100" class="ts">Faults</text><text x="534" y="134" class="tx">12k</text><rect x="612" y="78" width="82" height="56" rx="6" class="pn"/><line x1="618" y1="128" x2="688" y2="128" class="ax"/><line x1="618" y1="98" x2="618" y2="128" class="ax"/><line x1="618" y1="120.5" x2="688" y2="120.5" class="ax dot"/><line x1="618" y1="113" x2="688" y2="113" class="ax dot"/><line x1="618" y1="105.5" x2="688" y2="105.5" class="ax dot"/><polyline points="618.0,111.5 621.7,108.3 625.4,109.1 629.1,107.7 632.7,103.4 636.4,100.7 640.1,108.2 643.8,112.9 647.5,114.7 651.2,102.8 654.8,108.9 658.5,104.5 662.2,103.9 665.9,110.0 669.6,111.6 673.3,105.1 676.9,112.0 680.6,114.6 684.3,113.6 688.0,112.3" class="la"/><rect x="522" y="142" width="172" height="48" rx="6" class="pn"/><line x1="530" y1="178" x2="686" y2="178" class="ax"/><rect x="534" y="162.0909090909091" width="23.2" height="15.909090909090908" rx="2" class="br"/><text x="545.6" y="193" class="ts" text-anchor="middle"></text><rect x="565.2" y="158.9090909090909" width="23.2" height="19.09090909090909" rx="2" class="br"/><text x="576.8000000000001" y="193" class="ts" text-anchor="middle"></text><rect x="596.4" y="162.0909090909091" width="23.2" height="15.909090909090908" rx="2" class="br"/><text x="608" y="193" class="ts" text-anchor="middle"></text><rect x="627.6" y="152.54545454545456" width="23.2" height="25.454545454545453" rx="2" class="br"/><text x="639.2" y="193" class="ts" text-anchor="middle"></text><rect x="658.8" y="158.9090909090909" width="23.2" height="19.09090909090909" rx="2" class="br"/><text x="670.4" y="193" class="ts" text-anchor="middle"></text><rect x="512" y="212" width="192" height="80" rx="10" class="bx"/><text x="524" y="234" class="tb">builder agent</text><text x="524" y="252" class="ts">run_js with ws:</text><text x="524" y="268" class="ts">read, save, plan, mutate</text><path d="M608,212 L608,202" class="ara" marker-end="url(#arra-00)"/><text x="16" y="318" class="ts">boards are programs (⚙ built into an IR); the agent edits the same programs, or patches the live board by id</text>
+</svg>
+</figure>
+  </div>
+</header>
+<nav class="toc" aria-label="Examples"><div class="scroll"><a href="#ex-01">1. Push one event, watch it arrive</a><a href="#ex-02">2. A number that keeps itself current</a><a href="#ex-03">3. Reaching into arbitrary JSON</a><a href="#ex-04">4. Buckets and a line chart</a><a href="#ex-05">5. Sliders and selects</a><a href="#ex-06">6. A dashboard</a><a href="#ex-07">7. Build-time and runtime lambdas</a><a href="#ex-08">8. doc</a><a href="#ex-09">9. A handler</a><a href="#ex-10">10. Changing a handler and rebuilding</a><a href="#ex-11">11. Pairing events into spans</a><a href="#ex-12">12. Derived events and alerts</a><a href="#ex-13">13. Fragments</a><a href="#ex-14">14. Templates, slots and functions that return builders</a><a href="#ex-15">15. The IR and its DAG</a><a href="#ex-16">16. The agent looks around and saves what it finds</a><a href="#ex-17">17. The agent changes the board by mutation</a><a href="#ex-18">18. Comparing two boots</a><a href="#ex-19">19. materializing into a typed table</a></div></nav>
+<section class="band guide" id="reading"><div class="wrap"><h2>How to read the examples</h2><ul>
+<li><strong>⚙ build time</strong> marks a lambda that runs once while a board is built. Inside a query it receives a symbolic row (<code>e =&gt; e.data.lat_us.gt(100)</code> becomes SQL); elsewhere it shapes the tree (<code>ui.list</code>, <code>.map(b =&gt; …)</code>, <code>fragment().decorate</code>).</li>
+<li><strong>▶ runtime</strong> marks a lambda that runs on real data whenever it changes: in the page for panels and docs (<code>.format</code>, <code>.tone</code>, <code>ui.each</code>, <code>.doc(c =&gt; …)</code>), in the actor for handlers.</li>
+<li>Everything is a fluent, immutable builder wrapped in a Proxy. Misuse throws an error that names the fix (examples 3, 9, 13, 17 show them).</li>
+<li>Every construct takes <code>.doc({…})</code> or <code>.doc(c =&gt; …)</code> (example 8).</li>
+</ul>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>In scope</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>tap</code></td>
+<td>data: <code>events(type)</code>, <code>derived(view)</code>, <code>runs()</code>, <code>type(name)</code>, <code>query(name)</code>, <code>board(name)</code>, later <code>table(name)</code></td>
+</tr>
+<tr class="even">
+<td><code>ui</code></td>
+<td>components: <code>tail stat table chart.line/bar/area timeline spark grid row stack tabs section list each when slot handlers</code></td>
+</tr>
+<tr class="odd">
+<td><code>param</code></td>
+<td><code>select slider toggle text number range current ref</code></td>
+</tr>
+<tr class="even">
+<td><code>dash(name)</code></td>
+<td>a board: <code>.title .params .view .on .doc .register</code></td>
+</tr>
+<tr class="odd">
+<td><code>handler(name)</code></td>
+<td><code>.on .where .key .reduce .const .version .replay .retain .sweep .install</code>, with <code>c.emit</code> and <code>c.put</code> inside; <code>handler.spans()</code></td>
+</tr>
+<tr class="even">
+<td><code>fragment(name)</code></td>
+<td><code>.for .attr .method .decorate .global .doc</code></td>
+</tr>
+<tr class="odd">
+<td><code>x</code></td>
+<td>SQL-side helpers: <code>count when and or not lit runStart</code></td>
+</tr>
+<tr class="even">
+<td><code>lib(name)</code></td>
+<td>a shared library document's exports</td>
+</tr>
+<tr class="odd">
+<td><code>ws</code></td>
+<td>the agent's workspace (examples 16–17): read, save, install, plan, mutate, bake</td>
+</tr>
+</tbody>
+</table></div>
+</div></section>
+<section class="band ex" id="ex-01"><div class="wrap">
+<header><span class="num">1</span><h2>Push one event, watch it arrive</h2><div class="meta"><b>Basics</b> · the OG's CLI, the <code>events</code> table, the room tick, <code>ui.tail</code></div></header>
+<p>The OG (the coding agent that runs QEMU and instruments the kernel) has a single command for sending data: <code>slop tap &lt;store&gt; push &lt;type&gt; &lt;json&gt;</code>. The event goes into one SQL table, <code>events</code>, as a row with a sequence number, a timestamp, the run it belongs to, and the JSON exactly as sent. Nothing about <code>mm.fault</code> needs to be declared first: any type name and any JSON is accepted.</p>
+<p>In the page, the smallest useful board is a live tail. <code>ui.tail()</code> with no query shows every event, newest first. It updates without polling: once the actor has committed the row, it emits a room <code>tick</code> that names the new <code>seq</code> and the event types it contains, and the open pages re-run whatever reads those types.</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 330" class="wf" xml:space="preserve" role="img" aria-label="A terminal pushes one event; the Tap page shows it at the top of a live tail">
+<defs><marker id="arr-01" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-01" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="330" class="bg"/>
+<rect x="16" y="24" width="300" height="166" rx="8" class="term"/><circle cx="30" cy="36" r="3.5" fill="#ff6fa5"/><circle cx="42" cy="36" r="3.5" fill="#5d7682"/><text x="28" y="60" class="tt">$ slop tap k1 push mm.fault \</text><text x="28" y="77" class="tt">    '{"cpu":3,"addr":"0x7f3a",</text><text x="28" y="94" class="tt">      "lat_us":41}' --run boot-17</text><text x="28" y="111" class="tta">seq: 1042</text><text x="28" y="128" class="tt">type: mm.fault</text><text x="28" y="145" class="tt"></text><text x="28" y="162" class="tt"># many: batch every second</text><text x="28" y="179" class="tt">$ slop tap k1 batch "$(cat buf.json)"</text><path d="M320,110 L372,110" class="ar" marker-end="url(#arr-01)"/><rect x="379" y="28" width="328" height="284" rx="10" class="sh"/><rect x="376" y="24" width="328" height="284" rx="10" class="bx"/><path d="M377,54 h326" class="ax"/><circle cx="392" cy="39" r="4" class="fl"/><circle cx="406" cy="39" r="4" class="fl"/><text x="422" y="44" class="tb">Tap · k1</text><text x="692" y="44" class="ts" text-anchor="end">live</text><rect x="388" y="64" width="304" height="232" rx="6" class="pn"/><text x="398" y="82" class="tb">Events</text><text x="684" y="82" class="ts" text-anchor="end">#tail</text><text x="396" y="102" class="ts">seq</text><text x="452" y="102" class="ts">time</text><text x="530" y="102" class="ts">type</text><text x="630" y="102" class="ts">data</text><rect x="390" y="110" width="300" height="21" rx="0" class="hl"/><text x="396" y="125" class="tmm">1042</text><text x="452" y="125" class="tmm">14:02:11</text><text x="530" y="125" class="tm">mm.fault</text><text x="630" y="125" class="tm">cpu 3</text><text x="396" y="146" class="tmm">1041</text><text x="452" y="146" class="tmm">14:02:11</text><text x="530" y="146" class="tm">sched.sw</text><text x="630" y="146" class="tm">pid 12</text><text x="396" y="167" class="tmm">1040</text><text x="452" y="167" class="tmm">14:02:10</text><text x="530" y="167" class="tm">mm.fault</text><text x="630" y="167" class="tm">cpu 0</text><text x="396" y="188" class="tmm">1039</text><text x="452" y="188" class="tmm">14:02:10</text><text x="530" y="188" class="tm">irq.enter</text><text x="630" y="188" class="tm">irq 11</text><text x="396" y="209" class="tmm">1038</text><text x="452" y="209" class="tmm">14:02:10</text><text x="530" y="209" class="tm">irq.exit</text><text x="630" y="209" class="tm">irq 11</text><text x="396" y="230" class="tmm">1037</text><text x="452" y="230" class="tmm">14:02:09</text><text x="530" y="230" class="tm">boot.phase</text><text x="630" y="230" class="tm">init</text><text x="396" y="251" class="tmm">1036</text><text x="452" y="251" class="tmm">14:02:09</text><text x="530" y="251" class="tm">mm.fault</text><text x="630" y="251" class="tm">cpu 1</text><text x="396" y="272" class="tmm">1035</text><text x="452" y="272" class="tmm">14:02:09</text><text x="530" y="272" class="tm">mm.fault</text><text x="630" y="272" class="tm">cpu 3</text><circle cx="346" cy="94" r="10" class="ac"/><text x="346" y="98" class="cot" text-anchor="middle">1</text><text x="16" y="260" class="ta">1  the actor appends a row to events</text><text x="16" y="275" class="ta">    and emits a room tick {seq, types}</text><text x="16" y="290" class="ta">2  open pages re-run what reads mm.fault</text><circle cx="690" cy="120" r="10" class="ac"/><text x="690" y="124" class="cot" text-anchor="middle">2</text>
+</svg>
+</figure>
+<h3>The OG's side</h3>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-bash"># one event; --run groups events of one QEMU boot (default: the store&#39;s open run)
+slop tap k1 push mm.fault &#39;{&quot;cpu&quot;:3,&quot;addr&quot;:&quot;0x7f3a&quot;,&quot;lat_us&quot;:41}&#39; --run boot-17
+# seq: 1042
+# type: mm.fault
+
+# tens per second: buffer in the harness and send a JSON array once a second
+slop tap k1 batch &quot;$(cat buf.json)&quot;          # [{&quot;type&quot;:&quot;mm.fault&quot;,&quot;data&quot;:{…}}, …]
+
+# a stream: the actor&#39;s HTTP route takes NDJSON (verbs cannot read stdin)
+curl -sS -H &quot;Authorization: Bearer $TAP_TOKEN&quot; --data-binary @events.ndjson \
+  http://apps.localhost:8080/tap/k1/api/events</code></pre></div>
+<h3>The page's side</h3>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">// boards/first.js: a board&#39;s source; the page evaluates it
+dash(&#39;first&#39;)
+  .title(&#39;Everything, as it arrives&#39;)
+  .view(ui.tail().max(200))      // every type, newest first
+  .register()</code></pre></div>
+<h3>Under the hood (the app's own files, for orientation)</h3>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">// sql/001_events.sql
+//   CREATE TABLE events(seq INTEGER PRIMARY KEY, ts INTEGER NOT NULL, run TEXT,
+//                       source TEXT, type TEXT NOT NULL, data TEXT NOT NULL);
+//   CREATE INDEX events_type ON events(type, seq);
+//   CREATE INDEX events_run  ON events(run, seq);
+
+// actor.js: the push action (verbs and the HTTP route call the same code)
+push: { requires: &#39;interact&#39;, run(ctx, { type, data, run }) {
+  const seq = ingest(ctx, [{ type, data, run }]);        // INSERT; handlers follow in a reactor (ex. 9)
+  room.emit(&#39;tick&#39;, { seq, types: { [type]: 1 } });       // sent after the commit
+  return { seq, type };
+} },
+
+// verbs/index.js: what `slop tap k1 push` runs on the OG&#39;s machine
+function push(type, json, run) {
+  return require(&#39;slop&#39;).board().call(&#39;push&#39;, { type, data: JSON.parse(json), run });
+}
+__verb__(&#39;push&#39;, { short: &#39;Append one event&#39;, fields: {
+  type: { argument: true }, json: { argument: true, default: &#39;{}&#39; }, run: { help: &#39;run id&#39; } } });</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li>The OG authenticates as itself: the person pairs it from Tap's page (<code>use('agents').pair({name: 'og', level: 'interact', hours: 72})</code>), and it runs <code>slop auth pair &lt;code&gt;</code> once. On a purely local server it can also use the person's login.</li>
+<li>A tick is at most 4 KB and reaches only pages that are open. Pages that open later read the table, so nothing is lost: the log is the bus, and the room only signals new data.</li>
+<li><code>slop tap k1 tail --type mm.fault -n 20</code> and <code>slop tap k1 types</code> give the OG the same view from the terminal.</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-02"><div class="wrap">
+<header><span class="num">2</span><h2>A number that keeps itself current</h2><div class="meta"><b>Basics</b> · <code>tap.events(type)</code>, <code>.count()</code>, <code>ui.stat</code>, the two forms of <code>.doc()</code></div></header>
+<p><code>tap.events('mm.fault')</code> is a <strong>query</strong>: an immutable value that describes rows of the <code>events</code> table. It runs nothing until a panel shows it. Every method returns a new query, so you can keep one in a variable and derive others from it. <code>.count()</code> turns it into a query that returns a single number, which is the shape <code>ui.stat</code> expects.</p>
+<p>Every construct in the API takes <code>.doc()</code>. Given an object, the doc is fixed. Given a function, the doc is computed each time someone looks at it (a hover card, the agent reading the board), from a context that knows the live values. Here the card says what the number means, and the lambda adds the current total and rate.</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 260" class="wf" xml:space="preserve" role="img" aria-label="A stat tile showing a live count, with its doc card open on hover">
+<defs><marker id="arr-02" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-02" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="260" class="bg"/>
+<rect x="19" y="24" width="400" height="220" rx="10" class="sh"/><rect x="16" y="20" width="400" height="220" rx="10" class="bx"/><path d="M17,50 h398" class="ax"/><circle cx="32" cy="35" r="4" class="fl"/><circle cx="46" cy="35" r="4" class="fl"/><text x="62" y="40" class="tb">Tap · k1</text><rect x="36" y="66" width="170" height="110" rx="6" class="pn"/><text x="48" y="88" class="ts">Page faults · boot-17</text><text x="48" y="122" class="tx">12,408</text><text x="48" y="164" class="ts">+38 per second</text><rect x="222" y="66" width="174" height="110" rx="6" class="pn"/><text x="234" y="88" class="ts">Boot phase</text><text x="234" y="122" class="tx">initcalls</text><text x="234" y="164" class="ts">since 14:01:52</text><text x="196" y="86" class="ts">ⓘ</text><circle cx="196" cy="200" r="10" class="ac"/><text x="196" y="204" class="cot" text-anchor="middle">1</text><rect x="435" y="45" width="272" height="114" rx="8" class="sh"/><rect x="432" y="40" width="272" height="114" rx="8" class="bx"/><text x="444" y="62" class="tb">Page faults</text><text x="444" y="82" class="t">Count of mm.fault events in this run.</text><text x="444" y="98" class="t">Pushed by the OG from the QEMU</text><text x="444" y="114" class="t">tracepoint hook, one per fault.</text><text x="444" y="130" class="ta">type mm.fault · 12,408 so far</text><text x="444" y="146" class="ta">rate 38/s over the last minute</text><path d="M206,82 L428,70" class="ar" marker-end="url(#arr-02)"/><text x="36" y="224" class="ts">1  doc({…}) is static; the last two lines come from doc(ctx =&gt; …)</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">const faults = tap.events(&#39;mm.fault&#39;).run(param.current(&#39;run&#39;));   // the open run
+
+dash(&#39;first&#39;)
+  .title(&#39;Kernel boot&#39;)
+  .view(ui.row(
+    ui.stat(faults.count())
+      .label(&#39;Page faults&#39;)
+      .sub((n, c) =&gt; &#39;+&#39; + c.rate(&#39;1m&#39;).toFixed(0) + &#39; per second&#39;)   // ▶ runtime, in the page
+      .doc({ summary: &#39;Count of mm.fault events in this run.&#39;,
+             body: &#39;Pushed by the OG from the QEMU tracepoint hook, one per fault.&#39; })
+      .doc(c =&gt; ({ facts: [`type mm.fault · ${c.value.toLocaleString()} so far`,
+                           `rate ${c.rate(&#39;1m&#39;).toFixed(0)}/s over the last minute`] })),
+
+    ui.stat(tap.events(&#39;boot.phase&#39;).latest(1)
+              .select(e =&gt; ({ name: e.data.name, ts: e.ts })))           // ⚙ build time
+      .label(&#39;Boot phase&#39;)
+      .value(r =&gt; r.name)                                               // ▶ the row → the big text
+      .sub((v, c) =&gt; &#39;since &#39; + c.clock(c.row.ts)),
+  ))
+  .register()</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li><strong>Two docs on one node merge</strong>, in order: the object gives <code>summary</code> and <code>body</code>, and the lambda adds <code>facts</code>. A doc lambda gets <code>c</code> with <code>c.value</code> (what the panel shows), <code>c.rows</code>, <code>c.params</code>, <code>c.rate(window)</code> and <code>c.node</code> (the panel's IR node).</li>
+<li><strong>The marks used in all examples:</strong> ⚙ build time means the lambda runs once, while the board is built, usually against a symbolic row (<code>e =&gt; e.data.name</code> becomes SQL). ▶ runtime means it runs in the page, or in the actor for handlers, on real values, every time they change.</li>
+<li><code>param.current('run')</code> is a hidden parameter: it follows the run the OG has open. A later example makes it a visible select.</li>
+<li>A mistake is reported where it is made: <code>ui.stat(tap.events('mm.fault'))</code> fails with <code>stat shows one value; this query returns rows. Use .count(), .latest(1).select(…) or .agg({…}) first.</code></li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-03"><div class="wrap">
+<header><span class="num">3</span><h2>Reaching into arbitrary JSON</h2><div class="meta"><b>Basics</b> · the symbolic row, <code>.where</code>, <code>.select</code>, <code>.toSQL()</code>, Proxy diagnostics</div></header>
+<p>The JSON the OG sends has no schema, so queries reach into it by path. Inside <code>.where(...)</code> and <code>.select(...)</code> the lambda receives <code>e</code>, a <strong>symbolic row</strong>: a Proxy that records the paths you touch. <code>e.data.lat_us</code> is not a number but a column expression, <code>json_extract(data, '$.lat_us')</code>. The lambda runs once, at build time (⚙), and what it returns becomes SQL. Comparisons are methods (<code>.gt</code>, <code>.eq</code>, <code>.in</code>, <code>.between</code>), because JavaScript's <code>&gt;</code> cannot be intercepted.</p>
+<p>When you need plain JavaScript on real rows, add a runtime step after the SQL: <code>.filter(r =&gt; …)</code> or <code>.map(r =&gt; …)</code> (▶). They run in the page on the rows that came back, and the IR shows them as post-processing steps after the query.</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380" class="wf" xml:space="preserve" role="img" aria-label="A query that reaches into JSON fields, the table it fills, the SQL it compiles to and the error a mistake gets">
+<defs><marker id="arr-03" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-03" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="380" class="bg"/>
+<rect x="16" y="20" width="330" height="133" rx="6" class="fl"/><text x="26" y="40" class="tm">tap.events('mm.fault')</text><text x="26" y="57" class="tm">  .where(e =&gt; e.data.lat_us.gt(100))</text><text x="26" y="74" class="tm">  .select(e =&gt; ({</text><text x="26" y="91" class="tm">    cpu: e.data.cpu,</text><text x="26" y="108" class="tm">    addr: e.data.addr,</text><text x="26" y="125" class="tm">    lat: e.data.lat_us }))</text><text x="26" y="142" class="tm">  .latest(50)</text><rect x="365" y="24" width="342" height="196" rx="10" class="sh"/><rect x="362" y="20" width="342" height="196" rx="10" class="bx"/><path d="M363,50 h340" class="ax"/><circle cx="378" cy="35" r="4" class="fl"/><circle cx="392" cy="35" r="4" class="fl"/><text x="408" y="40" class="tb">slow faults</text><text x="692" y="40" class="ts" text-anchor="end">50 rows</text><rect x="374" y="60" width="318" height="22" rx="4" class="hd"/><text x="382" y="75" class="ts">cpu</text><text x="482.6666666666667" y="75" class="ts">addr</text><text x="583.3333333333334" y="75" class="ts">lat</text><line x1="374" y1="104" x2="692" y2="104" class="ax"/><text x="382" y="97" class="t">3</text><text x="482.6666666666667" y="97" class="t">0x7f3a…</text><text x="583.3333333333334" y="97" class="t">412</text><line x1="374" y1="126" x2="692" y2="126" class="ax"/><text x="382" y="119" class="t">0</text><text x="482.6666666666667" y="119" class="t">0x5521…</text><text x="583.3333333333334" y="119" class="t">188</text><rect x="374" y="126" width="318" height="22" rx="0" class="hl"/><line x1="374" y1="148" x2="692" y2="148" class="ax"/><text x="382" y="141" class="t">3</text><text x="482.6666666666667" y="141" class="t">0x7f3b…</text><text x="583.3333333333334" y="141" class="ta">1,204</text><line x1="374" y1="170" x2="692" y2="170" class="ax"/><text x="382" y="163" class="t">1</text><text x="482.6666666666667" y="163" class="t">0x6c00…</text><text x="583.3333333333334" y="163" class="t">131</text><line x1="374" y1="192" x2="692" y2="192" class="ax"/><text x="382" y="185" class="t">2</text><text x="482.6666666666667" y="185" class="t">0x7f3a…</text><text x="583.3333333333334" y="185" class="t">240</text><line x1="374" y1="214" x2="692" y2="214" class="ax"/><text x="382" y="207" class="t">3</text><text x="482.6666666666667" y="207" class="t">0x7f40…</text><text x="583.3333333333334" y="207" class="t">102</text><rect x="16" y="172" width="330" height="116" rx="6" class="fl"/><text x="26" y="192" class="tm">SELECT json_extract(data,'$.cpu') AS cpu,</text><text x="26" y="209" class="tm">  json_extract(data,'$.addr') AS addr,</text><text x="26" y="226" class="tm">  json_extract(data,'$.lat_us') AS lat</text><text x="26" y="243" class="tm">FROM events WHERE type = 'mm.fault'</text><text x="26" y="260" class="tm">  AND json_extract(data,'$.lat_us') &gt; ?</text><text x="26" y="277" class="tm">ORDER BY seq DESC LIMIT 50   -- [100]</text><rect x="365" y="237" width="342" height="114" rx="8" class="sh"/><rect x="362" y="232" width="342" height="114" rx="8" class="bx"/><text x="374" y="254" class="tb">TypeError at build time</text><text x="374" y="274" class="t">.where(e =&gt; e.data.lat_us &gt; 100)</text><text x="374" y="290" class="ta">e.data.lat_us is a column while the</text><text x="374" y="306" class="ta">query is built: compare with .gt(100).</text><text x="374" y="322" class="t">For JavaScript on real rows, use</text><text x="374" y="338" class="t">.filter(r =&gt; r.lat &gt; 100) after select.</text><circle cx="338" cy="32" r="10" class="ac"/><text x="338" y="36" class="cot" text-anchor="middle">1</text><circle cx="338" cy="184" r="10" class="ac"/><text x="338" y="188" class="cot" text-anchor="middle">2</text><circle cx="696" cy="244" r="10" class="ac"/><text x="696" y="248" class="cot" text-anchor="middle">3</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">const slow = tap.events(&#39;mm.fault&#39;)
+  .where(e =&gt; e.data.lat_us.gt(100))                  // ⚙ → json_extract(data,&#39;$.lat_us&#39;) &gt; ?
+  .select(e =&gt; ({ cpu: e.data.cpu,                    // ⚙ → one SQL column per key
+                  addr: e.data.addr,
+                  lat: e.data.lat_us }))
+  .latest(50)                                         // ORDER BY seq DESC LIMIT 50
+  .map(r =&gt; ({ ...r, page: r.addr.slice(0, -3) }))   // ▶ runtime, on the 50 rows
+  .doc({ summary: &#39;The 50 most recent faults slower than 100 µs.&#39; })
+
+slow.toSQL()
+// { sql: &quot;SELECT json_extract(data,&#39;$.cpu&#39;) AS cpu, json_extract(data,&#39;$.addr&#39;) AS addr,
+//          json_extract(data,&#39;$.lat_us&#39;) AS lat FROM events
+//         WHERE type = ? AND json_extract(data,&#39;$.lat_us&#39;) &gt; ? ORDER BY seq DESC LIMIT 50&quot;,
+//   args: [&#39;mm.fault&#39;, 100], post: [&#39;map&#39;] }
+
+ui.table(slow).title(&#39;slow faults&#39;).sort(&#39;lat&#39;, &#39;desc&#39;)</code></pre></div>
+<h3>Diagnostics (what the Proxy says)</h3>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">tap.events(&#39;mm.fault&#39;).where(e =&gt; e.data.lat_us &gt; 100)
+// TypeError: e.data.lat_us is a column while the query is built (⚙), not a number.
+//   Compare with a method: e.data.lat_us.gt(100).
+//   For JavaScript on real rows, use .filter(r =&gt; r.lat &gt; 100) after .select(…) (▶).
+
+tap.events(&#39;mm.fault&#39;).select(e =&gt; ({ lat: e.data.lat_us.toFixed(1) }))
+// TypeError: toFixed is a number method; e.data.lat_us is a column here (⚙).
+//   Format on the panel: ui.table(q).format(&#39;lat&#39;, v =&gt; v.toFixed(1)) (▶),
+//   or round in SQL: e.data.lat_us.round(1).
+
+tap.events(&#39;mm.fault&#39;).wehre(e =&gt; e.data.cpu.eq(3))
+// Error: query has no method &quot;wehre&quot;. Did you mean &quot;where&quot;?
+
+tap.events(&#39;mm.falt&#39;)
+// warning (not an error: types appear when the OG first sends them):
+//   no events of type &quot;mm.falt&quot; yet. Near it: mm.fault (12,408 events).
+
+tap.events(&#39;mm.fault&#39;).where(e =&gt; e.data.latency.gt(100))
+// warning at first run: mm.fault events never had data.latency
+//   (fields seen in the last 1,000: cpu, addr, lat_us, ip). Did you mean lat_us?</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li>Paths: <code>e.data.a.b</code>, <code>e.data['odd-key']</code>, <code>e.data.stack[0]</code>. Top-level columns: <code>e.seq</code>, <code>e.ts</code>, <code>e.run</code>, <code>e.source</code>, <code>e.type</code>.</li>
+<li>Casts and helpers: <code>.num()</code>, <code>.int()</code>, <code>.str()</code>, <code>.round(n)</code>, <code>.lower()</code>, <code>.like('ext4_%')</code>, <code>.isNull()</code>, <code>x.and(a, b)</code>, <code>x.or(a, b)</code>, <code>x.not(a)</code>, <code>x.lit(v)</code>.</li>
+<li>Values from your code (<code>gt(100)</code>) become bound SQL arguments, never text in the SQL.</li>
+<li>The page sends <code>{sql, args}</code> to the actor's <code>query</code> action, which runs it read-only (the <code>database</code> module as <code>actor-read</code>), so a query can never write.</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-04"><div class="wrap">
+<header><span class="num">4</span><h2>Buckets and a line chart</h2><div class="meta"><b>Basics</b> · <code>.since</code>, <code>.bucket</code>, <code>.agg</code>, aggregates on columns, <code>ui.chart.line</code>, <code>.explain()</code></div></header>
+<p>A time series is a query with a window, a bucket size and aggregates. <code>.since('5m')</code> keeps the last five minutes (by the event's server timestamp). <code>.bucket('1s')</code> adds a <code>t</code> column and groups by it. <code>.agg({...})</code> names the values per bucket. Aggregates are methods on columns (<code>e.data.lat_us.p(95)</code>) or helpers (<code>x.count()</code>), and they are build-time (⚙) like everything inside a query.</p>
+<p>SQLite has no percentile function. The compiler splits the plan: SQL groups by bucket and collects the values with <code>json_group_array</code>, and the actor computes p50 and p95 from each array. <code>.explain()</code> shows that split. On a live board, a tick re-runs only the buckets newer than the last one drawn (the query knows its window, so it appends).</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" class="wf" xml:space="preserve" role="img" aria-label="A line chart of fault latency p50 and p95 per second over five minutes">
+<defs><marker id="arr-04" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-04" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="300" class="bg"/>
+<rect x="19" y="20" width="688" height="268" rx="10" class="sh"/><rect x="16" y="16" width="688" height="268" rx="10" class="bx"/><path d="M17,46 h686" class="ax"/><circle cx="32" cy="31" r="4" class="fl"/><circle cx="46" cy="31" r="4" class="fl"/><text x="62" y="36" class="tb">Fault latency · boot-17</text><text x="692" y="36" class="ts" text-anchor="end">last 5m, 1s buckets</text><line x1="64" y1="240" x2="664" y2="240" class="ax"/><line x1="64" y1="70" x2="64" y2="240" class="ax"/><line x1="64" y1="197.5" x2="664" y2="197.5" class="ax dot"/><line x1="64" y1="155" x2="664" y2="155" class="ax dot"/><line x1="64" y1="112.5" x2="664" y2="112.5" class="ax dot"/><polyline points="64.0,223.9 74.2,222.1 84.3,222.6 94.5,221.8 104.7,219.4 114.8,217.8 125.0,222.1 135.2,224.7 145.4,225.8 155.5,219.0 165.7,222.4 175.9,220.0 186.0,219.6 196.2,223.1 206.4,224.0 216.5,220.3 226.7,224.2 236.9,225.7 247.1,225.1 257.2,224.4 267.4,223.6 277.6,225.1 287.7,219.1 297.9,216.5 308.1,217.8 318.2,217.9 328.4,220.8 338.6,215.6 348.7,220.2 358.9,223.3 369.1,218.7 379.3,221.1 389.4,217.3 399.6,221.8 409.8,223.0 419.9,216.3 430.1,214.4 440.3,219.5 450.4,214.9 460.6,221.3 470.8,217.8 480.9,214.5 491.1,220.5 501.3,222.0 511.5,216.1 521.6,220.6 531.8,216.1 542.0,216.6 552.1,215.2 562.3,219.4 572.5,221.2 582.6,220.7 592.8,217.8 603.0,215.7 613.2,221.8 623.3,220.3 633.5,220.1 643.7,217.8 653.8,216.6 664.0,221.2" class="ln"/><text x="660" y="213.16025286549367" class="ts" text-anchor="end">p50</text><polyline points="64.0,183.0 74.2,167.4 84.3,169.2 94.5,186.2 104.7,142.0 114.8,152.1 125.0,149.0 135.2,150.6 145.4,150.6 155.5,162.2 165.7,170.4 175.9,142.6 186.0,166.8 196.2,161.3 206.4,145.9 216.5,124.5 226.7,143.3 236.9,169.0 247.1,170.7 257.2,138.9 267.4,134.8 277.6,135.2 287.7,139.7 297.9,156.4 308.1,158.2 318.2,128.3 328.4,164.7 338.6,167.7 348.7,144.8 358.9,126.8 369.1,162.8 379.3,153.9 389.4,118.7 399.6,127.0 409.8,156.5 419.9,136.0 430.1,105.8 440.3,133.2 450.4,107.7 460.6,152.0 470.8,126.0 480.9,109.7 491.1,94.1 501.3,128.7 511.5,149.7 521.6,118.4 531.8,96.4 542.0,100.7 552.1,85.5 562.3,91.4 572.5,116.5 582.6,137.1 592.8,122.7 603.0,153.3 613.2,107.6 623.3,96.5 633.5,121.6 643.7,98.8 653.8,143.7 664.0,120.0" class="la"/><text x="660" y="111.95747820826121" class="ta" text-anchor="end">p95</text><text x="64" y="255" class="ts" text-anchor="start">14:00</text><text x="184" y="255" class="ts" text-anchor="middle">14:01</text><text x="304" y="255" class="ts" text-anchor="middle">14:02</text><text x="424" y="255" class="ts" text-anchor="middle">14:03</text><text x="544" y="255" class="ts" text-anchor="middle">14:04</text><text x="664" y="255" class="ts" text-anchor="end">14:05</text><text x="68" y="82" class="ts">µs</text><text x="40" y="76" class="ts">300</text><text x="40" y="160" class="ts">150</text><text x="48" y="244" class="ts">0</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">const lat = tap.events(&#39;mm.fault&#39;)
+  .since(&#39;5m&#39;)
+  .bucket(&#39;1s&#39;)                                       // adds t (bucket start, ms)
+  .agg({
+    n:   x.count(),
+    p50: e =&gt; e.data.lat_us.p(50),                    // ⚙ aggregate on a JSON column
+    p95: e =&gt; e.data.lat_us.p(95),
+  })
+  .id(&#39;lat&#39;)
+  .doc({ summary: &#39;p50 and p95 of lat_us per second.&#39; })
+
+ui.chart.line(lat)
+  .x(&#39;t&#39;)
+  .y(&#39;p50&#39;, &#39;p95&#39;)                                    // one line each, labelled in place
+  .yLabel(&#39;µs&#39;)
+  .title(&#39;Fault latency&#39;)
+
+lat.explain()
+// plan lat:
+//   sql:  SELECT (ts/1000)*1000 AS t, count(*) AS n,
+//                json_group_array(json_extract(data,&#39;$.lat_us&#39;)) AS _lat_us
+//         FROM events WHERE type = ? AND ts &gt;= ? GROUP BY t ORDER BY t
+//   post: percentile(_lat_us, 50) → p50; percentile(_lat_us, 95) → p95   (actor, JS)
+//   live: append buckets with t &gt;= last drawn t
+//   reads: type mm.fault</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li>Other aggregates: <code>.avg()</code>, <code>.sum()</code>, <code>.min()</code>, <code>.max()</code>, <code>.first()</code>, <code>.last()</code>, <code>.countDistinct()</code>, <code>x.count()</code>, <code>x.rate()</code> (events per second in the bucket).</li>
+<li><code>.groupBy(e =&gt; ({ cpu: e.data.cpu }))</code> with <code>.bucket</code> gives one series per CPU; <code>ui.chart.line(q).x('t').y('p95').split('cpu')</code> draws them (example 7 shows small multiples instead).</li>
+<li>Durations are strings (<code>'500ms'</code>, <code>'1s'</code>, <code>'5m'</code>, <code>'2h'</code>) or milliseconds, or a parameter (next example). A wrong one says so: <code>bucket('1 sec'): a duration is a number of ms or "500ms", "1s", "5m", "2h"</code>.</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-05"><div class="wrap">
+<header><span class="num">5</span><h2>Sliders and selects</h2><div class="meta"><b>Basics</b> · <code>param.*</code>, <code>p</code> in build-time lambdas, <code>c.params</code> in runtime lambdas, the edges they create</div></header>
+<p>A board declares its parameters once. Each parameter is a control in the board's parameter bar, and a value the board's queries and panels can read. There are two ways to read one, matching the two kinds of lambda:</p>
+<ul>
+<li>In a query (⚙), lambdas receive a second argument <code>p</code>, a symbolic view of the parameters: <code>(e, p) =&gt; e.data.lat_us.gt(p.threshold)</code> compiles to <code>&gt; ?</code>, with the slider's current value bound. <code>.since(p.window)</code> and <code>.run(p.run)</code> take one directly.</li>
+<li>In a runtime lambda (▶), the context has the values: <code>(v, c) =&gt; v &gt; c.params.threshold</code>.</li>
+</ul>
+<p>Each use is recorded as an edge from the parameter to the query or panel. Moving the slider therefore re-runs exactly the queries that read it (example 15 shows the graph).</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 360" class="wf" xml:space="preserve" role="img" aria-label="A parameter bar with a run select, two sliders and a toggle above a chart with a threshold line, and the DAG edges they create">
+<defs><marker id="arr-05" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-05" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="360" class="bg"/>
+<rect x="19" y="20" width="688" height="250" rx="10" class="sh"/><rect x="16" y="16" width="688" height="250" rx="10" class="bx"/><path d="M17,46 h686" class="ax"/><circle cx="32" cy="31" r="4" class="fl"/><circle cx="46" cy="31" r="4" class="fl"/><text x="62" y="36" class="tb">Fault latency</text><text x="692" y="36" class="ts" text-anchor="end">params</text><text x="32" y="58" class="ts">run</text><rect x="32" y="63" width="140" height="24" rx="5" class="pn"/><text x="40" y="80" class="t">boot-17</text><text x="158" y="80" class="ts">▾</text><text x="196" y="58" class="ts">window</text><line x1="196" y1="72" x2="326" y2="72" class="lm"/><path d="M196,72 H267.5" class="la"/><circle cx="267.5" cy="72" r="7" class="bx"/><text x="334" y="76" class="t">5m</text><text x="400" y="58" class="ts">threshold</text><line x1="400" y1="72" x2="530" y2="72" class="lm"/><path d="M400,72 H452" class="la"/><circle cx="452" cy="72" r="7" class="bx"/><text x="538" y="76" class="t">250 µs</text><rect x="600" y="62" width="34" height="18" rx="9" class="ba"/><circle cx="625" cy="71" r="6" class="bx"/><text x="642" y="76" class="t">only slow</text><line x1="56" y1="230" x2="676" y2="230" class="ax"/><line x1="56" y1="110" x2="56" y2="230" class="ax"/><line x1="56" y1="200" x2="676" y2="200" class="ax dot"/><line x1="56" y1="170" x2="676" y2="170" class="ax dot"/><line x1="56" y1="140" x2="676" y2="140" class="ax dot"/><line x1="56" y1="172.30769230769232" x2="676" y2="172.30769230769232" class="la dsh"/><text x="672" y="167.30769230769232" class="ta" text-anchor="end">threshold 250 µs</text><polyline points="56.0,216.2 68.7,199.1 81.3,187.8 94.0,201.0 106.6,192.5 119.3,210.0 131.9,211.7 144.6,206.4 157.2,204.1 169.9,192.8 182.5,179.2 195.2,185.4 207.8,204.1 220.5,210.9 233.1,209.9 245.8,195.4 258.4,200.2 271.1,213.8 283.8,186.7 296.4,197.2 309.1,210.4 321.7,202.8 334.4,180.8 347.0,182.7 359.7,198.8 372.3,190.3 385.0,193.2 397.6,201.3 410.3,211.4 422.9,199.6 435.6,193.1 448.2,180.8 460.9,194.2 473.6,202.2 486.2,188.9 498.9,184.9 511.5,200.9 524.2,184.3 536.8,171.1 549.5,170.5 562.1,192.0 574.8,175.4 587.4,179.8 600.1,175.7 612.7,192.8 625.4,195.6 638.0,204.2 650.7,197.7 663.3,197.2 676.0,203.6" class="ln"/><text x="672" y="195.5756624176148" class="ts" text-anchor="end">p95</text><text x="56" y="245" class="ts" text-anchor="start">−5m</text><text x="676" y="245" class="ts" text-anchor="end">now</text><rect x="16" y="300" width="128" height="30" rx="15" class="bx"/><text x="28" y="319" class="ts">param</text><text x="67" y="319" class="t">run</text><rect x="152" y="300" width="140" height="30" rx="15" class="bx"/><text x="164" y="319" class="ts">param</text><text x="203" y="319" class="t">window</text><rect x="300" y="300" width="150" height="30" rx="15" class="bx"/><text x="312" y="319" class="ts">param</text><text x="351" y="319" class="t">threshold</text><rect x="500" y="286" width="140" height="30" rx="15" class="bx hot"/><text x="512" y="305" class="ta">query</text><text x="555" y="305" class="t">lat</text><rect x="500" y="322" width="140" height="30" rx="15" class="bx"/><text x="512" y="341" class="ts">chart</text><text x="551" y="341" class="t">lat</text><path d="M144,315 C322,315 322,301 500,301" class="ar" marker-end="url(#arr-05)"/><path d="M292,315 C396,315 396,301 500,301" class="ar" marker-end="url(#arr-05)"/><path d="M450,315 C475,315 475,301 500,301" class="ar" marker-end="url(#arr-05)"/><path d="M570,316 L570,322" class="ar" marker-end="url(#arr-05)"/><text x="660" y="306" class="ta">moves</text><text x="660" y="320" class="ta">re-run</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">const run       = param.select(&#39;run&#39;, tap.runs().latest(20), { default: &#39;latest&#39; })
+                    .doc({ summary: &#39;Which QEMU boot to show.&#39; })
+const win       = param.slider(&#39;window&#39;, &#39;5m&#39;, { steps: [&#39;30s&#39;, &#39;1m&#39;, &#39;5m&#39;, &#39;15m&#39;, &#39;1h&#39;] })
+const threshold = param.slider(&#39;threshold&#39;, 250, { min: 0, max: 2000, step: 10, unit: &#39;µs&#39; })
+                    .doc(c =&gt; ({ summary: &#39;Faults slower than this count as slow.&#39;,
+                                 facts: [`now ${c.value} µs`, `${c.board.rows(&#39;lat&#39;).filter(r =&gt; r.p95 &gt; c.value).length} buckets above it`] }))
+const onlySlow  = param.toggle(&#39;onlySlow&#39;, false, { label: &#39;only slow&#39; })
+
+const lat = tap.events(&#39;mm.fault&#39;).id(&#39;lat&#39;)
+  .run(run).since(win)                                       // a param object works as a value
+  .where((e, p) =&gt; x.when(p.onlySlow, e.data.lat_us.gt(p.threshold)))   // ⚙ no-op when off
+  .bucket(&#39;1s&#39;)
+  .agg({ p95: e =&gt; e.data.lat_us.p(95) })
+
+dash(&#39;latency&#39;)
+  .params(run, win, threshold, onlySlow)
+  .view(
+    ui.chart.line(lat).x(&#39;t&#39;).y(&#39;p95&#39;)
+      .rule((c) =&gt; c.params.threshold, { label: v =&gt; `threshold ${v} µs` })   // ▶ a horizontal line
+      .title(&#39;Fault latency&#39;)
+  )
+  .register()</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li>Parameter kinds: <code>select</code>, <code>slider</code> (numbers or <code>steps</code>), <code>toggle</code>, <code>text</code>, <code>number</code>, <code>range</code> (two handles), <code>current</code> (hidden; follows the OG's open run).</li>
+<li>Options can be a query (<code>tap.runs().latest(20)</code>): the select's choices update when the OG starts a run.</li>
+<li>The values live in the URL hash of the board view (<code>#latency</code>) and per viewer, so two people can look at different runs. <code>ws.board('latency').param('run').value('boot-16')</code> (example 17) sets it for the person the agent works for.</li>
+<li><code>x.when(cond, expr)</code> is the SQL-side if: it adds <code>expr</code> only when the toggle is on, so the query does not branch in JavaScript.</li>
+<li>The variable is named <code>win</code>, not <code>window</code>: a board's source runs in the page, where <code>window</code> is the browser's. The parameter's name (<code>'window'</code>) is what <code>p.window</code> uses.</li>
+<li>Misuse: <code>.where(e =&gt; e.data.lat_us.gt(threshold.value))</code> fails with <code>threshold.value is read at build time, so the query would never see the slider move. Use (e, p) =&gt; … p.threshold.</code></li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-06"><div class="wrap">
+<header><span class="num">6</span><h2>A dashboard: layout, ids, registration</h2><div class="meta"><b>Boards</b> · <code>dash()</code>, <code>ui.grid/row/stack</code>, <code>.span</code>, <code>.id</code>, shared queries, <code>.register()</code></div></header>
+<p>A board is a program that returns one tree of components. Layout components (<code>ui.grid</code>, <code>ui.row</code>, <code>ui.stack</code>, <code>ui.tabs</code>, <code>ui.section</code>) take children. Panels take a query. Since queries are values, one query can feed several panels: <code>faults</code> below drives a stat, and <code>slow</code> drives the table. The DAG (example 15) records that a query is shared, so it runs once per tick, not once per panel.</p>
+<p>Every panel that a person or the agent may refer to later gets an <code>.id()</code>. Ids are how overrides, the agent's mutations, links (<code>#kernel-boot/lat</code>) and docs address a node. In strict mode (the default for registered boards), a panel without an id is still allowed, but anything that would need to address it, such as a runtime <code>ui.each</code>, asks for one.</p>
+<p><code>.register()</code> stores the source as the document <code>boards/kernel-boot</code>, builds it once to check it, and lists it in the sidebar. Errors at that point come back with the line and the node path (<code>kernel-boot/grid/2/table</code>).</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 470" class="wf" xml:space="preserve" role="img" aria-label="A full dashboard: title, params bar, three stats, a wide chart, a table and a live tail, each panel labelled with its id">
+<defs><marker id="arr-06" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-06" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="470" class="bg"/>
+<rect x="19" y="18" width="688" height="442" rx="10" class="sh"/><rect x="16" y="14" width="688" height="442" rx="10" class="bx"/><path d="M17,44 h686" class="ax"/><circle cx="32" cy="29" r="4" class="fl"/><circle cx="46" cy="29" r="4" class="fl"/><text x="62" y="34" class="tb">Kernel boot</text><text x="692" y="34" class="ts" text-anchor="end">k1 · boot-17 · live</text><text x="32" y="54" class="ts">run</text><rect x="32" y="59" width="120" height="24" rx="5" class="pn"/><text x="40" y="76" class="t">boot-17</text><text x="138" y="76" class="ts">▾</text><text x="176" y="54" class="ts">window</text><line x1="176" y1="68" x2="286" y2="68" class="lm"/><path d="M176,68 H231" class="la"/><circle cx="231" cy="68" r="7" class="bx"/><text x="294" y="72" class="t">5m</text><text x="350" y="54" class="ts">threshold</text><line x1="350" y1="68" x2="460" y2="68" class="lm"/><path d="M350,68 H394" class="la"/><circle cx="394" cy="68" r="7" class="bx"/><text x="468" y="72" class="t">250 µs</text><rect x="32" y="98" width="210" height="84" rx="6" class="pn"/><text x="44" y="120" class="ts">Faults</text><text x="44" y="154" class="tx">12,408</text><text x="44" y="170" class="ts">#faults</text><rect x="255" y="98" width="210" height="84" rx="6" class="pn"/><text x="267" y="120" class="ts">p95 latency</text><text x="267" y="154" class="txa">212 µs</text><text x="267" y="170" class="ta">#p95</text><rect x="478" y="98" width="210" height="84" rx="6" class="pn"/><text x="490" y="120" class="ts">Phase</text><text x="490" y="154" class="tx">initcalls</text><text x="490" y="170" class="ts">#phase</text><rect x="32" y="194" width="656" height="130" rx="6" class="pn"/><text x="42" y="212" class="tb">Fault latency</text><text x="680" y="212" class="ts" text-anchor="end">#lat</text><line x1="52" y1="308" x2="668" y2="308" class="ax"/><line x1="52" y1="222" x2="52" y2="308" class="ax"/><line x1="52" y1="286.5" x2="668" y2="286.5" class="ax dot"/><line x1="52" y1="265" x2="668" y2="265" class="ax dot"/><line x1="52" y1="243.5" x2="668" y2="243.5" class="ax dot"/><line x1="52" y1="242.84848484848484" x2="668" y2="242.84848484848484" class="la dsh"/><text x="664" y="237.84848484848484" class="ta" text-anchor="end"></text><polyline points="52.0,299.5 60.9,298.8 69.9,299.0 78.8,298.6 87.7,297.6 96.6,297.0 105.6,298.7 114.5,299.9 123.4,300.3 132.3,297.5 141.3,298.9 150.2,297.9 159.1,297.7 168.1,299.2 177.0,299.5 185.9,298.0 194.8,299.7 203.8,300.3 212.7,300.0 221.6,299.7 230.6,299.4 239.5,300.0 248.4,297.5 257.3,296.4 266.3,297.0 275.2,297.0 284.1,298.2 293.0,296.0 302.0,297.9 310.9,299.3 319.8,297.4 328.8,298.3 337.7,296.8 346.6,298.6 355.5,299.1 364.5,296.3 373.4,295.5 382.3,297.7 391.2,295.8 400.2,298.4 409.1,297.0 418.0,295.6 427.0,298.1 435.9,298.7 444.8,296.3 453.7,298.1 462.7,296.3 471.6,296.4 480.5,295.9 489.4,297.6 498.4,298.4 507.3,298.2 516.2,297.0 525.2,296.1 534.1,298.6 543.0,298.0 551.9,297.9 560.9,297.0 569.8,296.4 578.7,298.4 587.7,297.1 596.6,297.3 605.5,297.3 614.4,295.7 623.4,295.0 632.3,296.6 641.2,296.0 650.1,297.8 659.1,296.3 668.0,298.2" class="ln"/><polyline points="52.0,280.6 60.9,281.0 69.9,263.4 78.8,275.5 87.7,261.1 96.6,250.2 105.6,261.4 114.5,274.8 123.4,279.9 132.3,273.3 141.3,269.5 150.2,261.4 159.1,263.7 168.1,269.3 177.0,266.6 185.9,257.2 194.8,274.2 203.8,280.0 212.7,271.3 221.6,263.4 230.6,255.7 239.5,269.0 248.4,270.8 257.3,269.3 266.3,261.7 275.2,254.9 284.1,249.6 293.0,245.8 302.0,248.2 310.9,261.5 319.8,270.0 328.8,254.3 337.7,262.1 346.6,263.3 355.5,258.0 364.5,246.3 373.4,249.0 382.3,246.7 391.2,242.5 400.2,258.8 409.1,267.1 418.0,252.5 427.0,256.3 435.9,249.8 444.8,244.7 453.7,248.5 462.7,249.1 471.6,241.3 480.5,252.6 489.4,243.5 498.4,240.5 507.3,256.4 516.2,267.3 525.2,261.9 534.1,266.6 543.0,260.7 551.9,261.7 560.9,270.6 569.8,271.1 578.7,260.8 587.7,268.1 596.6,259.5 605.5,252.9 614.4,243.7 623.4,239.7 632.3,250.4 641.2,256.1 650.1,246.2 659.1,250.3 668.0,248.0" class="la"/><rect x="32" y="336" width="380" height="108" rx="6" class="pn"/><text x="42" y="354" class="tb">Slowest faults</text><text x="404" y="354" class="ts" text-anchor="end">#slow</text><rect x="40" y="362" width="364" height="20" rx="4" class="hd"/><text x="48" y="377" class="ts">cpu</text><text x="164" y="377" class="ts">addr</text><text x="280" y="377" class="ts">lat µs</text><rect x="40" y="382" width="364" height="20" rx="0" class="hl"/><line x1="40" y1="402" x2="404" y2="402" class="ax"/><text x="48" y="397" class="t">3</text><text x="164" y="397" class="t">0x7f3b…</text><text x="280" y="397" class="ta">1,204</text><line x1="40" y1="422" x2="404" y2="422" class="ax"/><text x="48" y="417" class="t">3</text><text x="164" y="417" class="t">0x7f3a…</text><text x="280" y="417" class="t">412</text><line x1="40" y1="442" x2="404" y2="442" class="ax"/><text x="48" y="437" class="t">2</text><text x="164" y="437" class="t">0x7f3a…</text><text x="280" y="437" class="t">240</text><rect x="424" y="336" width="264" height="108" rx="6" class="pn"/><text x="434" y="354" class="tb">Events</text><text x="680" y="354" class="ts" text-anchor="end">#tail</text><rect x="428" y="362" width="256" height="21" rx="0" class="hl"/><text x="434" y="377" class="tmm">1042</text><text x="490" y="377" class="tmm">14:02</text><text x="568" y="377" class="tm">mm.fault</text><text x="668" y="377" class="tm"></text><text x="434" y="398" class="tmm">1041</text><text x="490" y="398" class="tmm">14:02</text><text x="568" y="398" class="tm">sched.sw</text><text x="668" y="398" class="tm"></text><text x="434" y="419" class="tmm">1040</text><text x="490" y="419" class="tmm">14:02</text><text x="568" y="419" class="tm">mm.fault</text><text x="668" y="419" class="tm"></text><text x="434" y="440" class="tmm">1039</text><text x="490" y="440" class="tmm">14:02</text><text x="568" y="440" class="tm">irq.enter</text><text x="668" y="440" class="tm"></text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">// boards/kernel-boot.js
+const run = param.select(&#39;run&#39;, tap.runs().latest(20), { default: &#39;latest&#39; })
+const win = param.slider(&#39;window&#39;, &#39;5m&#39;, { steps: [&#39;1m&#39;, &#39;5m&#39;, &#39;15m&#39;, &#39;1h&#39;] })
+const threshold = param.slider(&#39;threshold&#39;, 250, { min: 0, max: 2000, step: 10, unit: &#39;µs&#39; })
+
+const faults = tap.events(&#39;mm.fault&#39;).run(run)
+const lat = faults.since(win).bucket(&#39;1s&#39;)
+  .agg({ p50: e =&gt; e.data.lat_us.p(50), p95: e =&gt; e.data.lat_us.p(95) })
+const slow = faults.since(win)
+  .where((e, p) =&gt; e.data.lat_us.gt(p.threshold))
+  .select(e =&gt; ({ cpu: e.data.cpu, addr: e.data.addr, lat: e.data.lat_us }))
+  .order(e =&gt; e.data.lat_us, &#39;desc&#39;).limit(20)
+
+dash(&#39;kernel-boot&#39;)
+  .title(&#39;Kernel boot&#39;)
+  .params(run, win, threshold)
+  .view(ui.grid(
+    ui.stat(faults.count()).label(&#39;Faults&#39;).id(&#39;faults&#39;),
+    ui.stat(faults.since(win).agg({ v: e =&gt; e.data.lat_us.p(95) }))
+      .label(&#39;p95 latency&#39;).format(v =&gt; v + &#39; µs&#39;).id(&#39;p95&#39;)
+      .tone((v, c) =&gt; v &gt; c.params.threshold ? &#39;bad&#39; : &#39;ok&#39;),               // ▶
+    ui.stat(tap.events(&#39;boot.phase&#39;).run(run).latest(1).select(e =&gt; ({ v: e.data.name })))
+      .label(&#39;Phase&#39;).id(&#39;phase&#39;),
+
+    ui.chart.line(lat).x(&#39;t&#39;).y(&#39;p50&#39;, &#39;p95&#39;).yLabel(&#39;µs&#39;)
+      .rule(c =&gt; c.params.threshold).title(&#39;Fault latency&#39;).id(&#39;lat&#39;).span(3),
+
+    ui.table(slow).title(&#39;Slowest faults&#39;).id(&#39;slow&#39;).span(2)
+      .format(&#39;lat&#39;, v =&gt; v.toLocaleString()),                                // ▶
+    ui.tail(tap.events().run(run)).title(&#39;Events&#39;).id(&#39;tail&#39;),
+  ).cols(3))
+  .doc({ summary: &#39;One QEMU boot: faults, their latency, and the raw stream.&#39; })
+  .register()</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li><code>ui.grid(...).cols(3)</code> with <code>.span(n)</code> on children; <code>ui.row</code> and <code>ui.stack</code> for one line or one column; <code>ui.tabs({ Overview: …, Memory: … })</code>; <code>ui.section('Memory', …)</code> for a titled group that folds.</li>
+<li><code>faults.since(win)</code> derives a new query from <code>faults</code>; the original is unchanged (queries and components are immutable; assigning to one throws <code>builders are immutable; every call returns a new one. Use q = q.since(…).</code>).</li>
+<li>A duplicate id is an error at register time: <code>two nodes have id "lat" (kernel-boot/grid/3 and kernel-boot/grid/5); ids name nodes for links, overrides and the agent.</code></li>
+<li>The board document keeps <code>{source, overrides, version}</code>. Overrides are where the agent's and the person's live edits go (example 17).</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-07"><div class="wrap">
+<header><span class="num">7</span><h2>Build-time and runtime lambdas</h2><div class="meta"><b>Boards</b> · <code>ui.list</code> vs <code>ui.each</code>, <code>.map(b =&gt; …)</code> vs <code>.bind(c =&gt; …)</code>, <code>.tone</code>, <code>.when</code></div></header>
+<p>Lambdas appear everywhere in the grammar, and each one runs at one of two times. A <strong>build-time</strong> lambda (⚙) runs once, while the board is built. It shapes the tree or the SQL, and its result is fixed in the IR until the board is built again (on edit or on a parameter that changes the tree's shape). A <strong>runtime</strong> lambda (▶) is stored in the IR as a function and runs whenever its data changes: on every tick, every parameter move, every row.</p>
+<p>The pair that shows the difference best: <code>ui.list(array, fn)</code> expands at build time over a JavaScript array, and makes three panels for three subsystems you know in advance. <code>ui.each(query, fn)</code> expands at runtime, one child per row the query returns now: eight tiles today, sixteen if the OG boots QEMU with sixteen vCPUs tomorrow.</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 360" class="wf" xml:space="preserve" role="img" aria-label="Left: three panels made at build time from a list of subsystems. Right: one tile per CPU made at runtime from the rows, one tile toned as hot">
+<defs><marker id="arr-07" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-07" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="360" class="bg"/>
+<text x="16" y="26" class="tb">build time: ui.list(subsystems, s =&gt; …)</text><text x="16" y="44" class="ts">expands once, when the dashboard is built</text><rect x="16" y="58" width="320" height="80" rx="6" class="pn"/><text x="26" y="76" class="tb">mm</text><text x="328" y="76" class="ts" text-anchor="end">#mm</text><line x1="28" y1="128" x2="324" y2="128" class="ax"/><line x1="28" y1="84" x2="28" y2="128" class="ax"/><line x1="28" y1="117" x2="324" y2="117" class="ax dot"/><line x1="28" y1="106" x2="324" y2="106" class="ax dot"/><line x1="28" y1="95" x2="324" y2="95" class="ax dot"/><polyline points="28.0,106.6 38.2,105.3 48.4,99.4 58.6,88.4 68.8,102.2 79.0,99.8 89.2,106.1 99.4,103.1 109.7,101.8 119.9,90.4 130.1,88.0 140.3,102.6 150.5,95.1 160.7,104.8 170.9,107.9 181.1,110.1 191.3,105.0 201.5,109.9 211.7,95.8 221.9,103.7 232.1,91.9 242.3,97.0 252.6,103.2 262.8,91.1 273.0,89.9 283.2,103.1 293.4,105.5 303.6,103.9 313.8,92.0 324.0,96.4" class="ln"/><rect x="16" y="148" width="320" height="80" rx="6" class="pn"/><text x="26" y="166" class="tb">sched</text><text x="328" y="166" class="ts" text-anchor="end">#sched</text><line x1="28" y1="218" x2="324" y2="218" class="ax"/><line x1="28" y1="174" x2="28" y2="218" class="ax"/><line x1="28" y1="207" x2="324" y2="207" class="ax dot"/><line x1="28" y1="196" x2="324" y2="196" class="ax dot"/><line x1="28" y1="185" x2="324" y2="185" class="ax dot"/><polyline points="28.0,196.6 38.2,189.6 48.4,197.6 58.6,183.4 68.8,192.8 79.0,180.6 89.2,190.5 99.4,183.1 109.7,180.2 119.9,178.5 130.1,182.2 140.3,193.5 150.5,192.7 160.7,196.4 170.9,196.2 181.1,198.2 191.3,186.9 201.5,196.3 211.7,189.4 221.9,192.3 232.1,184.8 242.3,180.2 252.6,186.7 262.8,181.5 273.0,186.6 283.2,194.6 293.4,192.2 303.6,186.0 313.8,182.4 324.0,178.0" class="ln"/><rect x="16" y="238" width="320" height="80" rx="6" class="pn"/><text x="26" y="256" class="tb">irq</text><text x="328" y="256" class="ts" text-anchor="end">#irq</text><line x1="28" y1="308" x2="324" y2="308" class="ax"/><line x1="28" y1="264" x2="28" y2="308" class="ax"/><line x1="28" y1="297" x2="324" y2="297" class="ax dot"/><line x1="28" y1="286" x2="324" y2="286" class="ax dot"/><line x1="28" y1="275" x2="324" y2="275" class="ax dot"/><polyline points="28.0,286.5 38.2,273.9 48.4,274.3 58.6,269.8 68.8,279.9 79.0,281.4 89.2,282.7 99.4,287.7 109.7,289.7 119.9,279.0 130.1,281.4 140.3,286.3 150.5,269.6 160.7,279.6 170.9,281.2 181.1,284.9 191.3,289.6 201.5,291.1 211.7,286.2 221.9,282.1 232.1,278.2 242.3,284.9 252.6,278.7 262.8,275.2 273.0,284.6 283.2,286.6 293.4,279.0 303.6,268.0 313.8,272.8 324.0,280.9" class="ln"/><line x1="360" y1="20" x2="360" y2="340" class="ax"/><text x="384" y="26" class="tb">runtime: ui.each(cpus, r =&gt; …)</text><text x="384" y="44" class="ts">one tile per row the query returns, now</text><rect x="384" y="58" width="154" height="58" rx="6" class="pn"/><text x="392" y="74" class="ts">cpu 0</text><line x1="392" y1="106" x2="530" y2="106" class="ax"/><line x1="392" y1="82" x2="392" y2="106" class="ax"/><line x1="392" y1="100" x2="530" y2="100" class="ax dot"/><line x1="392" y1="94" x2="530" y2="94" class="ax dot"/><line x1="392" y1="88" x2="530" y2="88" class="ax dot"/><polyline points="392.0,96.4 399.3,90.4 406.5,95.2 413.8,96.3 421.1,90.1 428.3,91.4 435.6,84.2 442.8,86.3 450.1,87.0 457.4,85.8 464.6,85.7 471.9,89.5 479.2,87.9 486.4,86.2 493.7,94.1 500.9,90.0 508.2,90.8 515.5,94.8 522.7,89.3 530.0,91.7" class="ln"/><rect x="546" y="58" width="154" height="58" rx="6" class="pn"/><text x="554" y="74" class="ts">cpu 1</text><line x1="554" y1="106" x2="692" y2="106" class="ax"/><line x1="554" y1="82" x2="554" y2="106" class="ax"/><line x1="554" y1="100" x2="692" y2="100" class="ax dot"/><line x1="554" y1="94" x2="692" y2="94" class="ax dot"/><line x1="554" y1="88" x2="692" y2="88" class="ax dot"/><polyline points="554.0,97.0 561.3,89.8 568.5,85.5 575.8,86.8 583.1,93.1 590.3,90.3 597.6,84.2 604.8,91.1 612.1,93.8 619.4,90.2 626.6,96.2 633.9,87.6 641.2,90.0 648.4,87.4 655.7,94.2 662.9,96.8 670.2,98.3 677.5,98.0 684.7,99.3 692.0,95.3" class="ln"/><rect x="384" y="124" width="154" height="58" rx="6" class="pn"/><text x="392" y="140" class="ts">cpu 2</text><line x1="392" y1="172" x2="530" y2="172" class="ax"/><line x1="392" y1="148" x2="392" y2="172" class="ax"/><line x1="392" y1="166" x2="530" y2="166" class="ax dot"/><line x1="392" y1="160" x2="530" y2="160" class="ax dot"/><line x1="392" y1="154" x2="530" y2="154" class="ax dot"/><polyline points="392.0,163.4 399.3,154.8 406.5,154.7 413.8,161.2 421.1,156.1 428.3,152.8 435.6,161.2 442.8,153.4 450.1,150.2 457.4,153.6 464.6,156.5 471.9,157.8 479.2,160.1 486.4,155.1 493.7,160.4 500.9,156.6 508.2,153.7 515.5,159.9 522.7,159.1 530.0,158.3" class="ln"/><rect x="546" y="124" width="154" height="58" rx="6" class="pn"/><text x="554" y="140" class="ts">cpu 3 · p95 1.2 ms</text><line x1="554" y1="172" x2="692" y2="172" class="ax"/><line x1="554" y1="148" x2="554" y2="172" class="ax"/><line x1="554" y1="166" x2="692" y2="166" class="ax dot"/><line x1="554" y1="160" x2="692" y2="160" class="ax dot"/><line x1="554" y1="154" x2="692" y2="154" class="ax dot"/><polyline points="554.0,167.9 561.3,168.5 568.5,166.2 575.8,163.8 583.1,164.1 590.3,165.0 597.6,164.6 604.8,160.9 612.1,158.9 619.4,158.4 626.6,155.8 633.9,153.6 641.2,157.1 648.4,154.1 655.7,155.7 662.9,156.1 670.2,154.4 677.5,154.7 684.7,150.6 692.0,150.2" class="la"/><rect x="384" y="190" width="154" height="58" rx="6" class="pn"/><text x="392" y="206" class="ts">cpu 4</text><line x1="392" y1="238" x2="530" y2="238" class="ax"/><line x1="392" y1="214" x2="392" y2="238" class="ax"/><line x1="392" y1="232" x2="530" y2="232" class="ax dot"/><line x1="392" y1="226" x2="530" y2="226" class="ax dot"/><line x1="392" y1="220" x2="530" y2="220" class="ax dot"/><polyline points="392.0,228.9 399.3,229.5 406.5,230.0 413.8,231.8 421.1,222.4 428.3,225.6 435.6,228.5 442.8,227.5 450.1,227.0 457.4,225.1 464.6,227.3 471.9,224.8 479.2,217.6 486.4,216.2 493.7,222.7 500.9,219.8 508.2,226.4 515.5,228.1 522.7,228.6 530.0,223.5" class="ln"/><rect x="546" y="190" width="154" height="58" rx="6" class="pn"/><text x="554" y="206" class="ts">cpu 5</text><line x1="554" y1="238" x2="692" y2="238" class="ax"/><line x1="554" y1="214" x2="554" y2="238" class="ax"/><line x1="554" y1="232" x2="692" y2="232" class="ax dot"/><line x1="554" y1="226" x2="692" y2="226" class="ax dot"/><line x1="554" y1="220" x2="692" y2="220" class="ax dot"/><polyline points="554.0,229.6 561.3,228.5 568.5,220.8 575.8,222.9 583.1,225.5 590.3,224.6 597.6,227.9 604.8,219.6 612.1,216.2 619.4,222.2 626.6,222.0 633.9,217.1 641.2,217.7 648.4,216.8 655.7,222.8 662.9,226.4 670.2,221.3 677.5,226.4 684.7,223.7 692.0,221.5" class="ln"/><rect x="384" y="256" width="154" height="58" rx="6" class="pn"/><text x="392" y="272" class="ts">cpu 6</text><line x1="392" y1="304" x2="530" y2="304" class="ax"/><line x1="392" y1="280" x2="392" y2="304" class="ax"/><line x1="392" y1="298" x2="530" y2="298" class="ax dot"/><line x1="392" y1="292" x2="530" y2="292" class="ax dot"/><line x1="392" y1="286" x2="530" y2="286" class="ax dot"/><polyline points="392.0,295.2 399.3,292.4 406.5,288.4 413.8,283.3 421.1,282.2 428.3,283.7 435.6,290.3 442.8,287.5 450.1,286.3 457.4,290.3 464.6,283.5 471.9,286.6 479.2,286.6 486.4,282.9 493.7,287.9 500.9,285.0 508.2,287.9 515.5,292.3 522.7,284.3 530.0,284.0" class="ln"/><rect x="546" y="256" width="154" height="58" rx="6" class="pn"/><text x="554" y="272" class="ts">cpu 7</text><line x1="554" y1="304" x2="692" y2="304" class="ax"/><line x1="554" y1="280" x2="554" y2="304" class="ax"/><line x1="554" y1="298" x2="692" y2="298" class="ax dot"/><line x1="554" y1="292" x2="692" y2="292" class="ax dot"/><line x1="554" y1="286" x2="692" y2="286" class="ax dot"/><polyline points="554.0,294.1 561.3,289.1 568.5,289.2 575.8,289.5 583.1,289.6 590.3,282.2 597.6,288.3 604.8,289.9 612.1,290.4 619.4,292.1 626.6,291.1 633.9,295.4 641.2,291.2 648.4,282.5 655.7,286.0 662.9,289.4 670.2,293.3 677.5,293.7 684.7,291.7 692.0,284.5" class="ln"/><text x="384" y="338" class="ta">.tone(r =&gt; r.p95 &gt; p.threshold ? "hot" : "ok") runs on each row</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">const subsystems = [&#39;mm&#39;, &#39;sched&#39;, &#39;irq&#39;]
+
+// ⚙ build time: three panels, fixed in the IR as mm, sched, irq
+const overview = ui.list(subsystems, s =&gt;
+  ui.chart.area(tap.events(s + &#39;.*&#39;).since(&#39;5m&#39;).bucket(&#39;5s&#39;).agg({ n: x.count() }))
+    .x(&#39;t&#39;).y(&#39;n&#39;).title(s).id(s))
+
+// ▶ runtime: one tile per CPU the query finds
+const perCpu = tap.events(&#39;mm.fault&#39;).since(&#39;1m&#39;)
+  .groupBy(e =&gt; ({ cpu: e.data.cpu }))
+  .agg({ p95: e =&gt; e.data.lat_us.p(95), spark: e =&gt; e.data.lat_us.series(&#39;5s&#39;) })
+
+const tiles = ui.each(perCpu, r =&gt;                                   // ▶ per row
+    ui.spark(r.spark).title(`cpu ${r.cpu}` + (r.p95 &gt; 1000 ? ` · p95 ${(r.p95 / 1000).toFixed(1)} ms` : &#39;&#39;))
+      .tone((_, c) =&gt; r.p95 &gt; c.params.threshold ? &#39;hot&#39; : &#39;ok&#39;))   // ▶ per row, per change
+  .key(r =&gt; r.cpu)                                                   // stable identity across ticks
+  .id(&#39;cpus&#39;)
+
+dash(&#39;lambdas&#39;).params(param.slider(&#39;threshold&#39;, 250, { min: 0, max: 2000, unit: &#39;µs&#39; }))
+  .view(ui.row(ui.stack(overview), ui.grid(tiles).cols(2)))
+  .register()</code></pre></div>
+<h3>Which lambda runs when</h3>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Where the lambda goes</th>
+<th>Runs</th>
+<th>Gets</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>.where</code>, <code>.select</code>, <code>.agg</code>, <code>.groupBy</code>, <code>.order</code> on a query</td>
+<td>⚙ once, at build</td>
+<td>a symbolic row <code>e</code>, symbolic params <code>p</code></td>
+</tr>
+<tr class="even">
+<td><code>ui.list(array, fn)</code>, <code>.map(b =&gt; b…)</code> on a component, <code>fragment().decorate(fn)</code></td>
+<td>⚙ once, at build</td>
+<td>values and builders</td>
+</tr>
+<tr class="odd">
+<td><code>.map(r =&gt; …)</code>, <code>.filter(r =&gt; …)</code> on a query</td>
+<td>▶ per refresh, in the page</td>
+<td>the real rows</td>
+</tr>
+<tr class="even">
+<td><code>ui.each(q, fn)</code>, <code>ui.when(c =&gt; …, a, b)</code>, <code>.bind(c =&gt; …)</code></td>
+<td>▶ per refresh, in the page</td>
+<td>rows, context <code>c</code></td>
+</tr>
+<tr class="odd">
+<td><code>.format</code>, <code>.tone</code>, <code>.value</code>, <code>.sub</code>, <code>.label(fn)</code>, <code>.highlight</code></td>
+<td>▶ per value, in the page</td>
+<td>the value, context <code>c</code></td>
+</tr>
+<tr class="even">
+<td><code>.doc(c =&gt; …)</code></td>
+<td>▶ when someone looks (hover, agent)</td>
+<td>context <code>c</code></td>
+</tr>
+<tr class="odd">
+<td><code>handler().where/key/reduce/emit</code></td>
+<td>▶ per event, in the actor</td>
+<td>the real event, handler context</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Notes</h3>
+<ul>
+<li><code>.map(b =&gt; …)</code> on a component is the build-time escape hatch: it receives the builder and must return one (<code>b =&gt; wide ? b.span(3) : b</code>). Returning anything else throws <code>chart.map(b =&gt; …) must return a builder; got undefined.</code></li>
+<li><code>ui.each</code> needs <code>.key()</code> so a tile keeps its identity (and its hover state, its overrides) when rows reorder. Without one, strict mode says <code>cpus has a runtime lambda but no .key(); tiles would be rebuilt on every tick.</code></li>
+<li>A runtime lambda that throws shows an inline error in that panel only, with the row that caused it; the rest of the board keeps working.</li>
+<li><code>e.data.lat_us.series('5s')</code> is an aggregate that returns a small array per group, meant for sparklines.</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-08"><div class="wrap">
+<header><span class="num">8</span><h2>doc(): hover cards, autocomplete, highlights</h2><div class="meta"><b>Boards</b> · docs on event types, inferred fields, <code>complete</code>, <code>highlights</code>, method docs, the three readers</div></header>
+<p>Docs are data with one shape, and they have three readers. A <strong>person</strong> sees them as hover cards (the ⓘ on a panel title, a parameter's label) and as highlighted rows. The <strong>editor</strong> turns them into autocomplete and inline hints while a board's source is being written. The <strong>agent</strong> reads them as YAML whenever it describes a board or a type (example 16), so a well-documented type is one the agent uses correctly.</p>
+<p>Event types have no declaration, so their docs come in layers. Tap infers fields from the last 1,000 events (name, JSON type, range, example). The OG can describe its types from the CLI. The person, or the agent, can add more in a board or in <code>types.js</code>. The layers merge in that order, so a later layer wins, field by field.</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" class="wf" xml:space="preserve" role="img" aria-label="An editor with an autocomplete list built from docs, a hover card on a panel, and a table whose rows are highlighted by a doc">
+<defs><marker id="arr-08" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-08" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="420" class="bg"/>
+<rect x="19" y="20" width="360" height="250" rx="10" class="sh"/><rect x="16" y="16" width="360" height="250" rx="10" class="bx"/><path d="M17,46 h358" class="ax"/><circle cx="32" cy="31" r="4" class="fl"/><circle cx="46" cy="31" r="4" class="fl"/><text x="62" y="36" class="tb">board source</text><text x="364" y="36" class="ts" text-anchor="end">kernel-boot.js</text><rect x="28" y="56" width="336" height="48" rx="6" class="fl"/><text x="38" y="76" class="tm">tap.events('mm.fault')</text><text x="38" y="93" class="tma">  .where(e =&gt; e.data.▍</text><rect x="70" y="104" width="280" height="130" rx="6" class="bx"/><text x="82" y="124" class="tm">cpu</text><text x="170" y="124" class="ts">int · 0–7 · vCPU index</text><rect x="71" y="132" width="278" height="22" rx="0" class="hl"/><text x="82" y="147" class="tma">lat_us</text><text x="170" y="147" class="ts">µs · p95 212 · handler time</text><text x="82" y="170" class="tm">addr</text><text x="170" y="170" class="ts">hex string · faulting address</text><text x="82" y="193" class="tm">ip</text><text x="170" y="193" class="ts">hex string · instruction ptr</text><text x="82" y="222" class="ta">from doc(t =&gt; t.fields()) on mm.fault</text><rect x="395" y="20" width="312" height="250" rx="10" class="sh"/><rect x="392" y="16" width="312" height="250" rx="10" class="bx"/><path d="M393,46 h310" class="ax"/><circle cx="408" cy="31" r="4" class="fl"/><circle cx="422" cy="31" r="4" class="fl"/><text x="438" y="36" class="tb">Kernel boot</text><rect x="404" y="56" width="288" height="96" rx="6" class="pn"/><text x="414" y="74" class="tb">Fault latency  ⓘ</text><text x="684" y="74" class="ts" text-anchor="end">#lat</text><line x1="416" y1="136" x2="680" y2="136" class="ax"/><line x1="416" y1="84" x2="416" y2="136" class="ax"/><line x1="416" y1="123" x2="680" y2="123" class="ax dot"/><line x1="416" y1="110" x2="680" y2="110" class="ax dot"/><line x1="416" y1="97" x2="680" y2="97" class="ax dot"/><polyline points="416.0,120.3 425.1,111.6 434.2,119.4 443.3,112.6 452.4,112.2 461.5,106.5 470.6,105.5 479.7,114.3 488.8,117.6 497.9,117.2 507.0,108.2 516.1,112.7 525.2,97.8 534.3,104.1 543.4,101.4 552.6,106.5 561.7,115.2 570.8,117.6 579.9,107.0 589.0,98.0 598.1,112.1 607.2,112.3 616.3,116.1 625.4,115.3 634.5,115.0 643.6,110.9 652.7,114.0 661.8,98.4 670.9,88.7 680.0,97.6" class="la"/><rect x="423" y="145" width="272" height="98" rx="8" class="sh"/><rect x="420" y="140" width="272" height="98" rx="8" class="bx"/><text x="432" y="162" class="tb">Fault latency</text><text x="432" y="182" class="t">p50 and p95 of lat_us per second.</text><text x="432" y="198" class="ta">Now: p95 212 µs, 3 buckets over</text><text x="432" y="214" class="ta">the 250 µs threshold.</text><text x="432" y="230" class="t">Reads mm.fault · window 5m</text><rect x="19" y="286" width="688" height="124" rx="10" class="sh"/><rect x="16" y="282" width="688" height="124" rx="10" class="bx"/><path d="M17,312 h686" class="ax"/><circle cx="32" cy="297" r="4" class="fl"/><circle cx="46" cy="297" r="4" class="fl"/><text x="62" y="302" class="tb">Slowest faults</text><text x="692" y="302" class="ts" text-anchor="end">highlights from doc</text><rect x="28" y="320" width="664" height="22" rx="4" class="hd"/><text x="36" y="335" class="ts">cpu</text><text x="198" y="335" class="ts">addr</text><text x="360" y="335" class="ts">lat µs</text><text x="522" y="335" class="ts">why</text><rect x="28" y="342" width="664" height="22" rx="0" class="hl"/><line x1="28" y1="364" x2="692" y2="364" class="ax"/><text x="36" y="357" class="t">3</text><text x="198" y="357" class="t">0x7f3b…</text><text x="360" y="357" class="t">1,204</text><text x="522" y="357" class="ta">over 4× p95</text><rect x="28" y="364" width="664" height="22" rx="0" class="hl"/><line x1="28" y1="386" x2="692" y2="386" class="ax"/><text x="36" y="379" class="t">3</text><text x="198" y="379" class="t">0x7f3a…</text><text x="360" y="379" class="t">412</text><text x="522" y="379" class="ta">same page as 1037</text><line x1="28" y1="408" x2="692" y2="408" class="ax"/><text x="36" y="401" class="t">0</text><text x="198" y="401" class="t">0x5521…</text><text x="360" y="401" class="t">188</text><text x="522" y="401" class="t"></text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">// the OG, once, from its harness:
+//   slop tap k1 describe mm.fault --summary &quot;guest page fault, from the QEMU hook&quot; \
+//     --field cpu=&quot;vCPU index&quot; --field lat_us=&quot;handler time, µs&quot; --field addr=&quot;faulting address&quot;
+
+// types.js (a document like a board; evaluated before every board)
+tap.type(&#39;mm.fault&#39;).doc(t =&gt; ({                             // ▶ when someone looks
+  fields: {
+    ...t.inferred(),                                         // cpu: int 0–7, addr: hex string, …
+    lat_us: { unit: &#39;µs&#39;, note: `handler time · p95 ${t.p(&#39;lat_us&#39;, 95)}` },
+  },
+  complete: [                                                // extra entries for autocomplete
+    { label: &#39;slow faults&#39;, insert: &quot;tap.events(&#39;mm.fault&#39;).where(e =&gt; e.data.lat_us.gt(250))&quot;,
+      detail: &#39;a query to start from&#39; },
+  ],
+  see: [&#39;boards/kernel-boot&#39;],
+}))
+
+// on a panel: a card that explains the numbers now, and rows worth a look
+ui.table(slow).id(&#39;slow&#39;)
+  .doc({ summary: &#39;Faults over the threshold, slowest first.&#39; })
+  .doc(c =&gt; {
+    const p95 = c.board.value(&#39;p95&#39;), page = r =&gt; r.addr.slice(0, -3)   // 4 KiB pages
+    return {
+      facts: [`p95 now ${p95} µs; ${c.rows.length} rows`],
+      highlights: c.rows.flatMap(r =&gt; [
+        r.lat &gt; 4 * p95 &amp;&amp; { row: r, note: &#39;over 4× p95&#39; },
+        c.rows.some(o =&gt; o !== r &amp;&amp; page(o) === page(r)) &amp;&amp; { row: r, note: &#39;same page as another slow fault&#39; },
+      ].filter(Boolean)),
+    }
+  })
+
+// on a method, inside a fragment (example 13): what autocomplete shows after &quot;b.warn&quot;
+fragment(&#39;thresholds&#39;).method(&#39;warn&#39;, (b, v) =&gt; b.set(&#39;warn&#39;, v),
+  { doc: { summary: &#39;Turn amber at or above this value.&#39;, examples: [&#39;.warn(250)&#39;] } })</code></pre></div>
+<h3>The doc object</h3>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Key</th>
+<th>Shown as</th>
+<th>Read by</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>summary</code></td>
+<td>the card's first line; the agent's one-line description</td>
+<td>person, agent</td>
+</tr>
+<tr class="even">
+<td><code>body</code></td>
+<td>Markdown under it</td>
+<td>person, agent</td>
+</tr>
+<tr class="odd">
+<td><code>facts</code></td>
+<td>short live lines (usually from <code>doc(c =&gt; …)</code>)</td>
+<td>person, agent</td>
+</tr>
+<tr class="even">
+<td><code>fields</code></td>
+<td>the field list of a type or a query's columns; field autocomplete</td>
+<td>editor, agent</td>
+</tr>
+<tr class="odd">
+<td><code>complete</code></td>
+<td>extra autocomplete entries <code>{label, insert, detail}</code></td>
+<td>editor</td>
+</tr>
+<tr class="even">
+<td><code>highlights</code></td>
+<td>tinted rows or points with a note <code>{row | point | code, note, tone}</code></td>
+<td>person</td>
+</tr>
+<tr class="odd">
+<td><code>examples</code></td>
+<td>snippets in the card and in autocomplete details</td>
+<td>person, editor, agent</td>
+</tr>
+<tr class="even">
+<td><code>see</code></td>
+<td>links to boards, nodes (<code>kernel-boot/lat</code>), types</td>
+<td>person, agent</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Notes</h3>
+<ul>
+<li>Built-in methods have docs too, so <code>ui.docs('chart.line')</code> lists <code>.x .y .split .rule .marks .yLabel .log .stack …</code> with a line each, and the Proxy's "Did you mean" errors quote the doc of the method they suggest.</li>
+<li>Completion inside a query lambda knows the type: after <code>tap.events('mm.fault').where(e =&gt; e.data.</code> the list comes from <code>mm.fault</code>'s fields, with units and live percentiles.</li>
+<li>A doc lambda that throws shows <code>doc failed: &lt;message&gt;</code> in the card; it never breaks the panel.</li>
+<li><code>c.board.value('p95')</code> reads another node's current value by id: docs can relate panels.</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-09"><div class="wrap">
+<header><span class="num">9</span><h2>A handler: from events to derived rows</h2><div class="meta"><b>Handlers</b> · <code>handler()</code>, <code>.on</code>, <code>.key</code>, <code>.reduce</code>, <code>.const</code>, <code>.install()</code>, <code>tap.derived()</code></div></header>
+<p>Queries compute on demand. A <strong>handler</strong> computes as data arrives, and keeps the result. It runs in the actor, on real events (▶): in a reactor turn on <code>table:events</code>, right after each ingest commit, and never inside the ingest turn. Ingest therefore stays fast, and a broken handler cannot lose an event. For each new event of its type, the handler computes a key, loads that key's state, applies <code>reduce</code>, and writes the state back as a row of the <code>derived</code> table (<code>view, key, data JSON, seq, ts, run</code>). This is step 1's "events + JSON": no table is created at runtime.</p>
+<p><code>install()</code> is where the build-time/runtime split is most visible. The page sends the chain of calls to the actor, with each lambda as its source text. The actor compiles every lambda on its own (<code>new Function</code>), so a lambda cannot close over variables of the page. Before going live, it dry-runs the handler on the last 500 events of its type and reports what failed.</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 330" class="wf" xml:space="preserve" role="img" aria-label="Events flow into a handler that keeps one derived row per CPU; a bar chart reads the derived rows">
+<defs><marker id="arr-09" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-09" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="330" class="bg"/>
+<rect x="16" y="20" width="190" height="210" rx="6" class="pn"/><text x="26" y="38" class="tb">events</text><text x="24" y="61" class="tmm">1042</text><text x="80" y="61" class="tmm"></text><text x="158" y="61" class="tm">mm.fault</text><text x="258" y="61" class="tm"></text><text x="24" y="82" class="tmm">1041</text><text x="80" y="82" class="tmm"></text><text x="158" y="82" class="tm">sched.sw</text><text x="258" y="82" class="tm"></text><text x="24" y="103" class="tmm">1040</text><text x="80" y="103" class="tmm"></text><text x="158" y="103" class="tm">mm.fault</text><text x="258" y="103" class="tm"></text><text x="24" y="124" class="tmm">1039</text><text x="80" y="124" class="tmm"></text><text x="158" y="124" class="tm">irq.enter</text><text x="258" y="124" class="tm"></text><text x="24" y="145" class="tmm">1036</text><text x="80" y="145" class="tmm"></text><text x="158" y="145" class="tm">mm.fault</text><text x="258" y="145" class="tm"></text><text x="24" y="166" class="tmm">1035</text><text x="80" y="166" class="tmm"></text><text x="158" y="166" class="tm">mm.fault</text><text x="258" y="166" class="tm"></text><text x="24" y="187" class="tmm">1034</text><text x="80" y="187" class="tmm"></text><text x="158" y="187" class="tm">boot.phase</text><text x="258" y="187" class="tm"></text><text x="24" y="208" class="tmm">1033</text><text x="80" y="208" class="tmm"></text><text x="158" y="208" class="tm">mm.fault</text><text x="258" y="208" class="tm"></text><path d="M210,124 L248,124" class="ar" marker-end="url(#arr-09)"/><rect x="252" y="70" width="170" height="110" rx="10" class="bx"/><text x="266" y="94" class="ts">handler</text><text x="266" y="114" class="tb">faults-by-cpu</text><text x="266" y="136" class="t">on mm.fault · v1</text><text x="266" y="156" class="ts">lag 0 · reactor</text><path d="M426,124 L464,124" class="ar" marker-end="url(#arr-09)"/><rect x="468" y="20" width="236" height="150" rx="6" class="pn"/><text x="478" y="38" class="tb">derived: faults-by-cpu</text><rect x="476" y="46" width="220" height="22" rx="4" class="hd"/><text x="484" y="61" class="ts">key</text><text x="552" y="61" class="ts">n</text><text x="620" y="61" class="ts">worst µs</text><line x1="476" y1="90" x2="696" y2="90" class="ax"/><text x="484" y="83" class="t">0</text><text x="552" y="83" class="t">2,911</text><text x="620" y="83" class="t">188</text><line x1="476" y1="112" x2="696" y2="112" class="ax"/><text x="484" y="105" class="t">1</text><text x="552" y="105" class="t">3,020</text><text x="620" y="105" class="t">131</text><line x1="476" y1="134" x2="696" y2="134" class="ax"/><text x="484" y="127" class="t">2</text><text x="552" y="127" class="t">2,866</text><text x="620" y="127" class="t">240</text><rect x="476" y="134" width="220" height="22" rx="0" class="hl"/><line x1="476" y1="156" x2="696" y2="156" class="ax"/><text x="484" y="149" class="t">3</text><text x="552" y="149" class="t">3,611</text><text x="620" y="149" class="ta">1,204</text><rect x="468" y="182" width="236" height="130" rx="6" class="pn"/><text x="478" y="200" class="tb">Faults per CPU</text><text x="696" y="200" class="ts" text-anchor="end">#percpu</text><line x1="484" y1="282" x2="688" y2="282" class="ax"/><rect x="488" y="227.76823342816144" width="43" height="54.23176657183857" rx="2" class="br"/><text x="509.5" y="297" class="ts" text-anchor="middle">0</text><rect x="539" y="225.7375695475945" width="43" height="56.262430452405525" rx="2" class="br"/><text x="560.5" y="297" class="ts" text-anchor="middle">1</text><rect x="590" y="228.60658090178998" width="43" height="53.39341909821001" rx="2" class="br"/><text x="611.5" y="297" class="ts" text-anchor="middle">2</text><rect x="641" y="214.72727272727275" width="43" height="67.27272727272727" rx="2" class="ba"/><text x="662.5" y="297" class="ts" text-anchor="middle">3</text><text x="16" y="262" class="ts">runs in the actor, in a reactor turn after each ingest commit;</text><text x="16" y="277" class="ts">writes derived rows (view, key, data JSON);</text><text x="16" y="292" class="ts">the room tick names the view, so the chart re-reads it</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">handler(&#39;faults-by-cpu&#39;)
+  .on(&#39;mm.fault&#39;)                                              // a type, a glob &#39;mm.*&#39;, or a list
+  .key(e =&gt; e.data.cpu)                                        // ▶ in the actor, per event
+  .reduce((s, e) =&gt; ({ n: s.n + 1,
+                       worst: Math.max(s.worst, e.data.lat_us) }),
+          { n: 0, worst: 0 })                                  // state of a new key
+  .version(1)
+  .doc({ summary: &#39;Fault count and worst latency per vCPU.&#39; })
+  .install()
+// installed faults-by-cpu v1: dry run on 500 mm.fault events, 4 keys, 0 errors; live from seq 1043
+
+// a board reads derived rows like events: rows are {key, ...data, seq, ts, run}
+const perCpu = tap.derived(&#39;faults-by-cpu&#39;).order(d =&gt; d.key)
+ui.chart.bar(perCpu).x(&#39;key&#39;).y(&#39;n&#39;).title(&#39;Faults per CPU&#39;).id(&#39;percpu&#39;)
+  .highlight((r, c) =&gt; r.worst === Math.max(...c.rows.map(o =&gt; o.worst)))   // ▶</code></pre></div>
+<h3>Diagnostics</h3>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">const threshold = 250
+handler(&#39;slow-by-cpu&#39;).on(&#39;mm.fault&#39;).key(e =&gt; e.data.cpu)
+  .reduce((s, e) =&gt; ({ slow: s.slow + (e.data.lat_us &gt; threshold ? 1 : 0) }), { slow: 0 })
+  .install()
+// Error: install failed: reduce uses &quot;threshold&quot;, which is not defined inside it.
+//   Handlers run in the actor, so their lambdas cannot see the page&#39;s variables.
+//   Pass values with .const({ threshold: 250 }) and read c.const.threshold:
+//   .reduce((s, e, c) =&gt; … e.data.lat_us &gt; c.const.threshold …)
+
+handler(&#39;faults-by-cpu&#39;).on(&#39;mm.fault&#39;).key(e =&gt; e.data.cpu.eq(3))
+// Error: install failed: key returned a function call result of e.data.cpu.eq, but e is a
+//   real event in a handler (▶): e.data.cpu is the number 3, not a column. Use === .</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li>Handler lambdas: <code>key(e, c)</code>, <code>where(e, c)</code> (skip events), <code>reduce(state, e, c)</code>. <code>c</code> has <code>c.const</code>, <code>c.key</code>, <code>c.emit(type, data)</code> (example 12), <code>c.put(view, key, data)</code> (example 11) and <code>c.log(...)</code>.</li>
+<li>A handler that throws at runtime stops at that event and shows <code>failing at seq 52,114: TypeError: e.data.lat_us is undefined</code> on its card; events keep arriving, and the handler resumes from its cursor once it is fixed and installed again.</li>
+<li>The reactor turn emits a tick with the views it changed (<code>{seq, views: {'faults-by-cpu': 4}}</code>), so <code>tap.derived('faults-by-cpu')</code> panels re-read.</li>
+<li>The source and status live in <code>handlers/faults-by-cpu</code>; <code>ws.handlers()</code> lists them for the agent with their docs, versions, lag and errors.</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-10"><div class="wrap">
+<header><span class="num">10</span><h2>Changing a handler and rebuilding</h2><div class="meta"><b>Handlers</b> · <code>.version</code>, rebuild beside the live version, <code>.replay</code>, <code>ui.handlers()</code></div></header>
+<p>The event log is never thrown away, so derived state can always be made again. When a handler changes shape (here it gains a <code>slow</code> count, with the threshold passed in as a constant), you install it with a higher version. Tap rebuilds the new version beside the old one. v2's rows are written under the view <code>faults-by-cpu@2</code>, from seq 0, a chunk of 2,000 events per actor turn (a turn may run for 5 s), each chunk continued by an alarm. v1 keeps serving the boards the whole time.</p>
+<p>When v2's cursor reaches the head, one turn applies the events that arrived meanwhile, deletes v1's rows and renames v2's view to <code>faults-by-cpu</code>. Boards see one tick naming the view, and re-read it. Nothing on a board changes during the rebuild except the badge on panels that read the view.</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" class="wf" xml:space="preserve" role="img" aria-label="A handler card shows version 1 serving and version 2 rebuilding at 63 percent, with the swap step after it catches up">
+<defs><marker id="arr-10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="300" class="bg"/>
+<rect x="19" y="20" width="688" height="268" rx="10" class="sh"/><rect x="16" y="16" width="688" height="268" rx="10" class="bx"/><path d="M17,46 h686" class="ax"/><circle cx="32" cy="31" r="4" class="fl"/><circle cx="46" cy="31" r="4" class="fl"/><text x="62" y="36" class="tb">Handlers</text><text x="692" y="36" class="ts" text-anchor="end">k1</text><rect x="36" y="60" width="648" height="96" rx="6" class="pn"/><text x="52" y="84" class="tb">faults-by-cpu</text><text x="180" y="84" class="t">v1 serving · 4 keys · lag 0</text><text x="52" y="112" class="ta">v2 rebuilding from seq 0</text><rect x="52" y="120" width="460" height="14" rx="7" class="fl"/><rect x="52" y="120" width="290" height="14" rx="7" class="ba"/><text x="522" y="132" class="ts">63% · 812,000 / 1,290,000</text><text x="52" y="150" class="ts">chunks of 2,000 events per turn, continued by an alarm</text><rect x="36" y="186" width="150" height="30" rx="15" class="bx"/><text x="48" y="205" class="ts">when</text><text x="80.4" y="205" class="t">v2 caught up</text><path d="M186,201 L222,201" class="ar" marker-end="url(#arr-10)"/><rect x="226" y="186" width="200" height="30" rx="15" class="bx"/><text x="238" y="205" class="ts">then</text><text x="270.4" y="205" class="t">apply events since</text><path d="M426,201 L462,201" class="ar" marker-end="url(#arr-10)"/><rect x="466" y="186" width="218" height="30" rx="15" class="bx hot"/><text x="478" y="205" class="ta">swap</text><text x="513.6" y="205" class="t">v2 serves, v1 dropped</text><text x="36" y="252" class="ts">The dashboard keeps reading v1 until the swap, then the tick names the view and panels re-read.</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">handler(&#39;faults-by-cpu&#39;)
+  .on(&#39;mm.fault&#39;)
+  .const({ threshold: 250 })
+  .key(e =&gt; e.data.cpu)
+  .reduce((s, e, c) =&gt; ({
+      n: s.n + 1,
+      worst: Math.max(s.worst, e.data.lat_us),
+      slow: s.slow + (e.data.lat_us &gt; c.const.threshold ? 1 : 0),   // new field
+    }), { n: 0, worst: 0, slow: 0 })
+  .version(2)
+  .install()
+// installed faults-by-cpu v2: rebuilding from seq 0 beside v1 (1,290,000 mm.fault events, ~3 min)
+
+// only recent runs matter? replay a slice instead of the whole log
+handler(&#39;faults-by-cpu&#39;) /* …same chain… */ .version(3).replay({ runs: tap.runs().latest(5) }).install()
+
+// a board panel that shows every handler&#39;s state: version, lag, rebuild progress, errors
+ui.handlers().id(&#39;handlers&#39;)
+
+// the agent, or a button, can force a replay of the same version (a fixed bug in a lambda)
+ws.rebuild(&#39;faults-by-cpu&#39;)                 // example 16 introduces ws</code></pre></div>
+<h3>Diagnostics</h3>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">// v2 is live; the code changes again but the version does not:
+handler(&#39;faults-by-cpu&#39;) /* …different reduce… */ .version(2).install()
+// Error: faults-by-cpu v2 is installed with other code; its rows were made by that code.
+//   Bump .version(3) to rebuild, or .install({ keep: true }) to continue the old rows
+//   with the new code (rows made before stay as they were).</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li>A rebuild's status lives in the handler's document (<code>{version: 1, rebuilding: {version: 2, seq: 812000, of: 1290000}}</code>), which <code>ui.handlers()</code> and the agent both read.</li>
+<li>Panels that read a rebuilding view can opt into the new version early: <code>tap.derived('faults-by-cpu').version('next')</code>, which is useful for comparing v1 and v2 side by side while v2 fills.</li>
+<li>With SLOP3-051, the same swap works on typed tables (<code>t_faults__v2</code> renamed over <code>t_faults</code>); see example 19.</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-11"><div class="wrap">
+<header><span class="num">11</span><h2>Pairing events into spans</h2><div class="meta"><b>Handlers</b> · <code>handler.spans()</code>, how it is built from <code>handler()</code>, <code>c.put</code>, <code>ui.timeline</code></div></header>
+<p>Kernel instrumentation produces pairs: <code>irq.enter</code>/<code>irq.exit</code>, <code>boot.phase</code> begin/end, <code>sched.switch</code> in/out. <code>handler.spans()</code> pairs a start event with the next end event that has the same key, and writes one derived row per span, with the guest's own timestamps (so QEMU's clock and the server's clock never mix). A start with no end within the timeout becomes an open span (<code>open: true</code>), drawn as a bar running off the edge.</p>
+<p><code>handler.spans</code> is not special. It is a few lines over <code>handler()</code>: the state of a key is the open start event, and each completed pair is written with <code>c.put(view, key, data)</code>, a second output beside the state. Your own combinators are written the same way, and can be shared as fragments (example 13).</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" class="wf" xml:space="preserve" role="img" aria-label="A timeline with one lane per CPU and bars for IRQ handling spans; one long span is highlighted">
+<defs><marker id="arr-11" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-11" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="300" class="bg"/>
+<rect x="19" y="20" width="688" height="268" rx="10" class="sh"/><rect x="16" y="16" width="688" height="268" rx="10" class="bx"/><path d="M17,46 h686" class="ax"/><circle cx="32" cy="31" r="4" class="fl"/><circle cx="46" cy="31" r="4" class="fl"/><text x="62" y="36" class="tb">IRQ spans</text><text x="692" y="36" class="ts" text-anchor="end">irq.enter → irq.exit</text><text x="36" y="73" class="ts">cpu 0</text><line x1="80" y1="86" x2="684" y2="86" class="ax"/><text x="36" y="103" class="ts">cpu 1</text><line x1="80" y1="116" x2="684" y2="116" class="ax"/><text x="36" y="133" class="ts">cpu 2</text><line x1="80" y1="146" x2="684" y2="146" class="ax"/><text x="36" y="163" class="ts">cpu 3</text><line x1="80" y1="176" x2="684" y2="176" class="ax"/><text x="36" y="193" class="ts">cpu 4</text><line x1="80" y1="206" x2="684" y2="206" class="ax"/><text x="36" y="223" class="ts">cpu 5</text><line x1="80" y1="236" x2="684" y2="236" class="ax"/><rect x="110.2" y="62" width="24.159999999999997" height="18" rx="3" class="br"/><rect x="261.2" y="62" width="18.120000000000015" height="18" rx="3" class="br"/><rect x="454.48" y="62" width="24.16000000000002" height="18" rx="3" class="br"/><rect x="152.48000000000002" y="92" width="18.12" height="18" rx="3" class="br"/><rect x="369.92" y="92" width="12.08000000000001" height="18" rx="3" class="br"/><rect x="200.8" y="122" width="24.15999999999999" height="18" rx="3" class="br"/><rect x="502.79999999999995" y="122" width="18.120000000000015" height="18" rx="3" class="br"/><rect x="297.44" y="152" width="211.39999999999998" height="18" rx="3" class="ba"/><text x="512.8399999999999" y="163" class="ta">irq 11 · 1.9 ms</text><rect x="128.32" y="182" width="12.080000000000002" height="18" rx="3" class="br"/><rect x="412.20000000000005" y="182" width="24.159999999999954" height="18" rx="3" class="br"/><rect x="231" y="212" width="18.120000000000015" height="18" rx="3" class="br"/><rect x="563.2" y="212" width="24.159999999999954" height="18" rx="3" class="br"/><text x="80" y="252" class="ts" text-anchor="start">14:02:10.000</text><text x="231" y="252" class="ts" text-anchor="middle">.250</text><text x="382" y="252" class="ts" text-anchor="middle">.500</text><text x="533" y="252" class="ts" text-anchor="middle">.750</text><text x="684" y="252" class="ts" text-anchor="end">14:02:11.000</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">handler.spans(&#39;irq-spans&#39;)
+  .start(&#39;irq.enter&#39;).end(&#39;irq.exit&#39;)
+  .by(e =&gt; `${e.data.cpu}:${e.data.irq}`)                        // ▶ pairs per cpu and irq
+  .fields((a, b) =&gt; ({ cpu: a.data.cpu, irq: a.data.irq,
+                       t0: a.data.t_ns, t1: b.data.t_ns,
+                       dur_us: (b.data.t_ns - a.data.t_ns) / 1000 }))
+  .timeout(&#39;1s&#39;)
+  .doc({ summary: &#39;IRQ handling time, one row per enter/exit pair.&#39; })
+  .install()
+
+const spans = tap.derived(&#39;irq-spans&#39;).run(run).since(win)
+ui.timeline(spans)
+  .lane(&#39;cpu&#39;).start(&#39;t0&#39;).end(&#39;t1&#39;).clock(&#39;ns&#39;)
+  .label(s =&gt; s.dur_us &gt; 1000 ? `irq ${s.irq} · ${(s.dur_us / 1000).toFixed(1)} ms` : &#39;&#39;)   // ▶
+  .tone(s =&gt; s.dur_us &gt; 1000 ? &#39;hot&#39; : &#39;ok&#39;)                                                // ▶
+  .title(&#39;IRQ spans&#39;).id(&#39;irqs&#39;)
+
+// what handler.spans expands to, roughly (it is a library function, not core):
+handler(&#39;irq-spans&#39;)
+  .on([&#39;irq.enter&#39;, &#39;irq.exit&#39;])
+  .const({ timeout_ns: 1e9 })
+  .key(e =&gt; `${e.data.cpu}:${e.data.irq}`)
+  .reduce((open, e, c) =&gt; {
+    if (e.type === &#39;irq.enter&#39;) return { start: e }                     // state: the open start
+    if (open &amp;&amp; open.start) c.put(&#39;irq-spans&#39;, c.key + &#39;:&#39; + open.start.seq, {
+      cpu: open.start.data.cpu, irq: open.start.data.irq,
+      t0: open.start.data.t_ns, t1: e.data.t_ns, dur_us: (e.data.t_ns - open.start.data.t_ns) / 1000 })
+    return null                                                         // nothing open now
+  }, null)
+  .sweep((open, c) =&gt; open &amp;&amp; c.now_ns - open.start.data.t_ns &gt; c.const.timeout_ns
+                      ? c.put(&#39;irq-spans&#39;, c.key + &#39;:&#39; + open.start.seq, { /* …, */ open: true }) : null)</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li>State rows live in the view <code>irq-spans.state</code> (hidden); span rows in <code>irq-spans</code>. A view is just a value of the <code>view</code> column, so this needs no new table.</li>
+<li><code>.sweep(fn)</code> runs on an alarm (every second by default) over keys with state; it is how timeouts and windows close without a new event.</li>
+<li>Timeline clocks: <code>'ns' | 'us' | 'ms' | 'server'</code>. With <code>'server'</code> the bars use <code>ts</code>, the time the event reached Tap.</li>
+<li>An end without a start is counted in the handler's status (<code>unpaired: 3</code>) instead of being dropped silently.</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-12"><div class="wrap">
+<header><span class="num">12</span><h2>Derived events and alerts</h2><div class="meta"><b>Handlers</b> · <code>c.emit</code>, <code>.retain</code>, <code>.marks</code>, event-driven page reactions, the OG following alerts</div></header>
+<p>A handler can also produce <strong>events</strong>. <code>c.emit(type, data)</code> appends a row to the same <code>events</code> log, with <code>source: 'handler:slow-alert'</code> and the run of the event that caused it. Derived events are ordinary events. They show up in the tail, queries read them, other handlers can consume them, and boards mark them on charts. A handler never receives the events it emitted itself, so it cannot loop.</p>
+<p>That makes alerts a pattern, not a feature: a handler that decides, an event type <code>alert.*</code>, and panels that show it. Because alerts are in the log, the OG can see them too. It can follow <code>alert.*</code> from its terminal and react, for example by stopping a run that has gone wrong.</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" class="wf" xml:space="preserve" role="img" aria-label="A latency chart with alert markers where a handler emitted alert events, and the list of alerts beside it">
+<defs><marker id="arr-12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="300" class="bg"/>
+<rect x="19" y="20" width="450" height="268" rx="10" class="sh"/><rect x="16" y="16" width="450" height="268" rx="10" class="bx"/><path d="M17,46 h448" class="ax"/><circle cx="32" cy="31" r="4" class="fl"/><circle cx="46" cy="31" r="4" class="fl"/><text x="62" y="36" class="tb">Fault latency</text><text x="454" y="36" class="ts" text-anchor="end">marks: alert.*</text><line x1="40" y1="240" x2="440" y2="240" class="ax"/><line x1="40" y1="70" x2="40" y2="240" class="ax"/><line x1="40" y1="197.5" x2="440" y2="197.5" class="ax dot"/><line x1="40" y1="155" x2="440" y2="155" class="ax dot"/><line x1="40" y1="112.5" x2="440" y2="112.5" class="ax dot"/><line x1="40" y1="158.26923076923077" x2="440" y2="158.26923076923077" class="la dsh"/><text x="436" y="153.26923076923077" class="ta" text-anchor="end">250 µs</text><polyline points="40.0,220.4 50.3,194.4 60.5,178.9 70.8,183.3 81.0,205.0 91.3,194.7 101.5,172.5 111.8,196.8 122.1,205.9 132.3,192.6 142.6,213.4 152.8,182.3 163.1,190.6 173.3,181.0 183.6,204.5 193.8,213.6 204.1,218.3 214.4,216.9 224.6,221.1 234.9,206.4 245.1,183.6 255.4,190.0 265.6,194.8 275.9,188.6 286.2,175.3 296.4,202.0 306.7,172.8 316.9,169.9 327.2,168.3 337.4,168.0 347.7,195.4 357.9,211.1 368.2,194.1 378.5,164.8 388.7,177.4 399.0,162.3 409.2,183.8 419.5,164.8 429.7,160.2 440.0,164.5" class="ln"/><text x="436" y="156.50012923497783" class="ts" text-anchor="end">p95</text><path d="M157.0769230769231,74 h12 l-6,9 z" class="ac"/><line x1="163.0769230769231" y1="83" x2="163.0769230769231" y2="240" class="la dsh"/><path d="M310.9230769230769,74 h12 l-6,9 z" class="ac"/><line x1="316.9230769230769" y1="83" x2="316.9230769230769" y2="240" class="la dsh"/><path d="M372.46153846153845,74 h12 l-6,9 z" class="ac"/><line x1="378.46153846153845" y1="83" x2="378.46153846153845" y2="240" class="la dsh"/><text x="40" y="255" class="ts" text-anchor="start">−5m</text><text x="440" y="255" class="ts" text-anchor="end">now</text><rect x="485" y="20" width="222" height="268" rx="10" class="sh"/><rect x="482" y="16" width="222" height="268" rx="10" class="bx"/><path d="M483,46 h220" class="ax"/><circle cx="498" cy="31" r="4" class="fl"/><circle cx="512" cy="31" r="4" class="fl"/><text x="528" y="36" class="tb">Alerts</text><text x="692" y="36" class="ts" text-anchor="end">3</text><rect x="492" y="56" width="202" height="22" rx="4" class="hd"/><text x="500" y="71" class="ts">time</text><text x="593" y="71" class="ts">what</text><line x1="492" y1="100" x2="694" y2="100" class="ax"/><text x="500" y="93" class="t">14:01:24</text><text x="593" y="93" class="t">p95 412 µs</text><line x1="492" y1="122" x2="694" y2="122" class="ax"/><text x="500" y="115" class="t">14:03:02</text><text x="593" y="115" class="t">p95 305 µs</text><rect x="492" y="122" width="202" height="22" rx="0" class="hl"/><line x1="492" y1="144" x2="694" y2="144" class="ax"/><text x="500" y="137" class="t">14:03:41</text><text x="593" y="137" class="ta">p95 1.2 ms</text><text x="494" y="160" class="ts">emitted by slow-alert as</text><text x="494" y="176" class="ts">alert.slow_faults events:</text><text x="494" y="192" class="ts">same log, same tail,</text><text x="494" y="208" class="ts">source handler:slow-alert</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">handler(&#39;slow-alert&#39;)
+  .on(&#39;mm.fault&#39;)
+  .const({ threshold_us: 1000, burst: 20 })
+  .key(e =&gt; e.ts - e.ts % 1000)                                       // one state per second
+  .reduce((s, e, c) =&gt; {
+    const slow = s.slow + (e.data.lat_us &gt; c.const.threshold_us ? 1 : 0)
+    if (slow === c.const.burst)                                       // once per second, at the 20th
+      c.emit(&#39;alert.slow_faults&#39;, { second: c.key, slow, worst_cpu: e.data.cpu })
+    return { slow }
+  }, { slow: 0 })
+  .retain(&#39;2m&#39;)                                                       // drop per-second state after 2 minutes
+  .doc({ summary: &#39;20 or more faults over 1 ms within one second.&#39; })
+  .install()
+
+const alerts = tap.events(&#39;alert.*&#39;).run(run).since(win)
+
+ui.row(
+  ui.chart.line(lat).x(&#39;t&#39;).y(&#39;p95&#39;)
+    .marks(alerts, { at: &#39;ts&#39;, label: a =&gt; `${a.data.slow} slow` })   // ▶ a marker per alert
+    .title(&#39;Fault latency&#39;).id(&#39;lat&#39;),
+  ui.table(alerts.select(e =&gt; ({ time: e.ts, what: e.type, slow: e.data.slow })))
+    .format(&#39;time&#39;, (t, c) =&gt; c.clock(t)).title(&#39;Alerts&#39;).id(&#39;alerts&#39;),
+)
+
+// the page reacts to new events as they arrive: a toast, once per alert
+dash(&#39;kernel-boot&#39;).on(&#39;alert.*&#39;, (e, c) =&gt; c.toast(`${e.type}: ${e.data.slow} slow faults`))   // ▶</code></pre></div>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-bash"># the OG, from its terminal: block until the next alert of this run, print it, exit
+slop tap k1 tail --type &#39;alert.*&#39; --run boot-17 --follow --max 1</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li><code>.retain('2m')</code> deletes state rows whose key has not been touched for two minutes, so per-second keys do not grow without bound. Emitted events stay; they are the record.</li>
+<li><code>dash().on(type, fn)</code> runs in each open page (▶) when a tick names that type, with the new events; <code>c.toast</code>, <code>c.focus(id)</code> and <code>c.flash(id)</code> are the page-side reactions.</li>
+<li><code>tail --follow</code> is built on <code>slop log wait</code> (a long poll on the store's log), so it costs nothing while nothing happens.</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-13"><div class="wrap">
+<header><span class="num">13</span><h2>Fragments: new methods on existing components</h2><div class="meta"><b>Extending</b> · <code>fragment()</code>, <code>.for</code>, <code>.attr</code>, <code>.method</code> with docs, <code>.decorate</code>, <code>.use</code>, <code>.global</code>, fragments on queries</div></header>
+<p>The grammar is closed (a fixed set of kinds), but it can be extended. A <strong>fragment</strong> adds attributes and methods to components of the kinds it names. Once a component has <code>.use(thresholds)</code>, it has <code>.warn()</code> and <code>.crit()</code>. The fragment's <code>decorate</code> runs at build time (⚙) and turns those attributes into behaviour: a tone on stats, a band and a rule on charts. The component kinds themselves do not change. Fragments are how Tap stays small while boards grow vocabulary.</p>
+<p>Fragments live in <code>fragments/*.js</code> documents, which are loaded before boards, the same as <code>types.js</code>. Their methods carry docs, so autocomplete offers <code>.warn</code> with its line of help as soon as <code>.use(thresholds)</code> is typed, and the agent finds them in <code>ws.describe()</code>.</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 330" class="wf" xml:space="preserve" role="img" aria-label="A stat and a chart that gained warn and crit methods from a fragment, and the error when the fragment is missing">
+<defs><marker id="arr-13" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-13" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="330" class="bg"/>
+<rect x="19" y="20" width="440" height="200" rx="10" class="sh"/><rect x="16" y="16" width="440" height="200" rx="10" class="bx"/><path d="M17,46 h438" class="ax"/><circle cx="32" cy="31" r="4" class="fl"/><circle cx="46" cy="31" r="4" class="fl"/><text x="62" y="36" class="tb">With .use(thresholds)</text><rect x="32" y="58" width="150" height="100" rx="6" class="pn"/><text x="44" y="80" class="ts">p95 latency</text><text x="44" y="114" class="txa">412 µs</text><text x="44" y="146" class="ta">over crit (400)</text><line x1="206" y1="180" x2="436" y2="180" class="ax"/><line x1="206" y1="60" x2="206" y2="180" class="ax"/><line x1="206" y1="150" x2="436" y2="150" class="ax dot"/><line x1="206" y1="120" x2="436" y2="120" class="ax dot"/><line x1="206" y1="90" x2="436" y2="90" class="ax dot"/><rect x="206" y="94.28571428571429" width="230" height="32.142857142857146" class="hl"/><line x1="206" y1="94.28571428571429" x2="436" y2="94.28571428571429" class="la dsh"/><text x="432" y="89.28571428571429" class="ta" text-anchor="end">crit</text><polyline points="206.0,155.3 213.9,159.4 221.9,148.0 229.8,150.5 237.7,140.2 245.7,125.7 253.6,131.5 261.5,148.5 269.4,154.3 277.4,122.8 285.3,113.0 293.2,137.3 301.2,122.6 309.1,141.3 317.0,127.1 325.0,129.6 332.9,116.1 340.8,131.0 348.8,112.9 356.7,134.9 364.6,111.6 372.6,125.6 380.5,131.9 388.4,112.7 396.3,126.9 404.3,128.3 412.2,109.7 420.1,122.9 428.1,105.0 436.0,103.2" class="la"/><text x="208" y="198" class="ts">warn band 250–400 µs, crit line 400 µs</text><rect x="475" y="29" width="232" height="98" rx="8" class="sh"/><rect x="472" y="24" width="232" height="98" rx="8" class="bx"/><text x="484" y="46" class="tb">Error at build time</text><text x="484" y="66" class="t">ui.stat(q).warn(250)</text><text x="484" y="82" class="ta">stat has no method "warn".</text><text x="484" y="98" class="ta">It comes from fragment thresholds;</text><text x="484" y="114" class="ta">add .use(thresholds) first.</text><rect x="16" y="232" width="688" height="65" rx="6" class="fl"/><text x="26" y="252" class="tm">const thresholds = fragment('thresholds').attr('warn', null).attr('crit', null)</text><text x="26" y="269" class="tm">  .method('warn', (b, v) =&gt; b.set('warn', v), { doc: 'amber above this value' })</text><text x="26" y="286" class="tm">  .decorate(b =&gt; b.tone((v, c) =&gt; v &gt;= c.attrs.crit ? 'bad' : v &gt;= c.attrs.warn ? 'warn' : 'ok'))</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">// fragments/thresholds.js
+fragment(&#39;thresholds&#39;)
+  .for(&#39;stat&#39;, &#39;chart.*&#39;, &#39;timeline&#39;)
+  .attr(&#39;warn&#39;, null).attr(&#39;crit&#39;, null)
+  .method(&#39;warn&#39;, (b, v) =&gt; b.set(&#39;warn&#39;, v), { doc: { summary: &#39;Amber at or above this value.&#39;, examples: [&#39;.warn(250)&#39;] } })
+  .method(&#39;crit&#39;, (b, v) =&gt; b.set(&#39;crit&#39;, v), { doc: { summary: &#39;Red at or above this value.&#39; } })
+  .decorate(b =&gt; b.kind === &#39;stat&#39;                                       // ⚙ once per component
+    ? b.tone((v, c) =&gt; v &gt;= c.attr(&#39;crit&#39;) ? &#39;bad&#39; : v &gt;= c.attr(&#39;warn&#39;) ? &#39;warn&#39; : &#39;ok&#39;)   // ▶
+    : b.band(c =&gt; [c.attr(&#39;warn&#39;), c.attr(&#39;crit&#39;)]).rule(c =&gt; c.attr(&#39;crit&#39;), { label: &#39;crit&#39; }))
+  .doc({ summary: &#39;warn and crit levels for stats and charts.&#39; })
+
+// fragments/units.js: global, so every component has .unit()
+const fmtUnit = (v, u) =&gt; u === &#39;µs&#39; &amp;&amp; v &gt;= 1000 ? (v / 1000).toFixed(1) + &#39; ms&#39; : v.toLocaleString() + &#39; &#39; + u
+fragment(&#39;units&#39;).global()
+  .method(&#39;unit&#39;, (b, u) =&gt; b.set(&#39;unit&#39;, u).format(v =&gt; fmtUnit(v, u)),   // ▶ in the page: closures are fine
+          { doc: { summary: &#39;Format values in this unit; µs, ns, ms, B, KiB, %.&#39; } })
+
+// fragments/per-run.js: fragments extend queries too
+fragment(&#39;per-run&#39;).for(&#39;query&#39;)
+  .method(&#39;perRun&#39;, (q, runs) =&gt; q.where((e, p) =&gt; e.run.in(runs)).groupBy(e =&gt; ({ run: e.run })),
+          { doc: { summary: &#39;Split the query by run; with .compare in example 18.&#39; } })
+
+// a board
+ui.stat(p95).label(&#39;p95 latency&#39;).unit(&#39;µs&#39;)
+  .use(&#39;thresholds&#39;).warn(250).crit(threshold)                   // a param works as a value
+ui.chart.line(lat).x(&#39;t&#39;).y(&#39;p95&#39;).use(&#39;thresholds&#39;).warn(250).crit(400)</code></pre></div>
+<h3>Diagnostics</h3>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">ui.stat(p95).warn(250)
+// Error: stat has no method &quot;warn&quot;. It comes from fragment thresholds; add .use(&#39;thresholds&#39;) first.
+
+ui.table(slow).use(&#39;thresholds&#39;)
+// Error: fragment thresholds is for stat, chart.*, timeline; this is a table.
+
+fragment(&#39;thresholds&#39;).method(&#39;tone&#39;, …)
+// Error: fragment thresholds: &quot;tone&quot; is a built-in method of stat; a fragment adds methods,
+//   it does not replace them. Name it differently, or use .decorate(b =&gt; b.tone(…)).</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li><code>b.set(k, v)</code> / <code>c.attr(k)</code>: attributes are the fragment's own state on the node; they are in the IR (<code>attrs: {warn: 250, crit: 400}</code>), so overrides and the agent can change them by id: <code>ws.board('kernel-boot').set('p95.attrs.warn', 300)</code>.</li>
+<li><code>.decorate(fn)</code> must return a builder; it may call any method the kind has, including other fragments' methods it <code>.use</code>s itself.</li>
+<li>Fragments are versioned with the document that holds them. A board that uses a fragment that is missing fails at build with the fragment's name and where to find it.</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-14"><div class="wrap">
+<header><span class="num">14</span><h2>Templates, slots and functions that return builders</h2><div class="meta"><b>Extending</b> · functions as templates, <code>ui.slot</code> and <code>.fill</code>, <code>lib()</code>, docs that follow parameters</div></header>
+<p>Because builders are values, the main tool for reuse is a JavaScript function. A function that takes a subsystem name and returns a section is a template. When most of the section is the same everywhere but one part differs, the template leaves a <strong>slot</strong>. Each use fills it, and a slot left empty disappears.</p>
+<p>Functions that more than one board uses go in a library document, <code>lib/common.js</code>, which boards load with <code>lib('common')</code>. A library is evaluated once per build and returns its exports. Editing it rebuilds the boards that load it (the IR records the dependency).</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 330" class="wf" xml:space="preserve" role="img" aria-label="A template with a dashed slot, filled three times to make the mm, sched and irq sections">
+<defs><marker id="arr-14" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-14" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="330" class="bg"/>
+<rect x="19" y="20" width="230" height="296" rx="10" class="sh"/><rect x="16" y="16" width="230" height="296" rx="10" class="bx"/><path d="M17,46 h228" class="ax"/><circle cx="32" cy="31" r="4" class="fl"/><circle cx="46" cy="31" r="4" class="fl"/><text x="62" y="36" class="tb">template subsystem(s)</text><rect x="28" y="56" width="206" height="70" rx="6" class="pn"/><text x="38" y="74" class="tb">count</text><text x="40" y="104" class="tmm">tap.events(s + '.*').count()</text><rect x="28" y="134" width="206" height="70" rx="6" class="pn"/><text x="38" y="152" class="tb">rate</text><line x1="40" y1="194" x2="222" y2="194" class="ax"/><line x1="40" y1="158" x2="40" y2="194" class="ax"/><line x1="40" y1="185" x2="222" y2="185" class="ax dot"/><line x1="40" y1="176" x2="222" y2="176" class="ax dot"/><line x1="40" y1="167" x2="222" y2="167" class="ax dot"/><polyline points="40.0,172.8 49.6,175.5 59.2,176.7 68.7,165.9 78.3,168.9 87.9,161.3 97.5,165.0 107.1,165.5 116.6,165.7 126.2,164.9 135.8,172.1 145.4,173.3 154.9,164.9 164.5,168.3 174.1,166.9 183.7,169.8 193.3,168.5 202.8,173.6 212.4,175.6 222.0,167.9" class="ln"/><rect x="28" y="212" width="206" height="88" rx="6" class="ghost"/><text x="40" y="250" class="tma">ui.slot('extra')</text><path d="M250,164 L286,164" class="ar" marker-end="url(#arr-14)"/><rect x="293" y="20" width="132" height="296" rx="10" class="sh"/><rect x="290" y="16" width="132" height="296" rx="10" class="bx"/><path d="M291,46 h130" class="ax"/><circle cx="306" cy="31" r="4" class="fl"/><circle cx="320" cy="31" r="4" class="fl"/><text x="336" y="36" class="tb">mm</text><rect x="300" y="56" width="112" height="56" rx="6" class="pn"/><text x="308" y="90" class="tb">12,408</text><rect x="300" y="120" width="112" height="56" rx="6" class="pn"/><line x1="306" y1="166" x2="406" y2="166" class="ax"/><line x1="306" y1="130" x2="306" y2="166" class="ax"/><line x1="306" y1="157" x2="406" y2="157" class="ax dot"/><line x1="306" y1="148" x2="406" y2="148" class="ax dot"/><line x1="306" y1="139" x2="406" y2="139" class="ax dot"/><polyline points="306.0,147.8 311.3,146.9 316.5,147.1 321.8,145.2 327.1,145.1 332.3,138.0 337.6,133.3 342.8,142.7 348.1,146.2 353.4,144.3 358.6,144.2 363.9,137.4 369.2,143.0 374.4,143.1 379.7,146.9 384.9,147.6 390.2,137.7 395.5,142.1 400.7,143.4 406.0,138.7" class="ln"/><rect x="300" y="184" width="112" height="116" rx="6" class="pn"/><text x="308" y="204" class="ta">spans</text><line x1="306" y1="276" x2="406" y2="276" class="ax"/><line x1="306" y1="216" x2="306" y2="276" class="ax"/><line x1="306" y1="261" x2="406" y2="261" class="ax dot"/><line x1="306" y1="246" x2="406" y2="246" class="ax dot"/><line x1="306" y1="231" x2="406" y2="231" class="ax dot"/><polyline points="306.0,250.7 311.3,241.2 316.5,232.2 321.8,224.8 327.1,229.2 332.3,223.2 337.6,235.8 342.8,226.0 348.1,221.5 353.4,225.5 358.6,241.2 363.9,227.4 369.2,232.6 374.4,230.1 379.7,230.5 384.9,235.4 390.2,235.5 395.5,240.0 400.7,247.1 406.0,245.7" class="la"/><rect x="433" y="20" width="132" height="296" rx="10" class="sh"/><rect x="430" y="16" width="132" height="296" rx="10" class="bx"/><path d="M431,46 h130" class="ax"/><circle cx="446" cy="31" r="4" class="fl"/><circle cx="460" cy="31" r="4" class="fl"/><text x="476" y="36" class="tb">sched</text><rect x="440" y="56" width="112" height="56" rx="6" class="pn"/><text x="448" y="90" class="tb">98,113</text><rect x="440" y="120" width="112" height="56" rx="6" class="pn"/><line x1="446" y1="166" x2="546" y2="166" class="ax"/><line x1="446" y1="130" x2="446" y2="166" class="ax"/><line x1="446" y1="157" x2="546" y2="157" class="ax dot"/><line x1="446" y1="148" x2="546" y2="148" class="ax dot"/><line x1="446" y1="139" x2="546" y2="139" class="ax dot"/><polyline points="446.0,149.9 451.3,147.2 456.5,138.1 461.8,136.8 467.1,135.8 472.3,133.5 477.6,133.3 482.8,134.5 488.1,134.7 493.4,142.1 498.6,139.6 503.9,144.4 509.2,149.5 514.4,146.7 519.7,148.7 524.9,142.3 530.2,142.5 535.5,145.3 540.7,140.9 546.0,138.8" class="ln"/><rect x="440" y="184" width="112" height="116" rx="6" class="pn"/><text x="448" y="204" class="ta">runqueue</text><line x1="446" y1="276" x2="546" y2="276" class="ax"/><line x1="446" y1="216" x2="446" y2="276" class="ax"/><line x1="446" y1="261" x2="546" y2="261" class="ax dot"/><line x1="446" y1="246" x2="546" y2="246" class="ax dot"/><line x1="446" y1="231" x2="546" y2="231" class="ax dot"/><polyline points="446.0,245.9 451.3,230.7 456.5,229.8 461.8,233.7 467.1,241.9 472.3,245.3 477.6,239.7 482.8,230.8 488.1,226.5 493.4,224.1 498.6,226.4 503.9,229.4 509.2,234.0 514.4,224.2 519.7,221.5 524.9,241.7 530.2,243.4 535.5,239.2 540.7,232.6 546.0,234.3" class="la"/><rect x="573" y="20" width="132" height="296" rx="10" class="sh"/><rect x="570" y="16" width="132" height="296" rx="10" class="bx"/><path d="M571,46 h130" class="ax"/><circle cx="586" cy="31" r="4" class="fl"/><circle cx="600" cy="31" r="4" class="fl"/><text x="616" y="36" class="tb">irq</text><rect x="580" y="56" width="112" height="56" rx="6" class="pn"/><text x="588" y="90" class="tb">6,021</text><rect x="580" y="120" width="112" height="56" rx="6" class="pn"/><line x1="586" y1="166" x2="686" y2="166" class="ax"/><line x1="586" y1="130" x2="586" y2="166" class="ax"/><line x1="586" y1="157" x2="686" y2="157" class="ax dot"/><line x1="586" y1="148" x2="686" y2="148" class="ax dot"/><line x1="586" y1="139" x2="686" y2="139" class="ax dot"/><polyline points="586.0,148.0 591.3,142.9 596.5,137.7 601.8,142.9 607.1,143.2 612.3,146.1 617.6,135.2 622.8,138.0 628.1,138.9 633.4,143.5 638.6,147.6 643.9,138.3 649.2,133.3 654.4,138.2 659.7,143.4 664.9,145.4 670.2,147.1 675.5,145.7 680.7,148.6 686.0,138.8" class="ln"/><rect x="580" y="184" width="112" height="116" rx="6" class="pn"/><text x="588" y="204" class="ta">per irq</text><line x1="586" y1="274" x2="686" y2="274" class="ax"/><rect x="590" y="243.6969696969697" width="17" height="30.3030303030303" rx="2" class="br"/><text x="598.5" y="289" class="ts" text-anchor="middle">9</text><rect x="615" y="219.45454545454544" width="17" height="54.54545454545455" rx="2" class="br"/><text x="623.5" y="289" class="ts" text-anchor="middle">11</text><rect x="640" y="255.8181818181818" width="17" height="18.18181818181818" rx="2" class="br"/><text x="648.5" y="289" class="ts" text-anchor="middle">14</text><rect x="665" y="231.57575757575756" width="17" height="42.42424242424242" rx="2" class="br"/><text x="673.5" y="289" class="ts" text-anchor="middle">24</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">// lib/common.js
+exports.subsystem = (s) =&gt;
+  ui.section(s,
+    ui.stat(tap.events(s + &#39;.*&#39;).run(param.ref(&#39;run&#39;)).count()).label(&#39;events&#39;).id(s + &#39;-n&#39;),
+    ui.chart.area(tap.events(s + &#39;.*&#39;).run(param.ref(&#39;run&#39;)).since(&#39;5m&#39;).bucket(&#39;5s&#39;).agg({ n: x.count() }))
+      .x(&#39;t&#39;).y(&#39;n&#39;).id(s + &#39;-rate&#39;),
+    ui.slot(&#39;extra&#39;),                                             // a hole each use may fill
+  ).set(&#39;subsystem&#39;, s).id(s)
+   .doc(c =&gt; ({ summary: `${c.attr(&#39;subsystem&#39;)} at a glance`,
+                facts: [`${c.board.value(s + &#39;-n&#39;).toLocaleString()} events this run`] }))
+
+// boards/subsystems.js
+const { subsystem } = lib(&#39;common&#39;)
+const run = param.select(&#39;run&#39;, tap.runs().latest(20), { default: &#39;latest&#39; })
+
+const extras = {
+  mm:    ui.timeline(tap.derived(&#39;fault-bursts&#39;).run(run)).lane(&#39;cpu&#39;).start(&#39;t0&#39;).end(&#39;t1&#39;),
+  sched: ui.chart.line(tap.derived(&#39;runqueue&#39;).run(run)).x(&#39;ts&#39;).y(&#39;len&#39;).split(&#39;cpu&#39;),
+  irq:   ui.chart.bar(tap.derived(&#39;irq-spans&#39;).run(run).groupBy(d =&gt; ({ irq: d.irq }))
+           .agg({ p95: d =&gt; d.dur_us.p(95) })).x(&#39;irq&#39;).y(&#39;p95&#39;),
+}
+
+dash(&#39;subsystems&#39;)
+  .params(run)
+  .view(ui.row(
+    ...ui.list(Object.keys(extras), s =&gt; subsystem(s).fill(&#39;extra&#39;, extras[s]))   // ⚙
+  ))
+  .register()</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li><code>param.ref('run')</code> is a placeholder for a parameter the template does not declare: it binds to the board's <code>run</code> when the board is built, and building fails if the board has none (<code>subsystem uses param "run"; declare it with .params(param.select('run', …))</code>).</li>
+<li><code>.fill('extra', node)</code> on a builder that has no such slot fails with the slots it has: <code>section has no slot "extras". Slots here: extra.</code></li>
+<li>Ids made from arguments (<code>s + '-n'</code>) stay unique across uses; a template that hard-codes an id fails at the second use, with both paths.</li>
+<li>A whole board can be a template too: <code>lib('common').runBoard(runId)</code> returning a <code>dash(...)</code> lets the agent stamp out "the same board for boot-18" in one call.</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-15"><div class="wrap">
+<header><span class="num">15</span><h2>The IR and its DAG</h2><div class="meta"><b>Extending</b> · <code>board.build()</code>, nodes and edges, <code>ir.explain</code>, re-run vs repaint, <code>ir.diff</code>, <code>toYAML</code></div></header>
+<p>Building a board turns the builder tree into an <strong>IR</strong>: plain data, with one node per component, query and parameter. Each node has an id, its kind, props, fragment attributes, and for queries a compiled plan. The edges between nodes form a DAG. Event types and parameters feed queries, queries feed panels, and libraries feed the nodes they produced. The page renders the IR, the agent reads and changes it, and the diff of two IRs is what an edit or an override did.</p>
+<p>The DAG is what keeps a live board cheap. A tick names event types, so only the queries that read those types run again. A parameter that reaches SQL (a bound argument) makes its queries run again. A parameter read only by runtime lambdas (<code>.rule(c =&gt; c.params.threshold)</code>) just repaints. Edges of runtime lambdas are tracked as they run, the way signals work: the first render records what <code>c.params</code> and <code>c.board.value(...)</code> the lambda read. They are drawn dashed until then.</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380" class="wf" xml:space="preserve" role="img" aria-label="The dashboard as a DAG: event types and params feed queries, queries feed panels; the path that re-runs on an mm.fault tick is highlighted">
+<defs><marker id="arr-15" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-15" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="380" class="bg"/>
+<text x="16" y="24" class="ts">sources</text><text x="262" y="24" class="ts">queries</text><text x="508" y="24" class="ts">panels</text><rect x="16" y="36" width="190" height="30" rx="15" class="bx hot"/><text x="28" y="55" class="ta">type</text><text x="63.6" y="55" class="t">mm.fault</text><rect x="16" y="92" width="190" height="30" rx="15" class="bx"/><text x="28" y="111" class="ts">type</text><text x="60.4" y="111" class="t">sched.switch</text><rect x="16" y="148" width="190" height="30" rx="15" class="bx"/><text x="28" y="167" class="ts">type</text><text x="60.4" y="167" class="t">boot.phase</text><rect x="16" y="230" width="190" height="30" rx="15" class="bx hot"/><text x="28" y="249" class="ta">param</text><text x="71" y="249" class="t">run</text><rect x="16" y="278" width="190" height="30" rx="15" class="bx hot"/><text x="28" y="297" class="ta">param</text><text x="71" y="297" class="t">window</text><rect x="16" y="326" width="190" height="30" rx="15" class="bx"/><text x="28" y="345" class="ts">param</text><text x="67" y="345" class="t">threshold</text><rect x="262" y="36" width="196" height="30" rx="15" class="bx hot"/><text x="274" y="55" class="ta">query</text><text x="317" y="55" class="t">faults (count)</text><rect x="262" y="92" width="196" height="30" rx="15" class="bx hot"/><text x="274" y="111" class="ta">query</text><text x="317" y="111" class="t">lat (bucket 1s)</text><rect x="262" y="148" width="196" height="30" rx="15" class="bx hot"/><text x="274" y="167" class="ta">query</text><text x="317" y="167" class="t">slow (latest 50)</text><rect x="262" y="204" width="196" height="30" rx="15" class="bx"/><text x="274" y="223" class="ts">query</text><text x="313" y="223" class="t">phase (latest 1)</text><rect x="262" y="260" width="196" height="30" rx="15" class="bx hot"/><text x="274" y="279" class="ta">query</text><text x="317" y="279" class="t">tail (latest 100)</text><rect x="508" y="36" width="196" height="30" rx="15" class="bx hot"/><text x="520" y="55" class="ta">stat</text><text x="555.6" y="55" class="t">faults</text><path d="M458,51 L506,51" class="ara" marker-end="url(#arra-15)"/><rect x="508" y="92" width="196" height="30" rx="15" class="bx hot"/><text x="520" y="111" class="ta">chart</text><text x="563" y="111" class="t">lat</text><path d="M458,107 L506,107" class="ara" marker-end="url(#arra-15)"/><rect x="508" y="148" width="196" height="30" rx="15" class="bx hot"/><text x="520" y="167" class="ta">table</text><text x="563" y="167" class="t">slow</text><path d="M458,163 L506,163" class="ara" marker-end="url(#arra-15)"/><rect x="508" y="204" width="196" height="30" rx="15" class="bx"/><text x="520" y="223" class="ts">stat</text><text x="552.4" y="223" class="t">phase</text><path d="M458,219 L506,219" class="ar" marker-end="url(#arr-15)"/><rect x="508" y="260" width="196" height="30" rx="15" class="bx hot"/><text x="520" y="279" class="ta">tail</text><text x="555.6" y="279" class="t">tail</text><path d="M458,275 L506,275" class="ara" marker-end="url(#arra-15)"/><path d="M206,51 C233,51 233,51 260,51" class="ara" marker-end="url(#arra-15)"/><path d="M206,51 C233,51 233,107 260,107" class="ara" marker-end="url(#arra-15)"/><path d="M206,51 C233,51 233,163 260,163" class="ara" marker-end="url(#arra-15)"/><path d="M206,51 C233,51 233,275 260,275" class="ara" marker-end="url(#arra-15)"/><path d="M206,107 C233,107 233,275 260,275" class="ar" marker-end="url(#arr-15)"/><path d="M206,163 C233,163 233,219 260,219" class="ar" marker-end="url(#arr-15)"/><path d="M206,163 C233,163 233,275 260,275" class="ar" marker-end="url(#arr-15)"/><line x1="236" y1="36" x2="236" y2="300" class="lm dsh"/><path d="M206,245 C221,245 221,245 236,245" class="ar" marker-end="url(#arr-15)"/><text x="222" y="318" class="ts" text-anchor="middle">run → every query</text><path d="M206,293 C233,293 233,115 260,115" class="ar" marker-end="url(#arr-15)"/><path d="M206,293 C233,293 233,171 260,171" class="ar" marker-end="url(#arr-15)"/><path d="M206,341 C233,341 233,175 260,175" class="ar" marker-end="url(#arr-15)"/><path d="M206,341 C356,341 356,115 506,115" class="ar" marker-end="url(#arr-15)"/><text x="16" y="372" class="ta">ir.explain({ type: "mm.fault" }) → faults, lat, slow, tail re-run; phase does not</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">const board = tap.board(&#39;kernel-boot&#39;)                 // the registered board of example 6
+const ir = board.build({ params: { run: &#39;boot-17&#39;, window: &#39;5m&#39;, threshold: 250 } })
+
+ir.toYAML()
+// kernel-boot:
+//   params: [run (select), window (slider 5m), threshold (slider 250 µs)]
+//   nodes:
+//     faults: {kind: stat, query: q1, label: Faults}
+//     p95:    {kind: stat, query: q2, label: p95 latency, lambdas: [format ▶, tone ▶]}
+//     lat:    {kind: chart.line, query: q3, x: t, y: [p50, p95], lambdas: [rule ▶]}
+//     slow:   {kind: table, query: q4, lambdas: [format ▶]}
+//     tail:   {kind: tail, query: q5}
+//   queries:
+//     q3: {reads: [mm.fault], params: [run, window], plan: sql+post(percentile), live: append}
+//     q4: {reads: [mm.fault], params: [run, window, threshold], plan: sql}
+
+ir.edges
+// [[&#39;type:mm.fault&#39;,&#39;q1&#39;], [&#39;type:mm.fault&#39;,&#39;q3&#39;], [&#39;param:threshold&#39;,&#39;q4&#39;], [&#39;q3&#39;,&#39;lat&#39;],
+//  [&#39;param:threshold&#39;,&#39;lat&#39;, {runtime: true}], [&#39;param:threshold&#39;,&#39;p95&#39;, {runtime: true}], …]
+
+ir.explain({ type: &#39;mm.fault&#39; })
+// { rerun: [&#39;faults&#39;, &#39;p95&#39;, &#39;lat&#39;, &#39;slow&#39;, &#39;tail&#39;], skip: [&#39;phase&#39;], statements: 5 }
+ir.explain({ param: &#39;threshold&#39; })
+// { rerun: [&#39;slow&#39;], repaint: [&#39;lat&#39;, &#39;p95&#39;] }       // SQL vs runtime lambda only
+
+const next = board.edit(&#39;lat&#39;, n =&gt; n.query(q =&gt; q.since(&#39;15m&#39;))).build()   // a new board; board is unchanged
+ir.diff(next)
+// [{ op: &#39;set&#39;, at: &#39;lat/query/since&#39;, from: &#39;5m&#39;, to: &#39;15m&#39; }]</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li>The IR is data plus functions: runtime lambdas stay functions in it (<code>λ</code> in YAML), and build-time lambdas are gone, replaced by what they produced (SQL, children).</li>
+<li><code>ir.node('lat').plan()</code> gives the query plan of one panel (example 4's <code>explain()</code>).</li>
+<li>Ids are paths when not given (<code>kernel-boot/grid/3</code>), which is why the agent and overrides prefer explicit <code>.id()</code>: a path changes when the layout does.</li>
+<li>The same IR serializes for an export (<code>ws.export('kernel-boot')</code>): the rows each query returned, plus the IR, render a static copy of the board with no server.</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-16"><div class="wrap">
+<header><span class="num">16</span><h2>The agent looks around and saves what it finds</h2><div class="meta"><b>The agent</b> · the builder agent's <code>run_js</code> tool, <code>ws</code> for reading, YAML results built from docs, <code>ws.save.*</code>, <code>ws.pin</code></div></header>
+<p>The builder agent lives in a panel beside the board. It is an <code>agent</code> capability session, and like Relay's agent, it works mostly through one tool, <code>run_js</code>, which runs JavaScript in the page with the whole grammar in scope, plus <code>ws</code>, the <strong>workspace</strong>: an object for looking at Tap and changing it. The agent writes the same <code>tap.events(...)</code> queries a person writes, so whatever it learns by doing can be saved and reused by both.</p>
+<p>Every <code>run_js</code> result goes back to the model as YAML (Grove's printer). Queries print their rows, boards print their IR with docs, types print their inferred fields. The docs of example 8 are what makes this cheap, because the agent reads a summary and fields rather than raw rows. Saving is a write. In Ask mode (Relay's setting), every write waits for the person's OK on the tool's card.</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 440" class="wf" xml:space="preserve" role="img" aria-label="The dashboard on the left; on the right the agent panel, where the agent runs ws.types() and ws.peek(), reads the YAML and saves a query">
+<defs><marker id="arr-16" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-16" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="440" class="bg"/>
+<rect x="19" y="20" width="300" height="408" rx="10" class="sh"/><rect x="16" y="16" width="300" height="408" rx="10" class="bx"/><path d="M17,46 h298" class="ax"/><circle cx="32" cy="31" r="4" class="fl"/><circle cx="46" cy="31" r="4" class="fl"/><text x="62" y="36" class="tb">Kernel boot</text><rect x="28" y="54" width="136" height="78" rx="6" class="pn"/><text x="40" y="76" class="ts">Faults</text><text x="40" y="110" class="tx">12,408</text><rect x="170" y="54" width="136" height="78" rx="6" class="pn"/><text x="182" y="76" class="ts">p95</text><text x="182" y="110" class="tx">212 µs</text><rect x="28" y="142" width="278" height="120" rx="6" class="pn"/><text x="38" y="160" class="tb">Fault latency</text><text x="298" y="160" class="ts" text-anchor="end">#lat</text><line x1="40" y1="248" x2="294" y2="248" class="ax"/><line x1="40" y1="170" x2="40" y2="248" class="ax"/><line x1="40" y1="228.5" x2="294" y2="228.5" class="ax dot"/><line x1="40" y1="209" x2="294" y2="209" class="ax dot"/><line x1="40" y1="189.5" x2="294" y2="189.5" class="ax dot"/><polyline points="40.0,224.5 46.5,224.9 53.0,204.2 59.5,218.3 66.1,201.5 72.6,188.6 79.1,201.7 85.6,217.3 92.1,223.2 98.6,215.4 105.1,210.8 111.6,201.3 118.2,203.9 124.7,210.4 131.2,207.1 137.7,196.0 144.2,215.8 150.7,222.6 157.2,212.3 163.7,203.0 170.3,193.9 176.8,209.4 183.3,211.4 189.8,209.6 196.3,200.6 202.8,192.6 209.3,186.4 215.8,181.8 222.4,184.5 228.9,200.0 235.4,209.9 241.9,191.4 248.4,200.5 254.9,201.8 261.4,195.5 267.9,181.8 274.5,184.9 281.0,182.1 287.5,177.1 294.0,196.1" class="la"/><rect x="28" y="272" width="278" height="140" rx="6" class="pn"/><text x="38" y="290" class="tb">Events</text><text x="298" y="290" class="ts" text-anchor="end">#tail</text><rect x="335" y="20" width="372" height="408" rx="10" class="sh"/><rect x="332" y="16" width="372" height="408" rx="10" class="bx"/><path d="M333,46 h370" class="ax"/><circle cx="348" cy="31" r="4" class="fl"/><circle cx="362" cy="31" r="4" class="fl"/><text x="378" y="36" class="tb">Agent</text><text x="692" y="36" class="ts" text-anchor="end">Ask mode</text><rect x="452" y="52" width="240" height="40" rx="10" class="fl"/><text x="464" y="70" class="t">what do the faults carry? save</text><text x="464" y="86" class="t">a query for the slow ones</text><rect x="344" y="104" width="348" height="65" rx="6" class="fl"/><text x="354" y="124" class="tm">run_js</text><text x="354" y="141" class="tm">ws.types()</text><text x="354" y="158" class="tm">ws.peek('mm.fault', 2)</text><rect x="344" y="176" width="348" height="82" rx="6" class="pn"/><text x="354" y="196" class="tm">mm.fault: { n: 12408, rate: 38/s,</text><text x="354" y="213" class="tm">  fields: { cpu: int 0–7, addr: hex,</text><text x="354" y="230" class="tm">    lat_us: int p50 41 p95 212, ip: hex } }</text><text x="354" y="247" class="tm">sched.switch: { n: 98113, rate: 310/s }</text><rect x="344" y="266" width="348" height="82" rx="6" class="fl"/><text x="354" y="286" class="tm">run_js</text><text x="354" y="303" class="tma">ws.save.query('slow-faults', tap.events('mm.fault')</text><text x="354" y="320" class="tma">  .where(e =&gt; e.data.lat_us.gt(250)).latest(50)</text><text x="354" y="337" class="tma">  .doc({ summary: 'faults over 250 µs' }))</text><rect x="344" y="354" width="348" height="58" rx="10" class="fl"/><text x="356" y="374" class="t">Faults carry cpu, addr, lat_us and ip. Saved</text><text x="356" y="392" class="t">slow-faults (it autocompletes now).</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">// how Tap&#39;s page wires the agent (app code, shown once)
+const session = await (await claude.use(&#39;agent&#39;)).open(&#39;tap:builder:&#39; + board.name, {
+  system: TAP_PROMPT + &#39;\n\n&#39; + ws.describe({ grammar: true, types: true, boards: true }),
+  tools: [{ name: &#39;run_js&#39;, description: &#39;Run JavaScript with ws, tap, ui, param, handler, fragment, x in scope. Returns YAML.&#39;,
+            inputSchema: { type: &#39;object&#39;, properties: { code: { type: &#39;string&#39; } }, required: [&#39;code&#39;] },
+            execute: ({ code }) =&gt; ws.run(code, { mode: settings.mode }) }],     // Auto | Ask | Read-only
+})
+await session.send(text, { context: ws.describe({ board: board.name, params: true }) })   // live state per message</code></pre></div>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">// what the agent sends in run_js, for &quot;what do the faults carry? save a query for the slow ones&quot;
+ws.types()
+// mm.fault:     { n: 12408, rate: 38/s, source: og, fields: { cpu: int 0–7, addr: hex, lat_us: int µs p50 41 p95 212, ip: hex },
+//                 summary: guest page fault, from the QEMU hook }
+// sched.switch: { n: 98113, rate: 310/s, fields: { prev: int, next: int, cpu: int } }
+// irq.enter:    { n: 6021, … }   irq.exit: { n: 6019, … }   boot.phase: { n: 14, … }
+
+ws.peek(&#39;mm.fault&#39;, 2)
+// - { seq: 1042, ts: 14:02:11.204, run: boot-17, data: { cpu: 3, addr: 0x7f3a, lat_us: 41, ip: 0xffffffff8102 } }
+// - { seq: 1040, … }
+
+await tap.events(&#39;mm.fault&#39;).where(e =&gt; e.data.lat_us.gt(250))
+  .groupBy(e =&gt; ({ cpu: e.data.cpu })).agg({ n: x.count() }).rows()
+// - { cpu: 3, n: 211 }  - { cpu: 0, n: 40 }  - { cpu: 2, n: 38 }  - { cpu: 1, n: 12 }
+
+ws.save.query(&#39;slow-faults&#39;,
+  tap.events(&#39;mm.fault&#39;).where(e =&gt; e.data.lat_us.gt(250)).latest(50)
+    .doc({ summary: &#39;Faults over 250 µs, newest first.&#39;, see: [&#39;kernel-boot/slow&#39;] }))
+// saved queries/slow-faults (Ask mode: approved by you)
+
+ws.pin(tap.query(&#39;slow-faults&#39;), &#39;boot-17, cpu 3 hot spot&#39;)      // a frozen copy of the rows, with the IR
+ws.save.note(&#39;cpu 3&#39;, &#39;cpu 3 has 5× the slow faults of the others in boot-17; same page range 0x7f3a…&#39;)</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li>Reading: <code>ws.types()</code>, <code>ws.peek(type, n)</code>, <code>ws.sql(text, args)</code> (read-only, like <code>slop sql query</code>), <code>await q.rows()</code>, <code>ws.boards()</code>, <code>ws.describe(name)</code>, <code>ws.handlers()</code>, <code>ws.notes()</code>.</li>
+<li>Keeping: <code>ws.save.query(name, q)</code> makes <code>tap.query(name)</code> exist for every board and puts it in autocomplete with its doc; <code>ws.pin(q, title)</code> stores the rows now (they do not change); <code>ws.save.note(title, md)</code> is free text the agent and the person both see.</li>
+<li>The tool's result is cut at 16,000 characters (the agent capability's limit). <code>ws</code> prints at most 60 rows and says how many it left out, so the model asks for an aggregate instead of paging through raw events.</li>
+<li>Read-only mode (Relay's third setting) refuses <code>ws.save.*</code>, <code>ws.install</code>, and every mutation in the next example, with the reason, so the model can say what it would have done.</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-17"><div class="wrap">
+<header><span class="num">17</span><h2>The agent changes the board by mutation</h2><div class="meta"><b>The agent</b> · <code>ws.board().set/add/remove/move</code>, ops and undo, <code>ws.plan</code>, overrides, <code>ws.bake</code></div></header>
+<p>So far boards were written as source and built into an IR. That suits authoring, and it is awkward for a conversation: "make that window 15 minutes" should not mean rewriting a file. The agent therefore also has a <strong>direct</strong> mode. <code>ws.board(name)</code> is a live handle, and its methods apply operations to the built board by node id: <code>set</code> a prop or attribute, <code>add</code> a node next to another, <code>remove</code>, <code>move</code>. Each call returns the operation, with its undo. The person's own edits (dragging a panel, changing a chart's y in its menu) go through the same operations.</p>
+<p>Operations are stored as <strong>overrides</strong> next to the source, in the board's document <code>{source, overrides, version}</code>. Building applies them after the source, by id. The two modes meet there: source for what was designed, overrides for what was adjusted. When overrides pile up, <code>ws.bake()</code> has the agent rewrite the source to include them. Tap accepts the new source only if building it gives the same IR as the old source plus the overrides.</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 440" class="wf" xml:space="preserve" role="img" aria-label="A dashboard with a proposed new panel drawn dashed, and a plan card listing three operations with Apply and Discard">
+<defs><marker id="arr-17" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-17" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="440" class="bg"/>
+<rect x="19" y="20" width="440" height="408" rx="10" class="sh"/><rect x="16" y="16" width="440" height="408" rx="10" class="bx"/><path d="M17,46 h438" class="ax"/><circle cx="32" cy="31" r="4" class="fl"/><circle cx="46" cy="31" r="4" class="fl"/><text x="62" y="36" class="tb">Kernel boot</text><text x="444" y="36" class="ts" text-anchor="end">plan pending</text><rect x="28" y="54" width="132" height="78" rx="6" class="pn"/><text x="40" y="76" class="ts">Faults</text><text x="40" y="110" class="tx">12,408</text><rect x="166" y="54" width="132" height="78" rx="6" class="pn"/><text x="178" y="76" class="ts">p95</text><text x="178" y="110" class="tx">212 µs</text><rect x="304" y="54" width="140" height="78" rx="6" class="pn"/><text x="316" y="76" class="ts">Phase</text><text x="316" y="110" class="tx">initcalls</text><rect x="28" y="142" width="416" height="110" rx="6" class="pn"/><text x="38" y="160" class="tb">Fault latency · 15m</text><text x="436" y="160" class="ts" text-anchor="end">#lat</text><line x1="40" y1="240" x2="432" y2="240" class="ax"/><line x1="40" y1="170" x2="40" y2="240" class="ax"/><line x1="40" y1="222.5" x2="432" y2="222.5" class="ax dot"/><line x1="40" y1="205" x2="432" y2="205" class="ax dot"/><line x1="40" y1="187.5" x2="432" y2="187.5" class="ax dot"/><polyline points="40.0,218.0 48.0,218.4 56.0,199.1 64.0,212.4 72.0,196.7 80.0,184.8 88.0,197.1 96.0,211.8 104.0,217.5 112.0,210.3 120.0,206.1 128.0,197.3 136.0,199.8 144.0,206.0 152.0,203.0 160.0,192.8 168.0,211.4 176.0,217.9 184.0,208.4 192.0,199.7 200.0,191.3 208.0,205.9 216.0,207.9 224.0,206.3 232.0,198.0 240.0,190.6 248.0,184.8 256.0,180.6 264.0,183.3 272.0,197.9 280.0,207.3 288.0,190.1 296.0,198.7 304.0,200.0 312.0,194.2 320.0,181.5 328.0,184.5 336.0,182.0 344.0,177.4 352.0,195.3 360.0,204.4 368.0,188.5 376.0,192.7 384.0,185.6 392.0,180.0 400.0,184.3 408.0,184.9 416.0,176.4 424.0,188.8 432.0,178.8" class="la"/><text x="196" y="158" class="ta">window 5m → 15m</text><rect x="28" y="262" width="416" height="150" rx="6" class="ghost"/><text x="40" y="284" class="ta">+ Faults per CPU</text><line x1="48" y1="388" x2="428" y2="388" class="ax"/><rect x="52" y="320.5767226404169" width="39.5" height="67.42327735958308" rx="2" class="br"/><text x="71.75" y="403" class="ts" text-anchor="middle">0</text><rect x="99.5" y="318.05211349160396" width="39.5" height="69.94788650839605" rx="2" class="br"/><text x="119.25" y="403" class="ts" text-anchor="middle">1</text><rect x="147" y="321.6189924724957" width="39.5" height="66.38100752750434" rx="2" class="br"/><text x="166.75" y="403" class="ts" text-anchor="middle">2</text><rect x="194.5" y="304.3636363636364" width="39.5" height="83.63636363636363" rx="2" class="ba"/><text x="214.25" y="403" class="ts" text-anchor="middle">3</text><rect x="242" y="319.673422119282" width="39.5" height="68.326577880718" rx="2" class="br"/><text x="261.75" y="403" class="ts" text-anchor="middle">4</text><rect x="289.5" y="316.1528662420382" width="39.5" height="71.84713375796177" rx="2" class="br"/><text x="309.25" y="403" class="ts" text-anchor="middle">5</text><rect x="337" y="323.6803705848292" width="39.5" height="64.31962941517081" rx="2" class="br"/><text x="356.75" y="403" class="ts" text-anchor="middle">6</text><rect x="384.5" y="318.2837290098437" width="39.5" height="69.71627099015633" rx="2" class="br"/><text x="404.25" y="403" class="ts" text-anchor="middle">7</text><rect x="475" y="20" width="232" height="408" rx="10" class="sh"/><rect x="472" y="16" width="232" height="408" rx="10" class="bx"/><path d="M473,46 h230" class="ax"/><circle cx="488" cy="31" r="4" class="fl"/><circle cx="502" cy="31" r="4" class="fl"/><text x="518" y="36" class="tb">Plan · 3 operations</text><rect x="484" y="56" width="208" height="116" rx="6" class="fl"/><text x="494" y="76" class="tm">set lat.since</text><text x="494" y="93" class="tm">  5m → 15m</text><text x="494" y="110" class="tm">add percpu</text><text x="494" y="127" class="tm">  after lat</text><text x="494" y="144" class="tm">install handler</text><text x="494" y="161" class="tm">  faults-by-cpu v1</text><rect x="484" y="196" width="100" height="26" rx="13" class="bt"/><text x="534" y="213" class="btt" text-anchor="middle">Apply</text><rect x="592" y="196" width="100" height="26" rx="13" class="pn"/><text x="642" y="213" class="t" text-anchor="middle">Discard</text><text x="484" y="252" class="ts">Applied changes are overrides:</text><text x="484" y="268" class="ts">{op, at, from, to} by node id,</text><text x="484" y="284" class="ts">kept beside the source until</text><text x="484" y="300" class="ts">ws.bake() folds them in.</text><rect x="484" y="324" width="208" height="26" rx="13" class="pn"/><text x="588" y="341" class="t" text-anchor="middle">Undo last change</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">// Auto mode: each call applies at once; everyone looking at the board sees it
+const b = ws.board(&#39;kernel-boot&#39;)
+b.set(&#39;lat.query.since&#39;, &#39;15m&#39;)
+// { op: &#39;set&#39;, at: &#39;lat/query/since&#39;, from: &#39;5m&#39;, to: &#39;15m&#39;, by: &#39;agent&#39;, undo: λ }
+b.set(&#39;p95.attrs.warn&#39;, 300)                       // a fragment attribute (example 13)
+b.param(&#39;run&#39;).value(&#39;boot-16&#39;)                    // the person&#39;s view only, not the board
+
+// Ask mode: the same calls inside ws.plan(...) are collected; the card shows them with Apply / Discard
+await ws.plan(&#39;Per-CPU faults and a longer window&#39;, () =&gt; {
+  const b = ws.board(&#39;kernel-boot&#39;)
+  b.set(&#39;lat.query.since&#39;, &#39;15m&#39;)
+  ws.install(handler(&#39;faults-by-cpu&#39;).on(&#39;mm.fault&#39;).key(e =&gt; e.data.cpu)
+    .reduce((s, e) =&gt; ({ n: s.n + 1 }), { n: 0 }))
+  b.add(ui.chart.bar(tap.derived(&#39;faults-by-cpu&#39;)).x(&#39;key&#39;).y(&#39;n&#39;)
+          .title(&#39;Faults per CPU&#39;).id(&#39;percpu&#39;).span(3),
+        { after: &#39;lat&#39; })
+})
+// → { status: &#39;applied&#39;, ops: 3 }        (or &#39;discarded&#39;; the tool call waits for the person)
+
+ws.undo()                                  // the last op on this board, by anyone; returns it
+
+// later: fold the overrides into the source
+const { source, overrides } = ws.bake(&#39;kernel-boot&#39;)        // the agent reads both…
+ws.board(&#39;kernel-boot&#39;).source(newSource)                    // …and writes the new source
+// accepted: build(newSource) equals build(source) + 4 overrides; overrides cleared
+// (refused otherwise, with ir.diff of the difference)</code></pre></div>
+<h3>Diagnostics</h3>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">b.set(&#39;lat.since&#39;, &#39;15m&#39;)
+// Error: lat is a chart.line; &quot;since&quot; belongs to its query. Use &#39;lat.query.since&#39;.
+//   Settable here: title, x, y, yLabel, span, attrs.*, query.since, query.limit, …
+
+b.add(ui.table(q), { after: &#39;latency&#39; })
+// Error: kernel-boot has no node &quot;latency&quot;. Did you mean &quot;lat&quot;? Ids: faults, p95, phase, lat, slow, tail.
+
+b.add(ui.table(q))
+// Error: an added node needs an id, so later ops can address it: ui.table(q).id(&#39;…&#39;).</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li>An override whose target disappeared from the source (someone removed <code>lat</code>) is kept, marked <code>stale</code>, and listed by <code>ws.describe('kernel-boot')</code>, so the agent can drop or re-aim it.</li>
+<li>Ops are small JSON (<code>{op, at, from, to, node?}</code>), so a plan card can show them, the log records them, and <code>ws.history('kernel-boot')</code> lists who changed what.</li>
+<li>The mutation API is for live, conversational edits. For larger changes the agent writes source like a person does (<code>ws.board(name).source(text)</code>), and the build gives the same diagnostics a person sees.</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-18"><div class="wrap">
+<header><span class="num">18</span><h2>Comparing two boots</h2><div class="meta"><b>Together</b> · handlers, fragments, params, templates, runtime lambdas, docs and the agent, on one question</div></header>
+<p>The OG has just changed an initcall and booted again. The question is the one Tap exists for: what changed between boot-16 and boot-17? This board answers it with pieces from every earlier example. Two run parameters and an "align at start" toggle make the runs comparable. A <code>compare</code> fragment turns any stat over both runs into "B's value, and its difference from A". A spans handler turns <code>boot.phase</code> begin/end events into phases. The board's doc states the finding in one line, so the hover card and the agent both lead with it.</p>
+<p>The person did not write this board by hand. They asked "compare the last two boots", and the agent made one <code>ws.plan</code>, shown at the end, that installs the phases handler and registers <code>lib('common').compareBoard(...)</code>. Both appear on one card for approval.</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 520" class="wf" xml:space="preserve" role="img" aria-label="A dashboard comparing two boots: run selects, stats with deltas, an overlaid latency chart, span timelines for both runs and an alerts table">
+<defs><marker id="arr-18" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-18" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="520" class="bg"/>
+<rect x="19" y="18" width="688" height="492" rx="10" class="sh"/><rect x="16" y="14" width="688" height="492" rx="10" class="bx"/><path d="M17,44 h686" class="ax"/><circle cx="32" cy="29" r="4" class="fl"/><circle cx="46" cy="29" r="4" class="fl"/><text x="62" y="34" class="tb">Boot compare</text><text x="692" y="34" class="ts" text-anchor="end">k1 · live</text><text x="32" y="52" class="ts">run A</text><rect x="32" y="57" width="130" height="24" rx="5" class="pn"/><text x="40" y="74" class="t">boot-16</text><text x="148" y="74" class="ts">▾</text><text x="178" y="52" class="ts">run B</text><rect x="178" y="57" width="130" height="24" rx="5" class="pn"/><text x="186" y="74" class="t">boot-17</text><text x="294" y="74" class="ts">▾</text><text x="330" y="52" class="ts">window</text><line x1="330" y1="66" x2="450" y2="66" class="lm"/><path d="M330,66 H414" class="la"/><circle cx="414" cy="66" r="7" class="bx"/><text x="458" y="70" class="t">whole boot</text><rect x="560" y="64" width="34" height="18" rx="9" class="ba"/><circle cx="585" cy="73" r="6" class="bx"/><text x="602" y="78" class="t">align at start</text><rect x="32" y="96" width="156" height="84" rx="6" class="pn"/><text x="44" y="118" class="ts">Boot time</text><text x="44" y="152" class="txa">4.82 s</text><text x="44" y="168" class="ta">B +0.61 s vs A</text><rect x="198" y="96" width="156" height="84" rx="6" class="pn"/><text x="210" y="118" class="ts">Faults</text><text x="210" y="152" class="tx">12,408</text><text x="210" y="168" class="ts">B +9% vs A</text><rect x="364" y="96" width="156" height="84" rx="6" class="pn"/><text x="376" y="118" class="ts">p95 latency</text><text x="376" y="152" class="txa">212 µs</text><text x="376" y="168" class="ta">B +38 µs</text><rect x="530" y="96" width="158" height="84" rx="6" class="pn"/><text x="542" y="118" class="ts">Alerts</text><text x="542" y="152" class="tx">3</text><text x="542" y="168" class="ts">A had 0</text><rect x="32" y="192" width="656" height="138" rx="6" class="pn"/><text x="42" y="210" class="tb">Fault latency p95 · A vs B</text><text x="680" y="210" class="ts" text-anchor="end">#cmp</text><line x1="52" y1="312" x2="668" y2="312" class="ax"/><line x1="52" y1="222" x2="52" y2="312" class="ax"/><line x1="52" y1="289.5" x2="668" y2="289.5" class="ax dot"/><line x1="52" y1="267" x2="668" y2="267" class="ax dot"/><line x1="52" y1="244.5" x2="668" y2="244.5" class="ax dot"/><polyline points="52.0,282.3 62.4,285.2 72.9,286.5 83.3,274.7 93.8,278.0 104.2,269.7 114.6,273.7 125.1,274.3 135.5,274.4 146.0,273.7 156.4,281.4 166.8,282.8 177.3,273.6 187.7,277.3 198.2,275.8 208.6,278.9 219.1,277.6 229.5,283.2 239.9,285.3 250.4,276.8 260.8,277.3 271.3,274.5 281.7,269.0 292.1,272.2 302.6,267.0 313.0,275.8 323.5,269.1 333.9,276.4 344.3,277.4 354.8,272.2 365.2,276.6 375.7,282.1 386.1,284.2 396.5,279.5 407.0,267.5 417.4,267.9 427.9,279.3 438.3,284.0 448.7,268.6 459.2,262.5 469.6,259.0 480.1,259.9 490.5,261.8 500.9,277.5 511.4,280.1 521.8,273.9 532.3,281.8 542.7,284.5 553.2,283.5 563.6,277.0 574.0,281.5 584.5,269.7 594.9,263.3 605.4,274.7 615.8,265.9 626.2,273.1 636.7,264.9 647.1,275.7 657.6,278.2 668.0,275.0" class="ln"/><text x="664" y="267.01481898784556" class="ts" text-anchor="end">boot-16</text><polyline points="52.0,282.3 62.4,282.7 72.9,260.1 83.3,275.6 93.8,257.2 104.2,243.2 114.6,257.6 125.1,274.7 135.5,281.3 146.0,272.8 156.4,267.8 166.8,257.5 177.3,260.4 187.7,267.6 198.2,264.1 208.6,252.0 219.1,273.8 229.5,281.3 239.9,270.1 250.4,260.0 260.8,250.0 271.3,267.1 281.7,269.4 292.1,267.5 302.6,257.7 313.0,249.0 323.5,242.2 333.9,237.2 344.3,240.3 354.8,257.3 365.2,268.3 375.7,248.0 386.1,258.1 396.5,259.6 407.0,252.8 417.4,237.8 427.9,241.2 438.3,238.3 448.7,232.8 459.2,253.8 469.6,264.4 480.1,245.7 490.5,250.5 500.9,242.1 511.4,235.6 521.8,240.5 532.3,241.2 542.7,231.2 553.2,245.7 563.6,233.9 574.0,230.2 584.5,250.6 594.9,264.4 605.4,257.6 615.8,263.5 626.2,256.0 636.7,257.3 647.1,268.7 657.6,269.3 668.0,256.0" class="la"/><text x="664" y="248.03622724419375" class="ta" text-anchor="end">boot-17</text><text x="52" y="327" class="ts" text-anchor="start">0 s</text><text x="175.2" y="327" class="ts" text-anchor="middle">1</text><text x="298.4" y="327" class="ts" text-anchor="middle">2</text><text x="421.6" y="327" class="ts" text-anchor="middle">3</text><text x="544.8" y="327" class="ts" text-anchor="middle">4</text><text x="668" y="327" class="ts" text-anchor="end">4.8 s</text><rect x="32" y="342" width="400" height="152" rx="6" class="pn"/><text x="42" y="360" class="tb">Boot phases</text><text x="424" y="360" class="ts" text-anchor="end">#phases</text><text x="44" y="383" class="ts">A</text><line x1="88" y1="400" x2="420" y2="400" class="ax"/><text x="44" y="417" class="ts">B</text><line x1="88" y1="434" x2="420" y2="434" class="ax"/><rect x="88" y="372" width="66.4" height="22" rx="3" class="br"/><rect x="154.4" y="372" width="116.20000000000002" height="22" rx="3" class="br"/><rect x="270.6" y="372" width="83" height="22" rx="3" class="br"/><rect x="88" y="406" width="73.04" height="22" rx="3" class="br"/><rect x="161.04000000000002" y="406" width="166" height="22" rx="3" class="ba"/><text x="331.04" y="417" class="ta">initcalls +0.6 s</text><rect x="327.03999999999996" y="406" width="76.36" height="22" rx="3" class="br"/><text x="88" y="450" class="ts" text-anchor="start">0 s</text><text x="254" y="450" class="ts" text-anchor="middle">2.5 s</text><text x="420" y="450" class="ts" text-anchor="end">5 s</text><rect x="444" y="342" width="244" height="152" rx="6" class="pn"/><text x="454" y="360" class="tb">Alerts in B</text><text x="680" y="360" class="ts" text-anchor="end">#alerts</text><rect x="452" y="368" width="228" height="22" rx="4" class="hd"/><text x="460" y="383" class="ts">time</text><text x="566" y="383" class="ts">what</text><line x1="452" y1="412" x2="680" y2="412" class="ax"/><text x="460" y="405" class="t">+1.4 s</text><text x="566" y="405" class="t">p95 412 µs</text><line x1="452" y1="434" x2="680" y2="434" class="ax"/><text x="460" y="427" class="t">+3.0 s</text><text x="566" y="427" class="t">p95 305 µs</text><rect x="452" y="434" width="228" height="22" rx="0" class="hl"/><line x1="452" y1="456" x2="680" y2="456" class="ax"/><text x="460" y="449" class="t">+3.6 s</text><text x="566" y="449" class="ta">irq 11 1.9 ms</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">// fragments/compare.js: a stat over rows {run, v}; shows B, and B&#39;s difference from A
+fragment(&#39;compare&#39;).for(&#39;stat&#39;)
+  .attr(&#39;better&#39;, &#39;lower&#39;)
+  .decorate(b =&gt; b
+    .value((rows, c) =&gt; rows.find(r =&gt; r.run === c.params.b)?.v)                             // ▶
+    .sub((v, c) =&gt; {
+      const a = c.rows.find(r =&gt; r.run === c.params.a)?.v
+      if (a == null) return `${c.params.a} has none`
+      const d = v - a, pct = a ? Math.round(100 * d / a) : 0
+      return `B ${d &gt;= 0 ? &#39;+&#39; : &#39;−&#39;}${c.fmt(Math.abs(d))} (${pct}%) vs A`
+    })
+    .tone((v, c) =&gt; { const a = c.rows.find(r =&gt; r.run === c.params.a)?.v
+                      return a == null ? &#39;ok&#39; : (c.attr(&#39;better&#39;) === &#39;lower&#39; ? v &gt; a * 1.05 : v &lt; a * 0.95) ? &#39;bad&#39; : &#39;ok&#39; }))
+
+// lib/common.js
+exports.compareBoard = (name) =&gt; {
+  const a = param.select(&#39;a&#39;, tap.runs().latest(20), { default: &#39;previous&#39;, label: &#39;run A&#39; })
+  const b = param.select(&#39;b&#39;, tap.runs().latest(20), { default: &#39;latest&#39;, label: &#39;run B&#39; })
+  const align = param.toggle(&#39;align&#39;, true, { label: &#39;align at start&#39; })
+  const both = (q) =&gt; q.where((e, p) =&gt; e.run.in([p.a, p.b]))
+  const byRun = (q, agg) =&gt; both(q).groupBy(e =&gt; ({ run: e.run })).agg(agg)
+  const t = (e, p) =&gt; x.when(p.align, e.ts.sub(x.runStart(e.run)), e.ts)                    // ⚙ SQL
+  const grew = (s, rows) =&gt; {                    // ▶ seconds this phase took longer than in the other run
+    const o = rows.find(r =&gt; r.name === s.name &amp;&amp; r.run !== s.run)
+    return o ? (s.t1 - s.t0 - (o.t1 - o.t0)) / 1e9 : 0
+  }
+
+  const phases = both(tap.derived(&#39;boot-phases&#39;))
+
+  return dash(name).title(&#39;Boot compare&#39;).params(a, b, align)
+    .view(ui.stack(
+      ui.grid(
+        ui.stat(byRun(phases, { v: d =&gt; d.t1.max().sub(d.t0.min()).div(1e9) })).use(&#39;compare&#39;).label(&#39;Boot time&#39;).unit(&#39;s&#39;).id(&#39;boot&#39;),
+        ui.stat(byRun(tap.events(&#39;mm.fault&#39;), { v: x.count() })).use(&#39;compare&#39;).label(&#39;Faults&#39;).id(&#39;faults&#39;),
+        ui.stat(byRun(tap.events(&#39;mm.fault&#39;), { v: e =&gt; e.data.lat_us.p(95) })).use(&#39;compare&#39;).label(&#39;p95 latency&#39;).unit(&#39;µs&#39;).id(&#39;p95&#39;),
+        ui.stat(byRun(tap.events(&#39;alert.*&#39;), { v: x.count() })).use(&#39;compare&#39;).label(&#39;Alerts&#39;).id(&#39;alerts-n&#39;),
+      ).cols(4),
+      ui.chart.line(both(tap.events(&#39;mm.fault&#39;)).bucket(&#39;100ms&#39;, { by: t })
+          .groupBy(e =&gt; ({ run: e.run })).agg({ p95: e =&gt; e.data.lat_us.p(95) }))
+        .x(&#39;t&#39;).y(&#39;p95&#39;).split(&#39;run&#39;).unit(&#39;µs&#39;).title(&#39;Fault latency p95 · A vs B&#39;).id(&#39;cmp&#39;),
+      ui.grid(
+        ui.timeline(phases).lane(&#39;run&#39;).start(&#39;t0&#39;).end(&#39;t1&#39;).clock(&#39;ns&#39;)
+          .label((s, c) =&gt; s.run === c.params.b &amp;&amp; grew(s, c.rows) &gt; 0.1 ? `${s.name} +${grew(s, c.rows).toFixed(1)} s` : s.name)
+          .tone((s, c) =&gt; s.run === c.params.b &amp;&amp; grew(s, c.rows) &gt; 0.1 ? &#39;hot&#39; : &#39;ok&#39;)
+          .title(&#39;Boot phases&#39;).id(&#39;phases&#39;).span(2),
+        ui.table(tap.events(&#39;alert.*&#39;).run(b).select(e =&gt; ({ time: e.ts.sub(x.runStart(e.run)), what: e.data.slow })))
+          .format(&#39;time&#39;, v =&gt; &#39;+&#39; + (v / 1000).toFixed(1) + &#39; s&#39;).title(&#39;Alerts in B&#39;).id(&#39;alerts&#39;),
+      ).cols(3),
+    ))
+    .doc(c =&gt; {                                                                                // ▶ the finding first
+      const rows = c.board.rows(&#39;phases&#39;)
+      const worst = rows.filter(s =&gt; s.run === c.params.b)
+        .map(s =&gt; ({ s, d: grew(s, rows) })).sort((p, q) =&gt; q.d - p.d)[0]
+      return { summary: `${c.params.b} vs ${c.params.a}: boot ${c.board.text(&#39;boot&#39;)}` +
+                        (worst &amp;&amp; worst.d &gt; 0.1 ? `, ${worst.d.toFixed(1)} s of it in ${worst.s.name}` : &#39;&#39;),
+               see: [&#39;kernel-boot&#39;, &#39;queries/slow-faults&#39;] }
+    })
+}
+
+// what the agent ran, for &quot;compare the last two boots&quot;
+await ws.plan(&#39;Compare boot-16 and boot-17&#39;, () =&gt; {
+  ws.install(handler.spans(&#39;boot-phases&#39;)
+    .start(&#39;boot.phase&#39;).end(&#39;boot.phase&#39;)                    // same type: a phase ends where the next begins
+    .by(e =&gt; e.run)
+    .fields((a, b) =&gt; ({ name: a.data.name, t0: a.data.t_ns, t1: b.data.t_ns })))
+  ws.register(lib(&#39;common&#39;).compareBoard(&#39;boot-compare&#39;))
+})
+// → the card: install handler boot-phases v1 (dry run: 28 phases in 2 runs) · register board boot-compare</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li>Every stat over two runs shares one shape, rows <code>{run, v}</code>, so one fragment handles them all. That is the value of putting the comparison in a fragment instead of in each panel.</li>
+<li><code>x.runStart(run)</code> is the first event's <code>ts</code> of that run (an indexed lookup); <code>bucket('100ms', { by: t })</code> buckets on the aligned time instead of <code>ts</code>.</li>
+<li><code>grew</code> is an ordinary function in the template, shared by the timeline's label, its tone and the board's doc: runtime lambdas in the page may close over anything in scope (only handler lambdas, which run in the actor, may not). <code>c.board.text('boot')</code> returns what another node shows, so the doc reads like the stat tiles.</li>
+<li>The board is a template (<code>compareBoard(name)</code>), so "the same for boot-18 vs boot-19" is a parameter change, and "a compare board per subsystem" is <code>ui.list</code> over <code>subsystem()</code> (example 14) inside it.</li>
+</ul>
+</div></section>
+<section class="band ex" id="ex-19"><div class="wrap">
+<header><span class="num">19</span><h2>Later: materializing into a typed table (SLOP3-051)</h2><div class="meta"><b>Later</b> · <code>.materialize()</code>, <code>tap.table()</code>, what the compiler does differently, rebuild by table swap</div></header>
+<p>Step 1 keeps everything as JSON: events in <code>events.data</code>, derived state in <code>derived.data</code>. That holds up at tens of events per second for a long time. When one type becomes the center of the work (millions of <code>mm.fault</code> rows, queried by cpu and latency all day), it deserves a table of its own with real columns and an index. SLOP3-051 lets Tap's actor create tables named <code>t_*</code> at runtime. On Tap's side, one new handler method and one new query source are the whole change.</p>
+<p><code>.materialize(name, columns)</code> makes a handler write one typed row per event (or per key, with <code>reduce</code>) into <code>t_&lt;name&gt;</code>. <code>tap.table(name)</code> is a query source like <code>tap.events</code>, but its symbolic row has plain columns, so <code>t.lat_us.gt(250)</code> compiles to <code>lat_us &gt; ?</code> and the index is used. A new version rebuilds into <code>t_&lt;name&gt;__v2</code> and swaps it in with a rename, the same swap as example 10 with tables in place of views.</p>
+<figure class="wfig"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" class="wf" xml:space="preserve" role="img" aria-label="Later: a handler materializes mm.fault events into a typed table t_faults with an index, and swaps in v2 after a rebuild">
+<defs><marker id="arr-19" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+<marker id="arra-19" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mka"/></marker></defs>
+<rect width="720" height="300" class="bg"/>
+<rect x="16" y="30" width="180" height="150" rx="6" class="pn"/><text x="26" y="48" class="tb">events (JSON)</text><text x="28" y="70" class="tmm">data: {"cpu":3,</text><text x="28" y="88" class="tmm">  "addr":"0x7f3a",</text><text x="28" y="106" class="tmm">  "lat_us":41}</text><text x="28" y="140" class="ts">one table, every type</text><path d="M200,105 L244,105" class="ar" marker-end="url(#arr-19)"/><rect x="248" y="60" width="160" height="90" rx="10" class="bx"/><text x="262" y="84" class="ts">handler</text><text x="262" y="104" class="tb">faults-table</text><text x="262" y="124" class="tma">.materialize(…)</text><path d="M412,105 L456,105" class="ar" marker-end="url(#arr-19)"/><rect x="460" y="30" width="244" height="150" rx="6" class="pn"/><text x="470" y="48" class="tb">t_faults (typed)</text><rect x="468" y="56" width="228" height="22" rx="4" class="hd"/><text x="476" y="71" class="ts">seq</text><text x="529" y="71" class="ts">cpu</text><text x="582" y="71" class="ts">addr</text><text x="635" y="71" class="ts">lat_us</text><line x1="468" y1="100" x2="696" y2="100" class="ax"/><text x="476" y="93" class="tm">1042</text><text x="529" y="93" class="tm">3</text><text x="582" y="93" class="tm">0x7f3a</text><text x="635" y="93" class="tm">41</text><line x1="468" y1="122" x2="696" y2="122" class="ax"/><text x="476" y="115" class="tm">1040</text><text x="529" y="115" class="tm">0</text><text x="582" y="115" class="tm">0x5521</text><text x="635" y="115" class="tm">188</text><line x1="468" y1="144" x2="696" y2="144" class="ax"/><text x="476" y="137" class="tm">1036</text><text x="529" y="137" class="tm">1</text><text x="582" y="137" class="tm">0x6c00</text><text x="635" y="137" class="tm">131</text><text x="468" y="160" class="tmm">INDEX t_faults_cpu (cpu, lat_us)</text><rect x="16" y="220" width="210" height="30" rx="15" class="bx"/><text x="28" y="239" class="ts">rebuild</text><text x="80.19999999999999" y="239" class="t">build t_faults__v2</text><path d="M226,235 L262,235" class="ar" marker-end="url(#arr-19)"/><rect x="266" y="220" width="200" height="30" rx="15" class="bx"/><text x="278" y="239" class="ts">then</text><text x="310.4" y="239" class="t">replay in chunks</text><path d="M466,235 L502,235" class="ar" marker-end="url(#arr-19)"/><rect x="506" y="220" width="198" height="30" rx="15" class="bx hot"/><text x="518" y="239" class="ta">swap</text><text x="553.6" y="239" class="t">drop + rename</text><text x="16" y="284" class="ta">needs SLOP3-051 (slop.tables {prefix: "t_"}); step 1 keeps derived rows as JSON instead</text>
+</svg>
+</figure>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-js">handler(&#39;faults-table&#39;)
+  .on(&#39;mm.fault&#39;)
+  .materialize(&#39;faults&#39;, {                        // → CREATE TABLE t_faults (seq INTEGER PRIMARY KEY, ts, run, cpu, addr, lat_us, ip)
+    cpu: &#39;INTEGER&#39;, addr: &#39;TEXT&#39;, lat_us: &#39;INTEGER&#39;, ip: &#39;TEXT&#39;,
+  }, { index: [[&#39;cpu&#39;, &#39;lat_us&#39;], [&#39;run&#39;, &#39;seq&#39;]] })
+  .row(e =&gt; ({ cpu: e.data.cpu, addr: e.data.addr, lat_us: e.data.lat_us, ip: e.data.ip }))   // ▶ per event
+  .version(1)
+  .install()
+// installed faults-table v1: created t_faults and 2 indexes; backfilling 1,290,000 events beside the live stream
+
+const slow = tap.table(&#39;faults&#39;)
+  .where((t, p) =&gt; t.lat_us.gt(p.threshold))     // ⚙ a real column now
+  .select(t =&gt; ({ cpu: t.cpu, addr: t.addr, lat: t.lat_us }))
+  .order(t =&gt; t.lat_us, &#39;desc&#39;).limit(20)
+
+slow.toSQL().sql
+// SELECT cpu, addr, lat_us AS lat FROM t_faults WHERE lat_us &gt; ? ORDER BY lat_us DESC LIMIT 20
+// (example 6&#39;s version: json_extract(data,&#39;$.lat_us&#39;) on events, filtered by type)
+
+// boards switch by changing the source of a query; panels, params, docs and fragments stay
+ws.board(&#39;kernel-boot&#39;).set(&#39;slow.query&#39;, slow)</code></pre></div>
+<h3>Notes</h3>
+<ul>
+<li>Creating the table is an actor action with <code>requires: 'admin'</code>, so only the person (or the agent acting for them in a plan they approve) can shape storage.</li>
+<li>Column types are checked against the type's inferred fields before the table is made: <code>lat_us is int in 1,000 of 1,000 mm.fault events; INTEGER fits</code> or <code>addr is a hex string; TEXT, not INTEGER</code>.</li>
+<li>The JSON path keeps working: <code>tap.events('mm.fault')</code> still reads the log, which stays the source of truth. Dropping <code>t_faults</code> loses nothing that a rebuild cannot make again.</li>
+<li>Until SLOP3-051 lands, <code>.materialize</code> fails with <code>this server does not let apps create tables (slop.tables); derived rows stay JSON (tap.derived).</code></li>
+</ul>
+</div></section>
+<section class="band guide" id="summary"><div class="wrap"><h2>What the examples add up to</h2><h3>Where things run</h3><div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Piece</th>
+<th>Runs in</th>
+<th>Built on</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>slop tap … push/batch/tail/describe</code></td>
+<td>the OG's machine</td>
+<td>app verbs (<code>verbs/index.js</code>) calling actor actions</td>
+</tr>
+<tr class="even">
+<td>NDJSON ingest</td>
+<td>the actor</td>
+<td>an <code>http</code> route, <code>POST /api/events</code></td>
+</tr>
+<tr class="odd">
+<td><code>events</code>, <code>derived</code></td>
+<td>the store's SQLite</td>
+<td>migrations <code>sql/001_events.sql</code>, <code>sql/002_derived.sql</code></td>
+</tr>
+<tr class="even">
+<td>handlers</td>
+<td>the actor, a reactor on <code>table:events</code></td>
+<td>stored source compiled with <code>new Function</code></td>
+</tr>
+<tr class="odd">
+<td>live updates</td>
+<td>every open page</td>
+<td><code>room.emit('tick', {seq, types, views})</code> after commits</td>
+</tr>
+<tr class="even">
+<td>boards, queries, docs</td>
+<td>the page</td>
+<td>builders → IR → SQL sent to a read-only <code>query</code> action</td>
+</tr>
+<tr class="odd">
+<td>builder agent</td>
+<td>the page and the server's agent session</td>
+<td><code>agent</code> capability, <code>run_js</code> tool with <code>ws</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3>Decisions the examples encode</h3><ul>
+<li>The room is a signal, not a bus: the log (<code>events</code>) is the bus, because room events are not stored, not replayed and at most 4 KB.</li>
+<li>Handlers run in a reactor turn after ingest, never in the ingest turn: a failing handler cannot lose an event, and it resumes from its cursor.</li>
+<li>Query lambdas are symbolic and compile to bound SQL; handler lambdas are real JavaScript in the actor and cannot close over page variables (<code>.const</code> passes values); panel lambdas are real JavaScript in the page and may close over anything.</li>
+<li>Boards are source (authored, built into an IR) plus overrides (ops by node id from the agent and the person); <code>ws.bake</code> folds overrides into source, accepted only when the IRs match.</li>
+<li>Rebuilds happen beside the live version and swap in when caught up (views now, tables with SLOP3-051).</li>
+</ul>
+<h3>Open questions</h3><ul>
+<li>Whether <code>new Function</code> in the actor is acceptable beyond a local server (the user accepted unsandboxed JS for this use).</li>
+<li>Percentiles: a post step in the actor (as in example 4) or a SQL extension function.</li>
+<li>How much of <code>ws</code> to expose as separate agent tools instead of one <code>run_js</code> (Relay uses 16 tools).</li>
+<li>Whether the OG should get a pairing flow in Tap's page or reuse the person's login locally.</li>
+</ul>
+</div></section>
+<footer class="band"><div class="wrap"><p>Ticket SLOP3-052 in slop-computer: <code>examples/*.md</code> and their SVG wireframes are the source; <code>scripts/02-build-artifact.mjs</code> builds this page. Runtime tables are SLOP3-051.</p></div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>
+{
+  if (window.hljs) {
+    document.querySelectorAll('pre code').forEach((el) => { try { hljs.highlightElement(el); } catch (e) {} });
+    document.querySelectorAll('.hljs-comment').forEach((c) => {
+      const t = c.textContent;
+      if (/^\/\/\s*⚙/.test(t)) c.classList.add('c-build'); else if (/^\/\/\s*▶/.test(t)) c.classList.add('c-run');
+    });
+  }
+  document.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('.copy'); if (!b) return;
+    const code = b.parentElement.querySelector('code');
+    try { await navigator.clipboard.writeText(code.textContent); b.textContent = 'Copied'; }
+    catch (e) { b.textContent = 'Copy blocked'; }
+    setTimeout(() => { b.textContent = 'Copy'; }, 1600);
+  });
+}
+</script>
+</body>
+</html>

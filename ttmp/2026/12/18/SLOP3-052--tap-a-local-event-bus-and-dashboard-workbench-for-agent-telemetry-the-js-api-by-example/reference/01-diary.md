@@ -111,3 +111,102 @@ The examples should show explanation, pseudocode, svg wireframe, and publish it 
 - Event row (migration `sql/001_events.sql`): `seq INTEGER PRIMARY KEY, ts INTEGER, run TEXT, source TEXT, type TEXT, data TEXT (JSON)`; indexes on `(type, seq)` and `(run, seq)`.
 - Derived rows (migration `sql/002_derived.sql`): `view TEXT, key TEXT, data TEXT (JSON), seq INTEGER, PRIMARY KEY(view, key)`.
 - Room topic `tick`: `{seq, types: {"mm.fault": 12, ...}}` after each ingest commit.
+
+## Step 2: The examples and their wireframes
+
+I wrote the API as nineteen example files, from simple to complex. Each one holds an explanation, code with ⚙/▶ marks on every lambda, and a wireframe. There is no separate spec, as the user asked. The wireframes come from one generator script with a small SVG kit, so they share a look and can be regenerated. The design doc became the index: a reading guide, a table of the examples, where each piece runs, and the decisions and open questions.
+
+Writing the examples in order exposed several design points that I fixed as I went. The biggest: handlers moved out of the ingest turn into a reactor on `table:events`, so a failing handler can never lose an event. Several snippets also used variables or APIs that no earlier example had introduced; those were corrected.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1 (the request for this ticket, and "commit at appropriate intervals and keep a detailed diary").
+**Assistant interpretation:** Produce the examples (explanation, pseudocode, SVG wireframe) and keep them in the ticket.
+**Inferred user intent:** A reviewable API, concrete enough to implement from, with pictures of what each piece looks like.
+**Commit (code):** 8de84356 "SLOP3-052: wireframe generator, 19 wireframes, examples 1-8 (basics and boards)"; dbe73500 "examples 9-15"; 9f4bccd7 "examples 16-19"
+
+### What I did
+- `scripts/01-wireframes.mjs`: kit functions (`win`, `panel`, `stat`, `chart`, `bars`, `table`, `timeline`, `term`, `code`, `card`, `node`, `slider`, `select`, `toggle`, `callout`, `arrow`, `curve`), a seeded series generator, and 20 wireframes (`00-overview` plus one per example), written to `examples/NN-name.svg`.
+- `examples/01…19-*.md`, each with docmgr frontmatter, a `**Level:** · **Shows:**` line, an explanation, code, the wireframe, and notes or diagnostics.
+- The design doc: reading guide (⚙/▶, a table of what is in scope), the example table (generated from the files), where things run, decisions, open questions.
+- Checked renders with `rsvg-convert -w 900 examples/NN.svg -o …png` and looked at them.
+
+### Why
+- One generator rather than 20 hand-drawn SVGs: the look stays consistent, and fixes (colours, whitespace, ligatures) apply everywhere.
+- Docmgr frontmatter on each example makes them show up in `docmgr doc search` and keeps `docmgr doctor` clean.
+
+### What worked
+- The progression basics → boards → handlers → extending → agent → together → later reads as one story. Each example adds one idea and reuses the names of the earlier ones (`faults`, `lat`, `slow`, `run`, `win`, `threshold`).
+- `docmgr doctor --ticket SLOP3-052` passes.
+
+### What didn't work
+- First renders with rsvg were blank: the SVG style used nested CSS variables with fallbacks (`--p:var(--wf-paper,#fff)`), which rsvg does not resolve. Fix: literal colours in the files (`styleFor(C_FILE)`), and a variable-based `STYLE_PAGE` that the artifact build swaps in.
+- `docmgr doctor` reported `[ERROR] invalid_frontmatter … examples/01-push-and-tail.md frontmatter delimiters '---' not found`. Fix: docmgr frontmatter on every example.
+- Writing the design doc with a Python f-string failed: `SyntaxError: invalid character '…' (U+2026)`, because the literal `{…}` in the text was parsed as an f-string field. Fix: a plain template with a `ROWS` placeholder.
+- In the first DAG wireframe, node labels overlapped their kind (a fixed 6.6 px per character underestimated bold text) and the edges tangled. Fix: width per kind depends on weight; edges re-laid out, with "run → every query" drawn as one dashed bus.
+
+### What I learned
+- Inside SVG `<text>`, leading spaces of code collapse unless whitespace is preserved; `xml:space="preserve"` is enough for rsvg but not for SVG inlined in HTML (see Step 3).
+
+### What was tricky to build
+- Keeping the lambda semantics consistent across 19 files. The rule that came out of it: query lambdas are symbolic (⚙) and receive `(e, p)`. Panel and doc lambdas are real and run in the page (▶); they receive `(value or row, c)` and may close over anything. Handler lambdas are real and run in the actor (▶); they receive `(state, e, c)` and may **not** close over page variables (`.const` passes values in). Example 9's diagnostic spells that out.
+- The capstone's first draft used `c.board.delta(...)`, `c.label(s)` and `tap.handler('boot-phases')` before the handler existed. I replaced them with a plain `grew()` function in the template, shared by the label, the tone and the board's doc, and put the handler's installation inside the agent's `ws.plan`.
+
+### What warrants a second pair of eyes
+- Whether one `run_js` tool plus `ws` is the right agent surface, or whether `ws.plan`, `ws.install` and the `ws.save.*` calls should be separate tools with Relay-style `writes` flags.
+- The overrides model (source plus ops by id, and `ws.bake` accepted only when the IRs are equal): IR equality needs a canonical form that ignores runtime lambdas' identity.
+
+### What should be done in the future
+- Implementation tasks in `tasks.md` (step 1 app, query compiler, components/IR, handlers, agent).
+
+### Code review instructions
+- Read `design-doc/01-…md`, then `examples/01…19` in order; regenerate wireframes with `node scripts/01-wireframes.mjs`.
+
+### Technical details
+- Wireframe classes: `bx pn hd fl t ts tb tx txa tm tma tmm ta ln la lm ax br ba ac mk mka hl term tt tta dsh dot sh ar ara hot cot bt btt ghost`.
+- Colours: ink #06222e, ice #dff1f7, paper #fff, muted #5d7682, line #b9d3dc, accent #ff2e7e.
+
+## Step 3: Building the page, checking it, creating the artifact
+
+`scripts/02-build-artifact.mjs` turns the examples into one HTML page. It converts the markdown with pandoc, inlines each wireframe with a themed style and unique marker ids, adds a Copy button to every code block, wraps tables for scrolling, and colours `// ⚙` and `// ▶` comments differently once highlight.js has run. The reading guide and closing sections come from the design doc, so the page and the doc cannot drift apart.
+
+I checked the page once in a browser at 1280 px, at 400 px and in the dark theme, fixed what I found, and created the artifact from the file on disk.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1 ("publish it as artifact as well (besides building the repo)").
+**Assistant interpretation:** One page with every example, built from the repo files, created as an artifact.
+**Inferred user intent:** Something to read and share without opening the repo.
+**Commit (code):** see the commit after this step.
+
+### What I did
+- Read the artifact server's `guide` (intent `other`, then the `pages` and `design` topics); no artifact type fits a code-heavy explainer generated from repo files, so it is a plain page. Style: the guide's first card for technology content (Space Grotesk + Inter, ice/ink with one pink accent), JetBrains Mono for code, highlight.js 11.9.0 from cdnjs.
+- Built with `node scripts/02-build-artifact.mjs` (it imports the wireframe script, so the SVGs are regenerated first): 19 examples, 20 inline SVGs, 185 KiB.
+- Served `artifact/` with `python3 -m http.server 18765 --bind 127.0.0.1` and checked it with Playwright: screenshots at 1280×900 (top, example 3), 400×860 (example 7; `scrollWidth == clientWidth == 385`, no element wider than the viewport outside scroll areas), and dark theme (example 17). The only console error is the favicon 404 of the local server.
+- Created the artifact with `publish_files` (`as: index.html`, title "Tap API examples", icon code): slug `9d60f646-2fa4-4490-a593-dba90628c103`, version `1797618771-61e0`, https://claude.ai/artifact/LSAJaWz34y6PW3xN364z1x. Put the link in the design doc and the index.
+
+### What worked
+- The page has no sideways scroll at 400 px; code blocks and tables scroll inside their own wrappers. The wireframes follow the theme through `--wf-*` variables.
+
+### What didn't work
+- Playwright refused `file://`: `Error: Access to "file:" protocol is blocked.` Fix: a local static server.
+- The first port was taken: `python3 -m http.server 8765` failed with `OSError: [Errno 98] Address already in use`, and the port answered `426 Upgrade Required` (another service). Fix: port 18765. I stopped only my server (pid 291926) afterwards.
+- Playwright cannot save screenshots to the scratchpad: `File access denied … outside allowed roots`. Saved under `.playwright-mcp/` (git-ignored).
+- In code, `=>` rendered as `⇒`: JetBrains Mono's ligatures. Fix: `font-variant-ligatures: none; font-feature-settings: 'calt' 0, 'liga' 0` on `code`. One screenshot still showed `⇒`; it was a cached copy (`fetch(…, {cache: 'reload'})` then reload confirmed the computed style `fontVariantLigatures: none`).
+- Indentation inside the inlined SVGs collapsed: `xml:space="preserve"` is ignored for SVG in HTML. Fix: `.wf text{white-space:pre}`. Then the `font:` shorthand of the mono classes reset ligatures inside the SVGs; fix: an explicit `font-variant-ligatures:none` rule on `.tm .tma .tmm .tt .tta` after them. With whitespace preserved, wireframe 3's aligned SQL ran under its callout; I shortened the lines.
+
+### What I learned
+- The `font` shorthand resets `font-variant-ligatures`, so a later shorthand silently undoes an earlier `font-variant-ligatures: none` of lower specificity.
+
+### What was tricky to build
+- Marker ids: 20 inline SVGs each defined `#arr`/`#arra`. The build renames them per SVG (`arr-07`) so that every `url(#…)` resolves inside its own SVG.
+
+### What warrants a second pair of eyes
+- The artifact is private to its owner until shared from claude.ai.
+
+### What should be done in the future
+- Rebuild and update the artifact whenever examples change: `node scripts/02-build-artifact.mjs`, then republish `artifact/index.html` to the same slug.
+
+### Code review instructions
+- `scripts/02-build-artifact.mjs` (`polish`, `inlineSvg`, the page template); open the artifact link.
+
+### Technical details
+- Page sections: hero (finding + overview SVG), a row of example links (sticky above 900 px), the reading guide, 19 example bands, "What the examples add up to", footer.
