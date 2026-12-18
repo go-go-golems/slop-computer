@@ -27,6 +27,9 @@
     return d[a.length][b.length];
   }
   function nearest(name, list) {
+    const nm = String(name).toLowerCase();
+    const pre = list.filter((n) => n.length >= 3 && nm.length >= 3 && (nm.indexOf(n.toLowerCase()) === 0 || n.toLowerCase().indexOf(nm) === 0));
+    if (pre.length) return pre.sort((a, b) => Math.abs(a.length - nm.length) - Math.abs(b.length - nm.length))[0];
     let best = null; for (const n of list) { const s = lev(String(name), n); if (!best || s < best[0]) best = [s, n]; }
     return best && best[0] <= Math.max(2, Math.floor(String(name).length / 3)) ? best[1] : null;
   }
@@ -105,6 +108,7 @@
     return new Proxy(target, {
       get(_, name) {
         if (name === IS_EXPR) return node;
+        if (typeof name === 'string' && name.slice(0, 3) === '_is') return undefined;
         if (name === 'then' || name === 'constructor' || name === 'toJSON' || name === 'asymmetricMatch' || name === 'nodeType' || name === '$$typeof') return name === 'toJSON' ? () => node : undefined;
         if (typeof name === 'symbol') {
           if (name === Symbol.toPrimitive) return () => { throw comparisonError(node); };
@@ -308,15 +312,66 @@
       describe: () => ({ query: s.source === 'events' ? 'events(' + (s.types ? s.types.join(',') : '*') + ')' : 'derived(' + s.view + ')', id: s.id, run: s.run, since: s.since, count: s.count || undefined, latest: s.latest, limit: s.limit, select: s.select ? Object.keys(s.select) : undefined, agg: s.agg ? Object.keys(s.agg) : undefined, groupBy: s.groupBy ? Object.keys(s.groupBy) : undefined, bucket: s.bucket ? s.bucket.ms + 'ms' : undefined, post: s.post.length ? s.post.map((p) => p.op) : undefined }),
       spec: () => s,
     };
+    api._withSrc = (src) => Q(Object.assign({}, s, { src }));
     return new Proxy(api, {
       get(t, name) {
-        if (typeof name === 'symbol' || name in t) return t[name];
+        if (typeof name === 'symbol') return t[name];
+        if (TRACKED.indexOf(name) >= 0) return function () {
+          const args = Array.prototype.slice.call(arguments);
+          const r = t[name].apply(null, args);
+          return r && r._isQuery && s.src ? r._withSrc(s.src + '.' + name + '(' + args.map(srcOf).join(', ') + ')') : r;
+        };
+        if (name in t) return t[name];
+        if (name.charAt(0) === '_') return undefined;
         if (name === 'then' || name === 'toJSON' || name === 'constructor' || name === 'asymmetricMatch' || name === 'nodeType' || name === '$$typeof' || name === 'inspect') return undefined;
         const near = nearest(name, QUERY_METHODS);
         throw new TypeError('query has no method "' + name + '".' + (near ? ' Did you mean "' + near + '"?' : ' Methods: ' + QUERY_METHODS.join(', ') + '.'));
       },
       set() { throw new TypeError('queries are immutable; every call returns a new one. Use q = q.since(…).'); },
     });
+  }
+  const TRACKED = ['run', 'since', 'until', 'where', 'select', 'bucket', 'groupBy', 'agg', 'order', 'latest', 'limit', 'count', 'map', 'filter', 'id', 'doc', 'version'];
+  // srcOf(v): JavaScript that rebuilds v (boards are kept as source; added panels too)
+  function srcOf(v) {
+    if (v === undefined) return 'undefined';
+    if (v === null || typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') return JSON.stringify(v);
+    if (typeof v === 'function' && !isExpr(v)) return v.toString();
+    if (isExpr(v)) { const n = nodeOf(v); return hasRow(n) ? '(e, p) => ' + exprSrc(n) : exprSrc(n); }
+    if (v._isQuery) return v._spec.src || 'undefined /* a query without source */';
+    if (v._isParam) return 'param.ref(' + JSON.stringify(v.name) + ')';
+    if (typeof v._src === 'string') return v._src;
+    if (typeof v.toSource === 'function') return v.toSource();
+    if (Array.isArray(v)) return '[' + v.map(srcOf).join(', ') + ']';
+    return '{ ' + Object.keys(v).map((k) => (/^[A-Za-z_$][\w$]*$/.test(k) ? k : JSON.stringify(k)) + ': ' + srcOf(v[k])).join(', ') + ' }';
+  }
+  function hasRow(n) {
+    if (!n || typeof n !== 'object') return false;
+    if (n.k === 'col' || n.k === 'path' || n.k === 'param') return true;
+    return ['a', 'b', 'c', 'lo', 'hi', 'run'].some((k) => hasRow(n[k])) || (n.args || []).some(hasRow) || (Array.isArray(n.list) && n.list.some(hasRow)) || (n.list && n.list.k === 'param');
+  }
+  const OPNAME = {}; Object.keys(BINOPS).forEach((k) => { OPNAME[BINOPS[k]] = k; });
+  function exprSrc(n) {
+    switch (n.k) {
+      case 'col': return 'e.' + n.name;
+      case 'path': return 'e.data' + n.path.map((p) => typeof p === 'number' ? '[' + p + ']' : /^[A-Za-z_$][\w$]*$/.test(p) ? '.' + p : '[' + JSON.stringify(p) + ']').join('');
+      case 'lit': return JSON.stringify(n.v);
+      case 'param': return 'p.' + n.name;
+      case 'op': return exprSrc(n.a) + '.' + OPNAME[n.op] + '(' + exprSrc(n.b) + ')';
+      case 'in': return exprSrc(n.a) + '.in(' + (n.list.k === 'param' ? 'p.' + n.list.name : '[' + n.list.map(exprSrc).join(', ') + ']') + ')';
+      case 'between': return exprSrc(n.a) + '.between(' + exprSrc(n.lo) + ', ' + exprSrc(n.hi) + ')';
+      case 'isNull': return exprSrc(n.a) + '.isNull()';
+      case 'not': return 'x.not(' + exprSrc(n.a) + ')';
+      case 'bool': return 'x.' + n.op.toLowerCase() + '(' + n.args.map(exprSrc).join(', ') + ')';
+      case 'when': return 'x.when(' + exprSrc(n.c) + ', ' + exprSrc(n.a) + ', ' + exprSrc(n.b) + ')';
+      case 'fn': return exprSrc(n.args[0]) + '.' + n.fn + '(' + n.args.slice(1).map(exprSrc).join(', ') + ')';
+      case 'runStart': return 'x.runStart(' + exprSrc(n.run) + ')';
+      case 'now': return 'x.now()';
+      case 'agg':
+        if (!n.a) return 'x.' + n.fn + '()';
+        if (n.fn === 'countDistinct') return 'x.countDistinct(' + exprSrc(n.a) + ')';
+        return exprSrc(n.a) + '.' + n.fn + '(' + (n.fn === 'p' ? n.pct : '') + ')';
+      default: return 'undefined';
+    }
   }
   function mapObj(o, f) { const r = {}; Object.keys(o).forEach((k) => { r[k] = f(o[k], k); }); return r; }
   function events(types) {
@@ -325,11 +380,11 @@
       t = (Array.isArray(types) ? types : [types]).map(String);
       t.forEach((x) => { if (!/^[A-Za-z0-9_.:*?-]+$/.test(x)) throw new TypeError('events(' + JSON.stringify(x) + '): a type is a name like "mm.fault", or a glob like "mm.*"'); });
     }
-    return Q({ source: 'events', types: t });
+    return Q({ source: 'events', types: t, src: 'tap.events(' + (types === undefined ? '' : srcOf(types)) + ')' });
   }
   function derived(view) {
     if (!/^[a-z][a-z0-9_.@-]{0,80}$/.test(String(view))) throw new TypeError('derived(' + JSON.stringify(view) + '): a view is a handler name like "faults-by-cpu"');
-    return Q({ source: 'derived', view: String(view) });
+    return Q({ source: 'derived', view: String(view), src: 'tap.derived(' + JSON.stringify(String(view)) + ')' });
   }
   function reads(s) {
     if (s.source === 'events') return { types: s.types || ['*'], views: [] };
@@ -587,5 +642,5 @@
     return f;
   }
 
-  return { dur, nearest, lev, yaml, typeMatcher, globRe, E, row, paramsProxy, x, events, derived, Q, compile, shapeRows, applyPost, isExpr, nodeOf, compileHandler, checkSpec, runHandler, inferFields, NAME, TYPE };
+  return { srcOf, exprSrc, dur, nearest, lev, yaml, typeMatcher, globRe, E, row, paramsProxy, x, events, derived, Q, compile, shapeRows, applyPost, isExpr, nodeOf, compileHandler, checkSpec, runHandler, inferFields, NAME, TYPE };
 });
