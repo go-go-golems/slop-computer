@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/go-go-golems/slop-computer/pkg/apphelp"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 )
 
@@ -37,6 +38,7 @@ type Slop struct {
 	Modules  []string        `json:"modules,omitempty"`  // Go modules the actor uses once an admin trusts the app with them
 	Verbs    *Verbs          `json:"verbs,omitempty"`    // command-line verbs (SLOP3-016)
 	Imports  *Imports        `json:"imports,omitempty"`  // bare import names: vendored packages (SLOP3-024)
+	Docs     []string        `json:"docs,omitempty"`     // globs of the app's help pages, markdown (SLOP3-054)
 }
 
 // Imports maps bare import names to files in the tree: what slop vendor
@@ -138,6 +140,16 @@ func Parse(raw []byte) (*Manifest, error) {
 		}
 		if v.Title != "" && !rt.ValidDocPath(v.Title) {
 			return nil, fmt.Errorf("app.json: slop.verbs.title: %q is not a document path", v.Title)
+		}
+	}
+	if d := m.Slop.Docs; d != nil {
+		if len(d) == 0 || len(d) > 16 {
+			return nil, fmt.Errorf("app.json: slop.docs: 1 to 16 globs")
+		}
+		for _, g := range d {
+			if !apphelp.ValidGlob(g) {
+				return nil, fmt.Errorf("app.json: slop.docs: %q is not a relative glob of .md files in the tree (docs/*.md)", g)
+			}
 		}
 	}
 	for alias, r := range m.Slop.Reads {
