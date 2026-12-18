@@ -80,19 +80,30 @@ func checkTypes(reg *jsverbs.Registry) error {
 
 // Values checks and converts a verb's values given as JSON (field names as
 // the CLI's flags spell them) and adds the defaults, as the CLI's parser
-// would.
-func Values(reg *jsverbs.Registry, verb *jsverbs.VerbSpec, in map[string]any) (*values.Values, error) {
-	defs, _, err := definitions(reg, verb)
+// would. A stdin field (SLOP3-053) is an ordinary value here: see
+// StdinField.fromValue.
+func Values(reg *Registry, verb *jsverbs.VerbSpec, in map[string]any) (*values.Values, error) {
+	defs, _, err := definitions(reg.Registry, verb)
 	if err != nil {
 		return nil, err
 	}
+	sf := reg.Stdin(verb)
+	var stdin *input
 	m := map[string]map[string]any{}
 	for k, v := range in {
 		f, ok := defs[k]
 		if !ok {
 			return nil, fmt.Errorf("%s has no field %q", verb.FullPath(), k)
 		}
-		if v == nil {
+		// null is "not given", except for a JSON stdin field, where it is a
+		// value like any other (as `echo null | slop … verb` gives it).
+		if v == nil && (sf == nil || k != sf.Flag || sf.Format != FormatJSON) {
+			continue
+		}
+		if sf != nil && k == sf.Flag {
+			if stdin, err = sf.fromValue(v, "the value"); err != nil {
+				return nil, fmt.Errorf("%s: %s: %w", verb.FullPath(), k, err)
+			}
 			continue
 		}
 		cv, err := coerce(f.def, plain(v))
@@ -118,6 +129,21 @@ func Values(reg *jsverbs.Registry, verb *jsverbs.VerbSpec, in map[string]any) (*
 		}
 		if fv, ok := parsed.GetField(f.section, name); !ok || fv == nil || fv.Value == nil {
 			return nil, fmt.Errorf("%s needs %s", verb.FullPath(), name)
+		}
+	}
+	if sf != nil {
+		if stdin == nil && sf.Required {
+			return nil, fmt.Errorf("%s needs %s (on the command line, %s from stdin)", verb.FullPath(), sf.Flag, sf.what())
+		}
+		if stdin == nil && sf.HasDefault {
+			if stdin, err = sf.fromValue(sf.Default, "its default"); err != nil {
+				return nil, fmt.Errorf("%s: %s: %w", verb.FullPath(), sf.Flag, err)
+			}
+		}
+		if stdin != nil {
+			if err := setValue(reg, verb, parsed, sf.Flag, stdin); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return parsed, nil
@@ -232,8 +258,8 @@ func contains(list []string, s string) bool {
 
 // InputSchema is a verb's fields as a JSON Schema object (an MCP tool's
 // input), with extra properties first (such as the store).
-func InputSchema(reg *jsverbs.Registry, verb *jsverbs.VerbSpec, extra map[string]any, extraRequired ...string) (map[string]any, error) {
-	defs, order, err := definitions(reg, verb)
+func InputSchema(reg *Registry, verb *jsverbs.VerbSpec, extra map[string]any, extraRequired ...string) (map[string]any, error) {
+	defs, order, err := definitions(reg.Registry, verb)
 	if err != nil {
 		return nil, err
 	}
@@ -242,8 +268,16 @@ func InputSchema(reg *jsverbs.Registry, verb *jsverbs.VerbSpec, extra map[string
 		props[k] = v
 	}
 	required := append([]string{}, extraRequired...)
+	sf := reg.Stdin(verb)
 	for _, name := range order {
 		d := defs[name].def
+		if sf != nil && name == sf.Flag {
+			props[name] = sf.schema()
+			if sf.Required {
+				required = append(required, name)
+			}
+			continue
+		}
 		p := map[string]any{}
 		//exhaustive:ignore // strings and the plain types; the rest are refused at scan time
 		switch d.Type {
@@ -290,7 +324,7 @@ func InputSchema(reg *jsverbs.Registry, verb *jsverbs.VerbSpec, extra map[string
 // Run runs one verb, named by its path ("clip add"), with values given as
 // JSON, on b through c: the remote invoker. Console output goes to logs.
 // The verb is interrupted when ctx ends or after limit.
-func Run(ctx context.Context, reg *jsverbs.Registry, path string, in map[string]any, c Caller, b Board, logs io.Writer, limit time.Duration) (any, error) {
+func Run(ctx context.Context, reg *Registry, path string, in map[string]any, c Caller, b Board, logs io.Writer, limit time.Duration) (any, error) {
 	verb, ok := Lookup(reg, path)
 	if !ok {
 		return nil, verbs.Errf("not_found", "%s has no verb %q", b.App, path)
@@ -304,7 +338,7 @@ func Run(ctx context.Context, reg *jsverbs.Registry, path string, in map[string]
 		ctx, cancel = context.WithTimeout(ctx, limit)
 		defer cancel()
 	}
-	out, err := Invoker(c, b, logs)(ctx, reg, verb, parsed)
+	out, err := invoker(reg, c, b, logs, options{})(ctx, reg.Registry, verb, parsed)
 	if err != nil {
 		return nil, err
 	}
@@ -326,22 +360,22 @@ func Run(ctx context.Context, reg *jsverbs.Registry, path string, in map[string]
 type Cache struct {
 	mu   sync.Mutex
 	n    int
-	regs map[string]*jsverbs.Registry
+	regs map[string]*Registry
 	keys []string
 }
 
 // NewCache makes a cache of at most n registries.
-func NewCache(n int) *Cache { return &Cache{n: n, regs: map[string]*jsverbs.Registry{}} }
+func NewCache(n int) *Cache { return &Cache{n: n, regs: map[string]*Registry{}} }
 
 // Lookup is the registry cached for key (app@snapshot), or nil.
-func (c *Cache) Lookup(key string) *jsverbs.Registry {
+func (c *Cache) Lookup(key string) *Registry {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.regs[key]
 }
 
 // Get scans src, or returns the registry scanned for its key before.
-func (c *Cache) Get(src *Source) (*jsverbs.Registry, error) {
+func (c *Cache) Get(src *Source) (*Registry, error) {
 	key := src.Key()
 	c.mu.Lock()
 	reg := c.regs[key]

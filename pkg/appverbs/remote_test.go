@@ -189,7 +189,7 @@ func TestInputSchema(t *testing.T) {
 	}
 }
 
-func mustVerb(t *testing.T, reg *jsverbs.Registry, path string) *jsverbs.VerbSpec {
+func mustVerb(t *testing.T, reg *Registry, path string) *jsverbs.VerbSpec {
 	t.Helper()
 	v, ok := reg.Verb(path)
 	if !ok {
