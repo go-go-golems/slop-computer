@@ -502,3 +502,36 @@ Then the agent (`js/agent.js`), a Go host test, `slop help tap` and the README. 
 
 ### Technical details
 - A tool result is `result:` / `log:` / `plan: {status, ops}` in YAML, truncated at 24,000 characters.
+
+## Step 8: Preparing persona rounds on slop.f (the plan, the server, a full disk)
+
+The user asked to deploy Tap to their local slop-computer (apps.slop.f.scapegoat.dev) and test it with a real model. The method is persona testing and an LLM judge, used to improve the prompts, docs and API where personas fail. They asked me to say the process back first, along with the documents I used. This step records that plan and what I found about the server. The rounds did not start: the machine's disk is full.
+
+### Prompt Context
+**User prompt (verbatim):** "you can when done publish to apps.slop.f.scapegoat.dev (i.e. the local running slop-computer) and test it with a real agent (say, deepseek), witha persona testing + llm judging regimen to optimize the prompts + docs + API, seeing where personas fail etc... see the playbook (and maybe skill?) in ~/code/wesen/go-go-golems/go-go-parc/Research/playbooks. Before you start doing so, repeat in your own words the process you are going to take to do so, and which documents you used to get there, concisely"
+**Assistant interpretation:** After the implementation, deploy to slop.f. Run persona conversations against Tap with deepseek: a scripted person, Tap's agent or a coding agent, a checker, and a judge. Then fix what fails and rerun. Summarize the method and its sources first.
+**Inferred user intent:** Evidence-driven tuning of the agent's prompt, `slop help tap` and the `ws`/DSL API, using the persona method that already exists for slop.
+
+### What I did
+- Read the method:
+  - `ttmp/2026/11/24/SLOP3-026…/scripts/persona/README.md` and `PLAYBOOK.md` (the agent, persona, checker and judge roles; the bwrap box; `--browser` looks; failures classified and fixed in this order: a command that makes the mistake impossible, the error message, a check, a page);
+  - `go-go-parc/Research/playbooks/validating-design-patterns-with-model-engineering.md` (frozen versions, yardsticks verified against a reference first, medians over several runs, stop rules);
+  - `pi-coding-subagents-handbook.md`;
+  - `agents/PLAYBOOK - Comparing Coding-Agent Configurations on the Same Design-and-Implement Tasks.md` (blinding, hidden checks, verifying a reviewer's claims).
+- Found the server. `https://slop.f.scapegoat.dev` and `apps.slop.f.scapegoat.dev` go through a Caddy container (`slop-f-proxy`, `/home/manuel/.config/slop-f/Caddyfile`) to `127.0.0.1:18343`. That is `/home/manuel/.local/lib/slop-f/slop-codex-sample serve --config=/home/manuel/.config/slop-f/slop.yaml` (built Dec 15), with OIDC sign-in (auth.slop.boutique), `signup: approval`, and `llm: pi` with default `lunaroute/deepseek-4.1-flash:medium`. The user's CLI login there is the owner (`slop --server https://slop.f.scapegoat.dev store ls` lists jigcad and ncdu).
+- The plan, as stated to the user:
+  - Two surfaces under test:
+    - (a) the in-app builder agent (`run_js`, `ws`, the prompt, `describe()`), driven by a persona through the chat panel in Playwright, on slop.f with deepseek;
+    - (b) the OG on the CLI: a boxed pi agent with only `slop help tap` and the verbs, on a fresh local server per run, as in SLOP3-026.
+  - Each run gets a fresh store (`store new tap-pN --app tap --type tap`, demo seed).
+  - Checkers read boards, handlers and events through the CLI and load the page for panel errors, and are proved against a reference run first.
+  - A pilot with transcripts read in full, then rounds of about 3 runs per scenario, a deepseek judge, failures classified by fix, revise, and rerun the same scenarios plus a held-out one.
+
+### What didn't work
+- The disk is full: `df -h /` shows 1.8T used, 50M available. `go test ./cmd/...` failed with `mkdir /tmp/Test…: no space left on device`. The space is not from this work: `/tmp` holds about 63 GB (`ctk-*`, `gate-analysis.*`) and `/var/tmp/ncdu-1000-home` 33 GB, while this session's scratch holds about 125 MB. I deleted nothing outside my own files. Persona rounds need servers, pi sessions and Chrome profiles, and seeding a store on slop.f writes to the same disk, so the deploy and the rounds wait for space.
+
+### What warrants a second pair of eyes
+- Logging in on slop.f is OIDC. For a browser persona the practical way in is an invite link (a guest). That needs `policy set tap sample @guest on` and `llm set @guest on --budget N`, which are server-wide settings on the user's server, scoped to the Tap app by the policy. Undo both after the rounds.
+
+### What should be done in the future
+- Once there is space: deploy, write the scenarios and checkers, run the pilot.
