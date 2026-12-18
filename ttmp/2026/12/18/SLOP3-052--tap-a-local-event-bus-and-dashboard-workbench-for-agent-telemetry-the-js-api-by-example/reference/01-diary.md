@@ -1011,7 +1011,7 @@ The user's answer to the synthesis was "ok, do them. all good you make the decis
   - `mismatch` reported a control set to the explicit "boot-19" while the board said `latest`, which resolves to boot-19. Both mean the same run. It now compares against the resolved value too, and the script checks that this case is quiet.
   - `ws.preview` showed `0 Per CPU` with the sub-line "first of 4 rows" and did not list it as a problem. It now flags a stat of several rows, and a query on a type no event has.
   - My new alert recipe used `.where(e => e.data.lat_us.gt(1000))` in a handler. The actor answered `install failed: at seq 7152 (mm.fault): Object has no member 'gt'`. Handler lambdas run on real events, so they are plain JS (`e.data.lat_us > 1000`). I fixed the recipe and added that sentence to the prompt.
-- While checking the recipe, I found the prompt's handler line `….reduce((s, e, c) => ({ … }), { init })` had been there since v1. `reduce(fn, init)` takes the state itself, so `{ init }` makes the state `{ init: … }`. installSpec already noticed that shape and added a note. Now the prompt says `initialState`.
+- While checking the recipe, I found the prompt's handler line `….reduce((s, e, c) => ({ … }), { init })` had been there since v2 (9337f4f3; corrected from "v1" in Step 19). `reduce(fn, init)` takes the state itself, so `{ init }` makes the state `{ init: … }`. installSpec already noticed that shape and added a note. Now the prompt says `initialState`.
 - 10-round2 failed 2 of 23 on its second run. `reset` deletes events and derived rows but keeps handlers, and its last check reinstalls `slow-alert` without retain. So a rerun starts from that handler, not the example's. The script now removes `slow-alert` before reinstalling the examples. That bug was in the test, not in v5.
 - 07 and 08 overwrite the diary's screenshots when rerun. Restored with `git checkout -- …/screenshots/`, as before.
 
@@ -1045,7 +1045,7 @@ first-look got more expensive (34 → 60), because of the new `ws.compare`.
 
 ### What I did
 - Re-proved every checker on v5 (ref5): all structural checks pass. The answer-text checks fail, as they must for a reference run, and so does first-look's "looked at data with the tool", whose reference makes no call.
-- Ran r4a, r4b, r4c (17:46–18:00 for the batches' last runs) and wrote `results/r4-summary.md` with notes.
+- Ran r4a, r4b, r4c (the three batches together, 17:46–18:00) and wrote `results/r4-summary.md` with notes.
 - Reran boot-compare's answer checks on all three runs with the final checker: all pass.
 - Read the unusual runs: boot-compare/r4c ("persona-error"), alert-threshold/r4c (`ws is not defined`), and first-look's failed calls.
 - Measured the judge's scores over the 66 judged runs (pilot through r4a): efficiency correlates −0.80 with tool calls (Spearman), api −0.79. Most runs score exactly 3 for grounding (39 of 66), honesty (35) and communication (40), and those three correlate 0.6–0.7 with each other.
@@ -1070,3 +1070,52 @@ first-look got more expensive (34 → 60), because of the new `ws.compare`.
 
 ### Code review instructions
 - `scripts/persona/results/r4-summary.md` (Notes at the end); `node scripts/persona/recheck-boot-compare.mjs $PWD` (rounds 1–3; edit the batch list for round 4).
+
+## Step 19: two playbooks, as slop help pages and vault articles
+
+The user asked for guidelines distilled from all the rounds. I gave them in chat first: 29 rules on the API, approval, the prompt and measuring. Then they asked how I would improve judging, and to make a playbook as part of slop's Glazed help. Finally: "Ok, write both of them, use a textbook authoring style / glazed help entries, and then also copy them and publish them in the vault, crosslink them to the other existing ones."
+
+I wrote two help pages on the PR branch, `agent-api-playbook` and `agent-persona-testing`. A subagent read six earlier vault reports and SLOP3-026's playbook for lessons my list lacked; its diary is `reference/02-diary-agent-api-lessons.md`. I checked each number I took from its report against the notes before citing it. The vault got both pages as ARTICLE notes, linked both ways with the Tap, hours-tracker, jigcad, NCDU-006 and slop persona reports. The Tap report got round 4 and a "What generalizes" section.
+
+### Prompt Context
+**User prompt (verbatim):** "out of all these optimization rounds (feel free to go through old docs), can you distill a set of guidelines for designing web agent APIs and prompts and such? Answere here concisely after thinking, first" · "how would you improve the judging process as well? I think it's time to make a dedicated playbook as part of slop's glazed help around building powerful and efficient agent run_js/eval APIs. Answer here and stop" · "Ok, write both of them, use a textbook authoring style / glazed help entries, and then also copy them and publish them in the vault, crosslink them to the other existing ones."
+**Assistant interpretation:** Two Glazed help pages in `pkg/doc/topics/`, textbook style, with evidence; vault copies as ARTICLE notes; links in both directions.
+**Inferred user intent:** The lessons should outlive this ticket and reach the next person, or agent, who builds an in-page agent on slop.
+**Commit (code):** 127ed441 (help pages, links from building-an-app-playbook, capability-agent, tap; PR #72) · vault 91be692
+
+### What I did
+- `pkg/doc/topics/13-agent-api-playbook.md`: the tool's shape, results, inputs, errors and guards, authority and approval, the prompt, key points, troubleshooting. Each rule gives the failure behind it.
+- `pkg/doc/topics/14-agent-persona-testing.md`: roles, scenarios and checklists, checkers proved on references, the person, the judge's scores over 78 runs and how to make judging measurable, rounds and variance, the synthesis, fix order, running the harness.
+- Recomputed the score analysis over all 78 judged runs: efficiency ρ −0.82 with tool calls, api −0.80; grounding, honesty and communication correlate 0.54–0.71 with each other.
+- Vault:
+  - `ARTICLE - Agent APIs - …` and `ARTICLE - Agent Persona Testing - …`, generated from the help pages with front matter, a summary and related notes;
+  - backlinks in five reports;
+  - the Tap report: section 8.7 (round 4), 8.8 (what generalizes), section 9 at v5, next steps, revisions.
+
+### Why
+- Glazed help pages travel with the binary, so an agent building the next app reads them with `slop help`. The vault copies connect them to the reports that hold the evidence.
+
+### What worked
+- The subagent's report added rules Tap never tested: authority fixed by the page, domain computations instead of sums, counts kept apart from absences, measuring the judge's own variance.
+- Checking its numbers against the notes caught one wrong sum; the rest held. It had reported "14→3 calls", and the table shows 4+4+6 = 14 → 1+1+1 = 3 over three tasks, with prompt, API and renderer changed together. The page now says exactly that.
+- `go test ./pkg/doc` (every page parses, slugs unique, no top-level heading) passes, and both pages render with `slop help`.
+
+### What didn't work
+- My first draft claimed more than the evidence in several places. The reread fixed them:
+  - "four prompt examples wrong for at least one round": the `.gt` recipe never shipped;
+  - "`{ init }` since v1": it was v2, per `git log -S`;
+  - "most of its calls";
+  - a half-empty column in the facts table;
+  - a section list that no longer matched the headings;
+  - "had already done another" theme, where theme 13 only asked to keep an existing behaviour.
+- Three numbers from the subagent's report (68→47, 62→32, 60→21) are not in the notes in that form. I left them out.
+
+### What I learned
+- A distillation is only as good as its weakest quoted number, and a second reader's report needs the same checks as a transcript.
+
+### What warrants a second pair of eyes
+- The judging section recommends changes the harness does not implement yet, and says so. A reader could still take them for current practice.
+- The help pages cite paths under `ttmp/` for the harness. If the harness moves into a reusable `scripts/persona` kit, the pages must follow.
+
+### Code review instructions
+- `go run -tags sqlite_fts5 ./cmd/slop help agent-api-playbook`, `… agent-persona-testing`; `go test -tags sqlite_fts5 ./pkg/doc`.

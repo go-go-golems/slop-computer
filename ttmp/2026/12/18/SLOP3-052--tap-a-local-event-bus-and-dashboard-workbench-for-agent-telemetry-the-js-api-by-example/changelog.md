@@ -46,3 +46,12 @@ v5 (d91db6b8, PR #72): the synthesis of rounds 1-3 as API, errors and docs: b.sh
 
 - /home/manuel/code/wesen/slop-computer/ttmp/2026/12/18/SLOP3-052--tap-a-local-event-bus-and-dashboard-workbench-for-agent-telemetry-the-js-api-by-example/scripts/12-v5.mjs — v5 e2e
 - /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/js/agent.js — v5 agent API
+
+## 2026-12-18
+
+Round 4 (v5) results; two help pages distilled from all rounds (slop help agent-api-playbook, agent-persona-testing; 127ed441, PR #72), vault articles crosslinked with earlier reports (go-go-parc 91be692); diary steps 18-19 and the subagent's diary 02.
+
+### Related Files
+
+- /home/manuel/code/wesen/slop-worktrees/slop3-052/pkg/doc/topics/13-agent-api-playbook.md — agent API playbook
+- /home/manuel/code/wesen/slop-worktrees/slop3-052/pkg/doc/topics/14-agent-persona-testing.md — persona testing playbook
