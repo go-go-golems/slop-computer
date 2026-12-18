@@ -62,7 +62,9 @@ From the command line (the store's owner, or anyone with `interact`):
 slop tap tap run start boot-20 --title "mm_init patch"     # new events land in this run
 slop tap tap push mm.fault --set cpu=2 --set lat_us=140 --set comm=bash
 slop tap tap push boot.stage --data '{"stage":"initcalls","phase":"start"}'
-slop tap tap batch --json '[{"type":"irq","data":{"irq":11,"cpu":0,"us":4}}, …]'   # also NDJSON
+slop tap tap batch < events.ndjson                        # one {"type","data","ts"?,"run"?} per line
+tail -f trace.ndjson | slop tap tap batch                 # read as it comes: stored every 250 ms or 1,000 events
+slop tap tap batch --json '[{"type":"irq","data":{"irq":11,"cpu":0,"us":4}}]'   # inline
 slop tap tap run end
 ```
 

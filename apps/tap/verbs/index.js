@@ -56,24 +56,43 @@ __verb__("push", {
 doc`---
 verb: batch
 ---
-Push many events at once, as a JSON array or as NDJSON (one object per line):
+Push events as NDJSON on stdin, one {type, data, run?, ts?} per line. A pipe is read
+as it comes and stored in chunks (1,000 events or every 250 ms), so a producer that keeps
+writing can be piped straight in:
 
-  slop tap <store> batch --json '[{"type":"irq.enter","data":{"cpu":0,"irq":11}}, …]'
+  tail -f trace.ndjson | slop tap <store> batch
+  slop tap <store> batch < events.ndjson
+  slop tap <store> batch --json '[{"type":"irq.enter","data":{"cpu":0,"irq":11}}]'
 
-Each event is {type, data, run?, ts?}. At most 5000 per call. From a file or a pipe,
-POST it to the store's route instead (see slop help tap):
-
-  curl -H "Authorization: Bearer $TOKEN" --data-binary @events.ndjson $STORE_URL/api/events`;
-function batch(json_, run) {
-  const s = String(json_ || "").trim();
-  const items = s.charAt(0) === "[" ? json(s, "--json") : s.split("\n").filter((l) => l.trim()).map((l, i) => json(l, "line " + (i + 1)));
-  if (run) items.forEach((e) => { if (!e.run) e.run = run; });
-  return tap().call("batch", { events: items, source: "cli" });
+A line may also be a JSON array of events. Ctrl-C ends the input, and what arrived is
+stored. A bad line stops the command; the chunks before it are stored, and the error says
+how many events that was. Over HTTP, POST the same NDJSON to the store's /api/events
+(see slop help tap).`;
+async function batch(json_, run) {
+  const b = tap();
+  let n = 0, chunks = 0, first = null, seq = null;
+  try {
+    for await (const chunk of json_.batches({ max: 1000, ms: 250 })) {
+      const items = [];
+      chunk.forEach((e) => { (Array.isArray(e) ? e : [e]).forEach((x) => items.push(x)); });
+      if (run) items.forEach((e) => { if (e && typeof e === "object" && !e.run) e.run = run; });
+      if (!items.length) continue;
+      for (let i = 0; i < items.length; i += 5000) {
+        const r = b.call("batch", { events: items.slice(i, i + 5000), source: "cli" });
+        n += r.n; chunks++; seq = r.seq;
+        if (first === null) first = r.first;
+      }
+    }
+  } catch (e) {
+    e.message += " (" + n + " events stored before it)";
+    throw e;
+  }
+  return { n, first, seq, chunks };
 }
 __verb__("batch", {
-  short: "Push many events: a JSON array or NDJSON",
+  short: "Push events: NDJSON on stdin, read as it comes (or --json)",
   fields: {
-    json: { help: "The events: [{type, data, run?, ts?}, …] or one JSON object per line" },
+    json: { type: "stdin", format: "ndjson", stream: true, required: true, help: "Events, one {type, data, run?, ts?} per line (a line may be a JSON array of them)" },
     run: { help: "The run, for events that name none" },
   },
 });
