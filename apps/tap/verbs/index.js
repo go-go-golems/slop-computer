@@ -88,7 +88,7 @@ A line may also be a JSON array of events. Ctrl-C ends the input, and what arriv
 stored. A bad line stops the command; the chunks before it are stored, and the error says
 how many events that was. Over HTTP, POST the same NDJSON to the store's /api/events
 (see slop help tap).`;
-async function batch(json_, run) {
+async function batch(json_, run, source) {
   const b = tap();
   let n = 0, chunks = 0, first = null, seq = null;
   try {
@@ -98,7 +98,7 @@ async function batch(json_, run) {
       if (run) items.forEach((e) => { if (e && typeof e === "object" && !e.run) e.run = run; });
       if (!items.length) continue;
       for (let i = 0; i < items.length; i += 5000) {
-        const r = b.call("batch", { events: items.slice(i, i + 5000), source: "cli" });
+        const r = b.call("batch", { events: items.slice(i, i + 5000), source: source || "cli" });
         n += r.n; chunks++; seq = r.seq;
         if (first === null) first = r.first;
       }
@@ -114,6 +114,7 @@ __verb__("batch", {
   fields: {
     json: { type: "stdin", format: "ndjson", stream: true, required: true, help: "Events, one {type, data, run?, ts?} per line (a line may be a JSON array of them)" },
     run: { help: "The run, for events that name none" },
+    source: { help: "Who sent them (each event's source; default cli), like pantry or tests" },
   },
 });
 
@@ -130,10 +131,10 @@ __verb__("tail", {
   },
 });
 
-function peek(type, limit) { return tap().call("peek", { type, n: limit }).map(flat); }
+function peek(type, run, limit) { return tap().call("peek", { type, run, n: limit }).map(flat); }
 __verb__("peek", {
   short: "The newest events, newest first",
-  fields: { type: { argument: true, help: "Only this type", default: "" }, limit: { type: "int", default: 10, help: "How many" } },
+  fields: { type: { argument: true, help: "Only this type", default: "" }, run: { help: "Only this run" }, limit: { type: "int", default: 10, help: "How many" } },
 });
 
 function types() {
@@ -238,7 +239,14 @@ verb: reset
 Needs admin on the store. To set a measurement apart without deleting anything, start a
 new run and read that run: slop tap <store> run start bench-2 --title "after the fix", then
 q … --run bench-2 (old events stay, and runs compare side by side).`;
-function reset(confirm) { return tap().call("reset", { confirm }); }
+function reset(confirm) {
+  try { return tap().call("reset", { confirm }); }
+  catch (e) {
+    // r2a: two interact delegates tried reset; the help said admin, the error did not say what instead
+    if (e && e.code === "permission_denied") e.message += ". To start over without admin, open a new run (slop tap <store> run start NAME) and read only that run (--run NAME, .run('NAME') in a query)";
+    throw e;
+  }
+}
 __verb__("reset", { short: "(admin) Delete every event and derived row (handlers start over)", fields: { confirm: { help: "Type reset to confirm" } } });
 
 doc`---

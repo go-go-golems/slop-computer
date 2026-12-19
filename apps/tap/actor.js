@@ -79,6 +79,8 @@ function readOnlyRows(text, args) {
 // near "commit": syntax error → an alias or column named like an SQL keyword: quote it
 const SQL_KEYWORDS = 'abort action add after all alter analyze and as asc attach autoincrement before begin between by cascade case cast check collate column commit conflict constraint create cross current database default deferred delete desc detach distinct do drop each else end escape except exclusive exists explain fail filter for foreign from full glob group having if ignore immediate in index indexed initially inner insert instead intersect into is isnull join key left like limit match natural no not notnull null of offset on or order outer over plan pragma primary query raise recursive references regexp reindex release rename replace restrict right rollback row rows savepoint select set table temp then to transaction trigger union unique update using vacuum values view virtual when where window with without'.split(' ');
 function keywordHint(e) {
+  // r2a/flaky-tests: (data->>'ms')::numeric, a PostgreSQL cast
+  if (/unrecognized token: ":"/.test(String(e && e.message || ''))) return ". SQLite has no :: casts: CAST(x AS REAL), CAST(x AS INTEGER), or json_extract(data, '$.ms') + 0";
   const m = /near "(\w+)": syntax error/.exec(String(e && e.message || ''));
   return m && SQL_KEYWORDS.indexOf(m[1].toLowerCase()) >= 0 ? '. "' + m[1] + '" is an SQL keyword: as a name, quote it (AS "' + m[1] + '") or choose another (AS ' + m[1] + '_)' : '';
 }
@@ -328,7 +330,12 @@ defineActor({
     types: { requires: 'view', run: (ctx, a) => types(ctx, a) },
     peek: { requires: 'view', run(ctx, a) {
       const n = Math.min(200, Math.max(1, Number(a && a.n) || 5));
-      const rows = a && a.type ? sql.all('SELECT seq, ts, run, source, type, data FROM events WHERE type = ? ORDER BY seq DESC LIMIT ?', String(a.type), n) : sql.all('SELECT seq, ts, run, source, type, data FROM events ORDER BY seq DESC LIMIT ?', n);
+      // run: SLOP3-057 (r2a/instrument-live: peek --run)
+      const w = [], args = [];
+      if (a && a.type) { w.push('type = ?'); args.push(String(a.type)); }
+      if (a && a.run) { w.push('run = ?'); args.push(String(a.run)); }
+      args.push(n);
+      const rows = sql.all('SELECT seq, ts, run, source, type, data FROM events' + (w.length ? ' WHERE ' + w.join(' AND ') : '') + ' ORDER BY seq DESC LIMIT ?', ...args);
       return rows.map((r) => { try { r.data = JSON.parse(r.data); } catch (e) { /* keep */ } return r; });
     } },
     tail: { requires: 'view', run(ctx, a) {
