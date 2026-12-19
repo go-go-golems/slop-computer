@@ -1,7 +1,7 @@
 /* A board's contract (SLOP3-058): what the board is for, which event types and fields it
    reads and how, what each field means, how to send them, and whether what arrived matches.
    One object, computed here from the board's IR and the store's state, and one markdown
-   rendering of it, for the CLI (board contract), HTTP (GET /api/boards/:name/contract), the
+   rendering of it, for the CLI (board contract), the
    page (For agents, Copy) and the page agent (ws.contract).
 
    Hand-written parts come from the board's source (dash().doc, panel .doc, tap.type) and
@@ -383,7 +383,7 @@
 
   /* ---------- endpoints: where a program sends events (the endpoint verb, board contract) ---------- */
   // the actor's routes a program may need; a mount's API policy lists the ones it serves
-  const ROUTES = ['POST /api/events', 'GET /api/head', 'GET /api/boards/:name/contract'];
+  const ROUTES = ['POST /api/events', 'GET /api/head'];
   function routeRe(g) { return new RegExp('^' + String(g).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$'); }
   function allows(routes, key) { return routes === null || routes === undefined || routes.some((r) => routeRe(r).test(key)); }
   // show: the board's show() (its apis: mounts with their policies); id: the store
@@ -400,7 +400,7 @@
         method,
         allowed: ok ? "yes" : "no",
         auth: (m.middleware || []).indexOf("apiToken") >= 0 ? "Authorization: Bearer <a slop token: SLOP_TOKEN, the file SLOP_TOKEN_FILE names, or slop login's>" : m.policy ? "per the mount's floors" : "a slop token as Authorization: Bearer, or a browser session",
-        note: !m.policy ? "no API policy on this mount: every actor route is served" : ok ? (method === "POST" ? "NDJSON or a JSON array; at most " + Math.round((m.maxBodyBytes || 1048576) / 1048576) + " MiB per request" : /contract$/.test(path) ? "a board's contract, :name a board (markdown; ?format=json for JSON)" : "the newest seq and the open run") : "the mount's API does not allow " + key + (ROUTES.every((k) => !allows(m.routes, k)) ? "" : "; slop runs an actor only when its mounts allow all its routes: add it with slop mount set (slop app status " + id + ")"),
+        note: !m.policy ? "no API policy on this mount: every actor route is served" : ok ? (method === "POST" ? "NDJSON or a JSON array; at most " + Math.round((m.maxBodyBytes || 1048576) / 1048576) + " MiB per request" : "the newest seq and the open run") : "the mount's API does not allow " + key + (ROUTES.every((k) => !allows(m.routes, k)) ? "" : "; slop runs an actor only when its mounts allow all its routes: add it with slop mount set (slop app status " + id + ")"),
       });
     });
   });

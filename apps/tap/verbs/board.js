@@ -221,8 +221,7 @@ match, and how to send them. Give it to whoever instruments a program for the bo
   slop tap <store> board contract pantry            # markdown
   slop tap <store> board contract pantry --json     # the same as JSON
 
-The page's For agents button copies the same text; GET /api/boards/<name>/contract serves
-it over HTTP on a mount that allows that route (slop tap <store> endpoint says).`;
+The page's For agents button copies the same text.`;
 // a board's facts (what it declares and reads), built here with the caller's rights and saved
 // with the board: the actor publishes and serves contracts from them, and never runs board source
 // (SLOP3-058 review). null when the board does not build.

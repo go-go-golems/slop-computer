@@ -107,7 +107,7 @@ func TestTapRound1(t *testing.T) {
 	sub("endpoint names the events URL, never a credential", func(t *testing.T) {
 		live := h.cfg.Hosts.Live[0]
 		do(admin, "mount.set", map[string]any{"host": live, "path": "/t1", "store": "t1", "api": map[string]any{
-			"prefix": "/api", "routes": []any{"POST /api/events", "GET /api/head", "GET /api/boards/:name/contract"},
+			"prefix": "/api", "routes": []any{"POST /api/events", "GET /api/head"},
 			"middleware": []any{map[string]any{"name": "apiToken", "config": map[string]any{"required": true}}}}})
 		r := asJSON(verb(og, "t1", "endpoint", map[string]any{}))
 		if !strings.Contains(r, "/t1/api/events") || !strings.Contains(r, `"allowed":"yes"`) || strings.Contains(r, "slp_") {

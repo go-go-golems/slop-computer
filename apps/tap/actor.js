@@ -250,7 +250,7 @@ function boardContract(ctx, name, endpoints, given) {
     records, observed: types(ctx, {}), paths: pathsSeen(f), handlers: handlerList(), endpoints: endpoints || [],
   });
 }
-const NO_FACTS = ' was saved without its facts (by a client from before board contracts, or by hand): save it again (slop tap <store> board save, or Save in the page), or read slop tap <store> board contract NAME, which computes them';
+const NO_FACTS = ' was saved without its facts (by a client from before board contracts, or by hand): pass facts, or save it again (slop tap <store> board save, or Save in the page)';
 
 /* ---------- handlers ---------- */
 const compiled = {};   // name → {key, h}: lives as long as this actor runtime
@@ -586,15 +586,6 @@ defineActor({
       return { status: 201, json: ingest(ctx, items, 'http') };
     } },
     'GET /api/head': { level: 'view', run: () => ({ status: 200, json: { seq: head(), run: openRun() } }) },
-    // the contract over HTTP: markdown (text/plain), or JSON with ?format=json or Accept: application/json
-    'GET /api/boards/:name/contract': { level: 'view', run(ctx, req) {
-      const base = String(req.base || '').replace(/\/$/, '');
-      const c = boardContract(ctx, req.params.name, [{ url: base + '/api/events', method: 'POST', allowed: 'yes', auth: 'Authorization: Bearer <a slop token> (on the host you read this from)' }]);
-      if (!c) return { status: 404, text: noBoard(req.params.name) + '\n' };
-      if (c.missing) return { status: 409, text: 'board ' + req.params.name + NO_FACTS + '\n' };
-      const json = (req.query && req.query.format === 'json') || /application\/json/.test((req.headers && req.headers.accept) || '');
-      return json ? { status: 200, json: c } : { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' }, text: K.markdown(c) };
-    } },
   },
   alarms: {
     build(ctx) { runBuilds(ctx); },

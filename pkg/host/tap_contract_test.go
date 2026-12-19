@@ -2,14 +2,12 @@ package host
 
 import (
 	"encoding/json"
-	"io"
-	"net/http"
 	"strings"
 	"testing"
 )
 
 // Board contracts (SLOP3-058): declared event types and docs in board source, the store's
-// declarations, the contract on the CLI and over HTTP. On a real server with an interact
+// declarations, the contract on the CLI. On a real server with an interact
 // user, as a coding agent has.
 func TestTapContract(t *testing.T) {
 	h := newHarness(t)
@@ -115,45 +113,6 @@ func TestTapContract(t *testing.T) {
 		var c map[string]any
 		if err := json.Unmarshal([]byte(j), &c); err != nil || c["board"] != "pantry" || !strings.Contains(j, `"status": "kind differs"`) {
 			t.Fatalf("board contract --json: %v %s", err, j)
-		}
-	})
-
-	sub("GET /api/boards/:name/contract on a mount with an API policy", func(t *testing.T) {
-		live := h.cfg.Hosts.Live[0]
-		h.call(admin, "mount.set", map[string]any{"host": live, "path": "/c1", "store": "c1", "api": map[string]any{"prefix": "/api", "routes": []string{"POST /api/events", "GET /api/head", "GET /api/boards/:name/contract"}, "middleware": []map[string]any{{"name": "apiToken", "config": map[string]any{"required": true}}}}})
-		get := func(path, tok, accept string) (int, string) {
-			req, _ := http.NewRequest("GET", h.ts.URL+"/c1"+path, nil)
-			req.Host = live
-			if tok != "" {
-				req.Header.Set("Authorization", "Bearer "+tok)
-			}
-			if accept != "" {
-				req.Header.Set("Accept", accept)
-			}
-			res, err := http.DefaultClient.Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer res.Body.Close()
-			b, _ := io.ReadAll(res.Body)
-			return res.StatusCode, res.Header.Get("Content-Type") + "\n" + string(b)
-		}
-		if r := asJSON(verb(og, "c1", "endpoint", nil)); !strings.Contains(r, "/c1/api/boards/:name/contract") || !strings.Contains(r, "a board's contract") {
-			t.Fatalf("endpoint lists no contract route: %s", r)
-		}
-		code, body := get("/api/boards/pantry/contract", og, "")
-		if code != 200 || !strings.HasPrefix(body, "text/plain") || !strings.Contains(body, "# Board pantry") || !strings.Contains(body, "/c1/api/events") {
-			t.Fatalf("GET contract: %d %s", code, body)
-		}
-		code, body = get("/api/boards/pantry/contract?format=json", og, "")
-		if code != 200 || !strings.Contains(body, `"board":"pantry"`) {
-			t.Fatalf("GET contract json: %d %s", code, body)
-		}
-		if code, body = get("/api/boards/pantry/contract", "", ""); code != 401 {
-			t.Fatalf("GET contract without a token: %d %s", code, body)
-		}
-		if code, body = get("/api/boards/nope/contract", og, ""); code != 404 || !strings.Contains(body, "pantry") {
-			t.Fatalf("GET contract of no board: %d %s", code, body)
 		}
 	})
 

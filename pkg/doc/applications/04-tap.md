@@ -45,7 +45,7 @@ Each Tap store is one log. Make one per project or machine.
 ```bash
 slop store new tap && slop push apps/tap --store tap
 slop mount set apps.example.com /tap tap \
-  --api '{"prefix":"/api","routes":["POST /api/events","GET /api/head","GET /api/boards/:name/contract"],"middleware":[{"name":"apiToken","config":{"required":true}}],"maxBodyBytes":8388608}'
+  --api '{"prefix":"/api","routes":["POST /api/events","GET /api/head"],"middleware":[{"name":"apiToken","config":{"required":true}}],"maxBodyBytes":8388608}'
 slop policy set tap sample @member on      # the in-page agent, for members
 slop tap tap demo seed                     # optional: five boots of demo data
 slop tap tap examples install --all        # optional: 17 example boards, 6 handlers
@@ -53,12 +53,10 @@ slop tap tap examples install --all        # optional: 17 example boards, 6 hand
 
 `slop tap <store> …` are Tap's verbs (`slop tap tap --help`). Without
 `"prefix":"/api"`, the whole mount, page included, asks for a bearer token.
-The routes list all three of Tap's routes. slop refuses to run an actor with a
+The routes list both of Tap's routes. slop refuses to run an actor with a
 route that no serving mount allows: a mount whose API leaves one out leaves the
 actor broken (`slop app status tap` says which route is in no allowlist), and
-every call then answers `no route`. Upgrading a Tap from before board
-contracts (which added `GET /api/boards/:name/contract`): add the route to the
-mount's API with `slop mount set` first, then push the app.
+every call then answers `no route`.
 
 ## Push events
 
@@ -268,10 +266,8 @@ slop tap tap board contract pantry --json    # the same object as JSON
 ```
 
 The page's **⧉ For agents** button shows it as tables, with **Copy for an
-agent** (the markdown), **Copy command** and **Copy URL**. Over HTTP it is
-`GET /api/boards/<name>/contract` on the mount (markdown as text/plain;
-`?format=json` for JSON), with a bearer token; the mount's API lists that
-route (see Set up). The page agent has `await ws.contract(name)`.
+agent** (the markdown) and **Copy command**. The page agent has
+`await ws.contract(name)`.
 
 Part of a contract is derived and cannot drift: the fields each panel's
 queries read, from the board's source, and what the events carried, from the
@@ -341,10 +337,10 @@ Tap's actor never runs board source: anyone with interact can write a board,
 and code the actor ran would run as the store. Whoever saves a board (the page,
 its agent, `board save`, `board set`, `examples install`) evaluates it with
 their own rights and saves its **facts** beside the source: what it declares
-and reads. The actor publishes declarations and serves the HTTP contract from
-those facts. A board saved before board contracts, or written into the store
-by hand, has none: it publishes nothing and its HTTP contract answers 409
-until it is saved again (`board contract`, which computes them, still works).
+and reads. The actor publishes declarations from those facts. A board saved
+before board contracts, or written into the store by hand, has none: it
+publishes nothing until it is saved again (`board contract`, which computes
+them, still works).
 Board source does run in the page of whoever opens the board and in the verbs
 of whoever checks it, with their rights: open and check boards from people you
 trust.

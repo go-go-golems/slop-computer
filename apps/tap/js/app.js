@@ -578,13 +578,11 @@
     if (st.drawer !== 'contract' || st.cur !== name) return;
     wait.remove();
     const cmd = 'slop tap ' + c.store + ' board contract ' + name;
-    const base = mountBase(), url = base ? base + '/api/boards/' + name + '/contract' : null;
     pane.append(h('div', { class: 'ctr-head' }, [
       h('p', { class: 'small', text: 'Everything a coding agent needs to send this board its data: the event types and fields it reads, what they mean, how to send them, and whether what arrived matches. Copy it into the agent’s prompt, or point the agent at the command or URL.' }),
       h('div', { class: 'row-btns' }, [
         h('button', { class: 'btn primary', text: '⧉ Copy for an agent', title: 'the contract as markdown', onclick: () => copyText(c.markdown, 'the contract (' + c.markdown.split('\n').length + ' lines)') }),
         h('button', { class: 'btn', text: 'Copy command', title: cmd, onclick: () => copyText(cmd, 'the command') }),
-        url ? h('button', { class: 'btn', text: 'Copy URL', title: url + ' (GET with a bearer token, on a mount whose API allows it)', onclick: () => copyText(url, 'the URL') }) : null,
       ]),
       st.preview !== null ? h('div', { class: 'warn small', text: 'This is the saved board’s contract; your unsaved preview is not in it.' }) : null,
     ]));
