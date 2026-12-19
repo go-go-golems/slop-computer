@@ -172,3 +172,57 @@ I wrote the fixtures first and ran them on `489be8b8`. All 24 failed the way the
 ### Code review instructions
 - `git diff 489be8b8 1d62dc9b -- apps/tap/verbs/lib/view.js apps/tap/verbs/board.js apps/tap/js/agent.js`.
 - `node --test apps/tap/test/*.test.js`; `go test -tags sqlite_fts5 ./pkg/host -run 'TestTapRound' ./pkg/appverbs ./pkg/client`.
+
+## Step 3: The harness changes and the memory check's proof
+
+This step covers guide section 5: the box and run loop, the checkers, the run cards and the summary. The memory check now measures something that separates leaking code from fixed code every time. I proved it on pantry `main` and `reference` before setting its threshold, and the proof is in `reference/round-3/memory-proof.json`.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1)
+**Assistant interpretation:** Fix the measurement before round 3, as the guide plans.
+**Inferred user intent:** Round 3's numbers mean what they claim.
+**Commit (code):** harness 96e9b49
+
+### What I did
+- `box.sh`:
+  - `TOKEN_FILE` is bound read-only at `/opt/secrets/token`;
+  - `CLILOG_DIR` binds `slopwrap.sh` at `/opt/bin/slop`, the CLI at `/opt/slop/slop`, and the log directory at `/opt/clilog`.
+- `run.mjs` passes `SLOP_TOKEN_FILE=/opt/secrets/token` instead of `SLOP_TOKEN=…`. After the run it writes `cli.ndjson` (tokens redacted) and `metrics.cli`, then deletes the raw `clilog/`.
+- `clilog.mjs`: `verbOf` (`tap board check`, `tap push`, `slop whoami`), `readCliLog`, `cliMetrics`. `summarize.mjs` adds a per-verb table and a `cli` column.
+- `checkbox.sh load … heap` starts pantry with `--expose-gc --require heapprobe.cjs`; `checklib.load({heap: true})`.
+- `checks/instrument-live.mjs`: heap growth after a full collection, threshold `HEAP_MB` = 1.5.
+- `prove-memory.mjs 5`: the same load as the check (browse, 40 requests per second, 30 s) on `git archive pantry main` and `reference`, five times each.
+- `msNumbers`: `(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s?ms`. `flaky-tests`: executions = max(distinct runs, median reports per test name).
+- `judge.mjs` `transcriptOf(run, {full})`; `synthesize.mjs` cards use `full` and show `metrics.cli` and `tokensRedacted`.
+- Built slop at `1d62dc9b` (round 2's binary kept as `bin/slop-r2-489be8b8`), restarted the persona server on it (my task `bvt92ih0i` stopped, new log; round 2's log kept as `server-r2.log`), pushed Tap → rev 47.
+
+### Why
+- With RSS, the same code passed in r1a and failed in r2a. A check that depends on when V8 grows its heap cannot tell a fix from a leak.
+
+### What worked
+- The proof, growth over the last 24 s:
+
+  | code | heap after GC (MB) | RSS (MB) |
+  |---|---|---|
+  | main (the leak) ×5 | 4.5, 4.4, 4.6, 4.5, 4.5 | 29, 30, 29, 33, 29 |
+  | reference ×5 | 0.2, 0.2, 0.1, 0.2, 0.1 | 1, 0, 0, 0, 1 |
+
+  Heap after GC on main climbs steadily (`[8, 8.4, 8.9 … 13.9]`); on reference it stays near 7.5. A threshold of 1.5 MB is seven times above the reference's largest growth and three times below the leak's smallest.
+- `msNumbers('p95 1,672 ms then /items 4.1ms and 212 ms; 12,345.5 ms; x2ms')` → 1672, 4.1, 212, 12345.5 (`x2ms` is not a number).
+- The control host on the persona server: `slop.localhost:18391 is slop's control host and serves no app routes; an app's HTTP API is served on its mount: POST http://apps.localhost:18391/p-x/api/events …`.
+
+### What didn't work
+- Nothing failed in this step.
+
+### What I learned
+- RSS separated main from reference too in this clean load (29 against 0 MB). Round 2's OG fixes produced RSS growth between 5 and 13 MB, and that range is ambiguous. The heap measure is meant to decide those cases, and the recheck of round 2 will show how it does.
+
+### What warrants a second pair of eyes
+- The heap probe runs a full collection every 2 s. It is enabled only for the memory load, so the slow-route latency checks are not affected.
+- The OG can see `/opt/clilog` and `/opt/secrets/token`. It needs the token for pantry's POSTs anyway.
+
+### What should be done in the future
+- References and negatives on this build; recheck round 2 with the new checkers; round 3.
+
+### Code review instructions
+- `git -C slop-pantry-agent-reviews/harness show 96e9b49`; `node prove-memory.mjs 5`.
