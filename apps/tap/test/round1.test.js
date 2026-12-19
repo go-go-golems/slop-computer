@@ -69,3 +69,20 @@ test('examples show (and --source) is a board file for every example', () => {
     }
   }
 });
+
+// The task recipes added after round 1 are code an agent copies: the board recipes build,
+// and every query they compile runs on Tap's tables.
+test('the round 1 recipes build and their SQL runs', () => {
+  const D = require('../verbs/lib/dsl.js');
+  const H = require('../verbs/lib/help.js');
+  const d = new DatabaseSync(':memory:');
+  for (const f of fs.readdirSync(path.join(__dirname, '..', 'sql')).sort()) d.exec(fs.readFileSync(path.join(__dirname, '..', 'sql', f), 'utf8'));
+  const help = H.create({ types: () => ({}), boards: () => [] });
+  for (const name of ['recipe: a test suite', 'recipe: a live service']) {
+    const e = help(name);
+    const code = (e && (e.example || e.ex || (typeof e === 'string' ? e : ''))) || '';
+    assert.ok(/dash\(/.test(code), name + ': no board code in ' + JSON.stringify(e).slice(0, 200));
+    const ir = D.create({ install: () => ({}) }).evaluateBoard(code).build({ runs: ['r1'] });
+    for (const q of Object.values(ir.queries)) if (q.sql) d.prepare(q.sql).all(...q.args);
+  }
+});

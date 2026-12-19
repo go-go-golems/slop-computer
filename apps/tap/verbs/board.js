@@ -125,6 +125,17 @@ function checkData(b, ir) {
     let t = p.name + "=" + JSON.stringify(ir.values[p.name]);
     if (!used[p.name]) t += " (unused: no query reads it)";
     if (p.kind === "select" && Array.isArray(p.options) && p.options.length && !p.options.some((o) => String(o && typeof o === "object" ? o.value : o) === String(p.default))) t += " (default not among its options)";
+    if (p.kind === "select" && p.options && p.options._isQuery) {
+      // options from a query: its first column's values (the page lists them and starts on the first)
+      try {
+        const c = p.options.toSQL(ir.values || {});
+        const rows = C.shapeRows(p.options.spec(), b.call("query", { sql: c.sql, args: c.args }).rows);
+        const col = rows.length ? Object.keys(rows[0])[0] : null;
+        const vals = []; rows.forEach((r) => { const v = r[col]; if (v !== null && v !== undefined && vals.indexOf(String(v)) < 0) vals.push(String(v)); });
+        if (!vals.length) t += " (its options query has no rows)";
+        else if (vals.indexOf(String(ir.values[p.name])) < 0) t += " (not one of the options query's values " + vals.slice(0, 5).join(", ") + (vals.length > 5 ? ", …" : "") + "; the page starts on " + vals[0] + ", these rows used " + JSON.stringify(ir.values[p.name]) + ")";
+      } catch (e) { t += " (options query failed: " + e.message + ")"; }
+    }
     return t;
   });
   const w = lines[0].map((_, i) => Math.min(40, Math.max.apply(null, lines.map((l) => String(l[i]).length))));

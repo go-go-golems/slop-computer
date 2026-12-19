@@ -45,7 +45,7 @@ Each Tap store is one log. Make one per project or machine.
 ```bash
 slop store new tap && slop push apps/tap --store tap
 slop mount set apps.example.com /tap tap \
-  --api '{"prefix":"/api","middleware":[{"name":"apiToken","config":{"required":true}}],"maxBodyBytes":8388608}'
+  --api '{"prefix":"/api","routes":["POST /api/events","GET /api/head"],"middleware":[{"name":"apiToken","config":{"required":true}}],"maxBodyBytes":8388608}'
 slop policy set tap sample @member on      # the in-page agent, for members
 slop tap tap demo seed                     # optional: five boots of demo data
 slop tap tap examples install --all        # optional: 17 example boards, 6 handlers
@@ -53,6 +53,9 @@ slop tap tap examples install --all        # optional: 17 example boards, 6 hand
 
 `slop tap <store> …` are Tap's verbs (`slop tap tap --help`). Without
 `"prefix":"/api"`, the whole mount, page included, asks for a bearer token.
+The routes list both of Tap's routes: a mount whose API allows only one of
+them leaves the actor broken (`slop app status tap` says which route is in no
+allowlist), and every call then answers `no route`.
 
 ## Push events
 
@@ -62,6 +65,7 @@ From the command line (the store's owner, or anyone with `interact`):
 slop tap tap run start boot-20 --title "mm_init patch"     # new events land in this run
 slop tap tap push mm.fault --set cpu=2 --set lat_us=140 --set comm=bash
 slop tap tap push boot.stage --data '{"stage":"initcalls","phase":"start"}'
+slop tap tap push og.note --set "text=switched to a join, 40x faster" --set step=3   # one key=value per --set; commas stay
 slop tap tap batch < events.ndjson                        # one {"type","data","ts"?,"run"?} per line
 tail -f trace.ndjson | slop tap tap batch                 # read as it comes: stored every 250 ms or 1,000 events
 slop tap tap batch --json '[{"type":"irq","data":{"irq":11,"cpu":0,"us":4}}]'   # inline
@@ -69,7 +73,9 @@ slop tap tap run end
 ```
 
 Over HTTP, from a program that cannot run the CLI (a QEMU plugin, a script in
-the guest), with a token from `slop login` or `slop token new`:
+the guest, a service), with a token from `slop login` or `slop token new`.
+`slop tap <store> endpoint` prints the URL of each mount of the store, whether
+its API takes `POST /api/events`, and how to authenticate (never the token):
 
 ```bash
 curl -s -X POST https://apps.example.com/tap/api/events \
@@ -89,11 +95,15 @@ slop tap tap types                      # types, counts, rates, inferred fields
 slop tap tap fields mm.fault            # one type's fields: type, range, an example
 slop tap tap peek mm.fault --limit 5    # the newest
 slop tap tap tail --after 1200          # follow: repeat with the last seq
-slop tap tap describe mm.fault --summary "A page fault in the guest" --field lat_us="µs in the handler"
+slop tap tap status --type mm.fault     # still arriving? per run: events, newest seq, age, rate, sources
+slop tap tap describe mm.fault --summary "A page fault in the guest" \
+  --field "lat_us=µs in the handler, from entry to return" --field "kind=minor|major|cow"
 ```
 
 `describe` writes notes that the page, the agent and `fields` show next to
 inferred types. Write them for the types you push: the agent reads them.
+`--set`, `--field` and `--param` take one `key=value` per occurrence, split at
+the first `=`, so a note keeps its commas; repeat the flag for each field.
 
 ## Query
 
@@ -122,13 +132,17 @@ and comparing with `>` is caught with the method to use instead.
 ## Handlers
 
 A handler runs in the store's actor on every new event of its types, keeps
-one row per key, and may emit new events (alerts, summaries):
+one row per key, and may emit new events (alerts, summaries). Installing,
+rebuilding, removing and resuming handlers need **admin** on the store; with
+`interact`, read their rows, or let the page's agent install one with the
+person's approval:
 
 ```bash
 slop tap tap handler install --code "handler('faults-max').on('mm.fault')
   .key(e => e.run + '/' + e.data.cpu)
   .reduce((s, e) => ({ n: s.n + 1, max: Math.max(s.max, e.data.lat_us) }), { n: 0, max: 0 })"
 slop tap tap handler ls                 # state, lag, rows
+slop tap tap handler show faults-max    # its where/key/reduce, and what it emitted
 slop tap tap handler rows faults-max
 slop tap tap q "derived('faults-max').order('max', 'desc')"
 ```
@@ -136,6 +150,9 @@ slop tap tap q "derived('faults-max').order('max', 'desc')"
 - Its lambdas run in the actor, not where you wrote them: they cannot see
   your variables. Pass values with `.const({ threshold: 500 })` and read
   `c.const.threshold`. `c.emit(type, data)` pushes an event.
+- `.key(e => …)` names a row. Events whose key is null or undefined (an
+  event without a run, keyed by `e.run`) count under the key `""`; skip
+  events with `.where(…)`.
 - `handler.spans(name).start('irq.enter').end('irq.exit').by(e => e.data.irq)`
   pairs events into rows with `start`, `end` and `dur`.
 - Install runs the code on recent events first and refuses it with the event
@@ -174,12 +191,27 @@ dash('faults')
 ```
 
 ```bash
-slop tap tap board check --code "$(cat faults.js)"      # build it: diagnostics, nodes, queries (saves nothing)
-slop tap tap board save --code "$(cat faults.js)"
-slop tap tap board set faults lat.query.since 5m       # an override, kept beside the source
-slop tap tap board show faults --ir
+slop tap tap board check --code "$(cat faults.js)"         # build it: diagnostics, nodes, queries (saves nothing)
+slop tap tap board check --code "$(cat faults.js)" --data  # also run each panel's query: rows, a sample, problems
+slop tap tap board save --code "$(cat faults.js)"          # creates the board or replaces its source
+slop tap tap board set faults lat.query.since 5m          # an override, kept beside the source
+slop tap tap board show faults > faults.js                # its source, starting with its version
+slop tap tap board save --code "$(cat faults.js)"          # refused if it changed since that version
+slop tap tap board check faults --data                     # the saved board, with its overrides
 slop tap tap examples ls && slop tap tap examples show kernel-boot   # 17 boards to start from
+slop tap tap examples show kernel-boot --source > board.js           # only the board's source
 ```
+
+`board save` answers `{saved, created, version, nodes, overrides}` and keeps
+the board's overrides (edits made in the page). `board show` starts with a
+comment line naming the board's version; saving that text, or passing
+`--if-version N`, is refused if the board changed since (someone saved it, or
+the page added overrides), with who changed it and when. Read it again, merge,
+save. A board that builds can still show nothing: `board check --data` runs
+its queries the way the page does.
+
+Recipes for common tasks (a test suite, HTTP before and after, a live service,
+an order alert) are in `slop tap tap api show recipes`.
 
 Components: `ui.stat`, `ui.table`, `ui.tail`, `ui.chart.line/area/bar`,
 `ui.timeline`, `ui.heat`, `ui.spark`, `ui.grid/row/stack/section/tabs`,
@@ -217,12 +249,21 @@ calls the tool directly.
 | `handlers/<name>` | the spec, its state, lag and build (actor only) |
 | `queries/`, `notes/`, `types/<type>` | saved queries, notes, type notes |
 
-`slop tap tap reset --confirm reset` deletes every event and derived row.
+`slop tap tap reset --confirm reset` deletes every event and derived row; it
+needs **admin**. To set a measurement apart without deleting anything, start
+a new run (`slop tap tap run start bench-2`) and read that run: old events
+stay, and runs compare side by side.
+
+In SQL (`slop tap tap sql`), the tables are `events`, `derived` and `runs`;
+boards, handlers and type notes are documents, read with `board ls|show`,
+`handler ls|show`, `types` and `fields`. A query is read-only when its
+statement is a `SELECT` (or `WITH … SELECT`); a name that is an SQL keyword
+(`commit`, `order`, `group`) is quoted: `AS "commit"`.
 
 ## Tests
 
 ```bash
-node --test apps/tap/test/                                   # the DSL, handlers, every example board on demo data
+node --test apps/tap/test/*.test.js                          # the DSL, handlers, every example board on demo data
 GOWORK=off go test -tags sqlite_fts5 -run TestTap ./pkg/host/
 ```
 

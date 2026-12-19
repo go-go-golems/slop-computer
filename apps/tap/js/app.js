@@ -163,12 +163,16 @@
     try { ir = build(ev.board, opts.noOverrides ? null : doc); } catch (e) { showBoardError(name, e); return; }
     st.ir = ir; st.irRuns = runKey(); st.data = {}; st.qerr = {}; st.dirty.clear();
     st.onSeq = st.head.seq;
-    main.innerHTML = '';
-    main.append(boardHead(), h('div', { class: 'warnings', id: 'warnings' }, st.warnings.map((w) => h('div', { text: '⚠ ' + w }))), h('div', { class: 'board', id: 'board' }, [h('div', { class: 'empty', text: 'running ' + Object.keys(ir.queries).length + ' queries…' })]));
-    await fetchQueries(ir, Object.keys(ir.queries));
-    if (ir !== st.ir) return;
-    mountRender();
-    boardDocs();
+    // a board that builds can still throw while it renders (round 1: param.select with a
+    // query threw on every render and the board stayed blank): show the error instead
+    try {
+      main.innerHTML = '';
+      main.append(boardHead(), h('div', { class: 'warnings', id: 'warnings' }, st.warnings.map((w) => h('div', { text: '⚠ ' + w }))), h('div', { class: 'board', id: 'board' }, [h('div', { class: 'empty', text: 'running ' + Object.keys(ir.queries).length + ' queries…' })]));
+      await fetchQueries(ir, Object.keys(ir.queries));
+      if (ir !== st.ir) return;
+      mountRender();
+      boardDocs();
+    } catch (e) { console.warn('render', e); showBoardError(name, e); return; }
     if (st.drawer) drawer(st.drawer, st.drawerArg);
   }
   function mountRender() {
@@ -255,9 +259,14 @@
         opts = (p.kind === 'current' ? [{ v: 'current', l: 'open run' + (st.head.run ? ' (' + st.head.run + ')' : '') }] : [])
           .concat([{ v: 'latest', l: 'latest' + (ids[0] ? ' (' + ids[0] + ')' : '') }, { v: 'previous', l: 'previous' + (ids[1] ? ' (' + ids[1] + ')' : '') }])
           .concat(ids.map((id) => ({ v: id, l: id }))).concat([{ v: 'all', l: 'all runs' }]);
-      } else opts = (p.options || []).map((o) => (o && typeof o === 'object' ? { v: o.value, l: o.label || o.value } : { v: o, l: String(o) }));
+      } else if (p.options && p.options._isQuery) {
+        // options from a query (its first column), filled when it answers
+        opts = [{ v: raw, l: String(raw) }];
+        queryOptions(sel, p, raw, ir);
+      } else opts = (Array.isArray(p.options) ? p.options : []).map((o) => (o && typeof o === 'object' ? { v: o.value, l: o.label || o.value } : { v: o, l: String(o) }));
       opts.forEach((o) => sel.append(h('option', { value: o.v, text: o.l, selected: String(o.v) === String(raw) })));
-      sel.addEventListener('change', () => set(sel.value));
+      // a query's options keep their type (a pid 11 is a number: '11' would match nothing in SQL)
+      sel.addEventListener('change', () => set(sel._typed && sel.value in sel._typed ? sel._typed[sel.value] : sel.value));
       wrap.append(sel);
     } else if (p.kind === 'toggle') {
       const b = h('button', { class: 'switch' + (raw ? ' on' : ''), role: 'switch', 'aria-checked': String(!!raw), 'aria-label': label });
@@ -269,6 +278,28 @@
       wrap.append(inp);
     }
     return wrap;
+  }
+  // param.select(name, query): run the query once and list the distinct values of its first column
+  async function queryOptions(sel, p, raw, ir) {
+    try {
+      const c = p.options.toSQL(ir.values || {});
+      const r = (await call('queryMany', { queries: [{ sql: c.sql, args: c.args }] }))[0] || {};
+      if (r.error) throw new Error(r.error);
+      let rows = C.shapeRows(p.options.spec(), r.rows || []);
+      rows = C.applyPost(p.options.spec(), rows, { params: ir.values || {} });
+      const col = rows.length ? Object.keys(rows[0])[0] : null;
+      const vals = [], typed = {};
+      rows.forEach((row) => { const v = row[col]; if (v !== null && v !== undefined && !(String(v) in typed)) { vals.push(String(v)); typed[String(v)] = v; } });
+      sel.innerHTML = '';
+      sel._typed = typed;
+      if (!vals.length) { sel.append(h('option', { value: raw, text: String(raw) + ' (the query has no rows)' })); return; }
+      vals.forEach((v) => sel.append(h('option', { value: v, text: v, selected: v === String(raw) })));
+      // the DSL's default for a non-list is 'latest': take the first value instead
+      if (vals.indexOf(String(raw)) < 0) setParam(p.name, typed[vals[0]]);
+    } catch (e) {
+      sel.title = 'options query failed: ' + e.message;
+      R.toast('param ' + p.name + ': options query failed: ' + e.message, 'bad');
+    }
   }
   let paramTimer = null;
   function setParam(name, v) {

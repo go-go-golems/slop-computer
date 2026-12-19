@@ -21,7 +21,7 @@ The user's guide is `slop help tap` (`pkg/doc/applications/04-tap.md`).
 | `js/agent.js` | the agent: `ws`, `run_js`, Auto / Ask / Read-only |
 
 ```bash
-node --test apps/tap/test/                                   # DSL, handlers, every example board on demo data
+node --test apps/tap/test/*.test.js                                   # DSL, handlers, every example board on demo data
 GOWORK=off go test -tags sqlite_fts5 -run TestTap ./pkg/host/
 ```
 

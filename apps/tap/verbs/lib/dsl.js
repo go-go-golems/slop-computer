@@ -191,7 +191,8 @@
         }
         case 'attrs': if (typeof a0 !== 'string') throw new TypeError(".set(name, value): name is a string"); n.attrs[a0] = args[1]; break;
         case 'fills': n.fills = Object.assign({}, st.fills, { [a0]: args[1] }); break;
-        default: throw new TypeError('internal: ' + how);
+        // round 1 saw "internal: undefined" here: name the component and the method
+        default: throw new TypeError(st.kind + (st.id ? " '" + st.id + "'" : '') + ': .' + name + '(…) is listed for ' + st.kind + ' but cannot be applied (' + (how === undefined ? 'no rule for it' : how) + '). ' + noMethod(Object.assign({}, st, { kind: st.kind }), '\u0000').replace(/^[^.]*\. /, ''));
       }
       return n;
     }
