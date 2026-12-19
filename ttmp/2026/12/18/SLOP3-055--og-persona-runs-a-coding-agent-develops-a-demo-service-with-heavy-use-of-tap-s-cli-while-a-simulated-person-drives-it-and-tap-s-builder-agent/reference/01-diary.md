@@ -434,3 +434,27 @@ Separately, the user asked whether glazed's list flags should change ("do you th
 
 ### Code review instructions
 - `reference/round-1/summary.md`, `reference/round-1/synthesis.md` (and `synthesis-prompt.md`); harness `lib.mjs` (`redact`), `og.mjs` (the stdout handler), `judge.mjs` `codexJSON`, `synthesize.mjs`.
+
+## Step 8: glazed v1.5.0 (the comma fix) merged and released, slop on it, and the round 1 report
+
+This is a milestone entry. Glazed PR #648 (the forked agent's work: a `stringArray` type, `keyValue` flags that take one pair per occurrence) went through review, was merged and released as v1.5.0, and slop moved to it on PR #72's branch. That is the glazed half of improvement 1; Tap's declarations are the other half, in round 2. The round 1 report is in the vault.
+
+### Prompt Context
+**User prompt (verbatim):** "Address code review issues: https://github.com/go-go-golems/glazed/pull/648" · "no need for backwards compatibility, as long as you update the docs and all, right" · "simplicity and elegance, noone used those options anyway" · "reply, merge, then rebase and `make release`, that way you can then upgrade slop" · "then  write a detailed project report for the obsidian vault as a deep dive technical analysis blog post using a textbook writing style (no analogies, see skill). Commit and push the bsidian vault when done (go-go-parc vault). The report is about the learning we got from the first slop CLI review and judging round, what problems surfaced, what worked well, the suggestions. that way we can later use it to improve and just show the history behind the CLI improveents we'll make."
+**Assistant interpretation:** Finish the glazed PR, release it, bump slop, then write the history of round 1 for the vault.
+**Commit (code):** glazed 9617872, e9a8283 (merge 37fd143, tag v1.5.0); slop 8f4609d6 (PR #72's branch)
+
+### What I did
+- Glazed review (details in glazed's GLZ-STRING-ARRAY diary, step 6): an empty `keyValue` occurrence adds no pair; `--log-area` lost its comma form (the decoded path lost the order of overrides) and is one `area=level` per occurrence; CI lint uses the module's Go. Replied on both review threads, merged (merge commit 37fd143), `make tag-minor` → v1.5.0, `make release` (tags pushed; `go list -m github.com/go-go-golems/glazed@v1.5.0` from proxy.golang.org answered).
+- slop: `go get github.com/go-go-golems/glazed@v1.5.0`; `go test -tags sqlite_fts5 ./...`.
+- Vault: `Projects/2026/12/18/PROJECT REPORT - SLOP3-055 - Tap's CLI under a coding agent - Round 1 of the OG persona runs - …md` (vault aa5bfe7): what worked, failures by cause with error text and source lines, the token leak, harness defects, the twelve improvements with a status column for later updates, limits, round 2.
+
+### What worked
+- slop with glazed v1.5.0: 34 packages ok.
+
+### What didn't work
+- Two `pkg/appverbs` tests failed after the bump: `appverbs_test.go:120: ls: <nil>` and `appverbs_test.go:272: [-o json]: <nil> "" [{"a": 1}]`. Not the comma change: glazed v1.4.4 (e0cfa33, "flush structured output on command errors") writes rows to `cmd.OutOrStdout()` instead of `os.Stdout`. slop passes `cmd.OutOrStdout()` to `appverbs.Execute`, so the CLI is unchanged; the tests captured `os.Stdout` while giving `Execute` a buffer. They now pass the captured `os.Stdout`. Checked by running both packages with the old go.mod (`-modfile`): appverbs passed there.
+- `pkg/cliconfig` `TestNoWalkOutsideAWorkTree` fails with the old glazed too: this machine has a `/tmp/.git`, so a test folder under `/tmp` is inside a work tree.
+
+### What should be done in the future
+- Round 2 (task cn2a): fixtures; go-go-goja jsverbs `stringArray` mapping; Tap's `--set`/`--field`/`--param` as one pair per occurrence; improvements 2–11.

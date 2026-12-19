@@ -23,3 +23,7 @@ Checkers proved (references pass, negatives fail); pilots of the three tuned sce
 ## 2026-12-18
 
 Round 1 done (12 runs; 10 pass every check; goal 4.6). Astra synthesis: 12 ranked improvements (literal key=value flags; board save creates; an endpoint verb; misleading query compositions; board check --data; revision-aware saves; feed status; handler show; SQL keyword check; executable examples; admin requirements in help; prompt lines). The OG printed its delegate token in 6 runs: all revoked, records scrubbed, the harness redacts tokens now.
+
+## 2026-12-18
+
+glazed v1.5.0 (comma-safe keyValue, stringArray) released and slop on it (8f4609d6, PR #72's branch); round 1 report in the vault (aa5bfe7)
