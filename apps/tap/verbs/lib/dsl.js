@@ -605,12 +605,46 @@
       Object.keys(queries).forEach((q) => (queries[q].params || []).forEach((p) => { used[p] = 1; }));
       Object.keys(nodes).forEach((n) => nodes[n].runtimeParams.forEach((p) => { used[p] = 1; }));
       Object.keys(used).forEach((p) => { if (pnames.indexOf(p) < 0 && !(opts.params && p in opts.params)) warn('board ' + d.name + ': param "' + p + '" is used but not declared with .params(…)'); });
+      checkDeclared(d, queries);
       const ir = { board: d.name, title: d.title, group: d.group, root, nodes, order, queries, edges, params: dparams, values: pvals, ons: d.ons, docs: d.docs, types: declsOf(d.evalId) };
       ir.explain = (what) => explain(ir, what);
       ir.diff = (other) => diff(ir, other && other.nodes ? other : other.build());
       ir.toYAML = () => C.yaml(irSummary(ir));
       ir.summary = () => irSummary(ir);
       return ir;
+    }
+    // build checks against declared event types (SLOP3-058): a field a query reads that its
+    // type does not declare, and a use against the declared kind. Declarations: the board's own,
+    // then the store's (env.typeDecl). A type nobody declared, or declared without fields, is
+    // not checked, so boards that do not declare anything get no warnings.
+    function checkDeclared(d, queries) {
+      const own = declsOf(d.evalId);
+      const declOf = (t) => {
+        if (own[t] && Object.keys(own[t].fields).length) return own[t];
+        const s = env.typeDecl ? env.typeDecl(t) : null;
+        return s && s.fields && Object.keys(s.fields).length ? s : null;
+      };
+      Object.keys(queries).forEach((qid) => {
+        const q = queries[qid], sp = q.spec;
+        if (!sp || sp.source !== 'events' || !sp.types || sp.types.some((t) => /[*?]/.test(t))) return;
+        const ds = sp.types.map(declOf);
+        if (ds.some((x) => !x)) return;    // a field could belong to the undeclared type
+        const declared = {};
+        ds.forEach((x) => Object.keys(x.fields).forEach((k) => { if (!declared[k]) declared[k] = x.fields[k]; }));
+        const names = Object.keys(declared);
+        const panel = String(q.nodes[0] || qid).split(':')[0];
+        const use = C.fieldUse(sp);
+        Object.keys(use).forEach((f) => {
+          const top = declared[f.split('.')[0]];
+          const dec = declared[f] || (top && (top.type === 'object' || top.type === 'any') ? top : null);
+          if (!dec) {
+            const near = C.nearField(f, names);
+            warn('panel ' + panel + ': e.data.' + f + ' is not a declared field of ' + sp.types.join(', ') + ' (declared: ' + names.join(', ') + ').' + (near ? ' Did you mean ' + near + '?' : ''));
+            return;
+          }
+          use[f].kinds.forEach((k) => { if (!C.kindsAgree(dec.type, k)) warn('panel ' + panel + ': ' + f + ' is declared ' + dec.type + ', but ' + use[f].why[k] + ' uses it as a ' + k); });
+        });
+      });
     }
     function irSummary(ir) {
       const nodes = {};

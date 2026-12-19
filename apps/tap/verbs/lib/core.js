@@ -905,6 +905,86 @@
     return i < 0 ? { summary: t, body: '' } : { summary: t.slice(0, i).trim(), body: t.slice(i).trim() };
   }
 
+  // fieldUse(spec) → { 'ms': { kinds: ['number'], uses: ['.p(95)'] }, … }: the event fields a
+  // query reads (e.data paths, dotted), the kinds their use implies, and how each is used.
+  // Queries are symbolic, so this reads the spec without running anything (SLOP3-058).
+  const ARITH_OPS = { '+': 1, '-': 1, '*': 1, '/': 1, '%': 1 };
+  const AGG_KIND = { p: 'number', avg: 'number', sum: 'number', min: 'number', max: 'number', series: 'number' };
+  const FN_KIND = { lower: 'string', upper: 'string', length: 'string', round: 'number', abs: 'number' };
+  function kindOf(v) {
+    if (typeof v === 'number') return 'number';
+    if (typeof v === 'string') return 'string';
+    if (typeof v === 'boolean') return 'boolean';
+    return null;
+  }
+  function litText(n) {
+    if (!n) return '';
+    if (n.k === 'lit') return typeof n.v === 'string' ? "'" + n.v + "'" : String(n.v);
+    if (n.k === 'param') return 'p.' + n.name;
+    return '…';
+  }
+  function fieldUse(spec) {
+    const out = {};
+    const note = (path, kind, use) => {
+      let f = out[path];
+      // why: the first use that implied each kind (not enumerated: for messages only)
+      if (!f) { f = out[path] = { kinds: [], uses: [] }; Object.defineProperty(f, 'why', { value: {}, enumerable: false }); }
+      if (kind && !f.why[kind]) f.why[kind] = use;
+      if (kind && f.kinds.indexOf(kind) < 0) f.kinds.push(kind);
+      if (use && f.uses.indexOf(use) < 0) f.uses.push(use);
+    };
+    const visit = (n, kind, use) => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach((x) => visit(x, kind, use)); return; }
+      switch (n.k) {
+        case 'path': if (n.base === 'data') note(n.path.join('.'), kind, use); return;
+        case 'col': case 'lit': case 'param': case 'out': case 'now': return;
+        case 'agg': visit(n.a, AGG_KIND[n.fn] || null, n.fn === 'p' ? '.p(' + n.pct + ')' : n.fn === 'count' || n.fn === 'countDistinct' ? 'x.' + n.fn : '.' + n.fn + '()'); return;
+        case 'op': {
+          const name = OPNAME[n.op] || n.op;
+          const other = (x) => (x === n.a ? n.b : n.a);
+          [n.a, n.b].forEach((x) => {
+            const o = other(x);
+            const k = ARITH_OPS[n.op] ? 'number' : n.op === 'LIKE' || n.op === 'GLOB' ? 'string' : o && o.k === 'lit' ? kindOf(o.v) : null;
+            visit(x, k, '.' + name + '(' + litText(o) + ')');
+          });
+          return;
+        }
+        case 'fn': (n.args || []).forEach((a, i) => visit(a, i === 0 ? FN_KIND[n.fn] || null : null, '.' + n.fn + '()')); return;
+        case 'between': visit(n.a, 'number', '.between()'); visit(n.lo, null, use); visit(n.hi, null, use); return;
+        case 'in': {
+          const l = Array.isArray(n.list) ? n.list : n.list && n.list.k === 'lit' && Array.isArray(n.list.v) ? n.list.v : null;
+          const first = l && l.length ? l[0] : undefined;
+          visit(n.a, first && typeof first === 'object' && first.k === 'lit' ? kindOf(first.v) : kindOf(first), '.in([…])');
+          return;
+        }
+        case 'when': visit(n.c, null, use); visit(n.a, kind, use); visit(n.b, kind, use); return;
+        default: Object.keys(n).forEach((key) => { if (key !== 'k') visit(n[key], kind, use); });
+      }
+    };
+    (spec.where || []).forEach((n) => visit(n, null, 'filter'));
+    Object.keys(spec.groupBy || {}).forEach((k) => visit(spec.groupBy[k], null, 'grouped by'));
+    Object.keys(spec.select || {}).forEach((k) => visit(spec.select[k], null, 'shown as ' + k));
+    Object.keys(spec.agg || {}).forEach((k) => visit(spec.agg[k], null, 'in ' + k));
+    if (spec.bucket && spec.bucket.by) visit(spec.bucket.by, 'number', 'time buckets');
+    if (spec.order && spec.order.by && spec.order.by.k !== 'out') visit(spec.order.by, null, 'order');
+    return out;
+  }
+  // a declared field a mistyped one probably meant: nearest, else one it ends or starts with
+  // across an underscore (lat_ms → ms)
+  function nearField(name, names) {
+    const n = nearest(name, names);
+    if (n) return n;
+    const s = String(name);
+    return names.filter((x) => s.endsWith('_' + x) || s.startsWith(x + '_') || x.endsWith('_' + s) || x.startsWith(s + '_')).sort((a, b) => b.length - a.length)[0] || null;
+  }
+  // do a declared kind and a kind implied by use agree? (int and number do; any agrees with all)
+  function kindsAgree(declared, used) {
+    if (!declared || !used || declared === 'any' || used === 'any' || declared === used) return true;
+    const num = (k) => k === 'int' || k === 'number';
+    return num(declared) && num(used);
+  }
+
   /* ---------- status: is data arriving (the CLI's status verb and the page's ws.status) ---------- */
   // per type and run: events, newest seq and ts, events in the last 1 and 5 minutes, sources
   function statusSQL(o) {
@@ -929,5 +1009,5 @@
     return out;
   }
 
-  return { srcOf, exprSrc, dur, nearest, lev, yaml, typeMatcher, globRe, E, row, paramsProxy, x, events, derived, Q, compile, shapeRows, applyPost, isExpr, nodeOf, compileHandler, checkSpec, runHandler, inferFields, NAME, TYPE, statusSQL, statusRows, storeRows, KINDS, fieldSpec, typeSpec, docOf, dedent };
+  return { srcOf, exprSrc, dur, nearest, lev, yaml, typeMatcher, globRe, E, row, paramsProxy, x, events, derived, Q, compile, shapeRows, applyPost, isExpr, nodeOf, compileHandler, checkSpec, runHandler, inferFields, NAME, TYPE, statusSQL, statusRows, storeRows, KINDS, fieldSpec, typeSpec, docOf, dedent, fieldUse, kindsAgree, nearField };
 });

@@ -120,13 +120,21 @@ function check(name, code, data, explain) {
     src = d.body.source; ovs = d.body.overrides || [];
   }
   if (!src) throw new Error("board check: give a saved board's name or --code \"…\"");
-  const built = scope(b).evaluateBoard(bare(src)).build({ overrides: ovs, runs: runs(b) });
+  const sc = scope(b);
+  const built = sc.evaluateBoard(bare(src)).build({ overrides: ovs, runs: runs(b) });
+  // the DSL's build warnings (undeclared fields, a field used against its declared kind, marks
+  // that read every run, …): the page showed them, the CLI dropped them (SLOP3-058)
+  const warned = warningLines(sc.warnings);
   if (!data) {
-    let out = built.toYAML() + "\n";
+    let out = warned + built.toYAML() + "\n";
     if (explain) out += "\nexplain " + explain + ":\n" + C.yaml(built.explain(/^[a-z]\w*$/.test(explain) && built.params.some((p) => p.name === explain) ? { param: explain } : { type: explain })) + "\n";
     return out;
   }
-  return checkData(b, built);
+  return warned + checkData(b, built);
+}
+function warningLines(ws) {
+  const u = ws.filter((w, i) => ws.indexOf(w) === i);
+  return u.length ? u.map((w) => "⚠ " + w).join("\n") + "\n" : "";
 }
 // run each SQL query of the built board, as the page would, and report per panel
 function checkData(b, ir) {
@@ -210,7 +218,8 @@ function save(code, title, group, if_version) {
   const b = tap();
   const src = bare(code);
   const hm = HEADER.exec(String(code || ""));
-  const board = scope(b).evaluateBoard(src);
+  const sc = scope(b);
+  const board = sc.evaluateBoard(src);
   const built = board.build({ runs: runs(b) });
   const want = if_version || (hm && hm[1] === board.name ? Number(hm[2]) : 0);
   const old = getBoard(b, board.name);
@@ -227,7 +236,10 @@ function save(code, title, group, if_version) {
     if (e && e.code === "conflict") throw conflict(board.name, want, getBoard(b, board.name));
     throw e;
   }
-  return { saved: board.name, created: !old, version: (r && r.versions && r.versions["boards/" + board.name]) || null, nodes: Object.keys(built.nodes).length, overrides: kept.length };
+  const out = { saved: board.name, created: !old, version: (r && r.versions && r.versions["boards/" + board.name]) || null, nodes: Object.keys(built.nodes).length, overrides: kept.length };
+  const ws = sc.warnings.filter((w, i) => sc.warnings.indexOf(w) === i);
+  if (ws.length) out.warnings = ws;
+  return out;
 }
 function blind(name, now) {
   const e = new Error("board " + name + " was last saved by " + now.body.by + " at " + new Date(now.body.at || 0).toISOString().slice(11, 16) + " (version " + now.version + ", " + (now.body.overrides || []).length + " overrides). " +
