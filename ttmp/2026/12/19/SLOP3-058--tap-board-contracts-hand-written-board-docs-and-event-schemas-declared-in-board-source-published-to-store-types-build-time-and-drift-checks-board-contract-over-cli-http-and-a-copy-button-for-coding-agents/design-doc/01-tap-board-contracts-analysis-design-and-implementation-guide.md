@@ -12,7 +12,7 @@ Intent: long-term
 Owners: []
 RelatedFiles:
     - Path: /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/actor.js
-      Note: types() and typeDoc, the describe action, HTTP routes, ingest; the board reactor, setup and the contract route go here
+      Note: types() and typeDoc, the describe action, ingest; the board reactor, setup and the contract action go here
     - Path: /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/js/app.js
       Note: board header, drawer panes, evalDocs; the contract pane and Copy go here
     - Path: /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/verbs/board.js
@@ -24,10 +24,10 @@ RelatedFiles:
     - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/verbs/lib/contract.js
       Note: the contract object, markdown, endpoint rows
     - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-052/pkg/host/tap_contract_test.go
-      Note: 'host tests: publishing, CLI and HTTP contract, ingest warnings'
+      Note: 'host tests: publishing, the CLI contract, ingest warnings, the exploit regression'
 ExternalSources: []
-Summary: 'For a new intern: the parts of Tap that a board contract touches, what exists today, and the design and implementation plan for hand-written board docs, event schemas declared in JavaScript, their publication to the store, build-time and drift checks, and one contract served to the CLI, HTTP, the page and the page agent.'
-LastUpdated: 2026-12-19T15:00:00-05:00
+Summary: 'For a new intern: the parts of Tap that a board contract touches, what exists today, and the design and implementation plan for hand-written board docs, event schemas declared in JavaScript, their publication to the store, build-time and drift checks, and one contract served to the CLI, the page and the page agent (an HTTP route was dropped after the review).'
+LastUpdated: 2026-12-19T16:00:00-05:00
 WhatFor: Implementing SLOP3-058 and reviewing it
 WhenToUse: Before changing how Tap boards document and check the events they read
 ---
@@ -169,7 +169,6 @@ flowchart TB
   K[C.contract: one object] --> M[markdown]
   K --> J[JSON]
   M --> CLI[board contract NAME]
-  M --> HTTP[GET /api/boards/:name/contract]
   M --> PAGE[page: For agents pane, Copy]
   J --> WS[ws.contract]
   style K fill:#fdf3e1
@@ -257,7 +256,7 @@ setup(ctx) { const recs = typeRecords(); boards().forEach((b) => { const f = K.c
 ```
 
 A board without facts (saved by an older client, or written into the store by hand) publishes
-nothing, and its HTTP contract answers 409 with how to refresh it; `board contract` and the page
+nothing until it is saved again; `board contract` and the page
 compute fresh facts and pass them to the actor's `contract` action. Facts written by a
 malicious user can only make the contract say false things, which that user could already do by
 writing the board's docs.
@@ -433,12 +432,10 @@ One actor action computes it; every surface calls that action and adds what only
 |---|---|---|
 | **Actor** | action `contract` (`requires: 'view'`, args `{board, format}`) | takes the caller's facts (the CLI and the page compute them fresh) or the facts saved with the board; gathers `types/`, `types()`, sampled dotted paths, handlers; returns the object, or markdown when `format: 'md'`; never evaluates board source |
 | **CLI** | `slop tap STORE board contract NAME` (text verb; `--json` prints the object) | calls the action, adds endpoints from `b.show()` (the code of the `endpoint` verb, factored into a function) |
-| **HTTP** | `GET /api/boards/:name/contract` (route level `view`; `?format=json` for JSON, markdown as `text/plain` otherwise) | calls the same function; the endpoint is derived from the request (`req.headers.host`, the route's own path) |
 | **Page** | a **For agents** button in the board header, a `contract` drawer pane | calls the action; draws the tables from the object; **Copy** puts the markdown on the clipboard (`navigator.clipboard.writeText`, a textarea fallback); **Copy command** puts `slop tap STORE board contract NAME` there |
 | **Page agent** | `ws.contract(name)` | the object plus `markdown` |
-| **Endpoint verb** | `ROUTES` gains `GET /api/boards/*/contract` | lists the contract URL per mount, with whether the mount's policy allows it |
 
-A mount with an API policy serves only the routes it lists. Adding the contract route to an existing mount is an administrator's step (`slop mount set … --api '{…"routes": [… "GET /api/boards/*/contract"]}'`); the `endpoint` verb says when a mount does not allow it.
+> **Changed after the review (diary Step 10).** The first version also served the contract at `GET /api/boards/:name/contract`. slop runs an actor only when its mounts allow every route it declares, so that route broke every mount whose API policy listed Tap's two routes until an administrator added it. No agent used it in the review rounds; the route was removed. The CLI, the page's Copy for an agent and `ws.contract` are the surfaces.
 
 ### 4.9 Warnings at ingest (last phase)
 
@@ -453,7 +450,7 @@ Each phase starts with fixtures that fail on the current code, and ends with the
 | 1 | Declarations: `tap.type(name, spec)` and the chain; normalization; registry; `ir.types`; `tap.events(decl)`; string docs (`C.docOf`) | `dsl.js`, `core.js` | node: declaring, merging, shorthand, errors; a string board doc reaches `ir.docs` as `{summary, body}` |
 | 2 | Field use and build checks: `C.fieldUse`; `build()` warnings; `board check`/`save` print warnings | `core.js`, `dsl.js`, `board.js` | node: field use of the round 3 boards; did-you-mean; kind conflicts; Go: `board check` prints a warning |
 | 3 | Publishing: actor loads `dsl.js`; reactor `doc:boards/*`; `setup`; `C.typeDecl`; `types()`, `fields`, `status --all` read declarations | `actor.js`, `core.js`, `index.js` | Go: save a board with a declaration → `fields TYPE` answers before any event; remove it → gone; two boards conflict → warning |
-| 4 | The contract: `contract.js` (object and markdown); actor action; `board contract` verb; HTTP route; `endpoint` lists it | `contract.js`, `actor.js`, `board.js`, `index.js` | node: contract of a fixture board with declarations, observed data and drift; Go: verb output, HTTP GET with a token (markdown and JSON), the route refused without a token |
+| 4 | The contract: `contract.js` (object and markdown); actor action; `board contract` verb (an HTTP route, dropped after the review) | `contract.js`, `actor.js`, `board.js`, `index.js` | node: contract of a fixture board with declarations, observed data and drift; Go: verb output, HTTP GET with a token (markdown and JSON), the route refused without a token |
 | 5 | The page: For agents pane, Copy; `ws.contract`; prompt line | `app.js`, `agent.js`, `index.html`, CSS | Chromium: pane renders, Copy writes the clipboard, `ws.contract` |
 | 6 | Ingest warnings | `actor.js`, `index.js` | Go: a push with a wrong kind answers a warning; correct events answer none |
 | 7 | Docs: `slop help tap`, `api show` entries, an example board with declarations in the catalog | `pkg/doc/applications/04-tap.md`, `help.js`, `catalog.js` | `catalog.test.js` builds every example |
@@ -461,7 +458,7 @@ Each phase starts with fixtures that fail on the current code, and ends with the
 ## 6. Testing strategy
 
 - **Node tests** (`apps/tap/test/contract.test.js`): pure functions on fixture boards and fixture store state, run with `node:sqlite` where queries must execute. They cover normalization, field use, checks, the contract object and its markdown, including a board without declarations.
-- **Go host tests** (`pkg/host/tap_contract_test.go`): a real server, an interact user as the coding agent has. Publishing through the reactor is asynchronous: wait for `types/TYPE.boards.NAME` with the existing `waitFor` helper. The HTTP route is tested on a mounted store with an API policy that lists it, with and without a bearer token.
+- **Go host tests** (`pkg/host/tap_contract_test.go`): a real server, an interact user as the coding agent has. Publishing through the reactor is asynchronous: wait for `types/TYPE.boards.NAME` with the existing `waitFor` helper. A board whose source reaches for `sql` and `db`, written at interact, must not run in the actor.
 - **Browser** (a script in the ticket's `scripts/`, Playwright with `PW_DIR`): open a board with declarations, open For agents, click Copy, read `navigator.clipboard.readText()` (the context needs the clipboard permissions granted), compare with the CLI's output.
 - **Regression**: every earlier Tap test (`node --test apps/tap/test/*.test.js`, `go test -tags sqlite_fts5 ./pkg/host -run TestTap`, `./pkg/appverbs`).
 
@@ -478,7 +475,6 @@ Each phase starts with fixtures that fail on the current code, and ends with the
 | `TapContract.contract(ir, state)`, `.markdown(c)` | contract.js | the contract and its text |
 | action `contract {board, format, facts?}` | actor | the contract of a saved board, from the caller's facts or the saved ones |
 | `TapContract.facts(ir, warnings)`, `.cleanFacts(f)`, `.declsOf(f)` | contract.js | a board's facts (saved in `boards/NAME.facts` by every writer), their validation, their declarations |
-| `GET /api/boards/:name/contract[?format=json]` | actor HTTP | the same over HTTP, level view |
 | `slop tap STORE board contract NAME [--json]` | CLI | the same on the command line |
 | `ws.contract(name)` | page agent | the same in the page |
 | `types/TYPE.boards.NAME` | document | a board's published declaration |
@@ -507,7 +503,7 @@ Each phase starts with fixtures that fail on the current code, and ends with the
 
 - **Who runs board source.** The first version claimed that evaluating board source in the actor "adds no new trust level". It did: handler code (admin) was the only code the actor ran, and board source is written at interact. The code review proved the hole (a board's source deleted the event log) and the design now keeps board source out of the actor (4.4). Board source still runs in the page of whoever opens a board and in the verbs of whoever checks it, with their rights: that is Tap's existing model, and `slop help tap` says to open and check boards from people you trust.
 - **Reactors start at activation.** `setup` republishes every board once per app version, so boards saved before the feature are covered; a board saved while the actor is down is processed when it comes back (reactors keep a cursor).
-- **Mount policies.** A mount that lists its routes needs the contract route added before HTTP clients can read it. The `endpoint` verb reports this per mount.
+- **Mount policies.** A new actor route is a breaking change for every mount with an API policy: slop refuses to run an actor with a route no serving mount allows. That is why the contract has no HTTP route (4.8).
 - **Two boards disagree.** Each keeps its own declaration in `types/TYPE.boards`; the effective view reports the conflict and `board check` warns; nothing is overwritten.
 - **Function docs** (computed in the page) cannot be shown outside the page; the contract marks them.
 - **Overrides** can add panels; the contract builds the board with its overrides, so added panels' fields count too.

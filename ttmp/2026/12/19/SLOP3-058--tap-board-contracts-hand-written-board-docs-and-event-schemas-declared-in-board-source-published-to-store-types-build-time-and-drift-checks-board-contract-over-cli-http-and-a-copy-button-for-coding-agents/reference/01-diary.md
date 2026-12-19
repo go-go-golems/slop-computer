@@ -468,3 +468,42 @@ One run per arm on the fixed design confirmed it end to end. The declared arm re
 - Decide on the HTTP route and old allowlists (drop it, or have slop skip unlisted routes).
 - Publish to slop.f after adding the route to its `tap` mount, if wanted.
 - A verb that refreshes every board's facts.
+
+## Step 10: The HTTP route removed, and Tap published to slop.f
+
+The user asked for the simplest way to deal with the contract route breaking older mounts, with no backward compatibility needed. My recommendation was to drop the route: no agent in six runs used it, the CLI, the page's Copy and `ws.contract` cover the use, and with no new route slop.f takes a plain push. The user said to do it. The route is gone from Tap, its docs and tests, the harness, and the persona server's mounts, and Tap rev 56 runs on slop.f.
+
+### Prompt Context
+**User prompt (verbatim):** "what's the best way to address the last if we care about simplicity, don't need backwards compatibility, etc..." then "ok do it"
+**Assistant interpretation:** Remove `GET /api/boards/:name/contract` everywhere, then push Tap to slop.f.
+**Inferred user intent:** Less code and no upgrade step, rather than a feature nobody used.
+
+### What I did
+- Tap, commit `6667966b`. Removed:
+  - the route with its 404/409 branches, and its `ROUTES` entry with the endpoint note;
+  - the Copy URL button, and the route's mentions in `board contract`'s doc;
+  - the upgrade paragraphs in `slop help tap`, whose mount command lists two routes again;
+  - the HTTP subtest; round 1's test mount lists two routes again.
+  - The contract action still falls back to the stored facts when a caller passes none (the harness checker does that).
+- Harness, commit `156b778`: two routes per run mount.
+- Persona server:
+  - Tap pushed (rev 53).
+  - 74 mounts reverted to `["POST /api/events","GET /api/head"]`: the original 64 plus 10 that rounds 4–5 created. The list before the revert is saved in the scratchpad.
+  - A reference run (`ref6`) passed 6/6, using the stored facts.
+- slop.f: `slop push apps/tap --store tap` gave rev 56, `broken: ""`.
+  - `board ls` lists 17 boards.
+  - `board contract og-work` answers. That copy of `og-work` was installed before declarations, so it shows "described, not declared" and derived kinds; the endpoint line is `POST https://apps.slop.f.scapegoat.dev/tap/api/events`.
+- Browser script: the Copy URL step is removed.
+- The guide notes the removal in 4.8; its summary, phase table and risks are updated.
+- The vault report's section 8 is rewritten as the decision, and its summary, surfaces table, open questions and review table are updated. Vault commit `8d95361`.
+
+### What didn't work
+- My first edit of the host test cut from the HTTP subtest to the next comment. That also deleted the ingest-warnings subtest between them, so "describe keeps the boards' declarations" failed with a record that had never been published. I found it by logging `typeDoc("job.done")` at the start of each later subtest (`map[]` from the first one on), and restored the subtest from `HEAD`.
+- The installed CLI (`~/.local/bin/slop`) cannot load Tap's verbs: `unsupported field type "stdin"`. The worktree's build works against slop.f with the same credentials.
+
+### What I learned
+- A route an app does not need costs every mount an allowlist edit. The simplest API is the one with no new route.
+
+### What should be done in the future
+- On slop.f, `examples install og-work` would give its og-work board the declared version (it replaces that board). Not done: not asked.
+- `~/.local/bin/slop` is older than the server's app-verb features; updating it is a separate step.

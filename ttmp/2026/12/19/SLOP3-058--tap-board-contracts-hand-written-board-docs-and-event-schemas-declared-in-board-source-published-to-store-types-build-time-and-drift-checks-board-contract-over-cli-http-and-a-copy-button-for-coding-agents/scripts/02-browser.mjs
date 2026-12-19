@@ -46,9 +46,6 @@ try {
   await frame.click('button:has-text("Copy command")');
   await page.waitForTimeout(200);
   console.log('command:', await clip());
-  await frame.click('button:has-text("Copy URL")');
-  await page.waitForTimeout(200);
-  console.log('url:', await clip());
   // the page agent's ws.contract
   const r = await frame.evaluate(async () => window.TapAgent.runJs({ code: 'const c = await ws.contract("pantry"); return { types: c.types.map((t) => t.type + ":" + t.fields.filter((f) => f.status !== "ok").map((f) => f.name + " " + f.status).join(",")), lines: c.markdown.split("\\n").length }' }));
   console.log('ws.contract:', JSON.stringify(r).slice(0, 400));
