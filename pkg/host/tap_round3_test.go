@@ -2,6 +2,7 @@ package host
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -65,7 +66,7 @@ func TestTapRound3(t *testing.T) {
 		code := "const run = param.select('run', tap.runs().latest(20), { default: 'latest' })\n" +
 			"dash('lr').params(run).view(ui.stat(tap.events('lr.x').run(run).count()).label('events').id('n')).register()"
 		r := asJSON(verb(og, "t2", "board check", map[string]any{"code": code, "data": true}))
-		if !strings.Contains(r, `"shows":"3"`) {
+		if !regexp.MustCompile(`n\s+stat\s+1\s+3\\n`).MatchString(r) || !strings.Contains(r, `run=\"lr-a\"`) {
 			t.Fatalf("board check --data: %s", r)
 		}
 	})

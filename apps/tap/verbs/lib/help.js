@@ -106,7 +106,7 @@
     ['c.emit', '(type, data)', '', 'In a handler: push a new event (an alert, a summary).', "c.emit('alert.slow_faults', { second, slow })", 'emit alert event'],
   ];
   const PARAMS = [
-    ['param.select', "('run', tap.runs().latest(20), { default: 'latest' | 'previous' | id })", 'a param', 'A picker; for runs, the run list.', "const run = param.select('run', tap.runs().latest(20), { default: 'latest' })", 'select picker run dropdown'],
+    ['param.select', "('run', tap.runs().latest(20), { default: 'latest' | 'previous' | id })", 'a param', 'A picker; for runs, the run list. latest is the newest run that has events, previous the one before; current is the open run, even before its first event.', "const run = param.select('run', tap.runs().latest(20), { default: 'latest' })", 'select picker run dropdown'],
     ['param.slider', "('threshold', 250, { min, max, step, unit } | { steps: ['30s', '1m'] })", 'a param', 'A slider.', "const threshold = param.slider('threshold', 250, { min: 0, max: 2000, unit: 'µs' })", 'slider threshold window'],
     ['param.toggle', "('name', false)", 'a param', 'A switch.', "param.toggle('onlySlow', false)", 'toggle switch'],
     ['param.text', "('name', '')", 'a param', 'A text field.', "param.text('comm', '')", 'text input'],

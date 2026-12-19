@@ -5,7 +5,10 @@ const D = require("./lib/dsl.js");
 const C = require("./lib/core.js");
 const V = require("./lib/view.js");
 function tap() { return require("slop").board(); }
-function runs(b) { return b.call("runs", {}).map((r) => r.id); }
+// the runs a board's latest and previous resolve to: newest first, with events. A run just opened
+// has none yet (round 3, c/instrument-live: "run=latest landed on leak-2-off, which has 0 events,
+// so every panel is blank"); the board moves to it with its first event (SLOP3-057)
+function runs(b) { return b.call("runs", {}).filter((r) => r.n > 0).map((r) => r.id); }
 // the board's document, or null when there is none (docs.get throws not_found: round 1's
 // "board save cannot create a board" in every run that saved one)
 function getBoard(b, name) {

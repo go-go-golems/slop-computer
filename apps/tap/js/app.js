@@ -28,7 +28,9 @@
       warn: (m) => st.warnings.push(m),
     }, extra || {});
   }
-  function runIds() { return st.extra.runs.map((r) => r.id); }
+  // the runs a board's latest and previous resolve to: newest first, with events (verbs/board.js
+  // runs). A run just opened has none yet; the board moves to it with its first event (runKey)
+  function runIds() { return st.extra.runs.filter((r) => r.n > 0).map((r) => r.id); }
 
   /* ---------- live state ---------- */
   async function refreshState(types) {
@@ -260,10 +262,10 @@
       const sel = h('select');
       let opts;
       if (p.kind === 'current' || (p.options && p.options._isRuns)) {
-        const ids = runIds();
+        const ids = runIds(), all = st.extra.runs.map((r) => r.id);
         opts = (p.kind === 'current' ? [{ v: 'current', l: 'open run' + (st.head.run ? ' (' + st.head.run + ')' : '') }] : [])
           .concat([{ v: 'latest', l: 'latest' + (ids[0] ? ' (' + ids[0] + ')' : '') }, { v: 'previous', l: 'previous' + (ids[1] ? ' (' + ids[1] + ')' : '') }])
-          .concat(ids.map((id) => ({ v: id, l: id }))).concat([{ v: 'all', l: 'all runs' }]);
+          .concat(all.map((id) => ({ v: id, l: id }))).concat([{ v: 'all', l: 'all runs' }]);
       } else if (p.options && p.options._isQuery) {
         // options from a query (its first column), filled when it answers
         opts = [{ v: raw, l: String(raw) }];
