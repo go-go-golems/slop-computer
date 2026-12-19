@@ -1,10 +1,10 @@
 # Tasks
 
 ## TODO
-- [ ] Intern guide (analysis, design, implementation), uploaded to reMarkable <!-- t:xcpr -->
-- [ ] Phase 1: tap.type declarations, string docs, ir.types (fixtures first) <!-- t:kiyy -->
-- [ ] Phase 2: field use, build-time checks, board check/save print warnings <!-- t:nswk -->
-- [ ] Phase 3: actor publishes declarations (reactor, setup), typeDecl, fields/types/status read them <!-- t:2ssc -->
+- [x] Intern guide (analysis, design, implementation), uploaded to reMarkable <!-- t:xcpr -->
+- [x] Phase 1: tap.type declarations, string docs, ir.types (fixtures first) <!-- t:kiyy -->
+- [x] Phase 2: field use, build-time checks, board check/save print warnings <!-- t:nswk -->
+- [x] Phase 3: actor publishes declarations (reactor, setup), typeDecl, fields/types/status read them <!-- t:2ssc -->
 - [ ] Phase 4: contract.js, actor action, board contract verb, HTTP route, endpoint <!-- t:j09s -->
 - [ ] Phase 5: page For agents pane with Copy, ws.contract, prompt <!-- t:r4cw -->
 - [ ] Phase 6: ingest warnings <!-- t:4axs -->
