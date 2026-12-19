@@ -18,12 +18,21 @@
   const note = (m) => { if (run && run.notes.indexOf(m) < 0) run.notes.push(m); };
   function mutate(label, apply, detail) {
     if (ag.mode === 'read') throw new Error('read-only mode: ' + label + ' was not done. Ask the person to switch to Ask or Auto.');
-    if (ag.mode === 'ask' && run) { run.pending.push({ label, apply, plan: run.plan, detail: detail || [] }); return { planned: label, note: 'not done yet: the person applies or discards the plan after this code returns; the tool result says which (plan: applied | discarded). Check the change in your next call, not in this one.' }; }
+    if (ag.mode === 'ask' && run) { run.pending.push({ label, apply, plan: run.plan, detail: detail || [] }); return { planned: label, note: 'not done yet: the person applies or discards the plan after this code returns; the tool result says which (plan: applied | applied with errors | discarded). Check the change in your next call, not in this one.' }; }
     if (run) run.applied++;
     const p = Promise.resolve().then(apply).then((r) => { ag.applied.push(label); return r === undefined ? { applied: label } : r; });
     // a change the code did not await still finishes before the tool returns, and its error is reported
     if (run) { const tracked = p.catch((e) => { throw new Error(label + ': ' + e.message); }); tracked.catch(() => {}); run.inflight.push(tracked); }
     return p;
+  }
+  // A handler in this call's plan (Ask mode) is installed only when the person applies the plan,
+  // after this code returns. Round 3 read planned handlers in the same call and got "no handler"
+  // 11 times in three runs (SLOP3-057): lookups that are safe say "planned" instead.
+  function plannedHandler(name) { return run && run.handlers ? run.handlers[name] : undefined; }
+  function noHandler(name) {
+    const p = plannedHandler(name), d = ag.discarded && ag.discarded[name];
+    if (p) return new Error('handler ' + JSON.stringify(name) + ' is in this call\'s plan (v' + p.version + '), not installed yet: the person applies or discards the plan after this code returns, and the tool result says which (plan.status). Use it in your next call.');
+    return new Error('no handler ' + JSON.stringify(name) + (d ? ' (it was in a plan the person discarded at ' + R.clock(d, true) + ')' : '') + '. Handlers: ' + (st.extra.handlers.map((x) => x.name).join(', ') || 'none'));
   }
   // open a board and wait until it is painted: no queries in flight (st.pending), or its build failed
   async function openAndWait(name) {
@@ -248,7 +257,7 @@
     describe: (o) => {
       if (typeof o === 'string') {
         if (st.boards[o]) return { board: o, source: st.boards[o].source, overrides: st.boards[o].overrides || [], hint: 'ws.board(' + JSON.stringify(o) + ').show() for what it shows now' };
-        const h = st.extra.handlers.find((x) => x.name === o); if (h) return ws.handler(o);
+        const h = st.extra.handlers.find((x) => x.name === o); if (h || plannedHandler(o)) return ws.handler(o);
         if (st.extra.types[o]) return ws.types()[o];
         const g = D.create(A.env()).grammar();
         if (g.fragments[o]) return { fragment: o, spec: g.fragments[o], use: ".use('" + o + "', { … }) on a node the fragment applies to" };
@@ -257,17 +266,18 @@
       return describe(o || {});
     },
     handler: (name) => {
-      const h = st.extra.handlers.find((x) => x.name === name);
-      if (!h) throw new Error('no handler ' + JSON.stringify(name) + '. Handlers: ' + st.extra.handlers.map((x) => x.name).join(', '));
+      const h = st.extra.handlers.find((x) => x.name === name), p = plannedHandler(name);
+      if (!h && p) return { name, planned: true, version: p.version, on: p.on, change: p.change, state: 'planned: installed when the person applies the plan, after this code returns', next: 'read it in your next call: ws.handler(' + JSON.stringify(name) + ')' };
+      if (!h) throw noHandler(name);
       const sp = h.spec || {};
-      return { name, version: h.version, state: h.state, rows: h.rows, lag: h.lag, error: h.error || undefined, on: sp.on, kind: sp.kind || 'reduce', const: sp.const, init: sp.init, retain: sp.retain, doc: sp.doc, spans: sp.spans, key: sp.key, where: sp.where, reduce: sp.reduce,
+      return { name, planned: p ? 'v' + p.version + ' is in this call\'s plan; this is the installed v' + h.version : undefined, version: h.version, state: h.state, rows: h.rows, lag: h.lag, error: h.error || undefined, on: sp.on, kind: sp.kind || 'reduce', const: sp.const, init: sp.init, retain: sp.retain, doc: sp.doc, spans: sp.spans, key: sp.key, where: sp.where, reduce: sp.reduce,
         change: "constants, init or retain only: await ws.retune(" + JSON.stringify(name) + ", { const: { … } }) keeps the rest and bumps the version. Other code: reinstall handler(" + JSON.stringify(name) + ")…version(" + ((h.version || 1) + 1) + ")" };
     },
     // a handler again with new constants (or init, retain, where): the rest of its spec is kept
     retune: (name, o) => {
       o = o || {};
       const h = st.extra.handlers.find((x) => x.name === name);
-      if (!h) throw new Error('no handler ' + JSON.stringify(name) + '. Handlers: ' + st.extra.handlers.map((x) => x.name).join(', '));
+      if (!h) throw noHandler(name);
       const bad = Object.keys(o).filter((k) => ['const', 'init', 'retain', 'where', 'doc', 'keep', 'wait'].indexOf(k) < 0);
       if (bad.length) throw new Error('ws.retune(name, { const, init, retain, where, doc, keep, wait }): ' + bad.join(', ') + ' cannot be retuned; reinstall the handler for other changes');
       const spec = JSON.parse(JSON.stringify(h.spec || {}));
@@ -366,10 +376,11 @@
       else throw new Error('ws.install(handler(name)…): a handler built with handler(…) or handler.spans(…), or its source');
       return installSpec(spec, opts);
     },
-    handlers: () => st.extra.handlers.map((x) => ({ name: x.name, v: x.version, state: x.state, on: x.on.join(' '), lag: x.lag, rows: x.rows, error: x.error ? x.error.message : undefined })),
+    handlers: () => st.extra.handlers.map((x) => ({ name: x.name, v: x.version, state: x.state, on: x.on.join(' '), lag: x.lag, rows: x.rows, error: x.error ? x.error.message : undefined }))
+      .concat(Object.keys((run && run.handlers) || {}).filter((n) => !st.extra.handlers.some((x) => x.name === n)).map((n) => ({ name: n, v: run.handlers[n].version, state: 'planned (in this call\'s plan)', on: run.handlers[n].on.join(' ') }))),
     rebuild: (name) => mutate('rebuild handler ' + name, () => A.call('handlerRebuild', { name })),
     uninstall: (name) => {
-      if (!st.extra.handlers.some((x) => x.name === name)) throw new Error('no handler ' + JSON.stringify(name) + '. Handlers: ' + st.extra.handlers.map((x) => x.name).join(', '));
+      if (!st.extra.handlers.some((x) => x.name === name)) throw noHandler(name);
       return mutate('remove handler ' + name + ' and its rows', async () => { const r = await A.call('handlerRemove', { name }); await A.refreshState(); return r || { removed: name }; }, ['events it emitted stay in the log']);
     },
     save: {
@@ -484,7 +495,8 @@
     // the events a handler wrote to the log (c.emit while live), per type and run
     emissions: async (name) => {
       const hh = st.extra.handlers.find((x) => x.name === name);
-      if (!hh) throw new Error('no handler ' + JSON.stringify(name) + '. Handlers: ' + st.extra.handlers.map((x) => x.name).join(', '));
+      if (!hh && plannedHandler(name)) return { handler: name, planned: true, total: 0, recorded: [], note: 'not installed yet: it is in this call\'s plan. Count its emissions in a later call, after the person applied the plan and events arrived' };
+      if (!hh) throw noHandler(name);
       const rows = (await A.call('query', { sql: 'SELECT type, run, count(*) AS n, min(ts) AS first, max(ts) AS last FROM events WHERE source = ? GROUP BY type, run ORDER BY last DESC', args: ['handler:' + name] })).rows;
       return { handler: name, total: rows.reduce((s, r) => s + r.n, 0), recorded: rows.map((r) => ({ type: r.type, run: r.run, n: r.n, first: R.clock(r.first, true), last: R.clock(r.last, true) })), note: 'events in the log with source handler:' + name + '. A replay emits nothing and a dry run writes nothing, so these all came from live processing' };
     },
@@ -626,16 +638,22 @@ Recipes:
     } catch (e) { error = e; }
     const late = (await Promise.allSettled(run.inflight)).filter((x) => x.status === 'rejected').map((x) => x.reason.message);
     if (!error && late.length) error = new Error(late.join('\n'));
-    const pending = run.pending, notes = run.notes, images = run.images; run = null;
+    const pending = run.pending, notes = run.notes, images = run.images, plannedH = Object.keys(run.handlers || {}); run = null;
     let plan = null;
     if (!error && pending.length) {
       const d = await approve(card, pending);
       if (d.ok) {
         const done = [];
         for (const p of pending) { try { const r = await p.apply(); done.push(r && typeof r === 'object' && !Array.isArray(r) && !r._isQuery && !r._isNode ? Object.assign({ change: p.label }, r) : p.label); } catch (e) { done.push(p.label + ' → error: ' + e.message); } }
-        plan = { status: 'applied', ops: done };
+        // round 3 (SLOP3-057): a plan with a failed change read 'applied'
+        const failed = done.filter((x) => typeof x === 'string' && x.indexOf(' → error: ') >= 0).length;
+        plan = { status: failed ? 'applied with errors: ' + failed + ' of ' + pending.length + ' changes failed' : 'applied', ops: done };
+        plannedH.forEach((n) => { if (ag.discarded) delete ag.discarded[n]; });
         await A.refreshState();
-      } else plan = { status: 'discarded by the person', reason: d.reason || '(none given)', ops: pending.map((p) => p.label) };
+      } else {
+        plan = { status: 'discarded by the person', reason: d.reason || '(none given)', ops: pending.map((p) => p.label) };
+        plannedH.forEach((n) => { (ag.discarded = ag.discarded || {})[n] = Date.now(); });
+      }
     }
     const out = error ? 'error: ' + error.message + refHint(error) : C.yaml(cleanse({ result: result === undefined ? null : result, log: logs.length ? logs : undefined, notes: notes.length ? notes : undefined, plan: plan || undefined }));
     finishCard(card, out, !!error);
@@ -668,7 +686,7 @@ Recipes:
       if (diff.length) note('install handler ' + spec.name + ' changes ' + diff.join('; ') + (diff.some((d) => /^retain: "/.test(d) && / → null$/.test(d)) ? '. retain is dropped: rows are kept for every key forever. ws.retune(name, { const }) keeps the rest of the spec' : ''));
     }
     const detail = ['on ' + [].concat(spec.on || []).join(' ') + (spec.key ? ', key ' + spec.key : ''), spec.const ? 'const ' + JSON.stringify(spec.const) : '', cur ? (cur.version === (spec.version || 1) ? (o.keep ? 'same version, keeps its rows' : 'same version') : 'v' + cur.version + ' → v' + (spec.version || 1) + ': replays the log into new rows') : 'new handler: replays the log'].filter(Boolean);
-    return mutate('install handler ' + spec.name + ' v' + (spec.version || 1) + ' on ' + [].concat(spec.on || [spec.spans && spec.spans.start]).join(' '), async () => {
+    const res = mutate('install handler ' + spec.name + ' v' + (spec.version || 1) + ' on ' + [].concat(spec.on || [spec.spans && spec.spans.start]).join(' '), async () => {
       const r = await A.call('handlerInstall', Object.assign({ spec }, o));
       if (wait && r.building) {
         for (let i = 0; i < 60; i++) { await new Promise((z) => setTimeout(z, 1000)); const hs = await A.call('handlers', {}); const h = hs.find((x) => x.name === spec.name); if (h && h.state === 'live' && h.version === (spec.version || 1)) { r.state = 'live'; r.rows = h.rows; break; } if (h && h.error) { r.error = h.error; break; } }
@@ -676,6 +694,12 @@ Recipes:
       await A.refreshState();
       return receiptOf(spec, r, st.extra.handlers.find((x) => x.name === spec.name), wait);
     }, detail);
+    if (res && res.planned && run) {
+      const p = { version: spec.version || 1, on: [].concat(spec.on || [spec.spans && spec.spans.start]), change: detail[detail.length - 1] };
+      (run.handlers = run.handlers || {})[spec.name] = p;
+      return Object.assign({ handler: spec.name, version: p.version, change: p.change }, res);
+    }
+    return res;
   }
   // synthesis of rounds 1-3: all 9 alert runs confused a dry run, a rebuild and the log; several read
   // dryRun.emitted as alerts in the log.
