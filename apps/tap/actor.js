@@ -7,6 +7,7 @@
 //   view@<tag>, and swap the rows in when they catch up
 const sql = use('sql'), db = use('db'), room = use('room'), alarm = use('alarm');
 const C = require('./verbs/lib/core.js');
+const D = require('./verbs/lib/dsl.js');
 const SC = require('./verbs/lib/scenarios.js');
 
 const CHUNK = 2000;            // events per handler turn
@@ -99,10 +100,19 @@ function types(ctx, a) {
     const recent = sql.all('SELECT data FROM events WHERE type = ? ORDER BY seq DESC LIMIT ?', r.type, sample).map((x) => { try { return JSON.parse(x.data); } catch (e) { return null; } });
     const lastMin = sql.one('SELECT count(*) AS n FROM events WHERE type = ? AND ts >= ?', r.type, newest - 60000).n;
     const d = typeDoc(r.type) || {};
+    const decl = C.typeDecl(typeDoc(r.type));
     const inferred = C.inferFields(recent);
     const fields = {};
     Object.keys(inferred).forEach((k) => { fields[k] = Object.assign({}, inferred[k], d.fields && d.fields[k] ? { note: d.fields[k] } : {}); });
-    out[r.type] = { n: r.n, rate: Math.round(lastMin / 60 * 10) / 10, first: r.first, last: r.last, seq: r.seq, summary: d.summary || '', fields };
+    // declared fields (SLOP3-058): the declared kind and unit beside what was seen, and the
+    // fields declared but not seen yet
+    if (decl) Object.keys(decl.fields).forEach((k) => {
+      const f = decl.fields[k], o = fields[k] = fields[k] || { type: null, n: 0, seen: false };
+      if (decl.schema && f.type !== 'any') o.declared = f.type;
+      if (f.unit) o.unit = f.unit;
+      if (f.doc && !o.note) o.note = f.doc;
+    });
+    out[r.type] = { n: r.n, rate: Math.round(lastMin / 60 * 10) / 10, first: r.first, last: r.last, seq: r.seq, summary: d.summary || (decl && decl.summary) || '', fields, declared: decl && decl.declaredBy.length ? decl.declaredBy : undefined };
   }
   return out;
 }
@@ -112,6 +122,59 @@ function runs() {
   const out = ev.map((r) => Object.assign({}, r, meta[r.id] ? { title: meta[r.id].title, ended: meta[r.id].ended, open: meta[r.id].ended === null } : {}));
   Object.keys(meta).forEach((id) => { if (!out.some((r) => r.id === id)) out.unshift({ id, n: 0, started: meta[id].started, title: meta[id].title, open: meta[id].ended === null }); });
   return out;
+}
+
+/* ---------- the event types boards declare (SLOP3-058) ---------- */
+// A board declares event types in its source (tap.type). The actor evaluates the board (dsl.js,
+// as the verbs and the page do) and keeps each board's declaration in types/TYPE.boards[board],
+// beside describe's notes. types/ is the actor's to write; boards are written by the page, its
+// agent and the CLI, so the actor follows boards/* with a reactor and republishes at setup.
+function docBody(path) { const x = db.doc(path).get(); return x.exists ? x.data() : null; }
+function boardScope() {
+  return D.create({
+    libSource: (n) => (docBody('lib/' + n) || {}).source,
+    fragmentSources: () => db.collection('fragments').get().docs.map((x) => ({ name: x.id, source: (x.data() || {}).source })),
+    boardSource: (n) => (docBody('boards/' + n) || {}).source,
+    querySource: (n) => (docBody('queries/' + n) || {}).source,
+    queryNames: () => db.collection('queries').get().docs.map((x) => x.id),
+    install: () => ({ notInstalled: 'only read here' }),
+    typeDecl: (t) => C.typeDecl(typeDoc(t)),
+  });
+}
+// the event types a saved board declares (null: no board)
+function boardDecls(name) {
+  const d = docBody('boards/' + name);
+  if (!d || !d.source) return null;
+  return boardScope().evaluateBoard(d.source).types();
+}
+function publish(ctx, name, decls) {
+  decls = decls || {};
+  const entry = (x) => ({ summary: x.summary || '', body: x.body || '', run: x.run || 'optional', fields: x.fields || {} });
+  Object.keys(decls).forEach((t) => {
+    const rec = typeDoc(t) || { type: t, summary: '', fields: {} };
+    const boards = Object.assign({}, rec.boards || {});
+    const want = entry(decls[t]);
+    // unchanged: no write (the page writes a board on every override)
+    if (boards[name] && JSON.stringify(entry(boards[name])) === JSON.stringify(want)) return;
+    boards[name] = Object.assign(want, { at: ctx.now });
+    db.doc('types/' + t).set(Object.assign({}, rec, { type: t, boards }));
+  });
+  // the types this board declared before and does not any more
+  db.collection('types').get().docs.forEach((x) => {
+    const rec = x.data() || {}, t = rec.type || x.id;
+    if (!rec.boards || !rec.boards[name] || decls[t]) return;
+    const boards = Object.assign({}, rec.boards); delete boards[name];
+    if (!rec.summary && !Object.keys(rec.fields || {}).length && !Object.keys(boards).length) db.doc('types/' + t).delete();
+    else db.doc('types/' + t).set(Object.assign({}, rec, { boards }));
+  });
+}
+function publishBoard(ctx, name, deleted) {
+  let decls = null;
+  if (!deleted) {
+    try { decls = boardDecls(name); }
+    catch (e) { console.log('board ' + name + ' does not build; its declared types stay as they were: ' + e.message); return; }
+  }
+  publish(ctx, name, decls);
 }
 
 /* ---------- handlers ---------- */
@@ -315,6 +378,10 @@ function simTick(ctx) {
 }
 
 defineActor({
+  // once per app version: boards saved before this version (or before the reactor existed)
+  setup(ctx) {
+    db.collection('boards').get().docs.forEach((x) => { try { publishBoard(ctx, x.id, false); } catch (e) { console.log('publish ' + x.id + ': ' + e.message); } });
+  },
   actions: {
     push: { requires: 'interact', run(ctx, a) { return ingest(ctx, [{ type: a && a.type, data: a && a.data, run: a && a.run, ts: a && a.ts }], a && a.source || 'cli'); } },
     batch: { requires: 'interact', run(ctx, a) { return ingest(ctx, Array.isArray(a) ? a : a && a.events, a && a.source || 'cli'); } },
@@ -439,5 +506,12 @@ defineActor({
   },
   on: {
     'table:events'(ctx) { runLive(ctx); },
+    // a board's declared event types follow the board (SLOP3-058)
+    'doc:boards/*'(ctx, commit) {
+      (commit.changes || []).forEach((ch) => {
+        if (ch.kind !== 'doc' || ch.key.indexOf('boards/') !== 0) return;
+        try { publishBoard(ctx, ch.key.slice('boards/'.length), ch.op === 'delete'); } catch (e) { console.log('publish ' + ch.key + ': ' + e.message); }
+      });
+    },
   },
 });

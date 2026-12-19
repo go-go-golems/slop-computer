@@ -624,6 +624,13 @@
         const s = env.typeDecl ? env.typeDecl(t) : null;
         return s && s.fields && Object.keys(s.fields).length ? s : null;
       };
+      // boards that declare a type differently: every board that reads it hears of it
+      const told = {};
+      Object.keys(queries).forEach((qid) => ((queries[qid].spec || {}).types || []).forEach((t) => {
+        const s = !told[t] && env.typeDecl ? env.typeDecl(t) : null;
+        told[t] = 1;
+        if (s && s.conflicts && s.conflicts.length) s.conflicts.forEach((c) => warn(t + ': boards disagree: ' + c));
+      }));
       Object.keys(queries).forEach((qid) => {
         const q = queries[qid], sp = q.spec;
         if (!sp || sp.source !== 'events' || !sp.types || sp.types.some((t) => /[*?]/.test(t))) return;

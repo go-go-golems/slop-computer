@@ -146,11 +146,26 @@ function types() {
 __verb__("types", { short: "Event types seen, with counts, rates and inferred fields" });
 
 function fields(type) {
-  const t = tap().call("types", {})[type];
-  if (!t) throw new Error("no events of type " + type + " yet");
-  return Object.keys(t.fields).sort().map((f) => Object.assign({ field: f }, t.fields[f]));
+  const b = tap();
+  const t = b.call("types", {})[type];
+  if (t) return Object.keys(t.fields).sort().map((f) => Object.assign({ field: f }, t.fields[f]));
+  // no events yet: what boards declared and describe noted (SLOP3-058; round 3 asked fields
+  // of declared types 14 times, and 7 failed here)
+  let d = null;
+  try { d = b.docs.get("types/" + type); } catch (e) { /* none */ }
+  const decl = C.typeDecl(d && d.body);
+  if (!decl || !Object.keys(decl.fields).length) throw new Error("no events of type " + type + " yet" + (decl ? ", and no fields declared (" + decl.declaredBy.join(", ") + ")" : ", and nothing declares it"));
+  return Object.keys(decl.fields).sort().map((k) => {
+    const f = decl.fields[k];
+    const r = { field: k, type: null, n: 0, seen: false };
+    if (decl.schema && f.type !== "any") r.declared = f.type;
+    ["unit", "example", "values", "required"].forEach((p) => { if (f[p] !== undefined) r[p] = f[p]; });
+    if (f.doc) r.note = f.doc;
+    r.by = f.by.join(", ");
+    return r;
+  });
 }
-__verb__("fields", { short: "The fields of one type: type, range, an example, your notes", fields: { type: { argument: true, help: "The event type" } } });
+__verb__("fields", { short: "The fields of one type: seen kind, declared kind, unit, range, an example, notes (declared types answer before their first event)", fields: { type: { argument: true, help: "The event type" } } });
 
 doc`---
 verb: describe
@@ -276,7 +291,7 @@ function status(type, run, limit, all) {
   if (all || !h.seq) {
     const seen = {}; rows.forEach((r) => { seen[r.type] = 1; });
     let types = [], boards = [], handlers = [];
-    try { types = b.docs.query("types", {}).map((d) => ({ type: d.body.type || String(d.path).replace(/^types\//, ""), summary: d.body.summary })); } catch (e) { /* none */ }
+    try { types = b.docs.query("types", {}).map((d) => { const x = C.typeDecl(d.body); return { type: d.body.type || String(d.path).replace(/^types\//, ""), summary: x.summary, decl: x }; }); } catch (e) { /* none */ }
     const scope = readScope(b);
     try {
       boards = b.docs.query("boards", {}).map((d) => {

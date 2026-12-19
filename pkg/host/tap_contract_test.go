@@ -95,4 +95,16 @@ func TestTapContract(t *testing.T) {
 		verb(og, "c1", "board rm", map[string]any{"name": "other"})
 		waitFor(t, "board other's declaration gone", func() bool { b := boardsOf("pantry.request"); return b != nil && b["other"] == nil && b["pantry"] != nil })
 	})
+
+	// boards saved before the app (or this feature) existed: setup publishes them, once per version
+	sub("setup publishes boards that were saved before", func(t *testing.T) {
+		h.call(admin, "store.new", map[string]any{"id": "c2"})
+		h.call(admin, "docs.set", map[string]any{"store": "c2", "path": "boards/old", "data": map[string]any{"name": "old", "source": "tap.type('old.kind', { fields: { v: 'number' } })\ndash('old').view(ui.stat(tap.events('old.kind').count()).id('n')).register()"}})
+		h.call(admin, "docs.set", map[string]any{"store": "c2", "path": "boards/broken", "data": map[string]any{"name": "broken", "source": "dash('broken').view(ui.nothing()).register()"}})
+		h.push(admin, map[string]any{"store": "c2", "files": appDir(t, "tap")})
+		waitFor(t, "types/old.kind in c2", func() bool {
+			code, res := api(t, h, admin, "docs.get", map[string]any{"store": "c2", "path": "types/old.kind"})
+			return code == 200 && res["result"].(map[string]any)["body"].(map[string]any)["boards"] != nil
+		})
+	})
 }

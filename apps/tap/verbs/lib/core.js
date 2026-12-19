@@ -970,6 +970,39 @@
     if (spec.order && spec.order.by && spec.order.by.k !== 'out') visit(spec.order.by, null, 'order');
     return out;
   }
+  // typeDecl(record) → the effective declaration of a type from the store's types/TYPE record:
+  // { summary, body, run, fields: { name: { type, unit, doc, example, values, required, by } },
+  //   declaredBy, conflicts, schema }. Boards' declarations (record.boards[name]) give kinds,
+  // units and examples; describe's notes (record.fields[name], strings) win for doc. schema is
+  // true when a board declared fields: notes alone are not a schema (SLOP3-058).
+  function typeDecl(rec) {
+    if (!rec) return null;
+    const out = { type: rec.type, summary: rec.summary || '', body: '', run: 'optional', fields: {}, declaredBy: [], conflicts: [], schema: false };
+    const notes = rec.fields || {}, boards = rec.boards || {};
+    if (rec.summary || Object.keys(notes).length) out.declaredBy.push('describe');
+    Object.keys(boards).sort().forEach((b) => {
+      const d = boards[b] || {}, by = 'board:' + b;
+      out.declaredBy.push(by);
+      if (!out.summary && d.summary) out.summary = d.summary;
+      if (!out.body && d.body) out.body = d.body;
+      if (d.run === 'required') out.run = 'required';
+      Object.keys(d.fields || {}).forEach((k) => {
+        const f = d.fields[k] || {}, o = out.fields[k];
+        out.schema = true;
+        if (!o) { out.fields[k] = Object.assign({}, f, { by: [by] }); return; }
+        if (!kindsAgree(o.type, f.type)) out.conflicts.push(k + ': ' + o.by.join(', ') + ' declares ' + o.type + ', ' + by + ' declares ' + f.type);
+        ['unit', 'doc', 'example', 'values', 'required'].forEach((p) => { if (o[p] === undefined && f[p] !== undefined) o[p] = f[p]; });
+        o.by.push(by);
+      });
+    });
+    Object.keys(notes).forEach((k) => {
+      const o = out.fields[k] = out.fields[k] || { type: 'any', by: [] };
+      const n = notes[k];
+      if (n) o.doc = typeof n === 'string' ? n : n.doc || o.doc;
+      o.by.push('describe');
+    });
+    return out;
+  }
   // a declared field a mistyped one probably meant: nearest, else one it ends or starts with
   // across an underscore (lat_ms → ms)
   function nearField(name, names) {
@@ -1003,11 +1036,17 @@
   // handlers and what they listen to (r2 oversell-alert: the person relayed it by hand)
   function storeRows(o) {
     const out = [];
-    (o.types || []).forEach((t) => out.push({ type: '(declared)', note: t.type + ': ' + (t.summary || '(no summary)') + (o.seen && o.seen[t.type] ? '' : ' (no events yet)') }));
+    (o.types || []).forEach((t) => {
+      const d = t.decl, bs = d ? d.declaredBy.filter((x) => x.indexOf('board:') === 0).map((x) => x.slice(6)) : [];
+      const nf = d && d.schema ? Object.keys(d.fields).filter((k) => d.fields[k].by.some((x) => x.indexOf('board:') === 0)).length : 0;
+      out.push({ type: '(declared)', note: t.type + ': ' + (t.summary || '(no summary)') + (o.seen && o.seen[t.type] ? '' : ' (no events yet)') +
+        (nf ? ' · ' + nf + ' field' + (nf === 1 ? '' : 's') + ' declared by board' + (bs.length === 1 ? ' ' : 's ') + bs.join(', ') + ' (slop tap <store> fields ' + t.type + ')' : '') +
+        (d && d.conflicts.length ? ' · ⚠ ' + d.conflicts.join('; ') : '') });
+    });
     (o.boards || []).forEach((b) => out.push({ type: '(board)', note: b.name + (b.error ? ' does not build: ' + b.error : ' reads ' + (b.reads.length ? b.reads.join(', ') : 'no events (runs, handlers or text only)')) }));
     (o.handlers || []).forEach((h) => out.push({ type: '(handler)', note: h.name + ' listens to ' + [].concat(h.on || []).join(', ') + ' (state: ' + (h.state || '?') + ')' }));
     return out;
   }
 
-  return { srcOf, exprSrc, dur, nearest, lev, yaml, typeMatcher, globRe, E, row, paramsProxy, x, events, derived, Q, compile, shapeRows, applyPost, isExpr, nodeOf, compileHandler, checkSpec, runHandler, inferFields, NAME, TYPE, statusSQL, statusRows, storeRows, KINDS, fieldSpec, typeSpec, docOf, dedent, fieldUse, kindsAgree, nearField };
+  return { srcOf, exprSrc, dur, nearest, lev, yaml, typeMatcher, globRe, E, row, paramsProxy, x, events, derived, Q, compile, shapeRows, applyPost, isExpr, nodeOf, compileHandler, checkSpec, runHandler, inferFields, NAME, TYPE, statusSQL, statusRows, storeRows, KINDS, fieldSpec, typeSpec, docOf, dedent, fieldUse, kindsAgree, nearField, typeDecl };
 });

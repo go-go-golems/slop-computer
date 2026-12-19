@@ -31,11 +31,20 @@ function header(name, d) {
 function bare(code) {
   return String(code || "").replace(HEADER, "").replace(/\n\/\/ overrides:\n(\/\/ [^\n]*\n?)*$/, "\n");
 }
+// the store's declaration of a type (types/TYPE: describe's notes and each board's fields), for
+// build checks; null when nothing declared it (SLOP3-058)
+function storeDecl(b) {
+  const memo = {};
+  return (t) => {
+    if (!(t in memo)) { let d = null; try { d = b.docs.get("types/" + t); } catch (e) { /* none */ } memo[t] = C.typeDecl(d && d.body); }
+    return memo[t];
+  };
+}
 function scope(b) {
   const libs = {}, frs = [];
   try { b.docs.query("lib", {}).forEach((d) => { libs[d.path.split("/")[1]] = d.body.source; }); } catch (e) { /* none */ }
   try { b.docs.query("fragments", {}).forEach((d) => frs.push({ name: d.path.split("/")[1], source: d.body.source })); } catch (e) { /* none */ }
-  return D.create({ libSource: (n) => libs[n], fragmentSources: () => frs, boardSource: (n) => { const d = b.docs.get("boards/" + n); return d && d.body && d.body.source; }, install: (spec, o) => b.call("handlerInstall", Object.assign({ spec }, o || {})) });
+  return D.create({ typeDecl: storeDecl(b), libSource: (n) => libs[n], fragmentSources: () => frs, boardSource: (n) => { const d = b.docs.get("boards/" + n); return d && d.body && d.body.source; }, install: (spec, o) => b.call("handlerInstall", Object.assign({ spec }, o || {})) });
 }
 
 function ls() {
