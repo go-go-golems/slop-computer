@@ -96,7 +96,10 @@ func TestTapContract(t *testing.T) {
 			t.Fatalf("board check pantry: %s", r)
 		}
 		verb(og, "c1", "board rm", map[string]any{"name": "other"})
-		waitFor(t, "board other's declaration gone", func() bool { b := boardsOf("pantry.request"); return b != nil && b["other"] == nil && b["pantry"] != nil })
+		waitFor(t, "board other's declaration gone", func() bool {
+			b := boardsOf("pantry.request")
+			return b != nil && b["other"] == nil && b["pantry"] != nil
+		})
 	})
 
 	sub("board contract: the CLI prints the contract, --json the object", func(t *testing.T) {

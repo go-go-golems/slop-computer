@@ -253,6 +253,77 @@ Components: `ui.stat`, `ui.table`, `ui.tail`, `ui.chart.line/area/bar`,
 **IR** shows its nodes, queries, edges ("what reruns when mm.fault arrives")
 and overrides; ⓘ on a panel shows its docs and SQL.
 
+## Board contracts
+
+A board knows which events it needs; the program that sends them usually does
+not. A board's **contract** is one document that says it: what the board
+answers, the event types and fields it reads and how (compared with a number,
+taken as a percentile, grouped by), what each field means, how to send them,
+and whether what arrived so far matches. Hand it to whoever instruments a
+program, a coding agent included:
+
+```bash
+slop tap tap board contract pantry           # markdown, what to send first
+slop tap tap board contract pantry --json    # the same object as JSON
+```
+
+The page's **⧉ For agents** button shows it as tables, with **Copy for an
+agent** (the markdown), **Copy command** and **Copy URL**. Over HTTP it is
+`GET /api/boards/<name>/contract` on the mount (markdown as text/plain;
+`?format=json` for JSON), with a bearer token; the mount's API lists that
+route (see Set up). The page agent has `await ws.contract(name)`.
+
+Part of a contract is derived and cannot drift: the fields each panel's
+queries read, from the board's source, and what the events carried, from the
+store. The other part is written in the board's source, next to the queries:
+
+```js
+const req = tap.type('pantry.request', {
+  doc: 'One per HTTP request pantry serves, sent after the response.',
+  run: 'required',                         // the board picks runs: events need one
+  fields: {
+    route:  { type: 'string', doc: 'Express route pattern, not the URL', example: '/items/:id' },
+    ms:     { type: 'number', unit: 'ms', doc: 'time in the handler' },
+    status: ['int', 'HTTP status sent'],   // short for { type, doc }
+    cache:  'boolean',                     // short for { type }
+  },
+})
+dash('pantry')
+  .doc(`Answers: is pantry healthy right now?
+
+Read p95 per route first; errors are 5xx only.`)   // first paragraph: the summary
+  .view(ui.stat(tap.events(req).where(e => e.data.status.gte(500)).count()).id('errors'))
+  .register()
+```
+
+Kinds are `string`, `int`, `number`, `boolean`, `array`, `object` and
+`any`; a field also takes `unit`, `example`, `values` (the allowed ones) and
+`required`. Dotted names (`'mm.zone'`) declare nested fields. Declarations
+shared by several boards go in a lib (`lib('pantry-types')`).
+
+Declaring has four effects:
+
+- Saving the board publishes its declarations to the store, beside
+  `describe`'s notes (whose text wins for a field's meaning). `slop tap tap
+  fields pantry.request` answers before the first event; `status --all` says
+  which board declares how many fields. Removing a declaration, or the board,
+  removes exactly what it added.
+- `board check` and `board save` warn when a query reads a field the type does
+  not declare (`e.data.lat_ms is not a declared field of pantry.request
+  (declared: route, ms, status). Did you mean ms?`) or uses one against its
+  kind (`status is declared string, but .gte(500) uses it as a number`), and
+  when two boards declare a field with different kinds.
+- Pushed events that do not match are stored, and the answer of `push`,
+  `batch` and `POST /api/events` has `warnings` (`ms is declared number, got
+  string, e.g. "fast" (3 events)`).
+- The contract marks each field `ok`, `not declared`, `not seen` or `kind
+  differs`. A string where a number is declared matters: SQLite orders every
+  text above every number, so `status >= 500` counts a status of `"ok"` as an
+  error.
+
+A board that declares nothing still has a contract: every field it reads, with
+the kind its use implies.
+
 ## The agent
 
 The ✦ Agent drawer is an `agent` session (`tap:builder`) whose one tool,

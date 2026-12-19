@@ -422,10 +422,31 @@ dash('subsystems')
       summary: "What the coding agent did: builds, test suites (handler test-suites), patches, its notes.",
       feed: ['slop tap <store> demo gen og --seconds 1800', 'slop tap <store> push og.note --set text="bisecting mm_init"'],
       handlers: ['test-suites'],
-      source: `const builds = tap.events('og.build')
+      source: `// The events a coding agent sends while it works: declared, so the board's contract
+// (⧉ For agents, slop tap <store> board contract og-work) tells the agent what to send.
+const build = tap.type('og.build', { doc: 'One per build the coding agent ran, sent when it ends.', fields: {
+  target: ['string', 'the make target: bzImage, modules'],
+  ok: ['boolean', 'whether it built'],
+  dur_s: { type: 'number', unit: 's', doc: 'wall time of the build' },
+  warnings: ['int', 'compiler warnings'],
+  errors: ['int', 'compiler errors; 0 when ok'],
+} })
+tap.type('og.test', { doc: 'One per test-suite run; the test-suites handler keeps the latest run of each suite.', fields: {
+  suite: ['string', 'the name of the suite'], passed: ['int', 'tests passed'], failed: ['int', 'tests failed'],
+  dur_s: { type: 'number', unit: 's' },
+} })
+const patch = tap.type('og.patch', { doc: 'One per change the agent applied.', fields: {
+  file: ['string', 'path of the changed file'], added: ['int', 'lines added'], removed: ['int', 'lines removed'],
+  msg: ['string', 'what the change does, in one line'],
+} })
+const note = tap.type('og.note', { doc: 'A note for whoever watches: a finding, a decision, a question.', fields: { text: ['string', 'one or two sentences'] } })
+const builds = tap.events(build)
 dash('og-work')
   .title("The OG's work")
   .group('og')
+  .doc(\`What the coding agent did: its builds, test suites, patches and notes.
+
+Red build bars are broken builds; Failing tests now counts each suite's latest run.\`)
   .view(ui.grid(
     ui.stat(builds.count()).label('Builds').id('builds'),
     ui.stat(builds.agg({ v: e => x.when(e.data.ok.eq(false), 1, 0).sum() })).label('Broken builds').id('broken')
@@ -436,10 +457,10 @@ dash('og-work')
       .x('t').y('dur_s').unit('s').tone(r => r.ok ? 'ok' : 'bad').title('Build time (red: broken)').id('build-t').span(2),
     ui.table(tap.derived('test-suites').order(d => d.last_failed, 'desc'))
       .columns('suite', 'runs', 'last_failed', 'failed_total', 'green').tone(r => r.last_failed ? 'bad' : 'ok').title('Suites').id('suites'),
-    ui.table(tap.events('og.patch').select(e => ({ time: e.ts, file: e.data.file, added: e.data.added, removed: e.data.removed, msg: e.data.msg })).latest(10))
+    ui.table(tap.events(patch).select(e => ({ time: e.ts, file: e.data.file, added: e.data.added, removed: e.data.removed, msg: e.data.msg })).latest(10))
       .format('time', (t, c) => c.clock(t)).title('Patches').id('patches').span(2),
     ui.md(c => (c.board.rows('notes') || []).map(n => '- **' + c.clock(n.ts) + '** ' + n.text).join('\\n') || 'No notes yet.').title('Notes').id('notes-md'),
-    ui.json(tap.events('og.note').select(e => ({ ts: e.ts, text: e.data.text })).latest(8)).id('notes').hide(true),
+    ui.json(tap.events(note).select(e => ({ ts: e.ts, text: e.data.text })).latest(8)).id('notes').hide(true),
   ).cols(3))
   .register()`,
     },
