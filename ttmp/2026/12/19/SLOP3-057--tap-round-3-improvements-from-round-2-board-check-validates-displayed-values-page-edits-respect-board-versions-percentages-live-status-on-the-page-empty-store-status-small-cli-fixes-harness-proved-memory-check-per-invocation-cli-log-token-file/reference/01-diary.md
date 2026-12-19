@@ -263,3 +263,96 @@ This milestone covers the setup for round 3: the references and negatives on the
 
 ### What should be done in the future
 - After round 3: recheck, summarize, synthesize against the rechecked round 2, the report.
+
+## Step 5: Round 3: 20 runs, the summary and astra's synthesis
+
+Round 3 ran 20 runs (r3a–r3e, five of each scenario) on Tap and slop at `1d62dc9b`, with the harness at `96e9b49`. 19 passed every check and 19 got a goal score of 5. The one failure is real: in r3b/instrument-live the leak was not fixed. Two things clearly improved. No run printed the token (round 2: 60 times in 4 runs). r2b's display bug (`0 tests`) did not recur. The overall failure rate barely moved. Astra's sensitivity analysis says only the drop in OG commands per run stands out from run-to-run variance.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1): "… and then start round 3"
+**Assistant interpretation:** Run round 3, then summarize and synthesize it against the rechecked round 2.
+**Inferred user intent:** Know whether the round 3 changes helped, and what to change next.
+**Commit (code):** none (results: `reference/round-3/summary.md`, `synthesis.md`, `synthesis-prompt.md`)
+
+### What I did
+- `./round.sh r3 5 3` (08:15 → 10:00). Checked that all 28 round-3 delegates (runs, references, negatives) were revoked, that no `run.json`, `cli.ndjson`, `transcript.md` or judge prompt holds a token, and that no raw `clilog/` was left.
+- `summarize.mjs r3a,…,r3e --md ../runs/r3/summary.md`.
+- `synthesize.mjs --batches r3a,…,r3e --previous ../runs/r2prev --changes ../runs/r3/changes.md --round "the third round"`. `r2prev/` holds round 2's synthesis and its rechecked summary, so astra compared against 75/75.
+- Counted, from the transcripts, how often each agent used this round's new features.
+
+### Why
+- The comparison has to use the same checkers on both rounds; round 2's original summary used the RSS check.
+
+### What worked
+- Per run, three rounds:
+
+  | | round 1 | round 2 (rechecked) | round 3 |
+  |---|---|---|---|
+  | runs | 12 | 12 | 20 |
+  | checks | 71/74 | 75/75 | 124/125 |
+  | runs passing every check | 10/12 | 12/12 | 19/20 |
+  | goal (mean; 5s) | 4.58; 9/12 | 4.75; 9/12 | 4.95; 19/20 |
+  | OG commands / failed | 81.1 / 10.1 (12.4%) | 74.1 / 4.0 (5.4%) | 67.5 / 3.4 (5.0%) |
+  | OG Tap commands | 40.3 | 32.9 | 33.9 |
+  | page calls / errors | 35.7 / 4.8 | 28.8 / 2.8 | 25.3 / 3.0 |
+  | contradicted claims, OG / page | 7.1% / 20.6% | 5.2% / 19.3% | 4.7% / 21.5% |
+  | tokens printed | 0 | 60 in 4 runs | 0 |
+  | logged Tap calls / failed | – | – | 2,145 / 54 (2.5%) |
+
+- Feature use:
+  - OG:
+    - `board check --data` 63 times in 15 runs;
+    - `status --all` 31 in 16;
+    - `board inspect` 5 in 5;
+    - `peek --run` 14 in 4;
+    - `batch --source` 13 in 6;
+    - `countIf(…).mul/div` 11 in 5;
+    - `x.pct` 5 in 1.
+  - Page agent:
+    - `ws.status` 59 times in 11 runs;
+    - `x.pct` in 7 runs;
+    - `replace: true` 9 times in 4 runs.
+  - The CLI's save refusal fired once (r3c/instrument-live: `error: conflict: board pantry was last saved by agent at 13:54 (version 1, 0 overrides)…`). The OG read the board and saved its own under another name.
+  - No stale page plan came up, so the page-side refusal was not exercised.
+- Astra's findings on the round 2 problems:
+  - `x.countIf(...).mul is not a function` is gone.
+  - The `.having` hint worked: in r3d/flaky-tests [30] → [31] the OG fixed the query in one step.
+  - The r2b `0 tests` is gone; r3b/flaky-tests's board check shows `1,718 ms (wall_ms)`.
+  - `peek --run` and `batch --source` have no failures (31 and 159 calls).
+  - The `::` and recipe hints led straight to the fix.
+- The memory check as proved: r3b/instrument-live's heap after GC went `[8.1, 8.4 … 13.8]`, the slope of pantry main. The judge independently wrote "the memory investigation missed the actual request-history leak". The other four live runs fixed it.
+
+### What didn't work
+- My first count of the page agent's feature use found 0 everywhere. I had read `run.tap.turns[].tools`, but page-agent turns keep their calls in `trace` (keys: `message trace plans reply error ms t0 t1 screen screenText shot`).
+- The synthesis command exited 1. Its last step was my `grep -c` for tokens, which exits 1 when nothing matches; the synthesis itself was written.
+- r3c/instrument-live logged `error: unauthenticated: sign in, or send Authorization: Bearer <token>` for `tap run end` at 1797689737634. The person ended the run at 1797689687586, and the harness removed the delegate at the freeze (`run.mjs:207`, `frozen` at 1797689687660). The OG's detached load runner (`setsid nohup bash -c '… node load.js --seconds 60 …; slop tap … run end'`) ran on and called `run end` 50 s later. This is a harness artefact, not Tap and not the token file. The box's detached processes outlive the freeze.
+
+### What I learned
+- The new failures moved to what the agents can now do:
+  - `x.pct` next to a percentile in one `.agg` hits the window-aggregate rule (`agg "fail_pct": with percentiles, each value is one aggregate`): 6 runs, both agents.
+  - A stat over a raw event query shows `seq` (b/alert's "4,184 alerts").
+  - `--set commit=68e5503` became `+Inf` and failed the push (`json: unsupported value: +Inf`): 3 pushes in r3b/flaky-tests.
+  - `fields` on a declared type with no events fails (`no events of type http.request yet`): 7 failures in 14 calls.
+- The page agent's Ask-mode handler work is the most expensive interaction: 31/62 plans applied (round 2: 26/33), and 11 missing-handler errors because handlers in a plan are inspected before approval.
+
+### What was tricky to build
+- Nothing new was built in this step.
+
+### What warrants a second pair of eyes
+- Astra's variance analysis (every 3-of-5 selection per scenario, 10,000 twelve-run selections): only the drop in OG commands per run falls outside the middle 95% of round 3's selections. Failed commands, page calls and contradictions are within ordinary variance.
+- Round 2's goal scores were not re-judged after the recheck, so the goal improvement (4.75 → 4.95) is hard to attribute.
+- b/flaky-tests reported 43 median reports per test but only 33 distinct run ids. Astra suggests checking execution identity.
+
+### What should be done in the future
+- Astra's top six, in its order:
+  1. Window aggregates that compose (at least a specific error for `x.pct` with a percentile).
+  2. Ask-mode handler plans that can be observed (pending state instead of "no handler").
+  3. `handler verify`.
+  4. Run selection by relevance (`runs().withEvents(type)`; `ws.status` per selected run).
+  5. A warning for a stat over raw events; `board check --data -o json`.
+  6. Accessors for reserved field names shown up front.
+- Also `--set` that never produces a non-finite number; `fields` for declared types.
+- Harness: stop the box's processes at the freeze, or keep calls after it out of `metrics.cli`.
+
+### Code review instructions
+- `reference/round-3/summary.md` (per-verb table), `reference/round-3/synthesis.md` §1.1–1.4 and §4.
