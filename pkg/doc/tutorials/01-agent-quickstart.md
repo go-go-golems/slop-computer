@@ -132,6 +132,7 @@ server in this order:
 | `SLOP_SERVER` | The server origin, e.g. `https://slop.example.com`. |
 | `SLOP_CREDENTIALS` | The credentials file (default `~/.config/slop/credentials.json`, or under `$XDG_CONFIG_HOME` when that is set; on macOS `~/Library/Application Support/slop/credentials.json`). Point it at your own file to keep your logins apart from anyone else's on the machine. |
 | `SLOP_TOKEN` | A delegate's secret (`slp_…`) used instead of the stored one. Useful for a delegate made with `slop delegate new`. |
+| `SLOP_TOKEN_FILE` | A file holding that secret (`slop delegate new … --secretFile <path>` writes one), read when `SLOP_TOKEN` is unset. The environment then holds a path, which `env` and `ps` can print safely. |
 
 If none of these gives a server, every command answers
 ``no server: run `slop auth login --server <url>` or set SLOP_SERVER``.

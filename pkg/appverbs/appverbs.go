@@ -508,8 +508,12 @@ func flagError(c *cobra.Command, err error, positional []string) error {
 	if c.Flags().Lookup("format") == nil && (strings.Contains(err.Error(), "'o' in -o") || strings.Contains(err.Error(), "--output")) {
 		hint := ""
 		if p := c.Parent(); p != nil {
-			if ls, _, ferr := p.Find([]string{"ls"}); ferr == nil && ls != nil && ls != p {
-				hint = "; for data, " + ls.CommandPath() + " -o json"
+			// a sibling that returns one item as data (Tap's board inspect, SLOP3-057) before ls
+			for _, name := range []string{"inspect", "ls"} {
+				if sib, _, ferr := p.Find([]string{name}); ferr == nil && sib != nil && sib != p && sib != c {
+					hint = "; for data, " + sib.CommandPath() + " -o json"
+					break
+				}
 			}
 		}
 		return fmt.Errorf("%w: %s prints text and has no -o%s (%s --help)", err, c.CommandPath(), hint, c.CommandPath())
@@ -694,6 +698,9 @@ func boardObject(vm *goja.Runtime, c Caller, b Board) *goja.Object {
 	})
 	_ = o.Set("me", func() goja.Value { return call("whoami", nil) })
 	_ = o.Set("meta", func() goja.Value { return call("store.meta", map[string]any{"id": b.ID}) })
+	// show: store.show for this store (its app, where it is mounted and each mount's
+	// API routes), what a verb needs to tell a program its HTTP endpoint (SLOP3-056)
+	_ = o.Set("show", func() goja.Value { return call("store.show", map[string]any{"store": b.ID}) })
 	docs := vm.NewObject()
 	_ = docs.Set("get", func(path string) goja.Value {
 		return call("docs.get", map[string]any{"store": b.ID, "path": path})

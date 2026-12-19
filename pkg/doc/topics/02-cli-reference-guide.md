@@ -333,6 +333,7 @@ the server which app the store after it runs, and learns the alias then.
 | `$SLOP_SERVER` | The server, when `--server` is not given |
 | `$SLOP_CREDENTIALS` | The credentials file (default `slop/credentials.json` in the configuration directory: `$XDG_CONFIG_HOME` or `~/.config` on Linux, `~/Library/Application Support` on macOS) |
 | `$SLOP_TOKEN` | A token secret that replaces the stored one |
+| `$SLOP_TOKEN_FILE` | A file holding a token secret, read when `$SLOP_TOKEN` is unset (a path in the environment instead of the secret); a file that cannot be read is an error |
 | `$XDG_CONFIG_HOME` | The CLI's config directory: the default credentials file and the cache of app verbs and aliases (`slop/verbs/`) |
 
 ## Troubleshooting

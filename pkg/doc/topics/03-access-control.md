@@ -169,7 +169,7 @@ macOS `~/Library/Application Support/slop/`, or `SLOP_CREDENTIALS`), her files a
 an agent from the person's machine is the person's job, outside slop: run
 the agent as another OS user, or in a container or VM, given only the
 delegate's secret (for example, a user `agent-t2` whose home holds just the
-file `slop delegate new … --secretFile` wrote, with `SLOP_TOKEN` read from
+file `slop delegate new … --secretFile` wrote, with `SLOP_TOKEN_FILE` naming
 it, and no access to the person's home).
 
 **Other credentials are not the agent's.** An agent never reads, copies or
@@ -180,11 +180,13 @@ say so.
 
 **Secrets and codes never go through a chat.** Never paste a delegate's
 secret or a pairing code into a chat, a brief, an issue or a file others
-read, and never show one to the person in a reply. Hand it to the agent by an
-environment variable (`SLOP_TOKEN`) or a file only the agent reads: `slop
-delegate new <name> … --secretFile ~/.config/agent-t2/token` writes the
-secret to that file (mode 0600) and prints `secret: written to …` instead of
-it. `delegate new -o json` without `--secretFile` keeps the secret in its own
+read, and never show one to the person in a reply. Hand it to the agent as a
+file only the agent reads: `slop delegate new <name> … --secretFile
+~/.config/agent-t2/token` writes the secret to that file (mode 0600) and
+prints `secret: written to …` instead of it, and `SLOP_TOKEN_FILE=<that
+path>` makes the CLI read it. Prefer the file to `SLOP_TOKEN`: a secret in
+the environment is printed by `env`, and by `ps` when it is passed on a
+command line, and agents run both. `delegate new -o json` without `--secretFile` keeps the secret in its own
 `secret` field, next to `keep` (what to do with it) and `conduct`.
 
 **A delegate cannot be changed in place.** To narrow one (no more

@@ -1,0 +1,26 @@
+{
+  "title": "Tap",
+  "type": "tap",
+  "page": "index.html",
+  "actor": "actor.js",
+  "capabilities": {
+    "db": { "rules": [
+      { "path": "boards", "read": "view", "write": "interact" },
+      { "path": "queries", "read": "view", "write": "interact" },
+      { "path": "notes", "read": "view", "write": "interact" },
+      { "path": "pins", "read": "view", "write": "interact" },
+      { "path": "tiles", "read": "view", "write": "interact" },
+      { "path": "lib", "read": "view", "write": "interact" },
+      { "path": "fragments", "read": "view", "write": "interact" },
+      { "path": "handlers", "read": "view", "write": "self" },
+      { "path": "types", "read": "view", "write": "self" },
+      { "path": "sim", "read": "view", "write": "self" }
+    ] },
+    "user": { "scopes": ["profile"] },
+    "room": {},
+    "agent": {},
+    "sample": {},
+    "downloads": true
+  },
+  "slop": { "verbs": { "alias": "tap", "include": ["verbs/*.js", "verbs/lib/*.js"] } }
+}
