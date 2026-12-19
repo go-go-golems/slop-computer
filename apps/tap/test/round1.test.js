@@ -51,3 +51,21 @@ test('a handler key of null counts the event under the key ""', () => {
   assert.deepStrictEqual(store.get(''), { n: 2 });
   assert.deepStrictEqual(store.get('r1'), { n: 1 });
 });
+
+// r1c/flaky-tests copied examples show into a board file: its # headings failed to parse
+// five times. Both outputs are JavaScript that evaluates and builds now.
+test('examples show (and --source) is a board file for every example', () => {
+  const D = require('../verbs/lib/dsl.js');
+  const CAT = require('../verbs/lib/catalog.js');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'verbs', 'examples.js'), 'utf8');
+  const local = (p) => require(path.join(__dirname, '..', 'verbs', p));
+  const { show } = new Function('require', '__verb__', 'doc', src + '\nreturn { show };')(local, () => {}, () => {});
+  for (const b of CAT.boards) {
+    for (const onlySource of [false, true]) {
+      const out = show(b.name, onlySource);
+      assert.ok(!/^\s*#/m.test(out), b.name + ': a # line');
+      const s = D.create({ install: () => ({}) });
+      s.evaluateBoard(out).build({ runs: [] });
+    }
+  }
+});

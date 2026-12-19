@@ -5,6 +5,28 @@ const D = require("./lib/dsl.js");
 const C = require("./lib/core.js");
 function tap() { return require("slop").board(); }
 function runs(b) { return b.call("runs", {}).map((r) => r.id); }
+// the board's document, or null when there is none (docs.get throws not_found: round 1's
+// "board save cannot create a board" in every run that saved one)
+function getBoard(b, name) {
+  try { return b.docs.get("boards/" + name); }
+  catch (e) { if (e && e.code === "not_found") return null; throw e; }
+}
+function noBoard(b, name) {
+  let names = [];
+  try { names = b.docs.query("boards", {}).map((d) => d.body.name); } catch (e) { /* none */ }
+  return new Error("no board " + name + (names.length ? "; boards: " + names.join(", ") : "; no boards yet (board save creates one)"));
+}
+// board show's first line: the version a later save checks (revision-aware saves, SLOP3-056)
+const HEADER = /^\/\/ tap board ([a-z][a-z0-9_-]*) · version (\d+)\b[^\n]*\n?/;
+function header(name, d) {
+  const o = (d.body.overrides || []).length;
+  return "// tap board " + name + " · version " + d.version + " · saved by " + (d.body.by || d.by || "?") + " at " + new Date(d.body.at || d.at || 0).toISOString().slice(0, 16).replace("T", " ") +
+    " · " + o + " override" + (o === 1 ? "" : "s") + " — board save checks this version\n";
+}
+// the source without board show's header and its trailing overrides comment
+function bare(code) {
+  return String(code || "").replace(HEADER, "").replace(/\n\/\/ overrides:\n(\/\/ [^\n]*\n?)*$/, "\n");
+}
 function scope(b) {
   const libs = {}, frs = [];
   try { b.docs.query("lib", {}).forEach((d) => { libs[d.path.split("/")[1]] = d.body.source; }); } catch (e) { /* none */ }
@@ -13,44 +35,145 @@ function scope(b) {
 }
 
 function ls() {
-  return tap().docs.query("boards", {}).map((d) => ({ name: d.body.name, title: d.body.title, group: d.body.group, overrides: (d.body.overrides || []).length, by: d.body.by, lines: String(d.body.source || "").split("\n").length }));
+  return tap().docs.query("boards", {}).map((d) => ({ name: d.body.name, title: d.body.title, group: d.body.group, version: d.version, overrides: (d.body.overrides || []).length, by: d.body.by, lines: String(d.body.source || "").split("\n").length }));
 }
 __verb__("ls", { parents: ["board"], short: "Boards with their overrides" });
 
+doc`---
+verb: show
+---
+A board's source, starting with a comment that names its version:
+
+  // tap board pantry-live · version 7 · saved by page at 2026-12-18 21:04 · 3 overrides — board save checks this version
+
+Edit the source and save it as it is: board save reads that line and refuses the save if
+the board changed since (someone else saved it, or the page added overrides), instead of
+overwriting their work. Overrides (edits made in the page) are listed at the end and kept
+by the save.`;
 function show(name, ir) {
   const b = tap();
-  const d = b.docs.get("boards/" + name);
-  if (!d || !d.body) throw new Error("no board " + name);
-  if (!ir) return d.body.source + ((d.body.overrides || []).length ? "\n// overrides:\n" + d.body.overrides.map((o) => "//   " + JSON.stringify(o)).join("\n") + "\n" : "");
+  const d = getBoard(b, name);
+  if (!d || !d.body) throw noBoard(b, name);
+  if (!ir) return header(name, d) + bare(d.body.source) + ((d.body.overrides || []).length ? "\n// overrides:\n" + d.body.overrides.map((o) => "//   " + JSON.stringify(o)).join("\n") + "\n" : "");
   const built = scope(b).evaluateBoard(d.body.source).build({ overrides: d.body.overrides || [], runs: runs(b) });
   return built.toYAML() + "\n";
 }
-__verb__("show", { parents: ["board"], short: "A board's source (or --ir: its nodes and queries)", output: "text", fields: { name: { argument: true, help: "The board" }, ir: { type: "bool", help: "Print the built IR instead" } } });
+__verb__("show", { parents: ["board"], short: "A board's source with its version (or --ir: its nodes and queries)", output: "text", fields: { name: { argument: true, help: "The board" }, ir: { type: "bool", help: "Print the built IR instead" } } });
 
 doc`---
 verb: check
 ---
-Evaluate and build a board's source without saving it; prints the IR or the diagnostic:
+Evaluate and build a board without saving it; prints the IR or the diagnostic:
 
-  slop tap <store> board check --code "dash('x').view(ui.stat(tap.events('mm.fault').count())).register()"`;
-function check(code, explain) {
-  const b = tap();
-  const built = scope(b).evaluateBoard(code).build({ runs: runs(b) });
-  let out = built.toYAML() + "\n";
-  if (explain) out += "\nexplain " + explain + ":\n" + C.yaml(built.explain(/^[a-z]\w*$/.test(explain) && built.params.some((p) => p.name === explain) ? { param: explain } : { type: explain })) + "\n";
-  return out;
-}
-__verb__("check", { parents: ["board"], short: "Build a board's source and print its IR (nothing is saved)", output: "text", fields: { code: { help: "The board source" }, explain: { help: "Also explain a param or an event type" } } });
+  slop tap <store> board check --code "dash('x').view(ui.stat(tap.events('mm.fault').count())).register()"
+  slop tap <store> board check pantry-live            a saved board, with its overrides
 
-function save(code, title, group) {
+--data also runs every panel's query the way the page does (params at their defaults)
+and prints one line per panel: its rows, a sample value, and what looks wrong (an error,
+no rows, a param no query reads, a default outside its options). A board that builds can
+still show nothing: check it with --data before you tell anyone it works.
+
+  slop tap <store> board check --code "$(cat board.js)" --data`;
+function check(name, code, data, explain) {
   const b = tap();
-  const board = scope(b).evaluateBoard(code);
-  board.build({ runs: runs(b) });
-  const old = b.docs.get("boards/" + board.name);
-  b.docs.set("boards/" + board.name, { name: board.name, title: title || board.title, group: group || board.group || "", source: code, overrides: (old && old.body && old.body.overrides) || [], at: Date.now(), by: "cli" });
-  return { saved: board.name, nodes: Object.keys(board.build({ runs: runs(b) }).nodes).length };
+  let src = code, ovs = [];
+  if (name) {
+    const d = getBoard(b, name);
+    if (!d || !d.body) throw noBoard(b, name);
+    src = d.body.source; ovs = d.body.overrides || [];
+  }
+  if (!src) throw new Error("board check: give a saved board's name or --code \"…\"");
+  const built = scope(b).evaluateBoard(bare(src)).build({ overrides: ovs, runs: runs(b) });
+  if (!data) {
+    let out = built.toYAML() + "\n";
+    if (explain) out += "\nexplain " + explain + ":\n" + C.yaml(built.explain(/^[a-z]\w*$/.test(explain) && built.params.some((p) => p.name === explain) ? { param: explain } : { type: explain })) + "\n";
+    return out;
+  }
+  return checkData(b, built);
 }
-__verb__("save", { parents: ["board"], short: "Save a board from source (its dash(name) names it)", fields: { code: { help: "The board source: … dash(name)….register()" }, title: { help: "Override the title" }, group: { help: "Sidebar group" } } });
+// run each SQL query of the built board, as the page would, and report per panel
+function checkData(b, ir) {
+  const ids = Object.keys(ir.queries).filter((q) => ir.queries[q].sql);
+  const res = ids.length ? b.call("queryMany", { queries: ids.map((q) => ({ sql: ir.queries[q].sql, args: ir.queries[q].args })) }) : [];
+  const byQ = {};
+  ids.forEach((q, i) => {
+    const r = res[i] || {};
+    if (r.error) { byQ[q] = { error: r.error }; return; }
+    let rows = C.shapeRows(ir.queries[q].spec, r.rows || []);
+    try { rows = C.applyPost(ir.queries[q].spec, rows, { params: ir.values }); } catch (e) { byQ[q] = { error: "▶ " + e.message }; return; }
+    byQ[q] = { rows };
+  });
+  const sample = (rows) => {
+    const r = rows[rows.length - 1]; if (!r) return "";
+    return Object.keys(r).filter((k) => k !== "data").slice(0, 3).map((k) => k + "=" + (typeof r[k] === "number" ? Math.round(r[k] * 1000) / 1000 : String(r[k]).slice(0, 24))).join(" ");
+  };
+  const lines = [["panel", "kind", "rows", "sample", "problem"]];
+  Object.keys(ir.queries).forEach((q) => {
+    const x = ir.queries[q], out = byQ[q];
+    (x.nodes || []).forEach((n) => {
+      const id = n.split(":")[0], node = ir.nodes[id] || {};
+      if (x.runs) { lines.push([id, node.kind || "", "runs", "", ""]); return; }
+      if (!out) return;
+      if (out.error) lines.push([id, node.kind || "", "—", "", "query failed: " + out.error]);
+      else lines.push([id, node.kind || "", String(out.rows.length), sample(out.rows), out.rows.length ? "" : "no rows (" + (x.reads.types.join(",") || "?") + (x.params && x.params.length ? "; " + x.params.map((p) => p + "=" + JSON.stringify(ir.values[p])).join(" ") : "") + ")"]);
+    });
+  });
+  const used = {};
+  Object.keys(ir.queries).forEach((q) => (ir.queries[q].params || []).forEach((p) => { used[p] = 1; }));
+  Object.keys(ir.nodes).forEach((n) => (ir.nodes[n].runtimeParams || []).forEach((p) => { used[p] = 1; }));
+  const notes = (ir.params || []).map((p) => {
+    let t = p.name + "=" + JSON.stringify(ir.values[p.name]);
+    if (!used[p.name]) t += " (unused: no query reads it)";
+    if (p.kind === "select" && Array.isArray(p.options) && p.options.length && !p.options.some((o) => String(o && typeof o === "object" ? o.value : o) === String(p.default))) t += " (default not among its options)";
+    return t;
+  });
+  const w = lines[0].map((_, i) => Math.min(40, Math.max.apply(null, lines.map((l) => String(l[i]).length))));
+  const fmt = (l) => l.map((c, i) => String(c).padEnd(w[i])).join("  ").trimEnd();
+  const bad = lines.slice(1).filter((l) => l[4]).length;
+  return lines.map(fmt).join("\n") + "\n" + (notes.length ? "params: " + notes.join(" · ") + "\n" : "") +
+    (bad ? bad + " of " + (lines.length - 1) + " panels have a problem\n" : "every panel has rows\n");
+}
+__verb__("check", { parents: ["board"], short: "Build a board (source or a saved one) and print its IR, or with --data each panel's rows", output: "text", fields: { name: { argument: true, default: "", help: "A saved board (instead of --code)" }, code: { help: "The board source" }, data: { type: "bool", help: "Run each panel's query and report its rows, a sample and problems" }, explain: { help: "Also explain a param or an event type" } } });
+
+doc`---
+verb: save
+---
+Save a board from its source; its dash(name) names it. A new board is created, an
+existing one is replaced and keeps its overrides (edits made in the page):
+
+  slop tap <store> board save --code "$(cat boards/pantry-live.js)"
+
+It answers {saved, created, version, nodes, overrides}. When the code starts with the
+line board show prints (… version N …), or with --if-version N, the save is refused if
+the board changed since version N, so you do not overwrite what someone else (the page's
+agent, the person) changed in the meantime: read it again, merge, save.`;
+function save(code, title, group, if_version) {
+  const b = tap();
+  const src = bare(code);
+  const hm = HEADER.exec(String(code || ""));
+  const board = scope(b).evaluateBoard(src);
+  const built = board.build({ runs: runs(b) });
+  const want = if_version || (hm && hm[1] === board.name ? Number(hm[2]) : 0);
+  const old = getBoard(b, board.name);
+  if (want && !old) throw new Error("board " + board.name + " no longer exists (you read version " + want + "); save without --if-version to create it again");
+  if (want && old && old.version !== want) throw conflict(board.name, want, old);
+  const kept = (old && old.body && old.body.overrides) || [];
+  let r;
+  try {
+    r = b.docs.set("boards/" + board.name, { name: board.name, title: title || board.title, group: group || board.group || "", source: src, overrides: kept, at: Date.now(), by: "cli" }, want ? { ifVersion: want } : undefined);
+  } catch (e) {
+    if (e && e.code === "conflict") throw conflict(board.name, want, getBoard(b, board.name));
+    throw e;
+  }
+  return { saved: board.name, created: !old, version: (r && r.versions && r.versions["boards/" + board.name]) || null, nodes: Object.keys(built.nodes).length, overrides: kept.length };
+}
+function conflict(name, want, now) {
+  const e = new Error("board " + name + " changed since version " + want + (now ? " (now version " + now.version + ", saved by " + (now.body.by || now.by || "?") + " at " + new Date(now.body.at || now.at || 0).toISOString().slice(11, 16) + ", " + (now.body.overrides || []).length + " overrides)" : "") +
+    ". Read it again (slop tap <store> board show " + name + "), merge your change into it, and save that" + (now ? " (or pass --if-version " + now.version + ")" : "") + ".");
+  e.code = "conflict";
+  return e;
+}
+__verb__("save", { parents: ["board"], short: "Save a board from source: creates it or replaces it (keeps its overrides); checks the version board show printed", fields: { code: { help: "The board source: … dash(name)….register()" }, title: { help: "Override the title" }, group: { help: "Sidebar group" }, if_version: { type: "int", help: "Refuse if the board is no longer at this version (board show prints it)" } } });
 
 doc`---
 verb: set
@@ -61,16 +184,16 @@ An override, kept beside the source (what the agent does in Auto mode):
   slop tap <store> board set kernel-boot p95.attrs.warn 300`;
 function set(name, path, value) {
   const b = tap();
-  const d = b.docs.get("boards/" + name);
-  if (!d || !d.body) throw new Error("no board " + name);
+  const d = getBoard(b, name);
+  if (!d || !d.body) throw noBoard(b, name);
   let v = value;
   if (v !== "" && !isNaN(Number(v))) v = Number(v); else if (v === "true" || v === "false") v = v === "true";
   const ops = (d.body.overrides || []).concat([{ op: "set", at: path.replace(/\./g, "/"), value: v, by: "cli", at_ms: Date.now() }]);
   scope(b).evaluateBoard(d.body.source).build({ overrides: ops, runs: runs(b) });
-  b.docs.set("boards/" + name, Object.assign({}, d.body, { overrides: ops, at: Date.now() }));
-  return { board: name, overrides: ops.length };
+  const r = b.docs.set("boards/" + name, Object.assign({}, d.body, { overrides: ops, at: Date.now(), by: "cli" }), { ifVersion: d.version });
+  return { board: name, overrides: ops.length, version: (r && r.versions && r.versions["boards/" + name]) || null };
 }
 __verb__("set", { parents: ["board"], short: "Override a node's setting (title, query.since, attrs.warn …)", fields: { name: { argument: true, help: "The board" }, path: { argument: true, help: "node.setting, like lat.query.since" }, value: { argument: true, help: "The value" } } });
 
-function rm(name) { tap().docs.rm("boards/" + name); return { removed: name }; }
+function rm(name) { const b = tap(); if (!getBoard(b, name)) throw noBoard(b, name); b.docs.rm("boards/" + name); return { removed: name }; }
 __verb__("rm", { parents: ["board"], short: "Delete a board", fields: { name: { argument: true, help: "The board" } } });

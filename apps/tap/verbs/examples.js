@@ -14,16 +14,20 @@ __verb__("ls", { parents: ["examples"], short: "The example boards, their groups
 doc`---
 verb: show
 ---
-An example's source and the commands that feed it:
+An example's source, the commands that feed it and the handlers it reads, as JavaScript
+(the notes are // comments, so the whole output is a valid board file):
 
-  slop tap <store> examples show kernel-boot`;
-function show(name) {
+  slop tap <store> examples show kernel-boot
+  slop tap <store> examples show kernel-boot --source > board.js     only the board
+  slop tap <store> board save --code "$(cat board.js)"`;
+function show(name, source) {
   const b = CAT.find(name);
   if (!b) throw new Error("no example " + name + "; examples: " + CAT.boards.map((x) => x.name).join(", "));
-  return "# " + b.title + " (" + b.name + ")\n# " + b.summary + "\n\n# feed it:\n" + b.feed.map((f) => "#   " + f).join("\n") +
-    ((b.handlers || []).length ? "\n\n# handlers it reads:\n" + b.handlers.map((h) => CAT.handlers[h].source).join("\n\n") : "") + "\n\n# the board:\n" + b.source + "\n";
+  if (source) return b.source.replace(/\s*$/, "") + "\n";
+  return "// " + b.title + " (" + b.name + ")\n// " + b.summary + "\n\n// feed it:\n" + b.feed.map((f) => "//   " + f).join("\n") +
+    ((b.handlers || []).length ? "\n\n// handlers it reads (they need admin: examples install " + b.name + " installs them with the board):\n" + b.handlers.map((h) => CAT.handlers[h].source).join("\n\n") : "") + "\n\n// the board (only this part: --source):\n" + b.source + "\n";
 }
-__verb__("show", { parents: ["examples"], short: "An example board's source, its handlers and its feed commands", output: "text", fields: { name: { argument: true, help: "The example" } } });
+__verb__("show", { parents: ["examples"], short: "An example board as JavaScript: its source, handlers and feed commands (--source: only the board)", output: "text", fields: { name: { argument: true, help: "The example" }, source: { type: "bool", help: "Print only the board's source, ready for board save --code" } } });
 
 doc`---
 verb: install

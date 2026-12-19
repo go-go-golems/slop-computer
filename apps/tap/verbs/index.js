@@ -10,15 +10,22 @@ function value(v) {
   if (/^[\[{]/.test(v)) { try { return JSON.parse(v); } catch (e) { /* a string */ } }
   return v;
 }
-function kv(list, into) {
+// --set, --field and --param are stringArray flags (SLOP3-056): one key=value per
+// occurrence, never split at commas; each is split here at its first =, so a value keeps
+// its commas. (Not keyValue: glazed reads a file for a keyValue value that starts with @,
+// and app verbs take plain values only.) An object {key: value} is read the same way.
+function pairs(v, flag) {
+  if (!v) return [];
+  if (Array.isArray(v)) return v.map((s) => { const i = String(s).indexOf("="); if (i < 1) throw new Error(flag + " takes key=value, one per occurrence (repeat " + flag + " for more): " + s); return [s.slice(0, i), s.slice(i + 1)]; });
+  return Object.keys(v).map((k) => [k, v[k]]);
+}
+function kv(v, into, flag) {
   const o = into || {};
-  for (const s of list || []) {
-    const i = s.indexOf("=");
-    if (i < 1) throw new Error("--set takes key=value (dots make nested keys: mm.zone=Normal): " + s);
-    const path = s.slice(0, i).trim().split(".");
+  for (const [k, raw] of pairs(v, flag || "--set")) {
+    const path = String(k).trim().split(".");
     let t = o;
-    path.slice(0, -1).forEach((k) => { t = t[k] && typeof t[k] === "object" ? t[k] : (t[k] = {}); });
-    t[path[path.length - 1]] = value(s.slice(i + 1));
+    path.slice(0, -1).forEach((x) => { t = t[x] && typeof t[x] === "object" ? t[x] : (t[x] = {}); });
+    t[path[path.length - 1]] = value(String(raw));
   }
   return o;
 }
@@ -34,11 +41,15 @@ Push one event. The type names what happened (mm.fault, boot.stage); the data is
 any JSON object, given whole with --data or key by key with --set:
 
   slop tap <store> push mm.fault --set cpu=2 --set lat_us=140 --set kind=minor
+  slop tap <store> push og.note --set "text=switched to a join, 40x faster"
   slop tap <store> push og.note --data '{"text":"bisecting mm_init"}'
+
+Each --set is one key=value (split at the first =; the value keeps its commas); repeat
+it for more fields.
 
 Without --run the event joins the open run (slop tap <store> run start boot-17).`;
 function push(type, data, set, run, ts, source) {
-  const d = kv(set, data ? json(data, "--data") : {});
+  const d = kv(set, data ? json(data, "--data") : {}, "--set");
   return tap().call("push", { type, data: d, run, ts: ts || undefined, source: source || "cli" });
 }
 __verb__("push", {
@@ -46,7 +57,7 @@ __verb__("push", {
   fields: {
     type: { argument: true, help: "What happened: mm.fault, boot.stage, og.note" },
     data: { help: "The event's JSON object" },
-    set: { type: "stringList", help: "key=value, repeated (numbers, true/false and JSON are parsed)" },
+    set: { type: "stringArray", help: "key=value, one per occurrence; repeat for more (numbers, true/false and JSON are parsed; dots nest: mm.zone=Normal)" },
     run: { help: "The run (default: the open run)" },
     ts: { type: "int", help: "Milliseconds since the epoch (default: now)" },
     source: { help: "Who sent it (default: cli)" },
@@ -135,15 +146,18 @@ verb: describe
 Notes on a type and its fields, for the dashboard agent and the page's autocomplete:
 
   slop tap <store> describe mm.fault --summary "a page fault in the guest" \
-    --field "lat_us=time in the fault handler, µs" --field "kind=minor|major|cow"`;
+    --field "lat_us=time in the fault handler, µs" --field "kind=minor|major|cow"
+
+Each --field is one name=note (split at the first =; the note keeps its commas); repeat
+it for each field.`;
 function describe(type, summary, field) {
   const f = {};
-  (field || []).forEach((s) => { const i = s.indexOf("="); if (i < 1) throw new Error("--field takes name=note"); f[s.slice(0, i)] = s.slice(i + 1); });
+  pairs(field, "--field").forEach(([k, note]) => { f[String(k).trim()] = String(note); });
   return tap().call("describe", { type, summary, fields: f });
 }
 __verb__("describe", {
   short: "Write notes on an event type and its fields",
-  fields: { type: { argument: true, help: "The event type" }, summary: { help: "What one event means" }, field: { type: "stringList", help: "name=note, repeated" } },
+  fields: { type: { argument: true, help: "The event type" }, summary: { help: "What one event means" }, field: { type: "stringArray", help: "name=note, one per occurrence; repeat for each field" } },
 });
 
 function runs() { return tap().call("runs", {}); }
@@ -161,7 +175,15 @@ A read-only SQL query over the events and derived tables:
   slop tap <store> sql "SELECT json_extract(data,'$.cpu') cpu, avg(json_extract(data,'$.lat_us')) FROM events WHERE type='mm.fault' GROUP BY 1"
 
 events(seq, ts, run, source, type, data) and derived(view, key, data, seq, ts, run).`;
-function sql(query, arg) { return tap().call("query", { sql: query, args: (arg || []).map(value) }).rows; }
+function sql(query, arg) {
+  try { return tap().call("query", { sql: query, args: (arg || []).map(value) }).rows; }
+  catch (e) {
+    // boards, handlers and type notes are documents, not tables (round 1: "no such table: boards")
+    if (/no such table: (boards|handlers|types)\b/.test(String(e.message)))
+      e.message += ". The tables are events, derived and runs; boards, handlers and type notes are documents: slop tap <store> board ls|show, handler ls|show, types, fields";
+    throw e;
+  }
+}
 __verb__("sql", {
   short: "A read-only SQL query (SELECT or WITH)",
   fields: { query: { argument: true, help: "The query" }, arg: { type: "stringList", help: "Values for ? placeholders" } },
@@ -184,7 +206,7 @@ function q(code, run, param, explain) {
   catch (e) { throw new Error(e.message); }
   if (!query || !query._isQuery) throw new Error("the code must evaluate to a query: events(…)… or derived(…)…");
   if (run) query = query.run(run);
-  const params = kv(param);
+  const params = kv(param, {}, "--param");
   const c = query.toSQL(params);
   if (explain) return [{ sql: c.sql, args: JSON.stringify(c.args), reads: JSON.stringify(c.reads), percentiles: c.window ? "nearest rank, window functions" : "" }];
   const rows = C.shapeRows(query.spec(), tap().call("query", { sql: c.sql, args: c.args }).rows);
@@ -195,10 +217,102 @@ __verb__("q", {
   fields: {
     code: { argument: true, help: "The query expression" },
     run: { help: "Only this run" },
-    param: { type: "stringList", help: "name=value for params" },
+    param: { type: "stringArray", help: "name=value for a param, one per occurrence" },
     explain: { type: "bool", help: "Print the SQL and its arguments instead" },
   },
 });
 
+doc`---
+verb: reset
+---
+(admin) Delete every event, run and derived row; handlers start over from seq 0.
+
+Needs admin on the store. To set a measurement apart without deleting anything, start a
+new run and read that run: slop tap <store> run start bench-2 --title "after the fix", then
+q … --run bench-2 (old events stay, and runs compare side by side).`;
 function reset(confirm) { return tap().call("reset", { confirm }); }
-__verb__("reset", { short: "Delete every event and derived row (handlers start over)", fields: { confirm: { help: "Type reset to confirm" } } });
+__verb__("reset", { short: "(admin) Delete every event and derived row (handlers start over)", fields: { confirm: { help: "Type reset to confirm" } } });
+
+doc`---
+verb: status
+---
+Is data arriving? Per event type and run: how many events, the newest seq, how long ago
+the newest arrived, events in the last minute and five minutes, and who sent them:
+
+  slop tap <store> status                          every type, newest first
+  slop tap <store> status --type pantry.request    one type (globs work: pantry.*)
+  slop tap <store> status --run bench-2
+
+The last line names the open run and, for --type, the latest run that has that type
+(a board whose run param is "latest" shows the latest run of any type).`;
+function status(type, run, limit) {
+  const b = tap(), now = Date.now();
+  const w = [], args = [now - 60000, now - 300000];
+  if (type) { w.push("type GLOB ?"); args.push(type); }
+  if (run) { w.push("run = ?"); args.push(run); }
+  args.push(Math.max(1, Math.min(200, limit || 50)));
+  const rows = b.call("query", { sql: "SELECT type, run, count(*) AS n, max(seq) AS last_seq, max(ts) AS last_ts, sum(ts >= ?) AS m1, sum(ts >= ?) AS m5, group_concat(DISTINCT source) AS sources FROM events" + (w.length ? " WHERE " + w.join(" AND ") : "") + " GROUP BY type, run ORDER BY last_seq DESC LIMIT ?", args }).rows;
+  const ago = (ts) => { const s = Math.max(0, Math.round((now - ts) / 1000)); return s < 120 ? s + "s ago" : s < 7200 ? Math.round(s / 60) + "m ago" : Math.round(s / 3600) + "h ago"; };
+  const out = rows.map((r) => ({ type: r.type, run: r.run, events: r.n, last_seq: r.last_seq, last_event: ago(r.last_ts), per_min_1m: r.m1, per_min_5m: Math.round(r.m5 / 5), sources: r.sources }));
+  const h = b.call("head", {});
+  out.push({ type: "(store)", run: h.run || "(no open run)", events: null, last_seq: h.seq, last_event: rows.length ? ago(Math.max.apply(null, rows.map((r) => r.last_ts))) : "no events", per_min_1m: null, per_min_5m: null, sources: type ? "latest run with " + type + ": " + (rows[0] ? rows[0].run : "none") : "" });
+  return out;
+}
+__verb__("status", {
+  short: "Is data arriving? Per type and run: events, newest seq, age, rate per minute, sources",
+  fields: {
+    type: { help: "Only this type (globs like pantry.* work)" },
+    run: { help: "Only this run" },
+    limit: { type: "int", default: 50, help: "At most this many type/run rows" },
+  },
+});
+
+// endpoint: where a program sends events over HTTP (SLOP3-056). Round 1's coding agent
+// spent up to 20 commands per run looking for this URL (mount routes needs admin, URLs
+// guessed, env and strace read for it) and printed its own token on the way. This verb
+// answers from the store's mounts and never prints a credential.
+
+// Tap's actor routes (actor.js http): a mount's API allowlist must take both, or the actor
+// does not start and every call answers "no route"
+const ROUTES = ["POST /api/events", "GET /api/head"];
+function routeRe(g) { return new RegExp("^" + String(g).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$"); }
+function allows(routes, key) { return routes === null || routes === undefined || routes.some((r) => routeRe(r).test(key)); }
+
+doc`---
+verb: endpoint
+---
+Where a program sends events over HTTP: the URL of POST /api/events on each mount of
+this store, whether the mount's API allows it, and how to authenticate (never the
+credential itself):
+
+  slop tap <store> endpoint
+  slop tap <store> endpoint -o json
+
+The body is NDJSON, one {"type", "data", "run"?, "ts"?} per line (or a JSON array), at
+most 5,000 events per request. A program that can run the CLI does not need HTTP: pipe
+its NDJSON to slop tap <store> batch, which reads it as it comes.`;
+function endpoint() {
+  const b = tap();
+  const s = b.show() || {};
+  const rows = [];
+  (s.apis || []).forEach((m) => {
+    const prefix = m.prefix || "";
+    ROUTES.forEach((key) => {
+      const [method, path] = key.split(" ");
+      const under = !prefix || path === prefix || path.indexOf(prefix.replace(/\/$/, "") + "/") === 0;
+      const ok = under && allows(m.policy ? m.routes : null, key);
+      rows.push({
+        url: String(m.url).replace(/\/$/, "") + path,
+        method,
+        allowed: ok ? "yes" : "no",
+        auth: (m.middleware || []).indexOf("apiToken") >= 0 ? "Authorization: Bearer <a slop token: SLOP_TOKEN or slop login's>" : m.policy ? "per the mount's floors" : "a slop token as Authorization: Bearer, or a browser session",
+        note: !m.policy ? "no API policy on this mount: every actor route is served" : ok ? (method === "POST" ? "NDJSON or a JSON array; at most " + Math.round((m.maxBodyBytes || 1048576) / 1048576) + " MiB per request" : "the newest seq and the open run") : "the mount's API does not allow " + key + (ROUTES.every((k) => !allows(m.routes, k)) ? "" : "; an API that allows one Tap route but not the other leaves the actor broken (slop app status " + b.id + ")"),
+      });
+    });
+  });
+  if (!rows.some((r) => r.method === "POST" && r.allowed === "yes")) {
+    rows.push({ url: "", method: "", allowed: "no", auth: "", note: (rows.length ? "no mount of " + b.id + " takes POST /api/events" : b.id + " is not mounted") + ": pipe NDJSON to slop tap " + b.id + " batch instead, or ask an admin to mount it with --api '{\"prefix\":\"/api\",\"routes\":[\"POST /api/events\",\"GET /api/head\"],\"middleware\":[{\"name\":\"apiToken\",\"config\":{\"required\":true}}]}'" });
+  }
+  return rows;
+}
+__verb__("endpoint", { short: "Where to POST events over HTTP: the URL per mount, whether it is allowed, how to authenticate (never a credential)" });

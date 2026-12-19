@@ -87,13 +87,20 @@ func TestTapRound1(t *testing.T) {
 	})
 
 	sub("SQL with aliases and functions named like statements", func(t *testing.T) {
+		// round 1 wrote "AS commit": not SQL (COMMIT is a keyword), and the check said
+		// "contains COMMIT"; now SQLite's error, with how to name it
 		for _, q := range []string{
-			"SELECT json_extract(data,'$.commit') AS commit FROM events WHERE type='pantry.request'",
+			`SELECT json_extract(data,'$.commit') AS "commit" FROM events WHERE type='pantry.request'`,
 			"SELECT replace(type, '.', '_') AS t, count(*) AS n FROM events GROUP BY 1",
+			"WITH r AS (SELECT run, count(*) AS n FROM events GROUP BY run) SELECT * FROM r",
 		} {
 			if rows := call(og, "query", map[string]any{"sql": q}).(map[string]any)["rows"].([]any); len(rows) == 0 {
 				t.Fatalf("%s: no rows", q)
 			}
+		}
+		st, out := do(og, "actor.call", map[string]any{"store": "t1", "action": "query", "args": map[string]any{"sql": "SELECT json_extract(data,'$.commit') AS commit FROM events"}})
+		if st == 200 || !strings.Contains(asJSON(out), `AS \"commit\"`) || strings.Contains(asJSON(out), "read-only") {
+			t.Fatalf("an alias named commit: %d %v", st, out)
 		}
 	})
 
@@ -148,9 +155,17 @@ func TestTapRound1(t *testing.T) {
 			do(admin, "alarm.fire", map[string]any{"store": "t1", "name": "build"})
 			return false
 		})
-		r := asJSON(verb(og, "t1", "handler show", map[string]any{"name": "per-run"}))
-		if !strings.Contains(r, "alert.slow") || !strings.Contains(r, "e.run") {
-			t.Fatalf("handler show: %s", r)
+		// a replay emits nothing; a live event over 100 ms does
+		if r := asJSON(verb(og, "t1", "handler show", map[string]any{"name": "per-run"})); !strings.Contains(r, "nothing yet") || !strings.Contains(r, "e.run") {
+			t.Fatalf("handler show after the build: %s", r)
 		}
+		call(og, "push", map[string]any{"type": "pantry.request", "data": map[string]any{"route": "/items", "ms": 250}})
+		waitFor(t, "an alert.slow", func() bool {
+			if strings.Contains(asJSON(verb(og, "t1", "handler show", map[string]any{"name": "per-run"})), "alert.slow ×1") {
+				return true
+			}
+			do(admin, "alarm.fire", map[string]any{"store": "t1", "name": "live"})
+			return false
+		})
 	})
 }

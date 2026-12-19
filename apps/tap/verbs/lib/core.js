@@ -93,6 +93,7 @@
   const STRING_METHODS = ['slice', 'substring', 'toLowerCase', 'toUpperCase', 'trim', 'split', 'startsWith', 'endsWith', 'includes', 'indexOf', 'replace', 'padStart', 'charAt'];
 
   function lit(v) {
+    checkNotAggMethod(v);
     if (typeof v === 'function' && !isExpr(v)) throw new TypeError('a function where a value is expected. Lambdas go where a row is given: .agg({ n: e => x.countDistinct(e.data.comm) }), .where(e => …); x.when, x.and and the comparison methods take expressions: x.when(e.data.ok.eq(true), 1, 0)');
     return isExpr(v) ? v[IS_EXPR] : v && v._isParam ? { k: 'param', name: v.name } : { k: 'lit', v: v };
   }
@@ -139,7 +140,7 @@
         // synthesis of rounds 1-3: e.data.ret.ne(0).count() counted every row (false is not NULL)
         if (name === 'count' && (node.k === 'op' && /^(>|>=|<|<=|=|!=|LIKE|GLOB)$/.test(node.op) || node.k === 'bool' || node.k === 'not' || node.k === 'in' || node.k === 'between' || node.k === 'isNull'))
           return () => { throw new TypeError('.count() on a condition counts every row it is not NULL for, false included. Count the rows where it holds: x.countIf(e => …), or x.when(condition, 1).count()'); };
-        if (AGGS.indexOf(name) >= 0) return () => E({ k: 'agg', fn: name, a: node }, ctx);
+        if (AGGS.indexOf(name) >= 0) return aggMethod(node, name, ctx);
         if (name === 'at' || name === '$') return (key) => E(extend(node, key, ctx), ctx);
         // a property: one more step into the JSON
         return E(extend(node, name, ctx), ctx);
@@ -153,6 +154,26 @@
       set() { throw new TypeError('expressions are immutable'); },
     });
   }
+  // e.data.max is the aggregate max() of e.data, not a field named max (round 1: four runs
+  // had JSON fields named max, count, sum). The method is kept; any other use of it says
+  // how to read the field: e.data.at('max').
+  function aggMisuse(node, name) {
+    const base = describeNode(node);
+    return new TypeError(base + '.' + name + ' is the aggregate ' + name + '() of ' + base + ', not a field. A JSON field named ' + name + ' is ' + base + ".at('" + name + "')" + (name === 'max' || name === 'min' || name === 'sum' || name === 'avg' ? ", and its aggregate " + base + ".at('" + name + "')." + name + '()' : '') + '.');
+  }
+  function aggMethod(node, name, ctx) {
+    const f = function () { return E({ k: 'agg', fn: name, a: node }, ctx); };
+    return new Proxy(f, {
+      get(t, p) {
+        if (p === AGG_OF) return { node, name };
+        if (typeof p === 'symbol' || p === 'call' || p === 'apply' || p === 'bind' || p === 'length' || p === 'name' || p === 'prototype' || p === 'toString') return t[p];
+        if (p === 'then' || p === 'toJSON' || p === 'constructor' || p === '$$typeof' || p === 'nodeType' || p === 'asymmetricMatch') return undefined;
+        throw aggMisuse(node, name);
+      },
+    });
+  }
+  const AGG_OF = typeof Symbol === 'function' ? Symbol('tapAggOf') : '__tapAggOf';
+  function checkNotAggMethod(v) { const a = v && typeof v === 'function' && v[AGG_OF]; if (a) throw aggMisuse(a.node, a.name); }
   const METHODS = ['gt', 'gte', 'lt', 'lte', 'eq', 'ne', 'in', 'between', 'like', 'glob', 'isNull', 'notNull', 'and', 'or', 'not', 'add', 'sub', 'mul', 'div', 'mod', 'round', 'abs', 'lower', 'upper', 'num', 'int', 'str', 'avg', 'sum', 'min', 'max', 'count', 'first', 'last', 'p', 'series'];
   // a lambda passed where an expression belongs: say which method and what to write
   function noLambda(name, args) {
@@ -329,7 +350,7 @@
       select: (fn) => {
         if (s.agg) throw new TypeError('.select(…) after .agg(…): .agg already names the output columns; keep the ones you want in .agg({ … }), or pick one on the panel with .value((rows) => …)');
         const r = lam(fn, 'select');
-        const cols = isExpr(r) ? { v: nodeOf(r) } : mapObj(r, (v, k) => { if (!isExpr(v) && (v === null || typeof v === 'object' || typeof v === 'function')) throw new TypeError('select: "' + k + '" must be a column expression like e.data.' + k); return nodeOf(v); });
+        const cols = isExpr(r) ? { v: nodeOf(r) } : mapObj(r, (v, k) => { checkNotAggMethod(v); if (!isExpr(v) && (v === null || typeof v === 'object' || typeof v === 'function')) throw new TypeError('select: "' + k + '" must be a column expression like e.data.' + k + " (a field named like a method: e.data.at('" + k + "'))"); return nodeOf(v); });
         return next({ select: cols });
       },
       bucket: (d, o) => {
@@ -344,12 +365,14 @@
       groupBy: (fn) => {
         const r = lam(fn, 'groupBy');
         if (isExpr(r)) throw new TypeError('groupBy(e => ({ name: e.data.x })): return an object of named columns');
-        return next({ groupBy: mapObj(r, nodeOf) });
+        return next({ groupBy: mapObj(r, (v) => { checkNotAggMethod(v); return nodeOf(v); }) });
       },
       agg: (o) => {
         if (!o || typeof o !== 'object') throw new TypeError('agg({ name: x.count(), p95: e => e.data.v.p(95) })');
         const aggs = mapObj(o, (v, k) => {
+          checkNotAggMethod(v);
           let r = typeof v === 'function' && !isExpr(v) ? v(row(s.source), paramsProxy(known())) : v;
+          checkNotAggMethod(r);
           // e => x.countDistinct(e => e.data.comm) returns a lambda: call it too (synthesis of rounds 1-3)
           if (typeof r === 'function' && !isExpr(r)) r = r(row(s.source), paramsProxy(known()));
           const n = nodeOf(r);
@@ -513,7 +536,7 @@
     const mk = () => ({ args: [], params: P, now, table });
     // having, and count() of groups: the grouped query as a subquery
     if ((s.having && s.having.length) || (s.count && (s.agg || s.bucket || s.groupBy))) {
-      const inner = compile(Object.assign({}, s, { having: [], count: false, order: null, limit: null, latest: null }), params, opts);
+      const inner = compile(Object.assign({}, s, { having: [], count: false, order: null, limit: null }), params, opts);
       const hv = mk(), used = inner.params.slice();
       const conds = (s.having || []).map((n) => { paramsIn(n, used); return sqlOf(n, hv); });
       const W = conds.length ? ' WHERE ' + conds.join(' AND ') : '';
@@ -522,13 +545,21 @@
       return { sql, args: inner.args.concat(hv.args), reads: inner.reads, params: used.filter((v, i) => used.indexOf(v) === i), window: inner.window };
     }
     const run = runValue(s, mk());
-    const wh = mk(), W = whereClause(s, wh, run, table);
+    const wh = mk();
+    let W = whereClause(s, wh, run, table), from = table;
+    // .latest(n) before .agg/.bucket/.groupBy/.count: the newest n events are the input
+    // (round 1: latest(1).agg(sum) summed every suite). The conditions move inside; the
+    // args keep their text order (select list, then this subquery).
+    if (s.latest && (s.agg || s.bucket || s.groupBy || s.count)) {
+      from = '(SELECT * FROM ' + table + W + ' ORDER BY seq DESC LIMIT ' + s.latest + ') AS ' + table;
+      W = '';
+    }
     const used = []; s.where.forEach((n) => paramsIn(n, used));
     if (s.run && s.run.param) used.push(s.run.param);
     if (s.since && s.since.param) used.push(s.since.param);
     let sql, args, window = false;
     if (s.count) {
-      sql = 'SELECT count(*) AS v FROM ' + table + W; args = wh.args;
+      sql = 'SELECT count(*) AS v FROM ' + from + W; args = wh.args;
     } else if (s.agg || s.bucket || s.groupBy) {
       const sel = mk(), groups = [];
       if (s.bucket) {
@@ -546,7 +577,7 @@
       const lim = s.limit ? ' LIMIT ' + s.limit : '';
       if (!window) {
         const cols = groups.map((g) => g[1] + ' AS ' + qi(g[0])).concat(keys.map((k) => aggSql(aggs[k], sel) + ' AS ' + qi(k)));
-        sql = 'SELECT ' + cols.join(', ') + ' FROM ' + table + W + (groups.length ? ' GROUP BY ' + gnames.join(', ') : '') + order + lim;
+        sql = 'SELECT ' + cols.join(', ') + ' FROM ' + from + W + (groups.length ? ' GROUP BY ' + gnames.join(', ') : '') + order + lim;
         args = sel.args.concat(wh.args);
       } else {
         // percentiles (nearest rank) and first/last with window functions:
@@ -586,7 +617,7 @@
           return e + ' AS ' + qi(k);
         });
         const bcols = groups.map((g, i) => g[1] + ' AS g' + i).concat(vcols, ['seq', 'ts']);
-        sql = 'WITH b AS (SELECT ' + bcols.join(', ') + ' FROM ' + table + W + '), ' +
+        sql = 'WITH b AS (SELECT ' + bcols.join(', ') + ' FROM ' + from + W + '), ' +
           'r AS (SELECT *' + (ranks.length ? ', ' + ranks.join(', ') : '') + ' FROM b) ' +
           'SELECT ' + groups.map((g, i) => 'g' + i + ' AS ' + qi(g[0])).concat(finals).join(', ') + ' FROM r' +
           (gi.length ? ' GROUP BY ' + gi.join(', ') : '') + order + lim;
@@ -702,9 +733,10 @@
       };
       if (h.fns.where && !h.fns.where(e, c)) return 0;
       if (spec.kind === 'spans') { spansStep(h, e, c, io, view); return 1; }
+      // a key of null or undefined (an event without a run, keyed by e.run) counts under the
+      // key '': round 1's alert keyed by e.run never saw orders outside a run. Skip with .where.
       const key = h.fns.key ? h.fns.key(e, c) : '';
-      if (key === undefined || key === null) return 0;
-      c.key = String(key);
+      c.key = key === undefined || key === null ? '' : String(key);
       let st = io.get(view, c.key);
       if (st === undefined || st === null) st = clone(spec.init === undefined ? null : spec.init);
       const nx = h.fns.reduce(st, e, c);

@@ -46,18 +46,41 @@ function ingest(ctx, items, source) {
 function fitTypes(t) { const k = Object.keys(t); if (k.length <= 40) return t; const o = {}; k.slice(0, 40).forEach((x) => { o[x] = t[x]; }); o['*'] = 1; return o; }
 
 /* ---------- read-only queries ---------- */
-const WRITES = /\b(insert|update|delete|replace|create|drop|alter|attach|detach|pragma|vacuum|reindex|analyze|savepoint|release|rollback|commit|begin)\b/i;
+// A query is read-only when its statement is a SELECT (or VALUES): SQLite has no write
+// inside a SELECT, so the check reads the statement's verb, the first of select, values,
+// insert, update, delete, replace outside parentheses (a WITH's CTEs are in parentheses).
+// It does not refuse words: round 1 refused "… AS commit" and replace() (SLOP3-056).
+// Every query also runs in a transaction that is rolled back.
+const STATEMENT_VERBS = ['select', 'values', 'insert', 'update', 'delete', 'replace'];
+function statementVerb(bare) {
+  let depth = 0;
+  const re = /[()]|[A-Za-z_][A-Za-z0-9_]*/g;
+  let m;
+  while ((m = re.exec(bare))) {
+    if (m[0] === '(') depth++;
+    else if (m[0] === ')') depth--;
+    else if (depth === 0 && STATEMENT_VERBS.indexOf(m[0].toLowerCase()) >= 0) return m[0].toLowerCase();
+  }
+  return null;
+}
 function readOnlyRows(text, args) {
   const q = String(text || '').trim().replace(/;\s*$/, '');
-  const bare = q.replace(/'(?:[^']|'')*'/g, "''").replace(/"(?:[^"]|"")*"/g, '""').replace(/--[^\n]*/g, '');
-  if (!/^(select|with)\b/i.test(bare)) throw new Error('only SELECT (or WITH … SELECT) queries; got ' + q.slice(0, 40));
+  const bare = q.replace(/'(?:[^']|'')*'/g, "''").replace(/"(?:[^"]|"")*"/g, '""').replace(/`(?:[^`]|``)*`/g, '""').replace(/\[[^\]]*\]/g, '""').replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, ' ');
+  if (!/^(select|with|values)\b/i.test(bare)) throw new Error('only SELECT (or WITH … SELECT) queries; got ' + q.slice(0, 40));
   if (bare.indexOf(';') >= 0) throw new Error('one statement at a time');
-  if (WRITES.test(bare)) throw new Error('queries are read-only; this one contains ' + bare.match(WRITES)[0].toUpperCase());
+  const verb = statementVerb(bare);
+  if (verb !== 'select' && verb !== 'values') throw new Error('queries are read-only; this one is ' + (verb ? (/^[iu]/.test(verb) ? 'an ' : 'a ') + verb.toUpperCase() + ' statement' : 'not a SELECT'));
   let rows = null;
   try {
     sql.transaction(() => { rows = sql.all(q, ...(Array.isArray(args) ? args : [])); throw { tapRollback: true }; });
-  } catch (e) { if (!e || !e.tapRollback) throw new Error('query failed: ' + (e && e.message || e)); }
+  } catch (e) { if (!e || !e.tapRollback) throw new Error('query failed: ' + (e && e.message || e) + keywordHint(e)); }
   return rows;
+}
+// near "commit": syntax error → an alias or column named like an SQL keyword: quote it
+const SQL_KEYWORDS = 'abort action add after all alter analyze and as asc attach autoincrement before begin between by cascade case cast check collate column commit conflict constraint create cross current database default deferred delete desc detach distinct do drop each else end escape except exclusive exists explain fail filter for foreign from full glob group having if ignore immediate in index indexed initially inner insert instead intersect into is isnull join key left like limit match natural no not notnull null of offset on or order outer over plan pragma primary query raise recursive references regexp reindex release rename replace restrict right rollback row rows savepoint select set table temp then to transaction trigger union unique update using vacuum values view virtual when where window with without'.split(' ');
+function keywordHint(e) {
+  const m = /near "(\w+)": syntax error/.exec(String(e && e.message || ''));
+  return m && SQL_KEYWORDS.indexOf(m[1].toLowerCase()) >= 0 ? '. "' + m[1] + '" is an SQL keyword: as a name, quote it (AS "' + m[1] + '") or choose another (AS ' + m[1] + '_)' : '';
 }
 function readOnly(ctx, text, args) {
   try { return readOnlyRows(text, args); } catch (e) { ctx.fail('invalid_argument', e.message); }
