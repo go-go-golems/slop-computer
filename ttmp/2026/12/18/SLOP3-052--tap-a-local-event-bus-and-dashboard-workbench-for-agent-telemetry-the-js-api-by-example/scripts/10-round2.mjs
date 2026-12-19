@@ -9,6 +9,8 @@ const slop = (...a) => execFileSync(process.env.SLOP_BIN, a, { env, encoding: 'u
 const STORE = 'tap-r2';
 execFileSync(new URL('./04-setup.sh', import.meta.url).pathname, [process.env.TAP_APP || '/home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap', STORE, '/' + STORE], { env: process.env, stdio: 'ignore' });
 slop('on', STORE, 'reset', '--confirm', 'reset');
+// reset keeps handlers: the last check below reinstalls slow-alert without retain, so start from the example's
+try { slop('on', STORE, 'handler', 'rm', 'slow-alert'); } catch (e) { /* not installed yet */ }
 slop('on', STORE, 'demo', 'seed');
 slop('on', STORE, 'examples', 'install', '--all');
 

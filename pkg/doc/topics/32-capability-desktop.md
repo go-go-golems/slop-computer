@@ -79,7 +79,7 @@ The complete example is `apps/examples/desktop-notes` in the repository.
 | --- | --- | --- |
 | `entry` | `desktop.js` | The desktop file: `.js`, `.mjs` or `.ts`, a path in the app's tree. |
 | `include` | `[entry]` | Up to 16 relative globs: the files the desktop file imports or reads (`d.build.files`), and icons. Only these reach Slop Desktop. |
-| `features` | `[]` | What the file may use: `tray`, `menu` (the menu bar), `windows`, `shortcuts`, `notifications`, `files`, `drop`, `dock`, `timers`. Using a kind whose feature is missing is an error. |
+| `features` | `[]` | What the file may use: `tray`, `menu` (the menu bar), `windows`, `shortcuts`, `notifications`, `files`, `drop`, `dock`, `timers`, `widgets`. Using a kind whose feature is missing is an error. |
 | `level` | `interact` | What the installation may do on its store: `view`, `interact` or `admin`. |
 
 Mistakes are reported when the app is pushed, in `slop app status`:
@@ -155,6 +155,7 @@ where a value is expected, is an error (`async_build_lambda`).
 | drop target | `d.drop(id)` | `targets('tray', 'tray:<id>', 'dock')`, `accept({types, maxFiles, maxBytes})`, `highlight(text)` | `drop`, `reject` | `drop` |
 | file types | `d.files.associate({ext, role})` | | `open` | `files` |
 | dock | `d.dock()` | `badge` | | `dock` |
+| widget | `d.widget(id)` | `title`, `families`, `content` with `heading`, `metric`, `list`, `link` | | `widgets` |
 | timer | `d.every('10m')` | | `tick` | `timers` |
 
 Notes on the kinds:
@@ -188,6 +189,46 @@ Notes on the kinds:
   Slop Desktop is never the default for these types; the person opens a
   file "with" Slop Desktop, or drops it on its dock icon.
 - **The dock badge** is the sum of every installed app's badges.
+
+### macOS widgets
+
+A widget is a compact summary for the desktop and Notification Center.
+Use the signed widget build of Slop Desktop on macOS 14 or later. Add
+`"widgets"` to `capabilities.desktop.features`. An existing installation
+asks for approval before enabling the new feature.
+
+```js
+// Inside the default export in desktop.js
+const unread = d.state('unread', 0);
+d.widget('unread')
+  .title('Desktop Notes')
+  .families('small', 'medium')
+  .content(w => {
+    w.heading('Unread notes');
+    w.metric(unread);
+    w.link('Open Notes', '/');
+  });
+```
+
+Install the store under **Settings → Desktop apps**. In the macOS **Edit
+Widgets** gallery add Slop, then edit the placed widget to choose the
+summary by title and store. Each instance saves its own selection. Keep
+the widget ID stable when updating an app.
+
+- The title is required. Both families are enabled by default. The content
+  callback runs once during plan construction. Its methods set fields in a
+  single layout. Use a signal to update a field. Live overrides are disabled.
+- The heading is text. The metric takes a number or string. `w.list(rows)`
+  accepts an array of strings. The host keeps the first three rows and up
+  to 128 UTF-16 units per text field. The small layout prioritizes the metric
+  over the list. macOS may truncate text to fit.
+- The whole widget opens the store page at the link's route, defaulting to
+  `/`. Use a route such as `/inbox`, not a full URL. Opening a page does
+  not invoke an actor action.
+- Only publish data suitable for display on the desktop. WidgetKit schedules
+  updates and may cache previous views after removal. The host clears the
+  catalog on orderly shutdown. Other builds still evaluate the plan without
+  publishing summaries.
 
 ### Values: literals, signals and lambdas
 

@@ -128,7 +128,9 @@ func (s *Door) mcpPost(w http.ResponseWriter, r *http.Request) {
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]string{"name": "slop", "title": "slop-computer", "version": "3"},
 			"instructions": "Each tool is a slop verb (store_new is store.new). Tools act as the token's person, " +
-				"with its scopes; read-only tools are marked readOnlyHint.",
+				"with its scopes; read-only tools are marked readOnlyHint. The tools named <alias>_<words> (pb_clip_add) " +
+				"are the command-line verbs of the apps your stores run; app_docs {store} lists the help pages of the app " +
+				"a store runs, app_docs {store, slug} reads one, app_docs {store, search} searches them.",
 		}, nil)
 	case "ping":
 		mcpReply(w, req.ID, map[string]any{}, nil)

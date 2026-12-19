@@ -19,8 +19,10 @@ try {
   await frame.waitForSelector('#side a');
   await frame.evaluate(() => { location.hash = '#/b/kernel-boot'; });
   await frame.waitForSelector('[data-node="lat"] svg');
-  // a clean start: no overrides on kernel-boot
+  // a clean start: no overrides on kernel-boot, and a new chat (an earlier page that closed mid-run
+  // leaves the session busy: run_active)
   await frame.evaluate(() => window.TapApp.setOverrides([]));
+  await frame.evaluate(() => window.TapAgent.newChat());
   await page.waitForTimeout(800);
   async function send(text, mode) {
     await frame.waitForFunction(() => !window.TapAgent.ag.running, null, { timeout: 30000 });

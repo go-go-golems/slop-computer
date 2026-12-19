@@ -37,3 +37,21 @@ PR #72 review fixed (4ae68626): handler-emitted events tick with their types; pe
 
 - /home/manuel/code/wesen/slop-computer/ttmp/2026/12/18/SLOP3-052--tap-a-local-event-bus-and-dashboard-workbench-for-agent-telemetry-the-js-api-by-example/scripts/persona/results/r2-summary.md — Round 2 table, failed calls and judge fixes
 - /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/js/agent.js — ws.screenshot, params, retune, rows, sql, refHint
+
+## 2026-12-18
+
+v5 (d91db6b8, PR #72): the synthesis of rounds 1-3 as API, errors and docs: b.show options and control evidence, withParams, replace, setDefault, delete, ws.preview, ws.compare, install receipts and ws.emissions, x.countIf and the count guard, marks warning, prompt evidence rule. 12-v5.mjs 34/34; harness: control values on the persona's screen, boot-compare signed-change checks (5 of 9 earlier answers falsely called mm_init the only shared slowdown). Diary steps 15-17.
+
+### Related Files
+
+- /home/manuel/code/wesen/slop-computer/ttmp/2026/12/18/SLOP3-052--tap-a-local-event-bus-and-dashboard-workbench-for-agent-telemetry-the-js-api-by-example/scripts/12-v5.mjs — v5 e2e
+- /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/js/agent.js — v5 agent API
+
+## 2026-12-18
+
+Round 4 (v5) results; two help pages distilled from all rounds (slop help agent-api-playbook, agent-persona-testing; 127ed441, PR #72), vault articles crosslinked with earlier reports (go-go-parc 91be692); diary steps 18-19 and the subagent's diary 02.
+
+### Related Files
+
+- /home/manuel/code/wesen/slop-worktrees/slop3-052/pkg/doc/topics/13-agent-api-playbook.md — agent API playbook
+- /home/manuel/code/wesen/slop-worktrees/slop3-052/pkg/doc/topics/14-agent-persona-testing.md — persona testing playbook

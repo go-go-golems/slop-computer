@@ -14,10 +14,13 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
+	"github.com/go-go-golems/slop-computer/pkg/apphelp"
+	"github.com/go-go-golems/slop-computer/pkg/apps"
 	"github.com/go-go-golems/slop-computer/pkg/appverbs"
 	"github.com/go-go-golems/slop-computer/pkg/authz"
 	"github.com/go-go-golems/slop-computer/pkg/kernel"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
+	"github.com/go-go-golems/slop-computer/pkg/store"
 	"github.com/go-go-golems/slop-computer/pkg/verbs"
 )
 
@@ -26,6 +29,11 @@ import (
 // anyone who can view a store that runs the app, at the snapshot the store
 // runs, so the CLI can scan them (go-go-goja jsverbs) and run them as the
 // person. The app's own store need not be readable by them.
+//
+// app.verbs also hands over the app's help pages (SLOP3-054): markdown
+// files its manifest lists under slop.docs, which the CLI shows with
+// slop <alias> <store> help. app.docs serves them to the doors without a
+// CLI (slop app docs, the MCP tool app_docs): a list, one page, a search.
 //
 // app.verb runs one of them here instead, with its values as JSON (MCP
 // clients and agents cannot run JavaScript): the same function and slop
@@ -67,6 +75,10 @@ type AppVerbsOut struct {
 	Include   []string      `json:"include,omitempty"`
 	Unchanged bool          `json:"unchanged,omitempty"`
 	Files     []AppVerbFile `json:"files"`
+	// Docs are the app's help pages (slop.docs), as written; DocsProblem
+	// says why there are none although the manifest lists some (limits).
+	Docs        []AppVerbFile `json:"docs,omitempty"`
+	DocsProblem string        `json:"docsProblem,omitempty"`
 	// Actions and Note, for an app without command-line verbs: what its
 	// actor offers instead (round js-2: an empty files list read as "this
 	// app does nothing").
@@ -87,6 +99,37 @@ type AppVerbOut struct {
 	Result any      `json:"result"`
 	Output string   `json:"output,omitempty" jsonschema_description:"glaze (the result is rows) or text"`
 	Logs   []string `json:"logs,omitempty"`
+}
+
+// AppDocsIn is app.docs's input.
+type AppDocsIn struct {
+	Store  string `json:"store" slop:"pos=1"`
+	Slug   string `json:"slug,omitempty" slop:"pos=2" jsonschema_description:"one page by its slug: the whole page, its markdown in content"`
+	Search string `json:"search,omitempty" jsonschema_description:"words that must all appear in a page: the pages that hold them, best first, each with the lines that do"`
+	Topic  string `json:"topic,omitempty" jsonschema_description:"only the pages with this topic"`
+}
+
+// AppDocEntry is one page in app.docs's list: no content.
+type AppDocEntry struct {
+	Slug     string   `json:"slug"`
+	Title    string   `json:"title"`
+	Short    string   `json:"short,omitempty"`
+	Type     string   `json:"type"`
+	Topics   []string `json:"topics,omitempty"`
+	Commands []string `json:"commands,omitempty"`
+	Lines    []string `json:"lines,omitempty"` // a search's matching lines
+}
+
+// AppDocsOut is app.docs's answer.
+type AppDocsOut struct {
+	Store    string        `json:"store"`
+	App      string        `json:"app"`
+	Snapshot int64         `json:"snapshot"`
+	Alias    string        `json:"alias,omitempty"`
+	Pages    []AppDocEntry `json:"pages"`
+	Page     *apphelp.Page `json:"page,omitempty"`
+	Problems []string      `json:"problems,omitempty"` // pages left out, and why
+	Note     string        `json:"note,omitempty"`
 }
 
 // AppToolsIn is app.tools's input.
@@ -111,7 +154,11 @@ func appVerbs(e appVerbsEnv) []*verbs.Verb {
 	return []*verbs.Verb{
 		verbs.Def[AppVerbsIn, AppVerbsOut]{Name: "app.verbs", Doc: "The command-line verbs of the app a store runs: their sources at the snapshot it runs (slop on <store> runs them).", Action: authz.StoreRead, StoreArg: "store",
 			Run: func(req verbs.Req, in AppVerbsIn) (AppVerbsOut, error) {
-				return e.verbSources(req.Context, req.Principal, in.Store, in.Have)
+				return e.verbSources(req.Context, req.Principal, in.Store, in.Have, true)
+			}}.Verb(),
+		verbs.Def[AppDocsIn, AppDocsOut]{Name: "app.docs", Doc: "The help pages of the app a store runs (markdown files its app.json lists under slop.docs): a list, one page by its slug, or the pages a search finds (slop <alias> <store> help shows the same).", Action: authz.StoreRead, StoreArg: "store",
+			Run: func(req verbs.Req, in AppDocsIn) (AppDocsOut, error) {
+				return e.docs(req.Context, req.Principal, in)
 			}}.Verb(),
 		verbs.Def[AppVerbIn, AppVerbOut]{Name: "app.verb", Doc: "Run one of the command-line verbs of the app a store runs, here, as you, with its values as JSON (what MCP tools named <alias>_<group>_<verb> do).", Effect: access.EffectProgram, Action: authz.StoreRead, StoreArg: "store",
 			Run: func(req verbs.Req, in AppVerbIn) (AppVerbOut, error) {
@@ -124,8 +171,9 @@ func appVerbs(e appVerbsEnv) []*verbs.Verb {
 	}
 }
 
-// verbSources is app.verbs: the verb files of the snapshot store runs.
-func (e appVerbsEnv) verbSources(ctx context.Context, p access.Principal, store, have string) (AppVerbsOut, error) {
+// verbSources is app.verbs: the verb files of the snapshot store runs, and
+// with docs its help pages.
+func (e appVerbsEnv) verbSources(ctx context.Context, p access.Principal, store, have string, docs bool) (AppVerbsOut, error) {
 	st, _, err := e.open(ctx, p, store, rt.LevelView, "reading the app's verbs")
 	if err != nil {
 		return AppVerbsOut{}, err
@@ -135,8 +183,16 @@ func (e appVerbsEnv) verbSources(ctx context.Context, p access.Principal, store,
 		return AppVerbsOut{}, err
 	}
 	out := AppVerbsOut{Store: store, Type: st.Meta("type"), App: run.App, Snapshot: run.N, Files: []AppVerbFile{}}
-	if run.N == 0 || run.Manifest == nil || run.Manifest.Slop.Verbs == nil {
+	var v *apps.Verbs
+	pages := false
+	if run.N > 0 && run.Manifest != nil {
+		v, pages = run.Manifest.Slop.Verbs, docs && len(run.Manifest.Slop.Docs) > 0
+	}
+	if v == nil {
 		out.Note = store + " runs " + orNone(run.App) + ", which ships no command-line verbs (slop on " + store + " has nothing to run)"
+		if pages {
+			out.Note = store + " runs " + run.App + ", which ships no command-line verbs, only help pages (slop on " + store + " help lists them)"
+		}
 		if e.A != nil && run.Manifest != nil && run.Manifest.Actor != "" {
 			if acts := e.A.Actions(ctx, store); len(acts) > 0 {
 				sort.Strings(acts)
@@ -144,20 +200,126 @@ func (e appVerbsEnv) verbSources(ctx context.Context, p access.Principal, store,
 				out.Note += "; its actor's actions are " + strings.Join(acts, ", ") + ": run one with slop call " + store + " <action> '{…}'"
 			}
 		}
-		return out, nil
+		if !pages {
+			return out, nil
+		}
+	} else {
+		out.Alias, out.Title, out.Include = v.Alias, v.Title, v.Include
 	}
-	v := run.Manifest.Slop.Verbs
-	out.Alias, out.Title, out.Include = v.Alias, v.Title, v.Include
 	if have != "" && have == out.App+"@"+strconv.FormatInt(out.Snapshot, 10) {
 		out.Unchanged = true
 		return out, nil
 	}
-	files, err := e.verbFiles(ctx, run)
-	if err != nil {
-		return AppVerbsOut{}, err
+	if v != nil {
+		files, err := e.verbFiles(ctx, run)
+		if err != nil {
+			return AppVerbsOut{}, err
+		}
+		out.Files = files
 	}
-	out.Files = files
+	if pages {
+		if out.Docs, out.DocsProblem, err = e.docFiles(ctx, run); err != nil {
+			return AppVerbsOut{}, err
+		}
+	}
 	return out, nil
+}
+
+// docFiles reads the help pages the manifest's slop.docs names from the
+// snapshot a store runs, as the platform. Over the limits it sends none and
+// says why: pages never break an app's verbs.
+func (e appVerbsEnv) docFiles(ctx context.Context, run kernel.Running) ([]AppVerbFile, string, error) {
+	globs := run.Manifest.Slop.Docs
+	as, err := e.K.Store(ctx, run.App)
+	if err != nil {
+		return nil, "", err
+	}
+	files, err := as.SnapshotFiles(ctx, run.N)
+	if err != nil {
+		return nil, "", err
+	}
+	var picked []store.File
+	total := 0
+	for _, f := range files {
+		if apphelp.Match(globs, f.Path) {
+			picked = append(picked, f)
+			total += int(f.Size)
+		}
+	}
+	if why := apphelp.Over(len(picked), total); why != "" {
+		return nil, run.App + " ships " + why + ": none are served", nil
+	}
+	out := []AppVerbFile{}
+	for _, f := range picked {
+		b, err := as.ReadFile(f)
+		if err != nil {
+			return nil, "", err
+		}
+		out = append(out, AppVerbFile{Path: f.Path, Source: string(b)})
+	}
+	return out, "", nil
+}
+
+// docs is app.docs: the pages of the app a store runs, parsed; a list, one
+// page, a topic's pages or a search's hits.
+func (e appVerbsEnv) docs(ctx context.Context, p access.Principal, in AppDocsIn) (AppDocsOut, error) {
+	o, err := e.verbSources(ctx, p, in.Store, "", true)
+	if err != nil {
+		return AppDocsOut{}, err
+	}
+	out := AppDocsOut{Store: o.Store, App: o.App, Snapshot: o.Snapshot, Alias: o.Alias, Pages: []AppDocEntry{}}
+	files := make([]apphelp.File, 0, len(o.Docs))
+	for _, f := range o.Docs {
+		files = append(files, apphelp.File{Path: f.Path, Source: f.Source})
+	}
+	pages, problems := apphelp.Load(files)
+	if o.DocsProblem != "" {
+		problems = append([]string{o.DocsProblem}, problems...)
+	}
+	out.Problems = problems
+	if pages.Len() == 0 {
+		out.Note = in.Store + " runs " + orNone(o.App) + ", which ships no help pages (slop.docs in its app.json)"
+	}
+	entry := func(pg *apphelp.Page) AppDocEntry {
+		return AppDocEntry{Slug: pg.Slug, Title: pg.Title, Short: pg.Short, Type: pg.Type, Topics: pg.Topics, Commands: pg.Commands}
+	}
+	switch {
+	case in.Slug != "":
+		pg := pages.Get(in.Slug)
+		if pg == nil {
+			hint := ""
+			if n := pages.Nearest(in.Slug); n != "" {
+				hint = fmt.Sprintf("; did you mean %q?", n)
+			}
+			return AppDocsOut{}, verbs.Errf("not_found", "%s has no help page %q%s (app.docs %s lists them)", orNone(o.App), in.Slug, hint, in.Store)
+		}
+		out.Page = pg
+	case in.Search != "":
+		for _, h := range pages.Search(in.Search) {
+			if in.Topic != "" && !hasTopic(h.Page, in.Topic) {
+				continue
+			}
+			en := entry(h.Page)
+			en.Lines = h.Lines
+			out.Pages = append(out.Pages, en)
+		}
+	default:
+		for _, pg := range pages.All() {
+			if in.Topic == "" || hasTopic(pg, in.Topic) {
+				out.Pages = append(out.Pages, entry(pg))
+			}
+		}
+	}
+	return out, nil
+}
+
+func hasTopic(pg *apphelp.Page, t string) bool {
+	for _, x := range pg.Topics {
+		if strings.EqualFold(x, t) {
+			return true
+		}
+	}
+	return false
 }
 
 // verbFiles reads the files the manifest's include names from the
@@ -195,16 +357,19 @@ func (e appVerbsEnv) verbFiles(ctx context.Context, run kernel.Running) ([]AppVe
 
 // source is a store's verbs as appverbs takes them.
 func source(o AppVerbsOut) *appverbs.Source {
-	src := &appverbs.Source{Store: o.Store, Type: o.Type, App: o.App, Snapshot: o.Snapshot, Alias: o.Alias, Title: o.Title, Include: o.Include}
+	src := &appverbs.Source{Store: o.Store, Type: o.Type, App: o.App, Snapshot: o.Snapshot, Alias: o.Alias, Title: o.Title, Include: o.Include, DocsProblem: o.DocsProblem}
 	for _, f := range o.Files {
 		src.Files = append(src.Files, appverbs.File{Path: f.Path, Source: f.Source})
+	}
+	for _, f := range o.Docs {
+		src.Docs = append(src.Docs, appverbs.File{Path: f.Path, Source: f.Source})
 	}
 	return src
 }
 
 // runVerb is app.verb.
 func (e appVerbsEnv) runVerb(ctx context.Context, p access.Principal, in AppVerbIn) (AppVerbOut, error) {
-	o, err := e.verbSources(ctx, p, in.Store, "")
+	o, err := e.verbSources(ctx, p, in.Store, "", false)
 	if err != nil {
 		return AppVerbOut{}, err
 	}

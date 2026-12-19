@@ -21,6 +21,10 @@ RelatedFiles:
       Note: 'FolderSource: a folder alias reads the pages from disk too'
     - Path: repo://cmd/slop/cmds/appverbs.go
       Note: 'slop on and slop <alias>: runOn, runAlias, noVerbs, appGuide'
+    - Path: repo://pkg/apphelp/apphelp.go
+      Note: 'Built: page parser, Load, Check, Search, About'
+    - Path: repo://pkg/appverbs/help.go
+      Note: 'Built: the help word, --help links, search over pages and verbs'
     - Path: repo://pkg/doors/mcp/mcp.go
       Note: 'The MCP door: every verb is a tool, app verbs are tools; its instructions name app_docs'
     - Path: abs:///home/manuel/go/pkg/mod/github.com/go-go-golems/go-go-goja@v0.10.8-0.20261108231830-9d7ede7027c7/pkg/jsverbs/scan.go
@@ -29,12 +33,31 @@ RelatedFiles:
       Note: 'Glazed''s section parser: the front matter format app pages reuse'
 ExternalSources: []
 Summary: 'An app ships markdown help pages with Glazed front matter (slop.docs in app.json). They travel with its verb sources (app.verbs, cached per snapshot), and slop <alias> <store> help lists, shows and searches them; a verb''s --help names the pages about it. app.docs serves the same pages to MCP clients and slop app docs. slop push refuses pages that do not load.'
-LastUpdated: 2026-12-18T17:30:00-05:00
+LastUpdated: 2026-12-18T18:30:00-05:00
 WhatFor: 'Understanding app verbs, their help and Glazed help pages well enough to build or review app help pages.'
 WhenToUse: 'Read before changing how an app documents itself to the CLI, MCP clients or coding agents.'
 ---
 
 # App help pages: design and implementation guide
+
+## Status: built (PR #74)
+
+The design below is built on `task/slop3-054-app-help`
+(https://github.com/go-go-golems/slop-computer/pull/74): `17b3d68a`
+(`pkg/apphelp`, the manifest key), `df4a0a25` (server, CLI, cache, push
+check, MCP), `8007d9f4`, `2db9014d` (Pinboard's pages), `b957b75c` (host
+tests), `c56b2d33` (slop help pages), `6a31b56b` (footer, lint). Unit and
+host tests pass, and the end-to-end check (`scripts/03-e2e.sh`, transcript
+`scripts/03-e2e.out`) passes 41 checks against a local server. The examples
+in section 5.6 are real outputs. Where building changed the plan:
+
+| Planned | Built, and why |
+| --- | --- |
+| Footer lines `Verbs: slop pb kitchen coll query --help` | Commands in code spans (`` Verbs: `slop pb kitchen coll query --help` ``): at a terminal glamour read `<topic>` as an HTML tag and dropped it (found by the e2e's pty check). |
+| Search lines may repeat | A verb's arguments are already in its long help (`argumentHelp`), so the verb search reads the long help and only the *flags'* help, and a hit shows each line once. |
+| `help --search "<words>"` | Also `help --search where minutes` (the words after the flag join the query) and `-s`. |
+| An app with pages and no verbs answers `help` | Also `--help` and `-h`; a pinned alias of such an app is still refused (it has no verbs to pin). |
+| Glamour at a terminal | As planned; note that glamour (as for `slop help`) asks the terminal for its background colour (OSC 11), so a pty transcript holds those queries. |
 
 ## How to read this guide
 
@@ -742,23 +765,24 @@ the remote `app.verb` path share it.
 applications, tutorials), each page with its title and short:
 
 ```text
-$ slop pb kitchen help
-pinboard's help pages (slop pb kitchen help <slug> reads one; help --search <words> searches them and the verbs):
+$ slop pb Kitchen help
+pinboard@2's help pages (slop pb Kitchen help <slug> reads one; help --search <words> searches them and the verbs):
 
 General topics
-  overview      Pinboard from the command line
-                What a board holds, ids, levels, and which verb does what.
-  collections   Collections and queries
-                Rows in named collections: coll ls, coll query with --where conditions, coll insert with --set.
+  overview     Pinboard from the command line
+               What a board holds, how to name it, which verb does what at which level, the ids you will see, and what the output looks like.
+  collections  Collections and queries
+               Rows with fields in named collections: coll insert with --set, how values are typed, coll query with --where conditions, order and limits.
 
 Examples
-  recipes       Recipes for agents
-                Fill a board from a list, tag in bulk, ask the board's agent: whole command lines.
+  recipes      Recipes: whole command lines
+               Add links from a file, retag clips in bulk, export a collection to CSV, and ask the board's agent and check what it did.
 ```
 
-Pages that did not load are named on stderr (`help: docs/x.md: left
-out: unknown key "Comands" …`), and so are `Commands` entries that name
-no verb (`help: docs/collections.md: Commands: "coll qeury" is no verb`).
+Pages that did not load are named on stderr (`help: docs/zz-bad.md: line
+4: unknown key "Comands" (the keys are Slug, Title, …)`), and so are
+`Commands` entries that name no verb (`help: docs/typo.md: Commands: "coll
+qeury" is no verb or group of pinboard`).
 An app without pages answers with what there is instead: its verbs
 (`slop pb kitchen --help`) and slop's page about it when slop ships one.
 
@@ -766,53 +790,64 @@ An app without pages answers with what there is instead: its verbs
 and a footer that says where to go next:
 
 ```text
-$ slop pb kitchen help collections | cat
+$ slop pb Kitchen help collections | cat
 # Collections and queries
 
-Rows in named collections: coll ls, coll query with --where conditions, coll insert with --set.
+Rows with fields in named collections: coll insert with --set, how values are typed, coll query with --where conditions, order and limits.
 
-A collection is a named set of rows on a board, …
-
+A collection is a named set of rows on a board: recipes, contacts, a
+…
 ---
-Verbs: slop pb kitchen coll query --help, slop pb kitchen coll insert --help, slop pb kitchen coll --help
-All pages: slop pb kitchen help
+Verbs: `slop pb Kitchen coll --help`
+Topics: collections, queries (`slop pb Kitchen help --topic <topic>`)
+All pages: `slop pb Kitchen help`
 ```
 
 At a terminal the same markdown is rendered with glamour. A slug that is
 no page, but words that are a verb (`help coll query`), print that verb's
 `--help`, as `git help <command>` would. Anything else is an error with
-the nearest slug: `no help page "colections" in pinboard@4: did you mean
-"collections"? (slop pb kitchen help lists them)`.
+the nearest slug: `no help page "colections" in pinboard@2; did you mean
+"collections"? (slop pb Kitchen help lists them; slop pb Kitchen --help
+lists the verbs)`, exit status 1.
 
 **`help --search <words>`**: pages, then verbs.
 
 ```text
-$ slop pb kitchen help --search where minutes
-2 matches for "where minutes":
-  collections   Collections and queries (page: slop pb kitchen help collections)
-      --where 'minutes<30' --where 'tags~easy'
-  coll query    Rows of a collection (verb: slop pb kitchen coll query --help)
+$ slop pb Kitchen help --search contains
+2 matches for "contains" in pinboard@2:
+
+  collections  Collections and queries (page: slop pb Kitchen help collections)
+      | `~` | contains, ignoring case | `--where 'name~soup'` |
+
+  coll query   Rows of a collection (verb: slop pb Kitchen coll query --help)
       --where 'minutes<30' --where 'tags~easy' (~ is "contains").
 ```
 
 **`help --topic <t>`** lists the pages with that topic.
 
 **Links from `--help`.** `Execute` appends to the store word's `Long` a
-block listing every page (`Help pages (slop pb kitchen help <slug>):`),
+block listing every page (`Help pages (slop pb Kitchen help <slug>; help --search <words> searches them and the verbs):`),
 and to each group's and verb's `Long` the pages whose `Commands` name it
 or a group above it:
 
 ```text
-$ slop pb kitchen coll query --help
-Rows of one collection. Conditions are field<op>value, …
+$ slop pb Kitchen coll query --help
+Rows of one collection. Conditions are field<op>value, for example
+--where 'minutes<30' --where 'tags~easy' (~ is "contains").
 
 Arguments:
-  <coll>         The collection (required)
+  <coll>         The collection
 
 Output: rows. -o json prints a JSON list, …
 
-Help pages: slop pb kitchen help collections (Collections and queries)
+Help pages:
+  slop pb Kitchen help overview     Pinboard from the command line
+  slop pb Kitchen help collections  Collections and queries
+  slop pb Kitchen help recipes      Recipes: whole command lines
 ```
+
+(Pinboard's `overview` names every group in `Commands`, and `recipes`
+names `coll query`, so all three pages are about this verb.)
 
 **An app with pages and no verbs.** `noVerbs` in
 `cmd/slop/cmds/appverbs.go` lets `slop on <store> help …` through when the

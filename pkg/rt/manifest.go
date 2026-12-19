@@ -53,7 +53,7 @@ type Desktop struct {
 
 // DesktopFeatures are the features an app may declare (web/desktop-api's
 // FEATURES).
-var DesktopFeatures = []string{"tray", "menu", "windows", "shortcuts", "notifications", "files", "drop", "dock", "timers"}
+var DesktopFeatures = []string{"tray", "menu", "windows", "shortcuts", "notifications", "files", "drop", "dock", "timers", "widgets"}
 
 // ContractCaps are the capability names a manifest may declare. permissions
 // is built in and never declared.

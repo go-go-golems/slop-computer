@@ -1,0 +1,202 @@
+
+$ slop-base pb Kitchen help      # before SLOP3-054
+error: unknown command "help" for "slop pb Kitchen": its verbs are board, clip, coll (slop pb Kitchen --help)
+ok: unknown command "help" for "slop pb Kitchen"
+
+$ slop pb Kitchen help
+pinboard@2's help pages (slop pb Kitchen help <slug> reads one; help --search <words> searches them and the verbs):
+
+General topics
+  overview     Pinboard from the command line
+               What a board holds, how to name it, which verb does what at which level, the ids you will see, and what the output looks like.
+  collections  Collections and queries
+               Rows with fields in named collections: coll insert with --set, how values are typed, coll query with --where conditions, order and limits.
+
+Examples
+  recipes      Recipes: whole command lines
+               Add links from a file, retag clips in bulk, export a collection to CSV, and ask the board's agent and check what it did.
+ok: pinboard@
+ok: General topics
+ok:   overview     Pinboard from the command line
+ok: Examples
+ok: no help:
+
+$ slop pb Kitchen --help
+pinboard's verbs on Kitchen (kb1) (what it is, its rules and refusals: slop help pinboard)
+
+Help pages (slop pb Kitchen help <slug>; help --search <words> searches them and the verbs):
+  overview     Pinboard from the command line
+  collections  Collections and queries
+  recipes      Recipes: whole command lines
+
+Usage:
+  slop pb Kitchen [flags]
+  slop pb Kitchen [command]
+
+Available Commands:
+  board       All commands for board
+  clip        All commands for clip
+  coll        All commands for coll
+  help        The app's help pages: list them, read one (help <slug>), search them and the verbs (help --search <words>)
+
+Flags:
+  -h, --help   help for Kitchen
+
+Use "slop pb Kitchen [command] --help" for more information about a command.
+ok: Help pages (slop pb Kitchen help <slug>; help --search <words> searches them and the verbs):
+ok:   help        The app's help pages
+
+$ slop pb Kitchen coll query --help | sed -n '/Help pages/,/^$/p'
+Help pages:
+  slop pb Kitchen help overview     Pinboard from the command line
+  slop pb Kitchen help collections  Collections and queries
+  slop pb Kitchen help recipes      Recipes: whole command lines
+
+ok:   slop pb Kitchen help collections  Collections and queries
+
+$ slop pb Kitchen help collections | head -5; … | tail -4      # piped: the markdown as written
+# Collections and queries
+
+Rows with fields in named collections: coll insert with --set, how values are typed, coll query with --where conditions, order and limits.
+
+A collection is a named set of rows on a board: recipes, contacts, a
+…
+---
+Verbs: `slop pb Kitchen coll --help`
+Topics: collections, queries (`slop pb Kitchen help --topic <topic>`)
+All pages: `slop pb Kitchen help`
+ok: # Collections and queries
+ok: | Operator | Meaning | Example |
+ok: Verbs: `slop pb Kitchen coll --help`
+ok: All pages: `slop pb Kitchen help`
+
+$ slop pb Kitchen help collections      # at a terminal (script gives it a pty): rendered; colours stripped here
+
+   Collections and queries 
+  
+  Rows with fields in named collections: coll insert with --set, how values are typed, coll query with --where conditions, order and limits.
+  
+  A collection is a named set of rows on a board: recipes, contacts, a
+  reading list with ratings. Rows have fields, and different rows may have
+  different fields. A collection exists as soon as its first row is
+ok: Collections and queries
+ok: no | --- |
+ok: slop pb Kitchen help --topic <topic>
+
+$ slop pb Kitchen help --search contains
+2 matches for "contains" in pinboard@2:
+
+  collections  Collections and queries (page: slop pb Kitchen help collections)
+      | `~` | contains, ignoring case | `--where 'name~soup'` |
+
+  coll query   Rows of a collection (verb: slop pb Kitchen coll query --help)
+      --where 'minutes<30' --where 'tags~easy' (~ is "contains").
+ok: 2 matches for "contains"
+ok: (page: slop pb Kitchen help collections)
+ok: (verb: slop pb Kitchen coll query --help)
+
+$ slop pb Kitchen help --search remove a tag
+3 matches for "remove a tag" in pinboard@2:
+
+  recipes   Recipes: whole command lines (page: slop pb Kitchen help recipes)
+      $ while read -r url; do slop pb Kitchen clip add --url "$url" --tags reading --output-fields id; done < links.txt
+      `clip ls -o json` gives the ids; `clip tag` adds and removes in one step:
+      while read -r id; do slop pb Kitchen clip tag "$id" --add later --remove reading --output-fields id,tags; done
+
+  overview  Pinboard from the command line (page: slop pb Kitchen help overview)
+      | Add a note or a link | `clip add --text …` or `clip add --url …` (with `--title`, `--tags`, `--note`) | interact |
+      | Tag or untag a clip | `clip tag <id> --add … --remove …` | interact |
+      tags and removes clips and rows; `admin` also edits the title. A verb above
+
+  clip tag  Add or remove a clip's tags (verb: slop pb Kitchen clip tag --help)
+      Arguments:
+      --add  Tags to add
+      --remove  Tags to remove
+ok: clip tag
+
+$ slop pb Kitchen help --topic queries
+pinboard@2's help pages on "queries" (slop pb Kitchen help <slug> reads one; help --search <words> searches them and the verbs):
+
+General topics
+  collections  Collections and queries
+               Rows with fields in named collections: coll insert with --set, how values are typed, coll query with --where conditions, order and limits.
+ok: collections
+ok: no recipes
+
+$ slop pb Kitchen help colections
+error: no help page "colections" in pinboard@2; did you mean "collections"? (slop pb Kitchen help lists them; slop pb Kitchen --help lists the verbs)
+exit 1
+ok: did you mean "collections"?
+
+$ slop pb Kitchen help coll query | head -3      # verb words: that verb's --help
+Rows of one collection. Conditions are field<op>value, for example
+--where 'minutes<30' --where 'tags~easy' (~ is "contains").
+
+ok: Usage:
+ok: slop pb Kitchen coll query <coll> [flags]
+
+$ slop app docs kb1 -o json | jq -c '[.app, [.pages[].slug]]'
+["pinboard",["overview","collections","recipes"]]
+ok: ["pinboard",["overview","collections","recipes"]]
+
+$ slop app docs kb1 recipes -o json | jq -r '.page.content' | head -3
+Each recipe below is a complete command line, run as written against a
+board titled Kitchen. Replace `Kitchen` with your board's id or title.
+
+ok: Each recipe below is a complete command line
+
+$ slop app docs kb1 --search 'csv export' -o json | jq -c '.pages[] | {slug, lines}'
+{"slug":"recipes","lines":["## Export a collection","$ slop pb Kitchen coll query recipes --format csv --output-fields name,minutes,vegan > recipes.csv","$ cat recipes.csv"]}
+ok: "slug":"recipes"
+
+$ MCP: initialize instructions, tools/list has app_docs, tools/call app_docs {store: kb1, slug: overview}
+Each tool is a slop verb (store_new is store.new). Tools act as the token's person, with its scopes; read-only tools are marked readOnlyHint. The tools named <alias>_<words> (pb_clip_add) are the command-line verbs of the apps your stores run; app_docs {store} lists the help pages of the app a store runs, app_docs {store, slug} reads one, app_docs {store, search} searches them.
+ok: app_docs {store} lists the help pages
+app_docs
+ok: app_docs
+Pinboard from the command line
+ok: Pinboard from the command line
+
+$ a page with a typo, then slop push      # refused, nothing sent
+error: invalid_argument: app.json's slop.docs: 1 help page does not load:
+  docs/zz-bad.md: line 4: unknown key "Comands" (the keys are Slug, Title, Short, SubTitle, SectionType, Topics, Commands, Flags, Order, IsTopLevel, IsTemplate, ShowPerDefault)
+Nothing was pushed. Fix the pages (slop help app-help-pages), or leave them out of slop.docs
+exit 1
+ok: app.json's slop.docs: 1 help page does not load:
+ok: docs/zz-bad.md: line 4: unknown key "Comands"
+ok: Nothing was pushed.
+ok: still at snapshot 2
+
+$ slop alias add pbdev <that folder> --app pinboard; slop pbdev Kitchen help      # a folder alias reads the pages from disk
+help: docs/zz-bad.md: line 4: unknown key "Comands" (the keys are Slug, Title, Short, SubTitle, SectionType, Topics, Commands, Flags, Order, IsTopLevel, IsTemplate, ShowPerDefault)
+pinboard-bad's help pages (slop pbdev kb1 help <slug> reads one; help --search <words> searches them and the verbs):
+
+General topics
+…
+help: docs/zz-bad.md: line 4: unknown key "Comands" (the keys are Slug, Title, Short, SubTitle, SectionType, Topics, Commands, Flags, Order, IsTopLevel, IsTemplate, ShowPerDefault)
+ok: help: docs/zz-bad.md: line 4: unknown key "Comands"
+ok:   overview 
+
+$ slop alias add pbpin store:kb1; slop pbpin kb1 help collections | head -1      # a pinned copy holds the pages
+# Collections and queries
+ok: # Collections and queries
+
+$ an app with pages and no verbs: slop on n1 help; slop on n1 anything
+notes@1's help pages (slop on n1 help <slug> reads one; help --search <words> searches them and the verbs):
+
+General topics
+  start  Start here
+         How to use Notes from the command line.
+ok: start  Start here
+error: n1 runs notes, which ships no command-line verbs; its help pages: slop on n1 help: they are verbs/*.js files in the app's own tree (slop pull notes <dir>, add them and a slop.verbs block to app.json, slop push), see slop help app-verbs
+ok: its help pages: slop on n1 help
+
+$ cache upgrade: slop-base caches kb1's verbs (no pages, old format); the new slop lists the pages
+pinboard@2.json
+pinboard's verbs have the alias pb: slop alias add pb --app pinboard --remote http://slop.localhost:18394 (or slop on … --add-aliases)
+pinboard@2's help pages (slop on kb1 help <slug> reads one; help --search <words> searches them and the verbs):
+
+General topics
+ok:   overview 
+
+ALL CHECKS PASSED

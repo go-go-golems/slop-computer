@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "digest": "5c1a0cd171cc40509423f79d96801fdc619232916898441a989f89d710bf0401",
+  "request": {
+    "ticket": "SLOP3-051",
+    "operation_id": "plans",
+    "summary": "Add the declarative widget grammar and Notes example with Node and Go parity",
+    "phase": "checkpoint",
+    "next": "Connect the scene to the catalog",
+    "task_ids": [
+      "g5m2"
+    ],
+    "evidence": null,
+    "expected": null
+  },
+  "receipt": {
+    "sequence": 2,
+    "operation_id": "plans",
+    "state": "committed",
+    "created_at": "2026-12-17T21:04:03.912709Z",
+    "changed_paths": [
+      "tasks.md",
+      "changelog.md"
+    ],
+    "before": {
+      "changelog.md": "92d4fa07a2faf6d3768e4568edbd3594cd05a8416230dde46c45c48f97d72e40",
+      "tasks.md": "52e23fb49073aec17f6fc91167b6209f17d56ba5991bf305c7c4ac2ff3cb7300"
+    },
+    "after": {
+      "changelog.md": "c05bd8eed885b1364076dd8dca5759cc532d4ef683b01ee89e9fbc1d631075b4",
+      "tasks.md": "09c7b4f2e4c6e30f64c51918c180efb40739b178d04ab8ad83e365ded0959326"
+    }
+  },
+  "changes": [
+    {
+      "path": "tasks.md",
+      "before": "52e23fb49073aec17f6fc91167b6209f17d56ba5991bf305c7c4ac2ff3cb7300",
+      "after": "IyBUYXNrcwoKIyMgVE9ETwotIFt4XSBUcmFjZSBEZXNrdG9wIE5vdGVzLCBwcm9iZSB0aGUgbmF0aXZlIGJvdW5kYXJ5IGFuZCB3cml0ZSB0aGUgaW50ZXJuIGd1aWRlIDwhLS0gdDp0aG9oIC0tPgotIFt4XSBWYWxpZGF0ZSB0aGUgdGlja2V0IGFuZCBkZWxpdmVyIHRoZSBndWlkZSB0byByZU1hcmthYmxlIDwhLS0gdDp5eHduIC0tPgotIFt4XSBFeHRlbmQgdGhlIG1hbmlmZXN0IGFuZCBzaWduYWwgZ3JhbW1hciB3aXRoIGEgTm90ZXMgZXhhbXBsZSBhbmQgcGFyaXR5IHRlc3RzIDwhLS0gdDpnNW0yIC0tPgotIFsgXSBQdWJsaXNoIGFwcHJvdmVkIHNjZW5lIGRhdGEgYW5kIGhhbmRsZSBjb2xkIGFuZCB3YXJtIHdpZGdldCBsaW5rcyA8IS0tIHQ6NW1zbiAtLT4KLSBbIF0gQnVpbGQgdGhlIFN3aWZ0VUkgZXh0ZW5zaW9uLCBBcHAgR3JvdXAgYnJpZGdlIGFuZCBtYWNPUyBwYWNrYWdpbmcgPCEtLSB0OjBlYWYgLS0+Ci0gWyBdIFJ1biBpbnRlZ3JhdGlvbiBjaGVja3MsIGRvY3VtZW50IHJlbGVhc2UgZ2F0ZXMgYW5kIHB1Ymxpc2ggdGhlIHByb2plY3QgcmVwb3J0IGFuZCBQUnMgPCEtLSB0OngyaWMgLS0+Ci0gWyBdIFZlcmlmeSBnYWxsZXJ5IHBsYWNlbWVudCwgdXBkYXRlcyBhbmQgcmVtb3ZhbCBvbiBhIHNpZ25lZCBtYWNPUyBpbnN0YWxsIDwhLS0gdDp6YXBwIC0tPgo="
+    },
+    {
+      "path": "changelog.md",
+      "before": "92d4fa07a2faf6d3768e4568edbd3594cd05a8416230dde46c45c48f97d72e40",
+      "after": "IyBDaGFuZ2Vsb2cKCiMjIDIwMjYtMTItMTcKCi0gSW5pdGlhbCB3b3Jrc3BhY2UgY3JlYXRlZAoKIyMgMjAyNi0xMi0xNwoKRG9jdW1lbnQgdGhlIHNpZ25hbCBwYXRoLCBuYXRpdmUgZGVzaWduIGFuZCB2ZXJpZmllZCBjbG91ZCB1cGxvYWQKCk9wZXJhdGlvbjogYGRlc2lnbmAKCiMjIDIwMjYtMTItMTcKCkFkZCB0aGUgZGVjbGFyYXRpdmUgd2lkZ2V0IGdyYW1tYXIgYW5kIE5vdGVzIGV4YW1wbGUgd2l0aCBOb2RlIGFuZCBHbyBwYXJpdHkKCk9wZXJhdGlvbjogYHBsYW5zYAo="
+    }
+  ]
+}

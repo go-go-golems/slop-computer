@@ -14,6 +14,8 @@ import (
 	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
+
+	"github.com/go-go-golems/slop-computer/pkg/apphelp"
 )
 
 // The limits app.verbs applies to an app's verb files (pkg/commands).
@@ -26,6 +28,8 @@ const (
 // app.json with slop.verbs, its include globs choose the files, relative to
 // that app.json, exactly as for the pushed app; otherwise every .js and .ts
 // file under dir is a verb file (node_modules and dot directories skipped).
+// The app.json's slop.docs globs choose its help pages the same way
+// (SLOP3-054), so that slop <alias> <store> help shows them before a push.
 func FolderSource(dir string) (*Source, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -35,6 +39,7 @@ func FolderSource(dir string) (*Source, error) {
 		return nil, fmt.Errorf("%s is not a folder", dir)
 	}
 	root, include := dir, []string{"**/*.js", "**/*.ts"}
+	var docs []string
 	src := &Source{App: filepath.Base(dir)}
 	for _, d := range []string{dir, filepath.Dir(dir)} {
 		var m struct {
@@ -45,6 +50,7 @@ func FolderSource(dir string) (*Source, error) {
 					Include []string `json:"include"`
 					Title   string   `json:"title"`
 				} `json:"verbs"`
+				Docs []string `json:"docs"`
 			} `json:"slop"`
 		}
 		b, err := os.ReadFile(filepath.Join(d, "app.json"))
@@ -53,9 +59,19 @@ func FolderSource(dir string) (*Source, error) {
 		}
 		root, include = d, m.Slop.Verbs.Include
 		src.App, src.Type, src.Alias, src.Title, src.Include = filepath.Base(d), m.Type, m.Slop.Verbs.Alias, m.Slop.Verbs.Title, include
+		docs = m.Slop.Docs
 		break
 	}
-	total := 0
+	var bad []string
+	for _, g := range docs {
+		if !apphelp.ValidGlob(g) {
+			bad = append(bad, fmt.Sprintf("app.json: slop.docs: %q is not a relative glob of .md files in the tree", g))
+		}
+	}
+	if len(bad) > 0 {
+		src.DocsProblem, docs = strings.Join(bad, "; "), nil
+	}
+	total, docTotal := 0, 0
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -68,12 +84,20 @@ func FolderSource(dir string) (*Source, error) {
 			}
 			return nil
 		}
-		if !matchAny(include, rel) {
+		page := apphelp.Match(docs, rel)
+		if !matchAny(include, rel) && !page {
 			return nil
 		}
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return err
+		}
+		if page {
+			docTotal += len(b)
+			src.Docs = append(src.Docs, File{Path: rel, Source: string(b)})
+			if !matchAny(include, rel) {
+				return nil
+			}
 		}
 		if len(src.Files) == maxFolderFiles {
 			return fmt.Errorf("%s has more than %d verb files", root, maxFolderFiles)
@@ -86,6 +110,9 @@ func FolderSource(dir string) (*Source, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	if why := apphelp.Over(len(src.Docs), docTotal); why != "" {
+		src.Docs, src.DocsProblem = nil, root+" has "+why+": none are shown"
 	}
 	return src, nil
 }
