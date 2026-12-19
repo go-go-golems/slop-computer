@@ -217,3 +217,74 @@ This is a milestone entry. slop's full test suite and its linter ran on the bran
 
 ### Code review instructions
 - Harness: `git -C slop-pantry-agent-reviews/harness show 8f075d7`.
+
+## Step 5: Round 2 results
+
+Round 2 ran the same 12 runs as round 1 (four scenarios, three repetitions, three at a time), from 23:30 to 00:35. The two largest round 1 problems are gone. The comma-splitting flags caused 47 errors in 10 runs in round 1 and none in round 2. `board save` on a new board failed 20 times in 9 runs in round 1 and never in round 2. The OG's failed commands fell from 121 to 48, and the mean goal score rose from 4.58 to 4.75, with no run scored 3. Astra's comparison finds that the remaining difficulty is whether a board shows the right number, not whether the agents can operate the CLI. It also found two defects in this ticket's own `board check --data`, which I confirmed in the code.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1): "… Then run round 2"
+**Assistant interpretation:** Run, check and summarize round 2; compare it with round 1.
+**Inferred user intent:** Know whether the round 1 fixes worked and what to do next.
+**Commit (code):** none in this step (harness 8f075d7 unchanged; the synthesis options were committed in Step 4)
+
+### What I did
+- `./round.sh r2 3 3` → 12 runs in 65 minutes (`runs/r2.log`). All 20 round 2 delegates (12 runs, 4 references, 4 negatives) are revoked; the only other `og-` delegate, `og-probe`, has expired.
+- `node summarize.mjs r2a,r2b,r2c --md ../runs/r2/summary.md`.
+- `node synthesize.mjs --batches r2a,r2b,r2c --out ../runs/r2/synth --previous ../runs/r1 --changes ../runs/r2/changes.md --round "the second round"` (astra, `gpt-6.3-astra` medium, 7 minutes, 1134 lines). Copied the summary, synthesis, its prompt and the change list to `reference/round-2/`; checked all of them and `codex.log` for tokens (none).
+
+### Results
+
+| measure | round 1 | round 2 |
+| --- | --- | --- |
+| checks passed | 71/74 | 72/75 |
+| runs passing every check | 10/12 | 9/12 |
+| goal (mean) | 4.58 | 4.75 |
+| OG commands | 973 | 889 |
+| OG failed commands | 121 | 48 |
+| OG Tap commands | 484 | 395 |
+| Tap error lines in the summary's cause table | 127 | 20 |
+| help reads after a failure (astra's count) | 22 | 4 |
+| page agent calls / errors | 428 / 57 | 346 / 33 |
+| contradicted claims: OG / page agent | 22 of 309 / 65 of 315 | 16 of 307 / 54 of 280 |
+
+Per scenario (means):
+
+| scenario | round | all checks | OG commands | OG failed | page calls/errors | goal |
+|---|---|---|---|---|---|---|
+| flaky-tests | 1 → 2 | 3/3 → 3/3 | 77.3 → 77.7 | 14 → 3.7 | 14.7/1 → 19.3/1.3 | 5 → 5 |
+| instrument-live | 1 → 2 | 2/3 → 0/3 | 117 → 94.7 | 8.7 → 5 | 59/6 → 41.7/4 | 4.3 → 4 |
+| oversell-alert | 1 → 2 | 2/3 → 3/3 | 68.3 → 55.7 | 7.7 → 2.3 | 47.7/6 → 37/2.3 | 4 → 5 |
+| slow-route | 1 → 2 | 3/3 → 3/3 | 61.7 → 68.3 | 10 → 5 | 21.3/6 → 17.3/3.3 | 5 → 5 |
+
+The OG used the new verbs without being told about them, other than in the help: `board check --data` 51 times in 9 runs, `status` 21 times in 10, `endpoint` 17 times in 8, `examples show --source` 8 times, `handler show` 6 times in 4, `--if-version` 3 times. There were 23 `board save` commands and no `docs set boards/…` workaround.
+
+### What worked
+- Astra's verdicts on the 13 changes: 1 and 2 gone; 3–9, 11 and 13 reduced; 10 traded copy failures for a recipe-lookup cost; 12 gone from the introduction. With three runs per cell, only the failed-command reduction is large against the run-to-run variation (−6.1 per run, estimated standard error 1.4); the other changes are within about 1.3 standard errors.
+- The remaining Tap errors explain themselves, and the OG corrected each in the next command or two: `.id("5xx"): an id is a word like 'lat'`, `e.data.max is the aggregate max() of e.data … e.data.at('max')`, `unknown flag: --run (… peek --help lists its flags)`.
+
+### What didn't work
+- instrument-live: no run passed every check (round 1: 2 of 3). In all three, the failed check is pantry's memory fix (`RSS grows < 8 MB over the last 24 s of a 30 s load`). The check is near its threshold: r1a passed with `[69,72,74,77,…,82]`, r2a failed with `[69,71,72,72,…,82]`; the 24-second window starts at 77 in one and 72 in the other. r1c had no memory check (its person did not ask). The change says little about Tap.
+- **`board check --data` can certify nothing.** In r2c/instrument-live OG1 [86], `board check --code "dash('scratch-runs').view(ui.grid(ui.runs(tap.runs().latest(10)))).register()" --data` printed only the header and `every panel has rows`. In `checkData`, the success line depends only on how many listed panels have a problem, so zero panels pass.
+- **The sample is not the displayed value.** `sample()` shows the last row; a stat shows the first column of the first row (`lib/dsl.js:31`). In r2b/flaky-tests the CLI showed `failed=0 ms=1671.699 tests=8` and the board `0 tests (this run)`; both agents spent several turns looking for missing events.
+- The OG printed its delegate token in 4 of 12 runs (60 redactions; round 1: 6 of 15 runs before redaction existed). Two causes:
+  - `env | grep -i slop` (8 commands; often just before `endpoint`);
+  - `ps -ef` and `ps aux`: `box.sh` passes `SLOP_TOKEN=…` on bubblewrap's command line (`/usr/bin/env -i … "${ENVS[@]}" node …`), and with `--unshare-pid` that process is visible in the box.
+
+  Redaction caught every one before storage. The OG has the token in its environment by design, so hiding the `ps` channel would not keep the token from it.
+- The synthesis says `tokensRedacted` is missing from the run cards: `synthesize.mjs` prints selected metrics only. The count is in each `run.json` and in the summary.
+- `examples show http-before-after` failed in r2c/slow-route: the recipes live under `api show recipes`, but the OG asked `examples` for one by name.
+
+### What I learned
+- Once the errors were removed, the remaining cost moved into checking the board: whether the number on the board is the right one, who edited it last, and whether the live data has reached it.
+
+### What warrants a second pair of eyes
+- Astra's §5.4 judges several checks weak: the memory slope, "board populated", thousands-formatted numbers split by the timing matcher (`1,672` read as `672`), and three runs or 21 results counted as three executions. These limit what any round can show.
+
+### What should be done in the future
+- Round 3 candidates, in astra's order: validate the displayed value (and never pass zero checked panels); `board inspect -o json` and the same revision check for page replacements; percentages and expressions over aggregates; `ws.status` and refresh evidence on the page; `endpoint --url`; a workspace summary for an empty store; `handler verify`; `api recipe NAME`, `peek --run`, the reset error naming the run-based alternative, SQLite cast examples.
+- Harness: show `tokensRedacted` in the run cards; the token question (Step 1's open decision) is still open.
+
+### Code review instructions
+- `reference/round-2/synthesis.md` §1 (the comparison) and §4 (ranked improvements); `reference/round-2/summary.md`.
+- The two defects: `apps/tap/verbs/board.js` `checkData` (its last line and `sample`).
