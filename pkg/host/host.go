@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/go-go-golems/slop-computer/pkg/access"
@@ -216,6 +217,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "main":
 		s.trustedDefaults(w)
 		w.Header().Set("X-Frame-Options", "DENY")
+		if s.appRouteOnMain(w, r) {
+			return
+		}
 		s.main.ServeHTTP(w, r)
 	case "live":
 		s.trustedDefaults(w)
@@ -236,6 +240,19 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Error(w, "unknown host "+r.Host, http.StatusMisdirectedRequest)
 	}
+}
+
+// appRouteOnMain answers a program that sends events to an app's HTTP API on the
+// control host, where no app routes are served (SLOP3-057: round 2's pantry posted to
+// slop.localhost and logged "404 page not found"). The answer names the same path on
+// the live host, where mounts are served. slop's own API (/api/v1/…) is not touched.
+func (s *Server) appRouteOnMain(w http.ResponseWriter, r *http.Request) bool {
+	p := r.URL.Path
+	if r.Method != http.MethodPost || !strings.HasSuffix(p, "/api/events") || strings.HasPrefix(p, "/api/v1/") || len(s.Cfg.Hosts.Live) == 0 {
+		return false
+	}
+	httpx.Fail(w, http.StatusNotFound, "not_found", fmt.Sprintf("%s is slop's control host and serves no app routes; an app's HTTP API is served on its mount: POST %s://%s%s (slop tap <store> endpoint prints the URL of each mount)", r.Host, s.Cfg.Scheme, s.Cfg.Hosts.Live[0], p))
+	return true
 }
 
 // trustedDefaults are the headers every response on a trusted origin (the

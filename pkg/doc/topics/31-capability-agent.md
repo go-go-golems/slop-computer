@@ -363,3 +363,5 @@ a real one.
 - `slop help llm-backend-pi` — the models behind the tiers
 - `slop help page-runtime` — `claude.use` and the other capabilities
 - `slop help pinboard` — the agent panel, a full agent page
+- `slop help agent-api-playbook` — designing a `run_js` tool's workspace, results, errors and prompt
+- `slop help agent-persona-testing` — measuring an agent with a simulated person, checkers and a judge
