@@ -179,3 +179,41 @@ D1, 5.9's diagnostics, 5.10's recipes and 5.12, then the help page for everythin
 
 ### Code review instructions
 - `git show aa316766 -- apps/tap/js/app.js apps/tap/js/agent.js`; screenshots `scratchpad/d1-pidsel.png`, `scratchpad/d1-throw.png` (not kept in the repo).
+
+## Step 4: Full validation, the round 2 build, checkers proved again, round 2 started
+
+This is a milestone entry. slop's full test suite and its linter ran on the branch. The one lint issue in this ticket's code is fixed and the branch is pushed. Then round 2 got its build: `bin/slop` from `489be8b8`, the persona server restarted on it, and the new Tap pushed to the server's `tap` app store. The references and negatives were rerun: every reference passes, and every negative fails with the same counts as in round 1. Round 2 runs the same 12 runs as round 1.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1): "… Then run round 2"
+**Assistant interpretation:** Round 2 on the new build, comparable with round 1.
+**Inferred user intent:** Measured evidence that the fixes helped, or did not.
+**Commit (code):** slop 489be8b8 (pushed, PR #72); harness 8f075d7
+
+### What I did
+- `go test -tags sqlite_fts5 ./... -count=1`: 34 packages ok. The only failure is `pkg/cliconfig` `TestNoWalkOutsideAWorkTree`, which also fails before this ticket: this machine has a `/tmp/.git`.
+- `make lint` (`GOWORK=off golangci-lint run -v`): 73 issues. One was in this ticket's files (`pkg/host/tap_round1_test.go:21:10: ST1023: should omit type *testing.T`) and is fixed in 489be8b8. The other 72 are in files this branch does not touch (`cmd/slop/cmds/main_test.go` errcheck ×6, `pkg/access/minter.go` exhaustive ×3, `nonamedreturns` in several packages). The installed golangci-lint is v2.4.0; the repository pins v2.12.2 (`.golangci-lint-version`).
+- Pushed `task/slop3-052-tap` (fixtures 4d787d23 … 489be8b8).
+- Built `slop` at 489be8b8. Installed it as `slop-pantry-agent-reviews/bin/slop` (round 1's binary kept as `bin/slop-r1-127ed441`) and as the scratchpad's `bin/slop`. Stopped the persona server (my background task `bvmj1g2l4`) and started it on the new binary (round 1's log kept as `server-r1.log`). `slop push apps/tap --store tap` → rev 45, `app status tap`: not broken.
+- Harness (8f075d7):
+  - `og.mjs` counts delegate tokens in pi's output before it redacts them; `run.mjs` records `metrics.tokensRedacted`, and `summarize.mjs` shows it.
+  - `synthesize.mjs --previous DIR --changes FILE --round NAME` gives the model the previous round's synthesis and summary and a list of the changes made since, and asks for a comparison first.
+  - `runs/r2/changes.md` lists the 13 changes.
+- `./batch.sh ref2 4 --reference -- …` and `./batch.sh neg2 4 --negative -- …`.
+- `./round.sh r2 3 3` (12 runs, three at a time; a 4-hour background limit).
+
+### Why
+- A fix can change what a checker sees (the references use the CLI), so the checkers are proved again on the build they measure.
+- Nothing the agents see changes in the harness, and pantry's AGENTS.md is untouched, so round 2 measures Tap.
+
+### What worked
+- References: instrument-live 6/6, slow-route 7/7, oversell-alert 5/5, flaky-tests 6/6. Negatives: 1/6, 4/7, 2/5, 2/6, the same as round 1.
+
+### What didn't work
+- Nothing new in this step. The lint findings in untouched files are recorded above and left alone.
+
+### What should be done in the future
+- After the round: `recheck-round.sh`, `summarize.mjs r2a,r2b,r2c`, the synthesis with `--previous ../runs/r1 --changes ../runs/r2/changes.md`, the comparison, and the vault report.
+
+### Code review instructions
+- Harness: `git -C slop-pantry-agent-reviews/harness show 8f075d7`.
