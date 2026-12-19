@@ -18,7 +18,7 @@ func TestTapRound1(t *testing.T) {
 		h.call(admin, "grant.set", map[string]any{"store": s, "subject": personID(t, h, "og@example.com"), "level": "interact"})
 	}
 	// each subtest reports its own failure (h.call would stop the whole test)
-	var cur *testing.T = t
+	cur := t
 	do := func(tok, v string, args map[string]any) (int, map[string]any) {
 		cur.Helper()
 		return api(cur, h, tok, v, args)
