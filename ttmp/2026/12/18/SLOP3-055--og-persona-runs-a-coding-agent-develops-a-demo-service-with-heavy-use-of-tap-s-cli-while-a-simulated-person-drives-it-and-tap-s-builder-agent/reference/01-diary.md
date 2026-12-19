@@ -376,3 +376,61 @@ Round 1 ran every scenario three times (batches r1a, r1b, r1c; flaky-tests held 
 
 ### Code review instructions
 - `harness/checklib.mjs` `durationAggregates`; `harness/checks/oversell-alert.mjs`; `harness/recheck.mjs` (`--judge`, `--judge-if-changed`); `harness/summarize.mjs`; `runs/r1/summary.md`.
+
+## Step 7: The synthesis (astra), a token leak, and the improvement list for round 2
+
+Codex (`gpt-6.3-astra`, medium) read all twelve runs (a card per run: checks, metrics, the judge's claims and fixes, the OG's failed Tap commands, both debriefs, the transcript) with a read-only copy of Tap's verbs, `slop help tap`, the page agent and pantry's AGENTS.md, and wrote a 998-line cross-run review in 8 minutes (`reference/round-1/synthesis.md`). It ranks twelve improvements with evidence and found one problem of the harness I had not: the OG printed its own delegate token in several runs, and the judges' prompts carried it to the model. All those delegates were already revoked; the records are scrubbed and the harness now redacts tokens before anything is stored or sent.
+
+Separately, the user asked whether glazed's list flags should change ("do you think we should improve the syntax for --set and --field in glazed?"); that work (a glazed ticket, a `stringArray` type, `keyValue` without comma splitting, docs, a PR, a vault report) runs in a forked agent with its own diary in glazed's ticket.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 2): "… have astra judge and propose imporovements …"
+**Assistant interpretation:** Per-run verdicts (done in each run), then a cross-run synthesis that proposes improvements.
+**Inferred user intent:** A ranked, evidenced list of what to change in Tap (and around it) before round 2.
+**Commit (code):** harness 74e6626
+
+### What I did
+- `node synthesize.mjs --batches r1a,r1b,r1c --out ../runs/r1/synth`; read the whole result.
+- Checked the leak without printing a value: for each run, its `og.token` searched in its own records; 6 of 15 runs (pilot oversell-alert, r1a slow-route, r1b instrument-live, r1b oversell-alert, r1c instrument-live, r1c oversell-alert) had it in `og-events.jsonl`, `run.json`, and four of them in `transcript.md` and the judge's `prompt.md`; 3 cards of the synthesis bundle had it. `slop delegate ls`: all 34 `og-p-*` delegates `revoked`.
+- Scrubbed `runs/`: 95 occurrences in 33 files replaced by `[delegate token]` (pattern `slp_` + 43 characters; the token files themselves kept); then no record holds its run's token.
+- `lib.mjs` `redact()`; `og.mjs` applies it to every line of pi's output before parsing (so events, turns, transcripts, the person's view and the judge's input never see a token); `judge.mjs` and `synthesize.mjs` apply it to the prompt again.
+
+### Why
+- The tokens were scoped to one throwaway store on a local server and revoked at each run's end, so nothing live was exposed; but a token in a prompt goes to the judge's provider, and a harness must not depend on revocation for that.
+
+### What worked
+- The synthesis's headline numbers: the OG used Tap in 484 of 973 shell commands (49.7%), recorded 550,844 events (440,635 of them in r1a/instrument-live), 101 runs (100 titled), described 72 of 89 types, and read Tap before 19 of 20 turns with numerical claims; the page agent made 428 calls with zero unknown-field errors.
+- Its ranked improvements (owner, cost):
+  1. Repeatable key=value flags keep literal arguments (`--field`, `--set`, `--param`); one actionable error for malformed input. Cheap once glazed has it. (All 12 runs; `index.js:137–138`'s own help example `--field "lat_us=time in the fault handler, µs"` fails.)
+  2. `board save` creates boards (`board.js:45–51`: `b.docs.get` throws for a missing document); return `{saved, created, revision, nodes}`. Cheap. (9 of 9 runs that saved.)
+  3. `slop tap STORE endpoint -o json` (+ `--check`): the resolved ingestion URL and auth mechanism, never a credential. Medium. (5 runs guessed URLs; part of why the OG went looking at its environment and printed its token.)
+  4. Reject misleading query compositions: `.latest(n).agg(…)` silently aggregates everything (r1a/flaky-tests showed "10 Failures in last run" for 1); `e.data.max` resolves to the aggregate method, the escape `e.data.at('max')` exists (`lib/core.js:143–145`) but no error mentions it. Cheap to medium.
+  5. `board check --data`: run the panel queries with resolved parameters and report rows per panel; check a saved board with its overrides. Medium.
+  6. Revision-aware board updates (`board save --if-revision N`); page edits were lost when the OG saved its own source (r1a/flaky-tests, r1b/instrument-live). Medium to large.
+  7. A live-feed status (`status --type T --run R`: newest ts/seq, events per window, producers, the latest run that has the type). Medium.
+  8. `handler show NAME`, and receipts that separate simulated, replayed, live and freshly emitted. Medium.
+  9. SQL's read-only check refuses a JSON path containing a keyword (`'$.commit'` → `queries are read-only; this one contains COMMIT`); page-API diagnostics (`ws.types()` is keyed, `ws.compare` long form, `internal: undefined`). Cheap to medium.
+  10. `examples show NAME --source` (executable source only; the `#` headings broke copies in r1c/flaky-tests); four task-shaped recipes (test suite, HTTP comparison, live Node service, order alert). Cheap.
+  11. Say "requires admin" in `reset --help` and `handler install --help`, with the run-based alternative; point SQL on `boards`/`handlers` to the verbs. Cheap.
+  12. Prompt lines (AGENTS.md: publish run ids and fields, check existing boards, process identity, verify a fix under comparable load; page agent: a domain-neutral producer, check freshness before a live claim, separate simulation from emission). Cheap; supporting only.
+- What the round cannot establish (its section 4): three repetitions give wide ranges (instrument-live 62–167 OG commands); failure attribution in compound shell commands is noisy; a board "with some populated panels" is a weak measure of a correct board (r1c/oversell-alert passed 5/5 while the person left with a wrong explanation); debriefs are leads, not evidence (r1b/flaky-tests's page agent debriefed about a board it never built).
+
+### What didn't work
+- The token leak, above. The commands that printed it were discovery (`env | grep -i -E 'slop|tap'`, tracing a request) while the OG looked for the HTTP endpoint; improvement 3 removes the reason.
+
+### What I learned
+- The synthesis corrected two debrief-level beliefs with the source: the accessor for a field named like a method exists (`e.data.at('max')`), and `board save` already carries overrides forward; the losses came from the raw-document workaround and from concurrent writers.
+- Its most consequential category is not a failing command but a convincing wrong number (`.latest(1).agg(…)`), which only a check against reference data catches.
+
+### What was tricky to build
+- Counting a leak without looking at it: each run's own token as the search key, counts only.
+
+### What warrants a second pair of eyes
+- The judge's model received six revoked tokens; if that matters beyond revocation, the judge runs of those six runs are the record (`runs/*/judge/prompt.md`, now scrubbed).
+- Improvement 4's `.latest(n).agg` claim is the synthesis's reading of `lib/core.js:362–365, 596–604`; it should get a regression fixture before a fix.
+
+### What should be done in the future
+- Round 2: deterministic fixtures first (the synthesis's section 5.3: the comma example, a first board save as an interact delegate, a stale save after a page edit, fields named max/count/sum, a latest-suite query against known data, an authenticated mount URL without credentials, SQL over `$.commit`, an alert revised and fed fresh events with and without a run); then the fixes in the ranked order on PR #72's branch, with glazed's `keyValue`/`stringArray` (the fork's PR) and slop's jsverbs mapping; then three runs per scenario on the new build.
+
+### Code review instructions
+- `reference/round-1/summary.md`, `reference/round-1/synthesis.md` (and `synthesis-prompt.md`); harness `lib.mjs` (`redact`), `og.mjs` (the stdout handler), `judge.mjs` `codexJSON`, `synthesize.mjs`.

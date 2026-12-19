@@ -19,3 +19,7 @@ Decisions confirmed. Repos in ../slop-pantry-agent-reviews: bin/slop (127ed441),
 ## 2026-12-18
 
 Checkers proved (references pass, negatives fail); pilots of the three tuned scenarios run and pass after two checker fixes; Tap findings: comma splitting, board save cannot create a board, the help's HTTP mount command is refused, handlers need admin. Round 1 (12 runs) started.
+
+## 2026-12-18
+
+Round 1 done (12 runs; 10 pass every check; goal 4.6). Astra synthesis: 12 ranked improvements (literal key=value flags; board save creates; an endpoint verb; misleading query compositions; board check --data; revision-aware saves; feed status; handler show; SQL keyword check; executable examples; admin requirements in help; prompt lines). The OG printed its delegate token in 6 runs: all revoked, records scrubbed, the harness redacts tokens now.
