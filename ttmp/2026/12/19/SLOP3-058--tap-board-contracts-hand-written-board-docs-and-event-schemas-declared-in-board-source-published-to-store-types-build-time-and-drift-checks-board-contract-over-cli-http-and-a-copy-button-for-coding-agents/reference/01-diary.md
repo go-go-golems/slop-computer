@@ -290,7 +290,7 @@ Events that do not match their type's declaration are stored, and the answer say
 **Inferred user intent:** The agent finds out it sends the wrong thing when it sends it, and can learn the feature from the docs.
 
 ### What I did
-- Fixture, committed failing before the change: a board declares `job.done` with `run: 'required'`, values, and a required `id`. A wrong push, a matching push, and a batch of two mismatches.
+- Fixture, commit `24af2dbd` (failing before the change): a board declares `job.done` with `run: 'required'`, values, and a required `id`. A wrong push, a matching push, and a batch of two mismatches.
 - `actor.js`: `eventKind`, `atPath`, `mismatches`; `ingest` reads each type's declaration once per call. `index.js`: `batch` sums the warnings over its calls.
 - Commit `88345173`.
 - Docs:
