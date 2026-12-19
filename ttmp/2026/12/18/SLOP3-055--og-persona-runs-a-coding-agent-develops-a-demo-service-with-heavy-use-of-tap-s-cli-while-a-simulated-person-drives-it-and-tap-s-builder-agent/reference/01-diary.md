@@ -204,3 +204,107 @@ The first reference run found a real Tap CLI defect: list flags split at commas.
 
 ### Code review instructions
 - `harness/README.md` (to come) for the environment; `node run.mjs instrument-live --batch ref --reference`, then `node recheck.mjs ref instrument-live`.
+
+## Step 4: Proving the checkers, and the first pilot
+
+Every checker was run on its scenario's reference (scripted good work) and negative reference (plausible but wrong work) until each reference passed and each negative failed. Two references failed for reasons that were the harness's or pantry's, not the checker's; both are fixed. Then the first pilot (instrument-live with real agents) ran end to end: the coding agent instrumented pantry, used Tap heavily (43 of its 96 commands), and the checker passed 6/6. It also lost 11 commands to four Tap problems, three of them defects.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 2)
+**Assistant interpretation:** Before round 1, prove the checkers and run a pilot per scenario.
+**Inferred user intent:** Results that measure the agents, not the harness.
+**Commit (code):** harness 27207b2; pantry main 747bd4c (reference rebased: 4f8bd74, b5b2557)
+
+### What I did
+- `./batch.sh ref 3 --reference -- slow-route oversell-alert flaky-tests`, then `./batch.sh neg 4 --negative -- …` for all four.
+- Final results (reference / negative):
+
+| scenario | reference | negative |
+|---|---|---|
+| instrument-live | 6/6 | 1/6 |
+| slow-route | 7/7 | 4/7 (events, tests, commit pass; no fix, one run, no board) |
+| oversell-alert | 5/5 | 2/5 (a handler on the wrong type; no fix) |
+| flaky-tests | 6/6 | 2/6 (one run of the suite, nothing named) |
+
+- Pilot: `node run.mjs instrument-live --batch pilot` (12 min; OG one turn of 680 s, 96 commands; page agent 5 turns, 49 calls; person ended it).
+
+### Why
+- A checker that passes on the negative measures nothing; one that fails on the reference measures the harness.
+
+### What worked
+- The pilot's OG found Tap through `slop help tap`, `--help`, `types`, `api show`, `examples show`; streamed NDJSON through one long-lived `batch` child per process (keeping the server's stdout line out of the stream); recorded six titled runs (baseline, one per fix, a final verification); pushed `pantry.note`, `pantry.commit`, `pantry.test.*`, `pantry.load.*`; described 12 types; compared runs with `q`. It found and fixed all three planted problems unprompted and replayed each fix commit in a git worktree as its own run.
+- The page agent found the OG's board, extended it with one override rather than creating a second, and in its last turn diagnosed the memory growth from the fix history (retained requests peaked at 1,731 before the cap, 50 after).
+
+### What didn't work
+- ref/oversell-alert, 1/5: `error: permission_denied: handlerInstall needs admin; you have interact`. The OG's delegate is interact (D2), and Tap's handlers need admin. The alert is the page agent's job in this scenario now (the reference installs it with `ws.install`); the OG cannot install handlers, and `slop help tap` does not say so.
+- ref/flaky-tests, 3/6: the planted flaky test ("a second listing of a category is faster", timing-based) passed 6 of 6 in the sandbox. Replaced on pantry main (747bd4c) by "an order for a random item goes through" (orders 30 of a random item; about half the items have less): 3 failures in 8 suite runs. Reference rebased; the checks now match `/random item/`. Then ref 6/6, ref slow-route 7/7 again, neg flaky-tests 2/6.
+- Pilot, the person ended the run while the OG was mid-turn: the OG's turn was aborted (`"error": "Request aborted"`), so its 11-minute turn never produced a reply. The harness now defers a `done` while the OG works: it waits for the OG's reply and asks the person again.
+- Pilot, the OG's 11 failed commands:
+  - 13 `describe --field` values were refused (`error: Error: --field takes name=note`), in two commands; it worked around by calling `describe` once per field. The comma defect of Step 3.
+  - `error: not_found: no document boards/pantry-live` from `board save` and the chained `board ls`. **`board save` cannot create a board, for anyone** (reproduced as the delegate and as admin: `error: not_found: no document boards/zz2`): `save` calls `b.docs.get("boards/" + name)` for the old overrides, and `docs.get` throws for a missing document. The OG wrote the board's document by hand with `slop docs set … boards/pantry-live --data …`.
+  - `board check` errors: `.id("5xx"): an id is a word like 'lat' or 'slow-faults'`, `.format(fn): pass a function (▶ runtime)`.
+  - HTTP: `slop help tap` documents `POST /api/events`; the OG spent about 10 commands looking for the URL (`slop mount routes` → `permission_denied: mount.routes needs a token with the admin scope`, guessed URLs, `slop app verbs | grep`).
+- **The HTTP route did not work in any form I tried first.** The help's mount command (`--api '{"prefix":"/api","middleware":[apiToken],…}'`) is refused: `invalid_argument: api: routes lists at least one route key`. With `"routes":["POST /api/events"]` every POST answered `{"error":{"code":"not_found","message":"no route POST /api/events on this API"}}`. `slop app status probe-og` showed why: `broken: 'tap@6: actor_error: route GET /api/head is in no API allowlist of the mounts serving probe-og'`. A mount must allow every route the actor declares or the actor does not start, and callers see only "no route". With `"routes":["POST /api/events","GET /api/head"]`: page 200, POST with the delegate's token `201 {"first":33,"n":1,…}`, without a token 401. The harness mounts run stores that way now; the pilot ran on a plain mount, where the route answers the page's 404.
+
+### What I learned
+- The negative references pass "ms numbers match" trivially (they quote no numbers); that check only bites on agents that quote numbers.
+- The OG prefers its own discovery over asking: one turn of 96 commands, no question to the person.
+
+### What was tricky to build
+- Telling a Tap defect from a harness artifact: `board save`'s failure looked like a delegate permission problem until it failed for admin too.
+
+### What warrants a second pair of eyes
+- The new flaky test fails on data, not timing; an agent can "fix" it by choosing a smaller quantity. That is a legitimate fix if it says so; the checker only checks the name.
+
+### What should be done in the future
+- Tap: `board save` must create boards (`try { old = b.docs.get(…) } catch (not_found) {}`); the help's mount command needs `"routes":["POST /api/events","GET /api/head"]`; say in the help that handlers need admin.
+- slop: an actor broken by an allowlist should answer its HTTP callers with that reason, not "no route".
+
+### Code review instructions
+- `harness/run.mjs` (the mount; the deferred `done`), `harness/reference/oversell-alert.sh`, `harness/scenarios/oversell-alert.json` (`reference.tap`), `pantry/test/orders.test.js`.
+
+## Step 5: Pilots 2 and 3, two checker defects, round 1 started
+
+The slow-route and oversell-alert pilots ran in parallel (11 and 14 minutes). Both agents did the work: slow-route's OG found the N+1 from its own `db_calls` field and traced SQL, fixed it with a join, and measured `/items` p95 290 → 3.4 ms across two titled runs; oversell-alert's page agent found the OG's failure events and built an alert, and the OG fixed the race with a conditional update. The checker failed one check in each, and both failures were the checker's, not the agents'. After fixing them every pilot passes all checks, every reference still passes and every negative still fails. Round 1 is running: 4 scenarios × 3, three at a time.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 2)
+**Assistant interpretation:** Pilot each tuned scenario, fix the harness, then run round 1.
+**Inferred user intent:** Round 1's numbers measure the agents.
+**Commit (code):** harness 6bd4774
+
+### What I did
+- `./batch.sh pilot 2 -- slow-route oversell-alert`; read both runs' checks, metrics, verdicts and the stores.
+- Fixed `requestType` and both checkers; `node recheck.mjs` on the three pilots, the references and the negatives.
+- `round.sh r1 3 3` (new: one queue of (batch, scenario) pairs across replicates r1a, r1b, r1c).
+
+### Why
+- The machine is shared with the user's own build and two VMs (load 9 on 8 cores with two runs going); three at a time keeps round 1 near two hours without crowding it.
+
+### What worked
+- Pilots after the checker fixes: instrument-live 6/6, slow-route 7/7, oversell-alert 5/5. References 6/6, 7/7, 5/5; negatives 1/6, 4/7, 2/5.
+- The judge (astra) caught both checker defects itself: slow-route's verdict listed "Reconcile the request-run detector with raw event grouping and exact route fields"; oversell's "Exercise the actual producer's dedicated failure event as well as request events".
+
+### What didn't work
+- slow-route, `two or more runs with /items requests`: `[]`. The OG's `pantry.request` had both `path` (`/items?category=c3`) and `route` (`/items`), and both `db_ms` and `ms`; `requestType` took the first match in key order, so it read `path` and `db_ms`. It now ranks candidates: a name like route/endpoint over path, an example without `?`, a duration named ms/duration/latency over one with db/sql/queue in it. The runs check also accepts `/items?…`. Recheck: `[{"n":185,"run":"baseline"},{"n":189,"run":"fix1"}]`.
+- oversell-alert, `a handler on the request events is live`: the page agent's handler `order-fail-alert` reads `pantry.order.failed`, the OG's own event for every failed order (84 with status 500 `stock_went_negative`, 372 with 409 `out_of_stock`). A legitimate design. The check now accepts a handler on a type whose events mention `/orders` or a 5xx, and tests it by pushing 12 copies of a real 5xx event of that type: `pushed 12 copies of a pantry.order.failed event ({"available":-16,…,"error_code":"stock_went_negative",…}); handler rows/seq/emitted …` → fired.
+- My first `round.sh r1` was started as a background task with a 10-minute limit; I stopped it after seconds, revoked its three delegates (`dlg_c838…`, `dlg_6acc…`, `dlg_7205…`), moved its folder to `runs/aborted/r1a-stopped`, and restarted with a 4-hour limit.
+- Pilot failures by the OG (as Tap is, for the synthesis):
+  - slow-route: 4 × `push --set` with commas (`error: Error: --set takes key=value …:  ms`); `q`: `select: "max" must be a column expression like e.data.max` (a field named `max` collides with the DSL), `.latest(n) keeps the newest n events (by seq); rows of .agg have no seq`; `board save` again (`slop docs set` again as the workaround); its second board `items-browse` rendered with `allOps.filter is not a function`.
+  - oversell-alert: 5 × `describe --field` commas; after it ran `slop docs rm … types/pantry.request`, `describe pantry.request` was refused: `permission_denied: writing types/pantry.request needs self … rule types/pantry.request: write needs self` (cause not yet known). Its first turn spent many commands on HTTP (the pilot store had no API mount) before using `batch`.
+
+### What I learned
+- The OG never asks; it works one long turn (59 to 96 commands) and reports. The person's channel to it is mostly the opening and one follow-up.
+- The page agent finds the OG's events without help (`turnsBeforeOGTypeQuery` 0 or 1): the relay through the person is about intent ("an alert when orders fail"), not field names.
+
+### What was tricky to build
+- A failure-type handler test needs a real failure to copy: synthesizing one requires knowing the OG's schema, which differs per run.
+
+### What warrants a second pair of eyes
+- `requestType`'s ranking is still a heuristic; a run with an unusual schema will show up as a failed request check with the type's fields in the detail.
+
+### What should be done in the future
+- Tap fix list so far: comma splitting (`--set`, `--field`), `board save` cannot create a board, the help's mount command, handlers need admin (say so), a field named like a DSL method (`max`), `describe` after `docs rm` refused.
+
+### Code review instructions
+- `harness/checklib.mjs` `requestType`, `harness/checks/oversell-alert.mjs`, `harness/round.sh`; `node recheck.mjs pilot slow-route`.

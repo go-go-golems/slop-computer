@@ -15,3 +15,7 @@ Ticket created; design and implementation guide written and revised after a whol
 ## 2026-12-18
 
 Decisions confirmed. Repos in ../slop-pantry-agent-reviews: bin/slop (127ed441), pantry (main 60ea6fe with the planted problems, reference c7f82e5+2f2e5ca), harness (53da7f5 box+og.mjs+probes, eac43a2 the harness). Phase 0 probes pass (RPC in the box; a background pipe survives prompts). Found: Tap's list flags (--set, --field) split at commas.
+
+## 2026-12-18
+
+Checkers proved (references pass, negatives fail); pilots of the three tuned scenarios run and pass after two checker fixes; Tap findings: comma splitting, board save cannot create a board, the help's HTTP mount command is refused, handlers need admin. Round 1 (12 runs) started.
