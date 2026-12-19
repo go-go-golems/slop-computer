@@ -511,6 +511,9 @@
   function mapObj(o, f) { const r = {}; Object.keys(o).forEach((k) => { r[k] = f(o[k], k); }); return r; }
   function events(types) {
     let t = null;
+    // a type declared with tap.type(…) stands for its name (SLOP3-058)
+    const tn = (x) => (x && typeof x === 'object' && x._isType ? x.name : x);
+    types = Array.isArray(types) ? types.map(tn) : tn(types);
     if (types !== undefined && types !== null && types !== '*') {
       t = (Array.isArray(types) ? types : [types]).map(String);
       t.forEach((x) => { if (!/^[A-Za-z0-9_.:*?-]+$/.test(x)) throw new TypeError('events(' + JSON.stringify(x) + '): a type is a name like "mm.fault", or a glob like "mm.*"'); });
@@ -836,6 +839,72 @@
     return f;
   }
 
+  /* ---------- declared event types and docs (board contracts, SLOP3-058) ---------- */
+  // the kinds inferFields reports, and any
+  const KINDS = ['string', 'int', 'number', 'boolean', 'array', 'object', 'any'];
+  const FIELD_PROPS = ['type', 'doc', 'unit', 'example', 'values', 'required'];
+  const TYPE_PROPS = ['doc', 'summary', 'body', 'fields', 'run'];
+  const RUN_MODES = ['required', 'optional', 'none'];
+  function unknownProp(where, k, list, what) {
+    const near = nearest(k, list);
+    return new TypeError(where + JSON.stringify(k) + ' is not a ' + what + ' property' + (near ? '; did you mean "' + near + '"?' : '') + ' Properties: ' + list.join(', '));
+  }
+  // a field's declaration: 'number', ['number', 'doc'], or { type, doc, unit, example, values, required }
+  function fieldSpec(type, name, v) {
+    const where = "tap.type('" + type + "'): " + name + ': ';
+    let o;
+    if (typeof v === 'string') o = { type: v };
+    else if (Array.isArray(v)) o = v.length > 1 ? { type: v[0], doc: v[1] } : { type: v[0] };
+    else if (v && typeof v === 'object') {
+      Object.keys(v).forEach((k) => { if (FIELD_PROPS.indexOf(k) < 0) throw unknownProp(where, k, FIELD_PROPS, 'field'); });
+      o = {};
+      FIELD_PROPS.forEach((k) => { if (v[k] !== undefined) o[k] = v[k]; });
+    } else throw new TypeError(where + "a kind ('number'), [kind, doc], or { type, doc, unit, example, values, required }");
+    if (KINDS.indexOf(o.type) < 0) throw new TypeError(where + 'kind ' + JSON.stringify(o.type) + ' is not one of ' + KINDS.join(', '));
+    if (o.doc !== undefined) o.doc = String(o.doc);
+    if (o.unit !== undefined) o.unit = String(o.unit);
+    if (o.values !== undefined && !Array.isArray(o.values)) throw new TypeError(where + 'values is a list of the allowed values');
+    if (o.required !== undefined) o.required = !!o.required;
+    return o;
+  }
+  // a type's declaration: { doc | summary/body, fields, run }
+  function typeSpec(type, spec) {
+    if (!TYPE.test(String(type))) throw new TypeError('tap.type(name): a type is a name like "pantry.request"; got ' + JSON.stringify(type));
+    const where = "tap.type('" + type + "'): ";
+    if (spec === undefined || spec === null) return {};
+    if (typeof spec !== 'object' || Array.isArray(spec)) throw new TypeError(where + 'the second argument is { doc, fields, run }');
+    Object.keys(spec).forEach((k) => { if (TYPE_PROPS.indexOf(k) < 0) throw unknownProp(where, k, TYPE_PROPS, 'type'); });
+    const o = {};
+    if (spec.doc !== undefined) { const d = docOf(spec.doc); o.summary = d.summary || ''; o.body = d.body || ''; }
+    if (spec.summary !== undefined) o.summary = String(spec.summary);
+    if (spec.body !== undefined) o.body = String(spec.body);
+    if (spec.run !== undefined) {
+      if (RUN_MODES.indexOf(spec.run) < 0) throw new TypeError(where + 'run: ' + JSON.stringify(spec.run) + ' is not one of ' + RUN_MODES.join(', '));
+      o.run = spec.run;
+    }
+    if (spec.fields !== undefined) {
+      if (!spec.fields || typeof spec.fields !== 'object') throw new TypeError(where + 'fields is { name: kind | [kind, doc] | { type, doc, unit, … } }');
+      o.fields = {};
+      Object.keys(spec.fields).forEach((k) => { o.fields[k] = fieldSpec(type, k, spec.fields[k]); });
+    }
+    return o;
+  }
+  // text without the indentation a template literal adds
+  function dedent(t) {
+    const ls = String(t).replace(/\r/g, '').split('\n');
+    const ind = Math.min.apply(null, ls.slice(1).filter((l) => l.trim()).map((l) => l.match(/^\s*/)[0].length).concat([1e9]));
+    return [ls[0]].concat(ls.slice(1).map((l) => (ind < 1e9 ? l.slice(Math.min(ind, l.length - l.trimStart().length)) : l))).join('\n');
+  }
+  // a doc as the page reads it: a string of markdown becomes { summary: its first paragraph,
+  // body: the rest }; objects and functions (▶ computed in the page) stay as they are.
+  // A string given to .doc() used to be dropped (evalDocs reads .summary).
+  function docOf(x) {
+    if (typeof x !== 'string') return x;
+    const t = dedent(x).trim();
+    const i = t.search(/\n[ \t]*\n/);
+    return i < 0 ? { summary: t, body: '' } : { summary: t.slice(0, i).trim(), body: t.slice(i).trim() };
+  }
+
   /* ---------- status: is data arriving (the CLI's status verb and the page's ws.status) ---------- */
   // per type and run: events, newest seq and ts, events in the last 1 and 5 minutes, sources
   function statusSQL(o) {
@@ -860,5 +929,5 @@
     return out;
   }
 
-  return { srcOf, exprSrc, dur, nearest, lev, yaml, typeMatcher, globRe, E, row, paramsProxy, x, events, derived, Q, compile, shapeRows, applyPost, isExpr, nodeOf, compileHandler, checkSpec, runHandler, inferFields, NAME, TYPE, statusSQL, statusRows, storeRows };
+  return { srcOf, exprSrc, dur, nearest, lev, yaml, typeMatcher, globRe, E, row, paramsProxy, x, events, derived, Q, compile, shapeRows, applyPost, isExpr, nodeOf, compileHandler, checkSpec, runHandler, inferFields, NAME, TYPE, statusSQL, statusRows, storeRows, KINDS, fieldSpec, typeSpec, docOf, dedent };
 });

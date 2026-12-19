@@ -69,6 +69,12 @@
     const registered = [];
     const warnings = [];
     const warn = (m) => { warnings.push(m); if (env.warn) env.warn(m); };
+    // event types declared in source (tap.type, SLOP3-058): name → { type, summary, body,
+    // fields, run, from, evals }. evals lists the board evaluations that declared (or loaded a
+    // lib that declared) the type, so a board's IR gets its own declarations only.
+    const decls = {};
+    const libDecls = {};       // lib name → the types it declared
+    let curEval = 0, evalSeq = 0, curLib = null;
 
     /* ----- nodes ----- */
     function mk(st) {
@@ -172,7 +178,7 @@
         case 'unitmap':
           if (a0 && typeof a0 === 'object') Object.keys(a0).forEach((k) => { n.attrs['unit:' + k] = a0[k]; });
           else if (args.length > 1) n.attrs['unit:' + a0] = args[1]; else n.attrs.unit = a0; break;
-        case 'docs+': n.docs = st.docs.concat([a0]); break;
+        case 'docs+': n.docs = st.docs.concat([C.docOf(a0)]); break;
         case 'rules+': n.rules = (st.rules || []).concat([{ v: a0, opts: args[1] || {} }]); break;
         case 'marks+': if (!a0 || !a0._isQuery) throw new TypeError('.marks(query, { at, label }): the first argument is a query'); n.marks = (st.marks || []).concat([{ query: a0, opts: args[1] || {} }]); break;
         case 'uses+': {
@@ -306,8 +312,55 @@
         const r = sub.evaluateBoard(s);
         return r;
       },
-      type: (t) => ({ doc: (d) => { (env.typeDocs = env.typeDocs || {})[t] = (env.typeDocs[t] || []).concat([d]); return tap.type(t); } }),
+      // tap.type('pantry.request', { doc, fields, run }), or chained: .doc(…).field(name, spec)
+      type: (t, spec) => declare(t, spec),
     };
+
+    /* ----- declared event types ----- */
+    function mark(d) {
+      if (curEval && d.evals.indexOf(curEval) < 0) d.evals.push(curEval);
+      if (curLib) { const l = libDecls[curLib] = libDecls[curLib] || []; if (l.indexOf(d.type) < 0) l.push(d.type); }
+    }
+    function addField(d, name, f) {
+      const old = d.fields[name];
+      if (old && old.type !== f.type && !(old.type === 'any' || f.type === 'any')) warn(d.type + ': field ' + name + ' is declared ' + old.type + ' and ' + f.type);
+      d.fields[name] = Object.assign({}, old || {}, f);
+    }
+    function declare(name, spec) {
+      const o = C.typeSpec(name, spec);
+      const d = decls[name] = decls[name] || { type: String(name), summary: '', body: '', fields: {}, run: 'optional', from: curLib ? 'lib:' + curLib : 'board', evals: [] };
+      mark(d);
+      if (o.summary !== undefined) d.summary = o.summary;
+      if (o.body !== undefined) d.body = o.body;
+      if (o.run !== undefined) d.run = o.run;
+      Object.keys(o.fields || {}).forEach((k) => addField(d, k, o.fields[k]));
+      return declApi(d);
+    }
+    function declApi(d) {
+      const api = {
+        _isType: true,
+        name: d.type,
+        doc: (x) => declare(d.type, { doc: x }),
+        field: (name, f) => { mark(d); addField(d, String(name), C.fieldSpec(d.type, String(name), f)); return api; },
+        fields: (o) => declare(d.type, { fields: o }),
+        run: (mode) => declare(d.type, { run: mode }),
+        events: () => C.events(d.type),
+        spec: () => declCopy(d),
+        toSource: () => 'tap.type(' + JSON.stringify(d.type) + ')',
+      };
+      return new Proxy(api, { get(t, k) { if (typeof k === 'symbol' || k in t) return t[k]; if (k === 'then' || k === 'toJSON' || k.charAt(0) === '_') return undefined; const near = nearest(k, Object.keys(api)); throw new TypeError("tap.type('" + d.type + "') has no method \"" + k + '".' + (near ? ' Did you mean "' + near + '"?' : ' Methods: doc, field, fields, run, events, spec')); } });
+    }
+    function declCopy(d) {
+      const f = {};
+      Object.keys(d.fields).forEach((k) => { f[k] = Object.assign({}, d.fields[k]); });
+      return { type: d.type, summary: d.summary, body: d.body, fields: f, run: d.run, from: d.from };
+    }
+    // the declarations a board's evaluation made (or loaded from libs); all of them outside an evaluation
+    function declsOf(evalId) {
+      const out = {};
+      Object.keys(decls).forEach((k) => { const d = decls[k]; if (!evalId || d.evals.indexOf(evalId) >= 0) out[k] = declCopy(d); });
+      return out;
+    }
 
     /* ----- boards ----- */
     function dash(name) {
@@ -326,7 +379,7 @@
         },
         view: (n) => { if (!isNode(n)) throw new TypeError('dash.view(node): one node; wrap several in ui.grid(…), ui.row(…) or ui.stack(…)'); return mkDash(Object.assign({}, d, { view: n })); },
         on: (glob, fn) => { if (typeof fn !== 'function') throw new TypeError("dash.on('alert.*', (e, c) => …): a function per new event (▶)"); return mkDash(Object.assign({}, d, { ons: d.ons.concat([{ glob: String(glob), fn }]) })); },
-        doc: (x) => mkDash(Object.assign({}, d, { docs: d.docs.concat([x]) })),
+        doc: (x) => mkDash(Object.assign({}, d, { docs: d.docs.concat([C.docOf(x)]) })),
         register: () => {
           if (!d.view) throw new TypeError('dash(' + JSON.stringify(d.name) + ').register(): give it a .view(…) first');
           const b = board(d);
@@ -337,9 +390,12 @@
       };
       return new Proxy(api, { get(t, k) { if (typeof k === 'symbol' || k in t) return t[k]; if (k === 'then' || k === 'toJSON' || k.charAt(0) === '_') return undefined; const near = nearest(k, Object.keys(api)); throw new TypeError('dash has no method "' + k + '".' + (near ? ' Did you mean "' + near + '"?' : '')); } });
     }
-    function board(d) {
+    function board(d0) {
+      // the evaluation that registered it: its IR gets that evaluation's declarations (ir.types)
+      const d = d0.evalId !== undefined ? d0 : Object.assign({}, d0, { evalId: curEval });
       return {
         _isBoard: true, name: d.name, title: d.title, group: d.group, params: d.params, view: d.view, ons: d.ons, docs: d.docs,
+        types: () => declsOf(d.evalId),
         build: (opts) => build(d, opts || {}),
         edit: (id, fn) => {
           const ov = { op: 'edit', id, fn };
@@ -422,11 +478,12 @@
 
     /* ----- lib ----- */
     function lib(name) {
-      if (libs[name]) return libs[name];
+      if (libs[name]) { (libDecls[name] || []).forEach((t) => mark(decls[t])); return libs[name]; }
       const s = BUILTIN_LIBS[name] || (env.libSource && env.libSource(name));
       if (!s) throw new TypeError('no lib ' + JSON.stringify(name) + (env.libNames ? '; libs: ' + env.libNames().concat(Object.keys(BUILTIN_LIBS)).join(', ') : ''));
       const exp = libs[name] = {};
-      evaluate(s, { exports: exp });
+      const was = curLib; curLib = name;
+      try { evaluate(s, { exports: exp }); } finally { curLib = was; }
       return exp;
     }
 
@@ -440,11 +497,14 @@
     }
     function evaluateBoard(source) {
       const before = registered.length;
-      const r = evaluate(source);
-      const b = registered.slice(before);
-      if (b.length) return b[b.length - 1];
-      if (r && r._isDash) return r.register();
-      if (r && r._isBoard) return r;
+      const was = curEval; curEval = ++evalSeq;
+      try {
+        const r = evaluate(source);
+        const b = registered.slice(before);
+        if (b.length) return b[b.length - 1];
+        if (r && r._isDash) return r.register();
+        if (r && r._isBoard) return r;
+      } finally { curEval = was; }
       throw new TypeError('the source registered no board: end it with dash(name)….register()');
     }
     // load fragments from the store and the built-ins; done once per scope
@@ -545,7 +605,7 @@
       Object.keys(queries).forEach((q) => (queries[q].params || []).forEach((p) => { used[p] = 1; }));
       Object.keys(nodes).forEach((n) => nodes[n].runtimeParams.forEach((p) => { used[p] = 1; }));
       Object.keys(used).forEach((p) => { if (pnames.indexOf(p) < 0 && !(opts.params && p in opts.params)) warn('board ' + d.name + ': param "' + p + '" is used but not declared with .params(…)'); });
-      const ir = { board: d.name, title: d.title, group: d.group, root, nodes, order, queries, edges, params: dparams, values: pvals, ons: d.ons, docs: d.docs };
+      const ir = { board: d.name, title: d.title, group: d.group, root, nodes, order, queries, edges, params: dparams, values: pvals, ons: d.ons, docs: d.docs, types: declsOf(d.evalId) };
       ir.explain = (what) => explain(ir, what);
       ir.diff = (other) => diff(ir, other && other.nodes ? other : other.build());
       ir.toYAML = () => C.yaml(irSummary(ir));
@@ -724,7 +784,7 @@
 
     // a one-node IR, for the tiles ui.each makes at runtime (values, no queries)
     function buildView(view, opts) { return build({ name: 'each', title: '', params: [], view, ons: [], docs: [], group: '' }, opts || {}); }
-    return { scope, evaluate, evaluateBoard, build, buildView, applyOps, grammar, registered, warnings, frags, ui, param, tap, dash, handler, fragment, lib, x: C.x };
+    return { scope, evaluate, evaluateBoard, build, buildView, applyOps, grammar, registered, warnings, frags, ui, param, tap, dash, handler, fragment, lib, x: C.x, declsOf };
   }
 
   const QUERY_DOC = [
