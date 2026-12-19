@@ -15,7 +15,9 @@ function readScope(b) {
 function value(v) {
   if (v === "true" || v === "false") return v === "true";
   if (v === "null") return null;
-  if (v !== "" && !isNaN(Number(v))) return Number(v);
+  // a plain decimal number only (12, -3, 4.5): round 3's --set commit=68e5503 became +Inf and
+  // failed three pushes (SLOP3-057). 01234 keeps its zero; 1e3 and integers past 2^53 stay text
+  if (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(v)) { const n = Number(v); if (v.indexOf(".") >= 0 || Number.isSafeInteger(n)) return n; }
   if (/^[\[{]/.test(v)) { try { return JSON.parse(v); } catch (e) { /* a string */ } }
   return v;
 }
@@ -66,7 +68,7 @@ __verb__("push", {
   fields: {
     type: { argument: true, help: "What happened: mm.fault, boot.stage, og.note" },
     data: { help: "The event's JSON object" },
-    set: { type: "stringArray", help: "key=value, one per occurrence; repeat for more (numbers, true/false and JSON are parsed; dots nest: mm.zone=Normal)" },
+    set: { type: "stringArray", help: "key=value, one per occurrence; repeat for more (plain numbers like 12, -3, 4.5, true/false/null and JSON are parsed; other text stays text: 68e5503, 01234; dots nest: mm.zone=Normal)" },
     run: { help: "The run (default: the open run)" },
     ts: { type: "int", help: "Milliseconds since the epoch (default: now)" },
     source: { help: "Who sent it (default: cli)" },
@@ -260,7 +262,7 @@ the newest arrived, events in the last minute and five minutes, and who sent the
   slop tap <store> status --run bench-2
 
 The (store) line names the open run and, for --type, the latest run that has that type
-(a board whose run param is "latest" shows the latest run of any type). On a store with
+(a board whose run param is "latest" shows the newest run that has events, of any type). On a store with
 no events yet, and with --all, it also lists what the store already holds: declared
 types (describe), boards and the event types they read, handlers and the types they
 listen to.`;
