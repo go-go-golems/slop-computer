@@ -811,5 +811,29 @@
     return f;
   }
 
-  return { srcOf, exprSrc, dur, nearest, lev, yaml, typeMatcher, globRe, E, row, paramsProxy, x, events, derived, Q, compile, shapeRows, applyPost, isExpr, nodeOf, compileHandler, checkSpec, runHandler, inferFields, NAME, TYPE };
+  /* ---------- status: is data arriving (the CLI's status verb and the page's ws.status) ---------- */
+  // per type and run: events, newest seq and ts, events in the last 1 and 5 minutes, sources
+  function statusSQL(o) {
+    o = o || {};
+    const now = o.now || Date.now(), w = [], args = [now - 60000, now - 300000];
+    if (o.type) { w.push('type GLOB ?'); args.push(o.type); }
+    if (o.run) { w.push('run = ?'); args.push(o.run); }
+    args.push(Math.max(1, Math.min(200, o.limit || 50)));
+    return { sql: 'SELECT type, run, count(*) AS n, max(seq) AS last_seq, max(ts) AS last_ts, sum(ts >= ?) AS m1, sum(ts >= ?) AS m5, group_concat(DISTINCT source) AS sources FROM events' + (w.length ? ' WHERE ' + w.join(' AND ') : '') + ' GROUP BY type, run ORDER BY last_seq DESC LIMIT ?', args, now };
+  }
+  function ago(now, ts) { const s = Math.max(0, Math.round((now - ts) / 1000)); return s < 120 ? s + 's ago' : s < 7200 ? Math.round(s / 60) + 'm ago' : Math.round(s / 3600) + 'h ago'; }
+  function statusRows(rows, now) {
+    return rows.map((r) => ({ type: r.type, run: r.run, events: r.n, last_seq: r.last_seq, last_event: ago(now, r.last_ts), per_min_1m: r.m1, per_min_5m: Math.round(r.m5 / 5), sources: r.sources, note: '' }));
+  }
+  // what a store holds before (or besides) its events: declared types, boards and what they read,
+  // handlers and what they listen to (r2 oversell-alert: the person relayed it by hand)
+  function storeRows(o) {
+    const out = [];
+    (o.types || []).forEach((t) => out.push({ type: '(declared)', note: t.type + ': ' + (t.summary || '(no summary)') + (o.seen && o.seen[t.type] ? '' : ' (no events yet)') }));
+    (o.boards || []).forEach((b) => out.push({ type: '(board)', note: b.name + (b.error ? ' does not build: ' + b.error : ' reads ' + (b.reads.length ? b.reads.join(', ') : 'no events (runs, handlers or text only)')) }));
+    (o.handlers || []).forEach((h) => out.push({ type: '(handler)', note: h.name + ' listens to ' + [].concat(h.on || []).join(', ') + ' (state: ' + (h.state || '?') + ')' }));
+    return out;
+  }
+
+  return { srcOf, exprSrc, dur, nearest, lev, yaml, typeMatcher, globRe, E, row, paramsProxy, x, events, derived, Q, compile, shapeRows, applyPost, isExpr, nodeOf, compileHandler, checkSpec, runHandler, inferFields, NAME, TYPE, statusSQL, statusRows, storeRows };
 });

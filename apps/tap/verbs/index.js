@@ -3,6 +3,15 @@
 // flag (--data '{…}', --json '[…]'), or POST NDJSON to the store's /api/events route.
 
 function tap() { return require("slop").board(); }
+const C = require("./lib/core.js");
+const D = require("./lib/dsl.js");
+// a DSL scope that reads boards and never installs the handlers a board's source declares
+function readScope(b) {
+  const libs = {}, frs = [];
+  try { b.docs.query("lib", {}).forEach((d) => { libs[d.path.split("/")[1]] = d.body.source; }); } catch (e) { /* none */ }
+  try { b.docs.query("fragments", {}).forEach((d) => frs.push({ name: d.path.split("/")[1], source: d.body.source })); } catch (e) { /* none */ }
+  return () => D.create({ libSource: (n) => libs[n], fragmentSources: () => frs, install: (spec) => ({ name: spec.name, notInstalled: "only read here" }) });
+}
 function value(v) {
   if (v === "true" || v === "false") return v === "true";
   if (v === "null") return null;
@@ -200,7 +209,6 @@ A query in Tap's JavaScript (the same one boards use), compiled here to SQL:
 
 --explain prints the SQL instead of running it. --param name=value gives params.`;
 function q(code, run, param, explain) {
-  const C = require("./lib/core.js");
   let query;
   try { query = (new Function("events", "derived", "x", "dur", '"use strict"; return (' + code + ");"))(C.events, C.derived, C.x, C.dur); }
   catch (e) { throw new Error(e.message); }
@@ -243,19 +251,35 @@ the newest arrived, events in the last minute and five minutes, and who sent the
   slop tap <store> status --type pantry.request    one type (globs work: pantry.*)
   slop tap <store> status --run bench-2
 
-The last line names the open run and, for --type, the latest run that has that type
-(a board whose run param is "latest" shows the latest run of any type).`;
-function status(type, run, limit) {
-  const b = tap(), now = Date.now();
-  const w = [], args = [now - 60000, now - 300000];
-  if (type) { w.push("type GLOB ?"); args.push(type); }
-  if (run) { w.push("run = ?"); args.push(run); }
-  args.push(Math.max(1, Math.min(200, limit || 50)));
-  const rows = b.call("query", { sql: "SELECT type, run, count(*) AS n, max(seq) AS last_seq, max(ts) AS last_ts, sum(ts >= ?) AS m1, sum(ts >= ?) AS m5, group_concat(DISTINCT source) AS sources FROM events" + (w.length ? " WHERE " + w.join(" AND ") : "") + " GROUP BY type, run ORDER BY last_seq DESC LIMIT ?", args }).rows;
-  const ago = (ts) => { const s = Math.max(0, Math.round((now - ts) / 1000)); return s < 120 ? s + "s ago" : s < 7200 ? Math.round(s / 60) + "m ago" : Math.round(s / 3600) + "h ago"; };
-  const out = rows.map((r) => ({ type: r.type, run: r.run, events: r.n, last_seq: r.last_seq, last_event: ago(r.last_ts), per_min_1m: r.m1, per_min_5m: Math.round(r.m5 / 5), sources: r.sources }));
+The (store) line names the open run and, for --type, the latest run that has that type
+(a board whose run param is "latest" shows the latest run of any type). On a store with
+no events yet, and with --all, it also lists what the store already holds: declared
+types (describe), boards and the event types they read, handlers and the types they
+listen to.`;
+function status(type, run, limit, all) {
+  const b = tap(), q = C.statusSQL({ type, run, limit });
+  const rows = b.call("query", { sql: q.sql, args: q.args }).rows;
+  const out = C.statusRows(rows, q.now);
   const h = b.call("head", {});
-  out.push({ type: "(store)", run: h.run || "(no open run)", events: null, last_seq: h.seq, last_event: rows.length ? ago(Math.max.apply(null, rows.map((r) => r.last_ts))) : "no events", per_min_1m: null, per_min_5m: null, sources: type ? "latest run with " + type + ": " + (rows[0] ? rows[0].run : "none") : "" });
+  out.push({ type: "(store)", run: h.run || "(no open run)", events: null, last_seq: h.seq, last_event: rows.length ? C.statusRows([{ last_ts: Math.max.apply(null, rows.map((r) => r.last_ts)) }], q.now)[0].last_event : "no events", per_min_1m: null, per_min_5m: null, sources: type ? "latest run with " + type + ": " + (rows[0] ? rows[0].run : "none") : "", note: "" });
+  // a store with no events yet (or --all): what it already holds, so nobody has to relay it
+  if (all || !h.seq) {
+    const seen = {}; rows.forEach((r) => { seen[r.type] = 1; });
+    let types = [], boards = [], handlers = [];
+    try { types = b.docs.query("types", {}).map((d) => ({ type: d.body.type || String(d.path).replace(/^types\//, ""), summary: d.body.summary })); } catch (e) { /* none */ }
+    const scope = readScope(b);
+    try {
+      boards = b.docs.query("boards", {}).map((d) => {
+        try {
+          const ir = scope().evaluateBoard(d.body.source).build({ overrides: d.body.overrides || [], runs: [] });
+          const reads = {}; Object.keys(ir.queries).forEach((k) => ((ir.queries[k].reads || {}).types || []).forEach((t) => { reads[t] = 1; }));
+          return { name: d.body.name, reads: Object.keys(reads) };
+        } catch (e) { return { name: d.body.name, reads: [], error: e.message }; }
+      });
+    } catch (e) { /* none */ }
+    try { handlers = b.call("handlers", {}); } catch (e) { /* none */ }
+    C.storeRows({ types, boards, handlers, seen }).forEach((r) => out.push(Object.assign({ run: "", events: null, last_seq: null, last_event: "", per_min_1m: null, per_min_5m: null, sources: "" }, r)));
+  }
   return out;
 }
 __verb__("status", {
@@ -264,6 +288,7 @@ __verb__("status", {
     type: { help: "Only this type (globs like pantry.* work)" },
     run: { help: "Only this run" },
     limit: { type: "int", default: 50, help: "At most this many type/run rows" },
+    all: { type: "bool", help: "Also list declared types, boards (what they read) and handlers (what they listen to); on a store with no events they are always listed" },
   },
 });
 

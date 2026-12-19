@@ -286,6 +286,36 @@
       return out;
     },
     peek: async (type, n) => (await A.call('peek', { type, n: n || 3 })).map((e) => ({ seq: e.seq, at: R.clock(e.ts, true), run: e.run, data: e.data })),
+    // SLOP3-057 (every round 2 live run asked whether data was arriving and whether the board
+    // showed it): the CLI's status rows, and for the open board each panel's newest included
+    // seq against the newest event of the types it reads
+    status: async (o) => {
+      o = o || {};
+      const q = C.statusSQL({ type: o.type, run: o.run, limit: o.limit });
+      const rows = C.statusRows((await A.call('query', { sql: q.sql, args: q.args })).rows, q.now);
+      const out = { rows, head: { seq: st.head.seq, run: st.head.run || null } };
+      if (st.view === 'board' && st.ir) {
+        const latest = (await A.call('query', { sql: 'SELECT type, max(seq) AS seq FROM events GROUP BY type', args: [] })).rows;
+        const newest = (types) => latest.reduce((m, r) => (types.some((t) => t === '*' || C.globRe(t).test(r.type)) ? Math.max(m, r.seq) : m), 0);
+        out.board = { name: st.cur, painted: st.paintedAt ? R.ago(st.paintedAt) : 'not yet', pending: st.pending || 0, panels: [] };
+        (st.ir.order || Object.keys(st.ir.nodes)).forEach((id) => {
+          const n = st.ir.nodes[id], x = n && n.query ? st.ir.queries[n.query] : null;
+          if (!x || x.runs) return;
+          const f = (st.fetched || {})[n.query], reads = (x.reads && x.reads.types) || [], nw = newest(reads);
+          out.board.panels.push({ id, reads, fetchedSeq: f ? f.seq : null, fetched: f ? R.ago(f.at) : 'not yet', newest: nw || null, upToDate: !!f && f.seq >= nw });
+        });
+      }
+      if (!st.head.seq || o.all) {
+        let types = [];
+        try { types = (await st.db.collection('types').get()).docs.map((d) => d.data()).map((t) => ({ type: t.type, summary: t.summary })); } catch (e) { /* none */ }
+        const boards = Object.keys(st.boards).map((name) => {
+          try { const ir = check(name, st.boards[name].source, st.boards[name].overrides || []).build({ overrides: st.boards[name].overrides || [], runs: A.runIds() }); const r = {}; Object.keys(ir.queries).forEach((k) => ((ir.queries[k].reads || {}).types || []).forEach((t) => { r[t] = 1; })); return { name, reads: Object.keys(r) }; }
+          catch (e) { return { name, reads: [], error: e.message }; }
+        });
+        out.store = C.storeRows({ types, boards, handlers: st.extra.handlers || [], seen: {} }).map((r) => r.type + ' ' + r.note);
+      }
+      return out;
+    },
     sql: async (q, args) => {
       if (q && q._isQuery) { note('ws.sql(query) ran ws.rows(query): ws.sql takes SQL text'); return ws.rows(q, args && !Array.isArray(args) ? args : undefined); }
       if (typeof q !== 'string') throw new Error('ws.sql(text, args): a SELECT as a string; for a query built with tap.events(…), use ws.rows(query, params)');
@@ -553,7 +583,7 @@
     'You are the dashboard builder inside Tap, a telemetry workbench. A program, often a coding agent (the OG) working on the project, pushes events (a type and any JSON) into Tap, each with a seq, ts (ms) and run (one attempt: a boot, a benchmark, a test-suite run). What the events describe depends on the project (a kernel under QEMU, a web service, a test suite): read ws.types() and the type notes rather than assuming. You help the person explore those events and build boards, queries and handlers.',
     'You act through one tool, run_js: an async function body that runs in the page with ws, tap, ui, param, x, dash, handler, fragment, lib and console in scope. return a value and it comes back as YAML, with console.log lines and notes (warnings from ws). Everything you need is in ws and below: do not inspect ws or the DOM to find methods; ws.describe(name) explains a board, handler or event type.',
     `ws (await every call that returns a promise):
-- look: ws.types() → an object keyed by type, { 'pantry.request': { n, rate, summary, fields } } (Object.entries(ws.types()) to list them) · await ws.peek(type, n) · await ws.rows(query, params?) → rows (2000 unless .limit(n); count in SQL, not in JS) · await ws.sql('SELECT …', args?) on tables events(seq, ts, run, source, type, data JSON) and derived(view, key, data, seq, ts, run) · ws.runs() → id, n, start (epoch ms) · ws.boards() · ws.handlers() · ws.handler(name) → its spec (on, key, reduce, const, version) · ws.describe(name)
+- look: ws.types() → an object keyed by type, { 'pantry.request': { n, rate, summary, fields } } (Object.entries(ws.types()) to list them) · await ws.peek(type, n) · await ws.status({ type, run }) → is data arriving (events, last_seq, per-minute rates per type and run) and, for the open board, each panel's upToDate: call it before you say data is or is not arriving · await ws.rows(query, params?) → rows (2000 unless .limit(n); count in SQL, not in JS) · await ws.sql('SELECT …', args?) on tables events(seq, ts, run, source, type, data JSON) and derived(view, key, data, seq, ts, run) · ws.runs() → id, n, start (epoch ms) · ws.boards() · ws.handlers() · ws.handler(name) → its spec (on, key, reduce, const, version) · ws.describe(name)
 - a board: const b = ws.board(name); await b.show() → what the person sees now: params and every panel's value, rows as displayed, EMPTY or error (check your work with it); b.show({ panels: ['id'], rows: { offset, limit } }) for more rows · await b.withParams({ run: 'boot-17' }, b => b.show()) looks under other params and puts the person's view back · b.source() · b.ir() · b.explain('mm.fault' | 'threshold') · await b.set('lat.query.since', '5m') / ('p95.label', 'p95') / ('p95.attrs.warn', 300) · await b.add(ui.….id('new-id'), { after: 'lat' }) · await b.remove(id) · await b.replace(id, ui.…) · await b.move(id, { before | after | into: id }) · await b.param('run').value('boot-18') sets the person's view (not saved); b.param('run').value() reads it; await b.param('run').reset(); await b.param('threshold').setDefault(800) saves a default · b.params() → each param's default, view and resolved value · await b.rows(panel id) → a panel's rows · await b.delete() · ws.undo(name)
 - a new board: await ws.preview(\`…source…\`) draws it with real data and lists problems, changing nothing; await ws.create(\`…source…\`) saves it. The source is a string (or a function () => { … }) that ends in dash('name')….register(); ws.examples() and ws.example(name).source to start from
 - handlers: ws.retune(name, { const: { threshold_us: 800 }, doc: 'summary' }) changes constants (or init, retain, where, doc) and keeps the rest; await ws.install(handler('name').on('type').key(e => …).reduce((s, e, c) => ({ … }), initialState).const({ k: 1 }).version(n), { wait: true }) → a receipt: change, simulation (a dry run in memory: wouldEmit, nothing written), now (state, rows). A replay emits nothing; ws.emissions(name) counts the events a handler really wrote. Reinstalling a name with the same version and other code is refused: bump .version(n + 1) (replays the whole log into new rows; old emitted events stay) or pass { keep: true } (old rows continue with the new code). Handler lambdas (.where, .key, .reduce) run in the actor on real events: plain JS (e.data.lat_us > 800, not .gt), no outside variables; pass them with .const and read c.const.k. c.emit(type, data) pushes an event.

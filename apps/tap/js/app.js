@@ -123,8 +123,13 @@
     qids.filter((q) => ir.queries[q] && ir.queries[q].runs).forEach((q) => { st.data[q] = st.extra.runs; });
     if (!sqlq.length) return;
     let res;
-    try { res = await call('queryMany', { queries: sqlq.map((q) => ({ sql: ir.queries[q].sql, args: ir.queries[q].args })) }); }
+    // first the newest seq, so the rows include at least every event up to it (ws.status: is a
+    // panel up to date? SLOP3-057)
+    try { res = await call('queryMany', { queries: [{ sql: 'SELECT max(seq) AS seq FROM events', args: [] }].concat(sqlq.map((q) => ({ sql: ir.queries[q].sql, args: ir.queries[q].args }))) }); }
     catch (e) { sqlq.forEach((q) => { st.qerr[q] = e.message; }); return; }
+    const top = res.shift(), seen = top && top.rows && top.rows[0] ? top.rows[0].seq || 0 : st.head.seq;
+    st.fetched = st.fetched || {};
+    sqlq.forEach((q) => { st.fetched[q] = { seq: seen, at: Date.now() }; });
     sqlq.forEach((q, i) => {
       const r = res[i], x = ir.queries[q];
       if (r.error) { st.qerr[q] = r.error; st.data[q] = []; return; }
@@ -161,7 +166,7 @@
     st.scope = ev.scope; st.board = ev.board;
     let ir;
     try { ir = build(ev.board, opts.noOverrides ? null : doc); } catch (e) { showBoardError(name, e); return; }
-    st.ir = ir; st.irRuns = runKey(); st.data = {}; st.qerr = {}; st.dirty.clear();
+    st.ir = ir; st.irRuns = runKey(); st.data = {}; st.qerr = {}; st.fetched = {}; st.dirty.clear();
     st.onSeq = st.head.seq;
     // a board that builds can still throw while it renders (round 1: param.select with a
     // query threw on every render and the board stayed blank): show the error instead
