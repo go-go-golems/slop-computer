@@ -11,7 +11,7 @@
 - [x] 4.7 peek --run, batch --source, endpoint --url, reset error, recipes by name, :: hint <!-- t:0u0h -->
 - [x] 4.8 SLOP_TOKEN_FILE in the slop client; help pages <!-- t:2qna -->
 - [x] slop help tap, API reference, full tests and lint; push PR #72 <!-- t:o1to -->
-- [ ] Harness: token file in the box, CLI invocation log and metrics, full run cards, matcher, executions <!-- t:z7b2 -->
-- [ ] Harness: heap probe memory check proved against pantry main and reference <!-- t:u9tl -->
+- [x] Harness: token file in the box, CLI invocation log and metrics, full run cards, matcher, executions <!-- t:z7b2 -->
+- [x] Harness: heap probe memory check proved against pantry main and reference <!-- t:u9tl -->
 - [ ] Round 3: build, persona server, references/negatives, recheck round 2, 5 x 4 runs, summary, synthesis <!-- t:bh68 -->
 - [ ] Round 3 report (vault) and diary <!-- t:f8im -->
