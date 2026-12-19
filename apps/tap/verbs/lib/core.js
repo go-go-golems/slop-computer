@@ -613,25 +613,35 @@
         args = sel.args.concat(wh.args);
       } else {
         // percentiles (nearest rank) and first/last with window functions:
-        // b: group columns + one value column per aggregate; r: ranks; then GROUP BY
-        const vcols = [];
-        keys.forEach((k, j) => {
+        // b: group columns + one value column per aggregate; r: ranks; then GROUP BY.
+        // An output that is arithmetic over aggregates (x.pct, p95 - p50) is computed after
+        // the GROUP BY, from its aggregates under internal names (_a0, _a1, …): round 3
+        // refused x.pct beside a percentile in six runs, both agents (SLOP3-057)
+        const leaves = [];   // { name, n }: every aggregate the outputs use
+        const outs = keys.map((k) => {
           const n = aggs[k];
-          if (n.k !== 'agg') throw new TypeError('agg "' + k + '": with percentiles, each value is one aggregate (no arithmetic between them)');
-          if (n.a) vcols.push(sqlOf(n.a, sel) + ' AS v' + j);
+          if (n.k === 'agg') { leaves.push({ name: k, n }); return null; }
+          return lowerAggs(n, (a) => {
+            if (a.fn === 'series') throw new TypeError('agg "' + k + '": x.series(…) is a list, not a number for arithmetic');
+            const name = '_a' + leaves.length;
+            leaves.push({ name, n: a });
+            return { k: 'out', name };
+          });
         });
+        const vcols = [];
+        leaves.forEach((l, j) => { if (l.n.a) vcols.push(sqlOf(l.n.a, sel) + ' AS v' + j); });
         const gi = groups.map((g, i) => 'g' + i);
         const part = gi.length ? 'PARTITION BY ' + gi.join(', ') + ' ' : '';
         const ranks = [];
-        keys.forEach((k, j) => {
-          const n = aggs[k];
+        leaves.forEach((l, j) => {
+          const n = l.n;
           // nulls sort last, so the ranks 1…n of the non-null values match count(v), which skips nulls
           if (n.fn === 'p') ranks.push('row_number() OVER (' + part + 'ORDER BY v' + j + ' IS NULL, v' + j + ') AS rn' + j, 'count(v' + j + ') OVER (' + part.trim() + ') AS n' + j);
           if (n.fn === 'last') ranks.push('row_number() OVER (' + part + 'ORDER BY seq DESC) AS rl' + j);
           if (n.fn === 'first') ranks.push('row_number() OVER (' + part + 'ORDER BY seq ASC) AS rf' + j);
         });
-        const finals = keys.map((k, j) => {
-          const n = aggs[k];
+        const finals = leaves.map((l, j) => {
+          const n = l.n;
           let e;
           switch (n.fn) {
             case 'p': e = 'min(CASE WHEN v' + j + ' IS NOT NULL AND rn' + j + ' * 100 >= ' + n.pct + ' * n' + j + ' THEN v' + j + ' END)'; break;
@@ -646,14 +656,20 @@
             }
             default: e = n.fn + '(v' + j + ')';
           }
-          return e + ' AS ' + qi(k);
+          return e + ' AS ' + qi(l.name);
         });
         const bcols = groups.map((g, i) => g[1] + ' AS g' + i).concat(vcols, ['seq', 'ts']);
+        const grouped = 'SELECT ' + groups.map((g, i) => 'g' + i + ' AS ' + qi(g[0])).concat(finals).join(', ') + ' FROM r' + (gi.length ? ' GROUP BY ' + gi.join(', ') : '');
         sql = 'WITH b AS (SELECT ' + bcols.join(', ') + ' FROM ' + from + W + '), ' +
-          'r AS (SELECT *' + (ranks.length ? ', ' + ranks.join(', ') : '') + ' FROM b) ' +
-          'SELECT ' + groups.map((g, i) => 'g' + i + ' AS ' + qi(g[0])).concat(finals).join(', ') + ' FROM r' +
-          (gi.length ? ' GROUP BY ' + gi.join(', ') : '') + order + lim;
+          'r AS (SELECT *' + (ranks.length ? ', ' + ranks.join(', ') : '') + ' FROM b) ';
         args = sel.args.concat(wh.args);
+        if (outs.every((o) => o === null)) sql += grouped + order + lim;
+        else {
+          const oc = mk();
+          const cols = groups.map((g) => qi(g[0])).concat(keys.map((k, i) => (outs[i] === null ? qi(k) : sqlOf(outs[i], oc) + ' AS ' + qi(k))));
+          sql += ', f AS (' + grouped + ') SELECT ' + cols.join(', ') + ' FROM f' + order + lim;
+          args = args.concat(oc.args);
+        }
       }
     } else {
       const sel = mk(), ord = mk();
@@ -669,6 +685,15 @@
       args = sel.args.concat(wh.args, ord.args);
     }
     return { sql, args, reads: reads(s), params: used.filter((v, i) => used.indexOf(v) === i), window };
+  }
+  // a copy of an expression with each aggregate in it replaced by f(aggregate)
+  function lowerAggs(n, f) {
+    if (Array.isArray(n)) return n.map((x) => lowerAggs(x, f));
+    if (!n || typeof n !== 'object') return n;
+    if (n.k === 'agg') return f(n);
+    const o = {};
+    Object.keys(n).forEach((key) => { o[key] = lowerAggs(n[key], f); });
+    return o;
   }
   // an aggregate expression: aggregates anywhere inside ops, functions and when
   function aggSql(n, cx) {
