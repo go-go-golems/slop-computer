@@ -79,9 +79,14 @@ its API takes `POST /api/events`, and how to authenticate (never the token):
 
 ```bash
 curl -s -X POST https://apps.example.com/tap/api/events \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/x-ndjson' \
+  -H "Authorization: Bearer $(cat "$SLOP_TOKEN_FILE")" -H 'Content-Type: application/x-ndjson' \
   --data-binary @events.ndjson           # one {"type","data","ts"?,"run"?} per line
 ```
+
+The token is the one the CLI uses: `$SLOP_TOKEN`, or the file `$SLOP_TOKEN_FILE`
+names. Read it where it is needed (as above) instead of printing it. The URL is on
+the apps (live) host, where mounts are served; a POST to the same path on slop's
+own host answers 404 with the right URL.
 
 It answers `201 {"n", "first", "seq"}`, `400` for a malformed line (nothing
 is stored), `401` without a token. At most 5,000 events per request and 64

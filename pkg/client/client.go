@@ -123,13 +123,26 @@ func Resolve(server string) (*Client, error) {
 }
 
 // ResolveWith is Resolve with a loaded configuration. The token is
-// $SLOP_TOKEN, or the login stored for the server's URL.
+// $SLOP_TOKEN, or the contents of the file $SLOP_TOKEN_FILE names, or the
+// login stored for the server's URL.
 func ResolveWith(cfg *cliconfig.Config, server string) (*Client, error) {
 	url, err := ServerURL(cfg, server)
 	if err != nil {
 		return nil, err
 	}
 	tok := os.Getenv("SLOP_TOKEN")
+	if f := os.Getenv("SLOP_TOKEN_FILE"); tok == "" && f != "" {
+		// a path in the environment instead of the secret (SLOP3-057: a sandboxed
+		// agent printed its token with env and ps). A file that cannot be read is
+		// an error: falling back to a stored login would act as someone else.
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return nil, fmt.Errorf("SLOP_TOKEN_FILE: %w", err)
+		}
+		if tok = strings.TrimSpace(string(b)); tok == "" {
+			return nil, fmt.Errorf("SLOP_TOKEN_FILE: %s is empty", f)
+		}
+	}
 	if tok == "" {
 		creds, err := LoadCredentials()
 		if err != nil {
