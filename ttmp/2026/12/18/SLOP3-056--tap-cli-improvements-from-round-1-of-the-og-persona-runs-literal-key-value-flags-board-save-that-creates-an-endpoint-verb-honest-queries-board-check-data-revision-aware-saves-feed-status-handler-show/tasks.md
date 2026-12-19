@@ -16,5 +16,8 @@
 - [x] 11: requires admin in reset, handler install/rebuild/rm/resume help, with the run-based alternative; SQL on boards/handlers points to the verbs <!-- t:dzey -->
 - [x] 12: the page agent's introduction is domain-neutral (pantry's AGENTS.md unchanged, so round 2 measures Tap) <!-- t:aqt1 -->
 - [x] D1: the page shows a board's render exception instead of a blank board; param.select with a query runs it for options <!-- t:q6fr -->
-- [ ] Round 2: build bin/slop from the branch, rerun references and negatives, 3 runs per scenario, judge, synthesis, comparison with round 1 <!-- t:kkza -->
+- [x] Round 2: build bin/slop from the branch, rerun references and negatives, 3 runs per scenario, judge, synthesis, comparison with round 1 <!-- t:kkza -->
 - [ ] Report: round 2 report in the vault; round 1 report's status column updated <!-- t:nm1q -->
+- [ ] board check --data: never report success with zero checked panels; show the value a stat displays (first column of the first row), not the last row (round 2 synthesis 3.1) <!-- t:38mo -->
+- [ ] Round 3 candidates from astra's round 2 ranking: board inspect -o json and revision checks for page replacements; percentages and expressions over aggregates; ws.status and refresh evidence; endpoint --url; empty-store workspace summary; handler verify; api recipe NAME, peek --run, reset error naming the run alternative, SQLite cast examples <!-- t:pskf -->
+- [ ] Harness: tokensRedacted in the run cards; decide the delegate-token protection (SLOP_TOKEN_FILE, ps exposure through box.sh's bwrap command line) <!-- t:urko -->
