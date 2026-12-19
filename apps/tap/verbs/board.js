@@ -4,6 +4,7 @@
 const D = require("./lib/dsl.js");
 const C = require("./lib/core.js");
 const V = require("./lib/view.js");
+const K = require("./lib/contract.js");
 function tap() { return require("slop").board(); }
 // the runs a board's latest and previous resolve to: newest first, with events. A run just opened
 // has none yet (round 3, c/instrument-live: "run=latest landed on leak-2-off, which has 0 events,
@@ -208,6 +209,29 @@ function checkData(b, ir) {
   return lines.map(fmt).join("\n") + "\n" + (notes.length ? "params: " + notes.join(" · ") + "\n" : "") + last + "\n";
 }
 __verb__("check", { parents: ["board"], short: "Build a board (source or a saved one) and print its IR, or with --data each panel's rows", output: "text", fields: { name: { argument: true, default: "", help: "A saved board (instead of --code)" }, code: { help: "The board source" }, data: { type: "bool", help: "Run each panel's query and report its rows, what it shows and problems" }, explain: { help: "Also explain a param or an event type" } } });
+
+doc`---
+verb: contract
+---
+A board's contract: what the board answers, the event types and fields it reads and how
+(compared with a number, a percentile, grouped by), what each field means (declared in the
+board's source with tap.type, or noted with describe), whether the events that arrived
+match, and how to send them. Give it to whoever instruments a program for the board:
+
+  slop tap <store> board contract pantry            # markdown
+  slop tap <store> board contract pantry --json     # the same as JSON
+
+The page's For agents button copies the same text; GET /api/boards/<name>/contract serves
+it over HTTP on a mount that allows that route (slop tap <store> endpoint says).`;
+function contract(name, json) {
+  const b = tap();
+  let c;
+  try { c = b.call("contract", { board: name, endpoints: K.endpointRows(b.show() || {}, b.id) }); }
+  catch (e) { if (/no board/.test(String(e && e.message))) throw noBoard(b, name); throw e; }
+  c.store = b.id;
+  return json ? JSON.stringify(c, null, 2) + "\n" : K.markdown(c) + "\n";
+}
+__verb__("contract", { parents: ["board"], short: "A board's contract: what it reads, what each field means, how to send it, whether the data matches (for whoever instruments a program)", output: "text", fields: { name: { argument: true, help: "The board" }, json: { type: "bool", help: "The contract as JSON" } } });
 
 doc`---
 verb: save

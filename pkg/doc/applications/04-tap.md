@@ -45,7 +45,7 @@ Each Tap store is one log. Make one per project or machine.
 ```bash
 slop store new tap && slop push apps/tap --store tap
 slop mount set apps.example.com /tap tap \
-  --api '{"prefix":"/api","routes":["POST /api/events","GET /api/head"],"middleware":[{"name":"apiToken","config":{"required":true}}],"maxBodyBytes":8388608}'
+  --api '{"prefix":"/api","routes":["POST /api/events","GET /api/head","GET /api/boards/:name/contract"],"middleware":[{"name":"apiToken","config":{"required":true}}],"maxBodyBytes":8388608}'
 slop policy set tap sample @member on      # the in-page agent, for members
 slop tap tap demo seed                     # optional: five boots of demo data
 slop tap tap examples install --all        # optional: 17 example boards, 6 handlers
@@ -53,9 +53,12 @@ slop tap tap examples install --all        # optional: 17 example boards, 6 hand
 
 `slop tap <store> …` are Tap's verbs (`slop tap tap --help`). Without
 `"prefix":"/api"`, the whole mount, page included, asks for a bearer token.
-The routes list both of Tap's routes: a mount whose API allows only one of
-them leaves the actor broken (`slop app status tap` says which route is in no
-allowlist), and every call then answers `no route`.
+The routes list all three of Tap's routes. slop refuses to run an actor with a
+route that no serving mount allows: a mount whose API leaves one out leaves the
+actor broken (`slop app status tap` says which route is in no allowlist), and
+every call then answers `no route`. Upgrading a Tap from before board
+contracts (which added `GET /api/boards/:name/contract`): add the route to the
+mount's API with `slop mount set` first, then push the app.
 
 ## Push events
 

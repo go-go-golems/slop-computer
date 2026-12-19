@@ -324,9 +324,7 @@ __verb__("status", {
 
 // Tap's actor routes (actor.js http): a mount's API allowlist must take both, or the actor
 // does not start and every call answers "no route"
-const ROUTES = ["POST /api/events", "GET /api/head"];
-function routeRe(g) { return new RegExp("^" + String(g).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$"); }
-function allows(routes, key) { return routes === null || routes === undefined || routes.some((r) => routeRe(r).test(key)); }
+const K = require("./lib/contract.js");
 
 doc`---
 verb: endpoint
@@ -343,26 +341,6 @@ most 5,000 events per request. A program that can run the CLI does not need HTTP
 its NDJSON to slop tap <store> batch, which reads it as it comes.`;
 function endpoint() {
   const b = tap();
-  const s = b.show() || {};
-  const rows = [];
-  (s.apis || []).forEach((m) => {
-    const prefix = m.prefix || "";
-    ROUTES.forEach((key) => {
-      const [method, path] = key.split(" ");
-      const under = !prefix || path === prefix || path.indexOf(prefix.replace(/\/$/, "") + "/") === 0;
-      const ok = under && allows(m.policy ? m.routes : null, key);
-      rows.push({
-        url: String(m.url).replace(/\/$/, "") + path,
-        method,
-        allowed: ok ? "yes" : "no",
-        auth: (m.middleware || []).indexOf("apiToken") >= 0 ? "Authorization: Bearer <a slop token: SLOP_TOKEN, the file SLOP_TOKEN_FILE names, or slop login's>" : m.policy ? "per the mount's floors" : "a slop token as Authorization: Bearer, or a browser session",
-        note: !m.policy ? "no API policy on this mount: every actor route is served" : ok ? (method === "POST" ? "NDJSON or a JSON array; at most " + Math.round((m.maxBodyBytes || 1048576) / 1048576) + " MiB per request" : "the newest seq and the open run") : "the mount's API does not allow " + key + (ROUTES.every((k) => !allows(m.routes, k)) ? "" : "; an API that allows one Tap route but not the other leaves the actor broken (slop app status " + b.id + ")"),
-      });
-    });
-  });
-  if (!rows.some((r) => r.method === "POST" && r.allowed === "yes")) {
-    rows.push({ url: "", method: "", allowed: "no", auth: "", note: (rows.length ? "no mount of " + b.id + " takes POST /api/events" : b.id + " is not mounted") + ": pipe NDJSON to slop tap " + b.id + " batch instead, or ask an admin to mount it with --api '{\"prefix\":\"/api\",\"routes\":[\"POST /api/events\",\"GET /api/head\"],\"middleware\":[{\"name\":\"apiToken\",\"config\":{\"required\":true}}]}'" });
-  }
-  return rows;
+  return K.endpointRows(b.show() || {}, b.id);
 }
 __verb__("endpoint", { short: "Where to POST events over HTTP: the URL per mount, whether it is allowed, how to authenticate (never a credential)" });

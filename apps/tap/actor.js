@@ -8,6 +8,7 @@
 const sql = use('sql'), db = use('db'), room = use('room'), alarm = use('alarm');
 const C = require('./verbs/lib/core.js');
 const D = require('./verbs/lib/dsl.js');
+const K = require('./verbs/lib/contract.js');
 const SC = require('./verbs/lib/scenarios.js');
 
 const CHUNK = 2000;            // events per handler turn
@@ -175,6 +176,32 @@ function publishBoard(ctx, name, deleted) {
     catch (e) { console.log('board ' + name + ' does not build; its declared types stay as they were: ' + e.message); return; }
   }
   publish(ctx, name, decls);
+}
+
+// a saved board's contract (SLOP3-058): the board built with its overrides, the store's
+// records of the types it reads, what arrived, the handlers. Endpoints are the caller's.
+function noBoard(name) {
+  const names = db.collection('boards').get().docs.map((x) => x.id);
+  const near = C.nearest(String(name || ''), names);
+  return 'no board ' + JSON.stringify(String(name || '')) + '.' + (near ? ' Did you mean ' + near + '?' : '') + ' Boards: ' + (names.join(', ') || 'none');
+}
+// null when there is no such board
+function boardContract(ctx, name, endpoints) {
+  const snap = C.NAME.test(String(name || '')) ? db.doc('boards/' + name).get() : null;
+  if (!snap || !snap.exists) return null;
+  const d = snap.data() || {};
+  const sc = boardScope();
+  const ir = sc.evaluateBoard(d.source || '').build({ overrides: d.overrides || [], runs: [] });
+  const records = {};
+  Object.keys(ir.queries).forEach((q) => (ir.queries[q].reads.types || []).forEach((t) => { if (!/[*?]/.test(t)) records[t] = typeDoc(t); }));
+  Object.keys(ir.types || {}).forEach((t) => { records[t] = typeDoc(t); });
+  Object.keys(records).forEach((t) => { if (!records[t]) delete records[t]; });
+  return K.contract(ir, {
+    store: (ctx.store && ctx.store.id) || '<store>',
+    board: { name: d.name || name, version: snap.version, by: d.by || null, at: d.at || null },
+    records, observed: types(ctx, {}), handlers: handlerList(), endpoints: endpoints || [],
+    warnings: sc.warnings.filter((w, i) => sc.warnings.indexOf(w) === i),
+  });
 }
 
 /* ---------- handlers ---------- */
@@ -395,6 +422,12 @@ defineActor({
     // what the page shows beside a board: head, runs, handlers, types (types only when asked)
     state: { requires: 'view', run(ctx, a) { return { head: { seq: head(), run: openRun() }, runs: runs(), handlers: handlerList(), types: a && a.types ? types(ctx, {}) : undefined }; } },
     types: { requires: 'view', run: (ctx, a) => types(ctx, a) },
+    // a board's contract: what it reads, what each field means, how to send it (SLOP3-058)
+    contract: { requires: 'view', run(ctx, a) {
+      const c = boardContract(ctx, a && a.board, a && a.endpoints);
+      if (!c) ctx.fail('not_found', noBoard(a && a.board));
+      return a && a.format === 'md' ? { markdown: K.markdown(c) } : c;
+    } },
     peek: { requires: 'view', run(ctx, a) {
       const n = Math.min(200, Math.max(1, Number(a && a.n) || 5));
       // run: SLOP3-057 (r2a/instrument-live: peek --run)
@@ -498,6 +531,14 @@ defineActor({
       return { status: 201, json: ingest(ctx, items, 'http') };
     } },
     'GET /api/head': { level: 'view', run: () => ({ status: 200, json: { seq: head(), run: openRun() } }) },
+    // the contract over HTTP: markdown (text/plain), or JSON with ?format=json or Accept: application/json
+    'GET /api/boards/:name/contract': { level: 'view', run(ctx, req) {
+      const base = String(req.base || '').replace(/\/$/, '');
+      const c = boardContract(ctx, req.params.name, [{ url: base + '/api/events', method: 'POST', allowed: 'yes', auth: 'Authorization: Bearer <a slop token> (on the host you read this from)' }]);
+      if (!c) return { status: 404, text: noBoard(req.params.name) + '\n' };
+      const json = (req.query && req.query.format === 'json') || /application\/json/.test((req.headers && req.headers.accept) || '');
+      return json ? { status: 200, json: c } : { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' }, text: K.markdown(c) };
+    } },
   },
   alarms: {
     build(ctx) { runBuilds(ctx); },

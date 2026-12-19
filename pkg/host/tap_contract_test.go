@@ -1,6 +1,7 @@
 package host
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -106,12 +107,11 @@ func TestTapContract(t *testing.T) {
 				t.Fatalf("board contract: no %q in %s", want, r)
 			}
 		}
-		j := asJSON(verb(og, "c1", "board contract", map[string]any{"name": "pantry", "json": true}))
-		if !strings.Contains(j, `"board":"pantry"`) || !strings.Contains(j, `"status":"kind differs"`) {
-			t.Fatalf("board contract --json: %s", j)
-		}
-		if r := asJSON(verb(og, "c1", "endpoint", nil)); !strings.Contains(r, "/api/boards/") {
-			t.Fatalf("endpoint lists no contract route: %s", r)
+		// a text verb: --json prints the object as JSON text
+		j, _ := verb(og, "c1", "board contract", map[string]any{"name": "pantry", "json": true}).(string)
+		var c map[string]any
+		if err := json.Unmarshal([]byte(j), &c); err != nil || c["board"] != "pantry" || !strings.Contains(j, `"status": "kind differs"`) {
+			t.Fatalf("board contract --json: %v %s", err, j)
 		}
 	})
 
@@ -134,6 +134,9 @@ func TestTapContract(t *testing.T) {
 			defer res.Body.Close()
 			b, _ := io.ReadAll(res.Body)
 			return res.StatusCode, res.Header.Get("Content-Type") + "\n" + string(b)
+		}
+		if r := asJSON(verb(og, "c1", "endpoint", nil)); !strings.Contains(r, "/c1/api/boards/:name/contract") || !strings.Contains(r, "a board's contract") {
+			t.Fatalf("endpoint lists no contract route: %s", r)
 		}
 		code, body := get("/api/boards/pantry/contract", og, "")
 		if code != 200 || !strings.HasPrefix(body, "text/plain") || !strings.Contains(body, "# Board pantry") || !strings.Contains(body, "/c1/api/events") {
