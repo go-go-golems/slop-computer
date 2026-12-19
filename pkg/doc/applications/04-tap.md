@@ -324,6 +324,18 @@ Declaring has four effects:
 A board that declares nothing still has a contract: every field it reads, with
 the kind its use implies.
 
+Tap's actor never runs board source: anyone with interact can write a board,
+and code the actor ran would run as the store. Whoever saves a board (the page,
+its agent, `board save`, `board set`, `examples install`) evaluates it with
+their own rights and saves its **facts** beside the source: what it declares
+and reads. The actor publishes declarations and serves the HTTP contract from
+those facts. A board saved before board contracts, or written into the store
+by hand, has none: it publishes nothing and its HTTP contract answers 409
+until it is saved again (`board contract`, which computes them, still works).
+Board source does run in the page of whoever opens the board and in the verbs
+of whoever checks it, with their rights: open and check boards from people you
+trust.
+
 ## The agent
 
 The ✦ Agent drawer is an `agent` session (`tap:builder`) whose one tool,
