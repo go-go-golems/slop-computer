@@ -34,7 +34,7 @@ import (
 // files (a default) and write it to the board. App verbs take values only.
 var plainTypes = map[fields.Type]bool{
 	fields.TypeString: true, fields.TypeBool: true, fields.TypeInteger: true, fields.TypeFloat: true,
-	fields.TypeStringList: true, fields.TypeIntegerList: true, fields.TypeFloatList: true,
+	fields.TypeStringList: true, fields.TypeStringArray: true, fields.TypeIntegerList: true, fields.TypeFloatList: true,
 	fields.TypeChoice: true, fields.TypeChoiceList: true, fields.TypeDate: true,
 }
 
@@ -71,7 +71,7 @@ func checkTypes(reg *jsverbs.Registry) error {
 		}
 		for name, f := range defs {
 			if !plainTypes[f.def.Type] {
-				return fmt.Errorf("%s: --%s is a %s field, which reads files; app verbs take plain values (string, bool, int, float, lists, choice, date)", v.FullPath(), name, f.def.Type)
+				return fmt.Errorf("%s: --%s is a %s field, which reads files; app verbs take plain values (string, bool, int, float, lists, stringArray, choice, date)", v.FullPath(), name, f.def.Type)
 			}
 		}
 	}
@@ -172,7 +172,7 @@ func coerce(d *fields.Definition, v any) (any, error) {
 		return toInt(v)
 	case fields.TypeFloat:
 		return toFloat(v)
-	case fields.TypeStringList, fields.TypeChoiceList:
+	case fields.TypeStringList, fields.TypeStringArray, fields.TypeChoiceList:
 		list, ok := v.([]any)
 		if !ok {
 			return nil, fmt.Errorf("want a list of strings, got %T", v)
@@ -287,7 +287,7 @@ func InputSchema(reg *Registry, verb *jsverbs.VerbSpec, extra map[string]any, ex
 			p["type"] = "integer"
 		case fields.TypeFloat:
 			p["type"] = "number"
-		case fields.TypeStringList:
+		case fields.TypeStringList, fields.TypeStringArray:
 			p["type"], p["items"] = "array", map[string]any{"type": "string"}
 		case fields.TypeIntegerList:
 			p["type"], p["items"] = "array", map[string]any{"type": "integer"}

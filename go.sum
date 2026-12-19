@@ -150,8 +150,8 @@ github.com/go-go-golems/glazed v1.5.0 h1:VO/XJUswIVCfDCkxNeqOL23lx5NYuuUjBCcpgyQ
 github.com/go-go-golems/glazed v1.5.0/go.mod h1:S+Mzjyb/ligWEnWOgPDD7DnyxFQItIFNbB0VQqHXoLs=
 github.com/go-go-golems/go-emrichen v0.0.11 h1:LIN/5OrzczpNCTAGOEg6epPELgyVYV+2IJ01qilldag=
 github.com/go-go-golems/go-emrichen v0.0.11/go.mod h1:nBIzXZwbOD7l3UKmRnofLh09BPbqKRPaxM0BLpOso0g=
-github.com/go-go-golems/go-go-goja v0.10.8-0.20261108231830-9d7ede7027c7 h1:wrT3i6P5NqpaftRqLH9EKG3XFDMMgm0ZM5CveAPGaIQ=
-github.com/go-go-golems/go-go-goja v0.10.8-0.20261108231830-9d7ede7027c7/go.mod h1:SzjO3fs74cZ3cDV3cmsGXY+P8UxP9WPx7oEWSn1E8bI=
+github.com/go-go-golems/go-go-goja v0.10.8-0.20261219041716-6c1d7a6d7817 h1:r+ZNDYhUeow13gr1folO7pnrNeKEcTO6XPznu/2Ti/Q=
+github.com/go-go-golems/go-go-goja v0.10.8-0.20261219041716-6c1d7a6d7817/go.mod h1:SzjO3fs74cZ3cDV3cmsGXY+P8UxP9WPx7oEWSn1E8bI=
 github.com/go-go-golems/logcopter v0.1.1 h1:/zrfmA7057hZyBoes+X9EpASP+aZQJx3kip89eRQqXM=
 github.com/go-go-golems/logcopter v0.1.1/go.mod h1:GUB5A7JwPVdYAu/8CKURcIaJb0h16nz8mKbkf5opzqo=
 github.com/go-go-golems/pinocchio v0.11.20-0.20261123025511-c76512406646 h1:41Ps9163NdiZUgR7h50XoeK5LrOf6IBvW6esYnaC4xI=

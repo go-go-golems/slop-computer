@@ -730,12 +730,17 @@ func (e mountEnv) show(ctx context.Context, p access.Principal, id string) (map[
 	}
 	if ms, err := e.K.Registry.Mounts(ctx, ""); err == nil {
 		urls := []string{}
+		apis := []map[string]any{}
 		for _, m := range ms {
 			if m.Store == id {
 				urls = append(urls, e.Cfg.Origin(m.Host)+m.Path)
+				apis = append(apis, mountAPIView(e.Cfg.Origin(m.Host)+m.Path, m.API))
 			}
 		}
 		out["mounted"] = urls
+		// what a program needs to call the store's actor routes over HTTP (SLOP3-056:
+		// an interact delegate could not list mounts and went looking for the URL)
+		out["apis"] = apis
 		// an app with a page that is not mounted has no page yet (round
 		// g-3 G3-5: a new lab's page was said to be at /<lab>)
 		if app, _ := out["app"].(map[string]any); len(urls) == 0 && app != nil && app["page"] != nil && app["page"] != "" {
@@ -789,4 +794,24 @@ func (e mountEnv) show(ctx context.Context, p access.Principal, id string) (map[
 	next = append(next, "slop explain can "+id+" view --subject @guest (who can open it)")
 	out["next"] = next
 	return out, nil
+}
+
+// mountAPIView is a mount's API policy as anyone who can read the store may see
+// it: the URL, the prefix, the route allowlist (nil: every actor route) and the
+// names of its middlewares. A middleware's config is left out: it can hold
+// secrets, its name cannot.
+func mountAPIView(url string, api *registry.MountAPI) map[string]any {
+	v := map[string]any{"url": url, "policy": api != nil}
+	if api == nil {
+		v["routes"] = nil
+		v["middleware"] = []string{}
+		return v
+	}
+	eff := api.WithDefaults()
+	names := []string{}
+	for _, m := range eff.Middleware {
+		names = append(names, m.Name)
+	}
+	v["prefix"], v["routes"], v["middleware"], v["maxBodyBytes"] = eff.Prefix, eff.Routes, names, eff.MaxBodyBytes
+	return v
 }

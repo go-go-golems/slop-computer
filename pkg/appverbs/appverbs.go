@@ -669,6 +669,9 @@ func boardObject(vm *goja.Runtime, c Caller, b Board) *goja.Object {
 	})
 	_ = o.Set("me", func() goja.Value { return call("whoami", nil) })
 	_ = o.Set("meta", func() goja.Value { return call("store.meta", map[string]any{"id": b.ID}) })
+	// show: store.show for this store (its app, where it is mounted and each mount's
+	// API routes), what a verb needs to tell a program its HTTP endpoint (SLOP3-056)
+	_ = o.Set("show", func() goja.Value { return call("store.show", map[string]any{"store": b.ID}) })
 	docs := vm.NewObject()
 	_ = docs.Set("get", func(path string) goja.Value {
 		return call("docs.get", map[string]any{"store": b.ID, "path": path})
