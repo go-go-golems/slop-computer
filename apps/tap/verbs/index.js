@@ -93,6 +93,7 @@ how many events that was. Over HTTP, POST the same NDJSON to the store's /api/ev
 async function batch(json_, run, source) {
   const b = tap();
   let n = 0, chunks = 0, first = null, seq = null;
+  const warned = {};
   try {
     for await (const chunk of json_.batches({ max: 1000, ms: 250 })) {
       const items = [];
@@ -103,13 +104,18 @@ async function batch(json_, run, source) {
         const r = b.call("batch", { events: items.slice(i, i + 5000), source: source || "cli" });
         n += r.n; chunks++; seq = r.seq;
         if (first === null) first = r.first;
+        // what did not match the declarations (SLOP3-058), summed over the calls
+        (r.warnings || []).forEach((w) => { const m = /^(.*?)(?: \((\d+) events\))?$/.exec(w); warned[m[1]] = (warned[m[1]] || 0) + Number(m[2] || 1); });
       }
     }
   } catch (e) {
     e.message += " (" + n + " events stored before it)";
     throw e;
   }
-  return { n, first, seq, chunks };
+  const out = { n, first, seq, chunks };
+  const ws = Object.keys(warned);
+  if (ws.length) out.warnings = ws.slice(0, 5).map((w) => w + (warned[w] > 1 && !/ more;/.test(w) ? " (" + warned[w] + " events)" : ""));
+  return out;
 }
 __verb__("batch", {
   short: "Push events: NDJSON on stdin, read as it comes (or --json)",

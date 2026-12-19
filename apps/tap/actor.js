@@ -20,12 +20,37 @@ function openRun() { const r = sql.one('SELECT id FROM runs WHERE ended IS NULL 
 function str(v, max) { return v === undefined || v === null ? '' : String(v).slice(0, max || 200); }
 
 /* ---------- ingest ---------- */
+// what an event does not match in its type's declaration (SLOP3-058): a field of another kind,
+// a value outside the declared values, a required field missing, no run where a board needs
+// one. Events are stored anyway; the answer carries the messages.
+function eventKind(v) { return v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v === 'number' ? (Number.isInteger(v) ? 'int' : 'number') : typeof v; }
+function atPath(o, path) { return path.split('.').reduce((x, k) => (x && typeof x === 'object' ? x[k] : undefined), o); }
+function mismatches(decl, type, data, run) {
+  const out = [];
+  if (decl.run === 'required' && !run) {
+    const bs = Object.keys(decl.fields).length ? decl.declaredBy.filter((x) => x.indexOf('board:') === 0).map((x) => x.slice(6)) : [];
+    out.push(type + ': events need a run (board' + (bs.length === 1 ? ' ' : 's ') + bs.join(', ') + ' shows one run at a time): open one with run start, or give each event a run');
+  }
+  Object.keys(decl.fields).forEach((k) => {
+    const f = decl.fields[k];
+    if (!f.by.some((x) => x.indexOf('board:') === 0)) return;   // describe's notes carry no kind
+    const v = atPath(data, k);
+    if (v === undefined) { if (f.required) out.push(type + ': ' + k + ' is required'); return; }
+    const kind = eventKind(v);
+    // one message per mismatch, whatever the value: the first value seen is its example
+    if (f.type !== 'any' && !C.kindsAgree(f.type, kind)) out.push([type + ': ' + k + ' is declared ' + f.type + ', got ' + kind, v]);
+    else if (f.values && f.values.indexOf(v) < 0) out.push([type + ': ' + k + ' is not one of the declared values ' + f.values.join(', '), v]);
+  });
+  return out;
+}
 function ingest(ctx, items, source) {
   if (!Array.isArray(items) || !items.length) ctx.fail('invalid_argument', 'nothing to push: give {type, data} or a list of them');
   if (items.length > MAX_BATCH) ctx.fail('invalid_argument', 'at most ' + MAX_BATCH + ' events per call; got ' + items.length);
   const dflt = openRun();
   const types = {};
   let first = 0, last = 0;
+  const decls = {}, warned = {};
+  const declOf = (t) => { if (!(t in decls)) { const d = C.typeDecl(typeDoc(t)); decls[t] = d && d.schema ? d : null; } return decls[t]; };
   items.forEach((it, i) => {
     if (!it || typeof it !== 'object') ctx.fail('invalid_argument', 'event ' + i + ' is not an object');
     const type = String(it.type || '');
@@ -37,13 +62,25 @@ function ingest(ctx, items, source) {
     let ts = it.ts === undefined || it.ts === null ? ctx.now : Number(it.ts);
     if (!isFinite(ts)) ctx.fail('invalid_argument', 'event ' + i + ': ts must be milliseconds');
     const run = it.run === undefined || it.run === null || it.run === '' ? dflt : str(it.run, 80);
+    const decl = declOf(type);
+    if (decl) mismatches(decl, type, data, run).forEach((w) => {
+      const [m, ex] = Array.isArray(w) ? w : [w];
+      const o = warned[m] = warned[m] || { n: 0, ex: Array.isArray(w) ? ', e.g. ' + JSON.stringify(ex).slice(0, 40) : '' };
+      o.n++;
+    });
     const r = sql.run('INSERT INTO events(ts, run, source, type, data) VALUES (?, ?, ?, ?, ?)', Math.round(ts), run, str(it.source || source, 80), type, json);
     if (!first) first = r.lastRowid;
     last = r.lastRowid;
     types[type] = (types[type] || 0) + 1;
   });
   room.emit('tick', { seq: last, types: fitTypes(types) });
-  return { first, seq: last, n: items.length, types };
+  const out = { first, seq: last, n: items.length, types };
+  const ws = Object.keys(warned);
+  if (ws.length) {
+    out.warnings = ws.slice(0, 5).map((w) => w + warned[w].ex + (warned[w].n > 1 ? ' (' + warned[w].n + ' events)' : ''));
+    if (ws.length > 5) out.warnings.push((ws.length - 5) + ' more; slop tap <store> board contract NAME says what each board expects');
+  }
+  return out;
 }
 function fitTypes(t) { const k = Object.keys(t); if (k.length <= 40) return t; const o = {}; k.slice(0, 40).forEach((x) => { o[x] = t[x]; }); o['*'] = 1; return o; }
 
