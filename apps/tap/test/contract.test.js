@@ -132,3 +132,22 @@ test('build checks use the store\'s declarations too (env.typeDecl)', () => {
   s.evaluateBoard("dash('ci').view(ui.stat(tap.events('ci.build').where(e => e.data.comit.eq('x')).count()).id('n')).register()").build({ runs: [] });
   assert.match(s.warnings.join('\n'), /panel n: e\.data\.comit is not a declared field of ci\.build \(declared: commit, ms\)\. Did you mean commit\?/);
 });
+
+// phase 3: the store's record types/TYPE keeps describe's notes and each board's declaration
+test('typeDecl: the effective declaration of a type, from describe and each board, with conflicts', () => {
+  const rec = { type: 't.x', summary: 'described', fields: { a: 'note for a', z: 'only described' },
+    boards: { b1: { summary: 's1', run: 'required', fields: { a: { type: 'int', unit: 'ms' }, b: { type: 'string' } } },
+              b2: { fields: { a: { type: 'number', doc: 'doc a' }, b: { type: 'int' } } } } };
+  const d = C.typeDecl(rec);
+  assert.strictEqual(d.summary, 'described');
+  assert.strictEqual(d.run, 'required');
+  assert.strictEqual(d.schema, true);
+  assert.deepStrictEqual(d.fields.a, { type: 'int', unit: 'ms', doc: 'note for a', by: ['board:b1', 'board:b2', 'describe'] });
+  assert.deepStrictEqual(d.fields.z, { type: 'any', doc: 'only described', by: ['describe'] });
+  assert.deepStrictEqual(d.declaredBy, ['describe', 'board:b1', 'board:b2']);
+  assert.match(d.conflicts.join('\n'), /b: board:b1 declares string, board:b2 declares int/);
+  assert.doesNotMatch(d.conflicts.join('\n'), /^a:/m);                 // int and number agree
+  // notes alone are not a schema: build checks do not fire on described-only types
+  assert.strictEqual(C.typeDecl({ type: 't', summary: 's', fields: { a: 'n' } }).schema, false);
+  assert.strictEqual(C.typeDecl(null), null);
+});

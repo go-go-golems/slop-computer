@@ -49,4 +49,50 @@ func TestTapContract(t *testing.T) {
 			t.Fatalf("board save: %s", r)
 		}
 	})
+
+	typeDoc := func(typ string) map[string]any {
+		code, res := api(cur, h, admin, "docs.get", map[string]any{"store": "c1", "path": "types/" + typ})
+		if code != 200 {
+			return nil
+		}
+		b, _ := res["result"].(map[string]any)["body"].(map[string]any)
+		return b
+	}
+	boardsOf := func(typ string) map[string]any {
+		d := typeDoc(typ)
+		if d == nil {
+			return nil
+		}
+		b, _ := d["boards"].(map[string]any)
+		return b
+	}
+
+	// the board saved above declared pantry.request; the actor publishes it to types/
+	sub("saving a board publishes its declared types; fields answers before any event", func(t *testing.T) {
+		waitFor(t, "types/pantry.request.boards.pantry", func() bool { return boardsOf("pantry.request")["pantry"] != nil })
+		r := asJSON(verb(og, "c1", "fields", map[string]any{"type": "pantry.request"}))
+		for _, want := range []string{`"field":"route"`, `"declared":"string"`, `"field":"ms"`, `"unit":"ms"`, `"field":"status"`, `"declared":"int"`} {
+			if !strings.Contains(r, want) {
+				t.Fatalf("fields pantry.request: %s (no %s)", r, want)
+			}
+		}
+		if r := asJSON(verb(og, "c1", "status", map[string]any{"all": true})); !strings.Contains(r, "pantry.request") || !strings.Contains(r, "3 fields declared by board pantry") {
+			t.Fatalf("status --all: %s", r)
+		}
+	})
+
+	sub("a declaration removed from a board, or its board removed, leaves the store", func(t *testing.T) {
+		verb(og, "c1", "board save", map[string]any{"code": "tap.type('x.only', { fields: { a: 'int' } })\ndash('xb').view(ui.stat(tap.events('x.only').count()).id('n')).register()"})
+		waitFor(t, "types/x.only", func() bool { return boardsOf("x.only")["xb"] != nil })
+		verb(og, "c1", "board save", map[string]any{"code": "dash('xb').view(ui.stat(tap.events('x.only').count()).id('n')).register()"})
+		waitFor(t, "types/x.only gone", func() bool { return typeDoc("x.only") == nil })
+		verb(og, "c1", "board save", map[string]any{"code": "tap.type('pantry.request', { fields: { status: 'string' } })\ndash('other').view(ui.stat(tap.events('pantry.request').count()).id('n')).register()"})
+		waitFor(t, "types/pantry.request.boards.other", func() bool { return boardsOf("pantry.request")["other"] != nil })
+		// two boards disagree on status: a board that reads the type hears of it
+		if r := asJSON(verb(og, "c1", "board check", map[string]any{"name": "pantry"})); !strings.Contains(r, "status: board:other declares string, board:pantry declares int") {
+			t.Fatalf("board check pantry: %s", r)
+		}
+		verb(og, "c1", "board rm", map[string]any{"name": "other"})
+		waitFor(t, "board other's declaration gone", func() bool { b := boardsOf("pantry.request"); return b != nil && b["other"] == nil && b["pantry"] != nil })
+	})
 }
