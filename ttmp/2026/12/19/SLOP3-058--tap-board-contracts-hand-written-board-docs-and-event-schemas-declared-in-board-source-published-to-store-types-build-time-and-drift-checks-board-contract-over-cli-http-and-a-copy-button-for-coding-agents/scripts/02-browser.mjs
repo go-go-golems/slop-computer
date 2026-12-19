@@ -52,6 +52,13 @@ try {
   // the page agent's ws.contract
   const r = await frame.evaluate(async () => window.TapAgent.runJs({ code: 'const c = await ws.contract("pantry"); return { types: c.types.map((t) => t.type + ":" + t.fields.filter((f) => f.status !== "ok").map((f) => f.name + " " + f.status).join(",")), lines: c.markdown.split("\\n").length }' }));
   console.log('ws.contract:', JSON.stringify(r).slice(0, 400));
+  // a write from the page (an override through the page agent, as Auto mode applies it): the board's
+  // document carries facts, computed in the page (the actor never runs board source)
+  // Auto mode applies at once (in Ask mode the change waits for the person)
+  const w = await frame.evaluate(async () => { window.TapAgent.ag.mode = 'auto'; return window.TapAgent.runJs({ code: 'const b = ws.board("pantry"); await b.set("n.label", "requests (all)"); return "ok"' }); });
+  console.log('override:', JSON.stringify(w).slice(0, 160));
+  await page.waitForTimeout(800);
+  console.log('facts after a page write:', await frame.evaluate(() => { const d = window.TapApp.st.boards.pantry; return d && d.facts ? 'yes, ' + d.facts.types.map((t) => t.type + (t.decl ? ' (declared)' : '')).join(', ') : 'no'; }));
   await frame.evaluate(() => { const p = document.querySelector('.dpane'); if (p) p.scrollTop = 10000; });
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(out, '03-for-agents-bottom.png') });

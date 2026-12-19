@@ -27,7 +27,7 @@ RelatedFiles:
       Note: 'host tests: publishing, CLI and HTTP contract, ingest warnings'
 ExternalSources: []
 Summary: 'For a new intern: the parts of Tap that a board contract touches, what exists today, and the design and implementation plan for hand-written board docs, event schemas declared in JavaScript, their publication to the store, build-time and drift checks, and one contract served to the CLI, HTTP, the page and the page agent.'
-LastUpdated: 2026-12-19T13:30:00-05:00
+LastUpdated: 2026-12-19T15:00:00-05:00
 WhatFor: Implementing SLOP3-058 and reviewing it
 WhenToUse: Before changing how Tap boards document and check the events they read
 ---
@@ -223,34 +223,44 @@ A coding agent that never opens the board's source should still see the declarat
 2. Boards are written from four places in two runtimes: the page's editor, the page agent (`ws.create`, overrides), the page's own override edits, and the CLI (`board save`, `board set`).
 3. An actor can react to document commits (`on: {'doc:boards/*'}`) and runs `setup` once per app version.
 
-So the actor publishes, not the writers:
+> **Changed after the code review (Step 8 of the diary).** The first implementation had the
+> actor evaluate the changed board's source in a reactor. That was a security hole: the actor's
+> `sql`, `db` and `use` are globals in its runtime, board source is written at `interact`, and
+> code the actor runs, runs as the store. An interact user's board emptied the event log in a
+> test. Handlers, the other code the actor runs, need `admin`. The design below is the fixed one:
+> **the actor never evaluates board source.**
+
+Every writer already evaluates the board it saves, in its own runtime and with its own rights:
+the page to draw it, the CLI to check it. So the writer also computes the board's **facts**
+(`TapContract.facts(ir, warnings)`: its declarations, which fields each panel reads and how,
+panels, params, docs, views, build warnings; plain JSON, lists where order matters) and saves
+them in the board's document. The actor validates them (`cleanFacts`) and publishes from them:
 
 ```mermaid
 sequenceDiagram
-  participant W as any writer (page, agent, CLI)
+  participant W as a writer (page, page agent, CLI)
   participant S as store
-  participant A as actor reactor doc:boards/*
+  participant A as actor: reactor doc:boards/*
   participant T as types/TYPE
-  W->>S: set boards/pantry {source, …}
-  S-->>A: commit {changes: [{kind:'doc', key:'boards/pantry', op:'set'}]}
-  A->>A: evaluate the source (dsl.js), collect declarations
-  A->>T: types/pantry.request.boards.pantry = {summary, body, fields, run, at}
+  W->>W: evaluate the source, build the IR, facts(ir)
+  W->>S: set boards/pantry { source, overrides, facts }
+  S-->>A: commit { changes: [{ kind:'doc', key:'boards/pantry', op:'set' }] }
+  A->>A: cleanFacts(doc.facts): known shape, cut strings, tap.type's validation
+  A->>T: types/pantry.request.boards.pantry = { summary, body, run, fields, at }
   A->>T: remove boards.pantry from types it no longer declares
 ```
 
 ```js
 // actor.js (shape)
-on: {
-  'doc:boards/*'(ctx, commit) {
-    for (const ch of commit.changes) {
-      if (ch.kind !== 'doc' || !/^boards\//.test(ch.key)) continue;
-      const name = ch.key.slice('boards/'.length);
-      publish(ctx, name, ch.op === 'delete' ? null : boardDecls(name));   // never throws: errors go to the log
-    }
-  },
-},
-setup(ctx) { for (const name of boardNames()) { try { publish(ctx, name, boardDecls(name)); } catch (e) { console.log('publish ' + name + ': ' + e.message); } } },
+on: { 'doc:boards/*'(ctx, commit) { for (const ch of commit.changes) publishBoard(ctx, name(ch), ch.op === 'delete'); } },
+setup(ctx) { const recs = typeRecords(); boards().forEach((b) => { const f = K.cleanFacts(b.facts); if (f) publish(ctx, b.name, K.declsOf(f), recs); }); },
 ```
+
+A board without facts (saved by an older client, or written into the store by hand) publishes
+nothing, and its HTTP contract answers 409 with how to refresh it; `board contract` and the page
+compute fresh facts and pass them to the actor's `contract` action. Facts written by a
+malicious user can only make the contract say false things, which that user could already do by
+writing the board's docs.
 
 The record keeps each board's declaration separately, so a board that drops a field or is deleted removes exactly what it added, and the `describe` notes stay untouched:
 
@@ -421,7 +431,7 @@ One actor action computes it; every surface calls that action and adds what only
 
 | Surface | Form | Implementation |
 |---|---|---|
-| **Actor** | action `contract` (`requires: 'view'`, args `{board, format}`) | evaluates `boards/NAME` (dsl.js), builds the IR without overrides' runtime parts, gathers `types/`, `types()`, handlers; returns the object, or markdown when `format: 'md'` |
+| **Actor** | action `contract` (`requires: 'view'`, args `{board, format}`) | takes the caller's facts (the CLI and the page compute them fresh) or the facts saved with the board; gathers `types/`, `types()`, sampled dotted paths, handlers; returns the object, or markdown when `format: 'md'`; never evaluates board source |
 | **CLI** | `slop tap STORE board contract NAME` (text verb; `--json` prints the object) | calls the action, adds endpoints from `b.show()` (the code of the `endpoint` verb, factored into a function) |
 | **HTTP** | `GET /api/boards/:name/contract` (route level `view`; `?format=json` for JSON, markdown as `text/plain` otherwise) | calls the same function; the endpoint is derived from the request (`req.headers.host`, the route's own path) |
 | **Page** | a **For agents** button in the board header, a `contract` drawer pane | calls the action; draws the tables from the object; **Copy** puts the markdown on the clipboard (`navigator.clipboard.writeText`, a textarea fallback); **Copy command** puts `slop tap STORE board contract NAME` there |
@@ -466,7 +476,8 @@ Each phase starts with fixtures that fail on the current code, and ends with the
 | `ir.types` | IR | declarations made while the board was evaluated |
 | `C.docOf(x)`, `C.fieldUse(spec)`, `C.typeDecl(record)` | core.js | normalization, field use, effective declaration |
 | `TapContract.contract(ir, state)`, `.markdown(c)` | contract.js | the contract and its text |
-| action `contract {board, format}` | actor | the contract of a saved board |
+| action `contract {board, format, facts?}` | actor | the contract of a saved board, from the caller's facts or the saved ones |
+| `TapContract.facts(ir, warnings)`, `.cleanFacts(f)`, `.declsOf(f)` | contract.js | a board's facts (saved in `boards/NAME.facts` by every writer), their validation, their declarations |
 | `GET /api/boards/:name/contract[?format=json]` | actor HTTP | the same over HTTP, level view |
 | `slop tap STORE board contract NAME [--json]` | CLI | the same on the command line |
 | `ws.contract(name)` | page agent | the same in the page |
@@ -494,7 +505,7 @@ Each phase starts with fixtures that fail on the current code, and ends with the
 
 ## 9. Risks and open questions
 
-- **The actor evaluates board source.** Board code already runs server-side in the verbs, and handler code runs in the actor, so this adds no new trust level. It does add work to every board commit; boards are small and the reactor skips its own commits. An evaluation error must never break a commit or an app version: the reactor and `setup` catch per board and log.
+- **Who runs board source.** The first version claimed that evaluating board source in the actor "adds no new trust level". It did: handler code (admin) was the only code the actor ran, and board source is written at interact. The code review proved the hole (a board's source deleted the event log) and the design now keeps board source out of the actor (4.4). Board source still runs in the page of whoever opens a board and in the verbs of whoever checks it, with their rights: that is Tap's existing model, and `slop help tap` says to open and check boards from people you trust.
 - **Reactors start at activation.** `setup` republishes every board once per app version, so boards saved before the feature are covered; a board saved while the actor is down is processed when it comes back (reactors keep a cursor).
 - **Mount policies.** A mount that lists its routes needs the contract route added before HTTP clients can read it. The `endpoint` verb reports this per mount.
 - **Two boards disagree.** Each keeps its own declaration in `types/TYPE.boards`; the effective view reports the conflict and `board check` warns; nothing is overwritten.

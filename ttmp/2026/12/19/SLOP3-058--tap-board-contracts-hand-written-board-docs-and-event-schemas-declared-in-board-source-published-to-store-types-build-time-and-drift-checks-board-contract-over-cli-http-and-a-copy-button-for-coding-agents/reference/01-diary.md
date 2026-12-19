@@ -370,3 +370,69 @@ The review round asks whether a contract helps a coding agent fill a board. I ad
 
 ### What should be done in the future
 - Read round r4's results and the code review; fix what they show; update the vault report.
+
+## Step 8: Round 4's results, the code review, and the fixes (a security hole among them)
+
+Round 4 passed in all four runs, and its control did not measure what I meant it to. The code review found a security hole that my guide had argued away: the actor evaluated board source as the store, and board source is written at interact. The fix moves all board evaluation to the writers. Each writer saves the board's **facts**, plain JSON, and the actor only validates and processes them. The review's correctness findings and three suggestions from round 4 are fixed in the same commit. Before that, the user merged other PRs into main, and I merged main into PR #72.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1. Also, mid-turn: "btw i merged main PRs except yours"
+**Assistant interpretation:** Improve what the review round shows. Keep PR #72 mergeable with the new main.
+**Inferred user intent:** A feature that is safe and correct, and a PR that can be merged.
+
+### What I did
+- **Round 4** (`./round.sh r4 2 4 -- fill-board fill-board-control`): all four runs passed every check (6/6) and the judge scored the goal 5. Summaries are in `reference/round-4/`.
+  - Treatment: 22 and 46 Tap calls, no failures.
+  - Control: 46 and 36+ calls, more exploration (`board show`, `inspect`, recipes, examples), and one known failure (`api show --json`).
+  - Both control OGs found `board contract` by themselves (calls 4 and 8), through `slop help tap` and `board --help`. They got the derived contract, without declarations. The control therefore compared "declared plus pointed at" with "derived and found", not with "no contract".
+  - In treatment r4b, `fields http.request` before any event answered; in round 3 that call failed 7 of 14 times.
+- **Code review** by a subagent, with its own diary in `reference/02-code-review-diary.md`. Its findings, most severe first:
+  - the actor runs board source as the store;
+  - the new route breaks mounts with old allowlists;
+  - `describe` drops `boards`;
+  - nested fields "not seen"; false warnings under an object field; min/max typed as numbers; a contradiction for kinds only seen;
+  - setup cost growing as boards × types, and ingest cost per field;
+  - JSON-looking strings sent through `--set`, and batch grouping.
+- **Verified the hole myself.** `handlerInstall` requires admin; `boards/`, `lib/` and `fragments/` are `write: interact`. A new host subtest, "board source written at interact does not run in the actor", saves a board whose source is `sql.run('DELETE FROM events'); use('db').doc('handlers/evil').set(…)`.
+  - On `38c76496`, run in a throwaway detached worktree, it fails: `events after the evil board: [{"events":1,…`.
+  - On the fix it passes.
+- **Merged** `origin/main` into the branch: 54 commits, including PRs #71 and #74, with no conflicts (`7764a163`). The build and the Tap tests passed; pushed.
+- **Fix, commit `9dac796c`:**
+  - `contract.js`: `facts(ir, warnings)`, `cleanFacts(f)`, `declsOf(f)`; `contract(facts | ir, state)`.
+  - Writers save facts: `board save`/`set`, `examples install`, the page (editor, overrides, new board, examples) and the page agent (`writeBoard`). `boardSave` takes facts from its caller.
+  - `actor.js` no longer requires `dsl.js`. `publish` works from facts, and `setup` reads `types/` once. `boardContract` takes given facts, else the stored ones, else answers 409. `pathsSeen` samples dotted paths. `describe` keeps the record. One checker is built per type per call, and a run nobody started gets a warning.
+  - `core.js`: min/max imply no kind. `dsl.js`: no kind check under a declared object or any.
+  - `contract.js` also lists the store's other types, puts the board's own words first, and words a mismatch from use as "uses it as".
+- Docs, commit `7c2ad58c`: `slop help tap` explains facts, and that board source runs in the page or verbs of whoever opens or checks a board.
+- The guide's section 4.4 and its risks section are corrected, with a pointer to this step.
+- The browser check passes again on the local server, and adds a page write: `override: ok`, `facts after a page write: yes, pantry.request (declared), proc.mem (declared)`.
+- Harness, commit `26d6a49`: the card's board is saved with `slop on STORE board save`, so facts are computed, and without its leading comments.
+  - Proved again: `ref5` 6/6, `neg5` 4/6, `board pantry-load saved, its types published`.
+  - Then round `r5`, one run of each scenario.
+
+### Why
+- No sandbox inside the actor's runtime can hold code that reaches globals: `Function('return sql')()` escapes any shadowing. The writers already evaluate the board with their own rights, so they are the right place to compute what the actor needs.
+- Facts written by a malicious user can only make a contract say false things. That user could already do so by editing the board's docs.
+
+### What worked
+- `node --test apps/tap/test/*.test.js`: 67 pass. New tests cover a facts round trip through JSON and `cleanFacts`, garbage facts, and every review finding.
+- `go test -tags sqlite_fts5 ./pkg/host -run TestTap`, `./pkg/appverbs` and `./pkg/doc` pass.
+
+### What didn't work
+- My first browser rerun hung. The page agent was in Ask mode, so `b.set` waited for a person's approval. I stopped the script by its PID, and the script now sets `ag.mode = 'auto'` and runs under `timeout 240`.
+- The new unknown-run warning fired on an existing fixture's "matching" push (`run r1` was never started). The fixture now starts `r1`.
+
+### What I learned
+- The trust boundary of a slop app is per runtime, not per file. The same DSL is safe in the page (the viewer's rights) and in a verb (the caller's rights), and unsafe in the actor (the store's rights).
+- A control arm must not have access to the treatment. In round 4 the documentation led both arms to the same command.
+
+### What warrants a second pair of eyes
+- The new route still breaks mounts whose policy lists only the two older routes. That is slop's rule, and I kept the route because the user asked for HTTP. Dropping it, or making slop skip unlisted routes instead of breaking the actor, is the user's decision.
+- Boards saved before this version have no facts until they are saved again. On slop.f no board declares types, so nothing is lost there.
+
+### What should be done in the future
+- Read round r5; update the vault report.
+
+### Code review instructions
+- Start at `facts`/`cleanFacts` in `apps/tap/verbs/lib/contract.js`, then `publishBoard` and `boardContract` in `apps/tap/actor.js`. Check that `grep -n "evaluateBoard\|dsl.js" apps/tap/actor.js` finds nothing.
+- `go test -tags sqlite_fts5 ./pkg/host -run 'TestTapContract/board_source'`.
