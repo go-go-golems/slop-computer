@@ -180,3 +180,151 @@ Saving a board that declares a type now publishes the declaration to `types/TYPE
 ### Code review instructions
 - `publish`/`publishBoard` and the `on`/`setup` additions in `apps/tap/actor.js`; `typeDecl` in `core.js`.
 - Validate with `go test -tags sqlite_fts5 ./pkg/host -run TestTapContract`.
+
+## Step 4: The contract on the CLI and over HTTP (phase 4), and a route that breaks mounts
+
+`verbs/lib/contract.js` builds one object from a board's IR and the store's state, and renders it as markdown. The actor's `contract` action, the `board contract` verb and `GET /api/boards/:name/contract` all serve it. The phase also turned up a deployment hazard: slop refuses to run an actor that declares a route which no serving mount allows. So any mount whose API lists Tap's two older routes breaks once this version is pushed.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1.
+**Assistant interpretation:** Phase 4 of the guide.
+**Inferred user intent:** One contract, the same on every surface.
+
+### What I did
+- Fixtures, commit `aa3f00cc`:
+  - node: the contract of the pantry fixture board, with a describe note, observed events where `status` arrived as a string, and `proc.mem` never seen; its markdown; a board that declares nothing.
+  - Go: `board contract` (markdown and `--json`); `GET` on a mount with an API policy (markdown, JSON, 401 without a token, 404 naming the boards).
+- `contract.js`:
+  - `contract(ir, state)`: per type, its fields with kind (declared, else implied by use, else seen), unit, doc, example, values, `used`, `seen`, and a status;
+  - `alsoSeen`, per-type run mode, views, panels;
+  - examples and push commands (`--set`, or `--data` when a value would not survive `--set`);
+  - `markdown(c)`;
+  - `endpointRows`, moved from the `endpoint` verb.
+- `actor.js`: `boardContract` (it builds the saved board with its overrides; returns null for no board), `noBoard`, the `contract` action and the route. `board.js`: the `contract` verb (text; `--json`).
+- Commit `86cbaf4d`.
+
+### Why
+- The actor computes the contract because it holds every input: the board, `types/`, the observed types and the handlers. Each surface adds only the endpoints it knows. The CLI uses the mounts from `b.show()`. The route has only `req.base`, because slop forwards just four headers by default, none of them `host`. The page has its own URL.
+
+### What worked
+- The node fixtures passed on the first run of `contract.js`.
+
+### What didn't work
+- `mount.set` refused my policy entry: `api: route "GET /api/boards/*/contract" is not METHOD /pattern`. Policy entries use the route pattern syntax, `:param`, with `*` only at the end. The entry is `GET /api/boards/:name/contract`.
+- After the route was added, `TestTapRound1` broke: `the actor is broken: actor_error: route GET /api/boards/:name/contract is in no API allowlist of the mounts serving t1`. `pkg/actor/routes.go` `checkRoutePolicies` requires every declared route to be allowed by some serving mount; the SLOP3-056 guide records the same rule.
+  - Fixes: round 1's test mount lists three routes; `slop help tap`'s mount command lists three and says to add the route with `slop mount set` before pushing an upgrade; the `endpoint` verb lists the route; its "not mounted" hint builds the route list from `ROUTES`. That hint had printed `\"` inside the JSON until I dropped a `.replace`.
+  - The old note that allowing one Tap route but not the other leaves the actor broken now reads: slop runs an actor only when its mounts allow all its routes.
+- I wrote the `--json` fixture as if the verb returned rows. It is a text verb, so `--json` prints JSON text; the fixture now parses it.
+- My first version of `endpointRows` contained the "no POST mount" block twice, an artifact of splicing the code. I removed one.
+
+### What I learned
+- A new actor route is a breaking change for every mount with an API policy. On slop.f only the `tap` store runs Tap, behind a policy with the two old routes. Pushing this version there needs `slop mount set` first.
+
+### What warrants a second pair of eyes
+- The route's endpoint line says `allowed: yes` for `POST /api/events` without knowing the mount's policy. It names `slop tap <store> endpoint` for the truth.
+
+### What should be done in the future
+- Phase 5.
+
+### Code review instructions
+- `apps/tap/verbs/lib/contract.js` from the top; `boardContract` and the route in `apps/tap/actor.js`.
+- `go test -tags sqlite_fts5 ./pkg/host -run TestTap`.
+
+## Step 5: For agents in the page, with Copy (phase 5)
+
+The board header has a **⧉ For agents** button. Its pane shows the contract as tables with status pills, and copies the markdown, the CLI command or the URL. The page agent has `ws.contract`. A Chromium check on a local server found two bugs: the URL pointed at the sandbox frame, and the clipboard could not be read back from the frame.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1.
+**Assistant interpretation:** Phase 5 of the guide.
+**Inferred user intent:** A person can hand a board to a coding agent with one click.
+
+### What I did
+- `app.js`:
+  - the button and drawer tab;
+  - `panes.contract`, with a table per type, examples, views, warnings and the markdown in a `details`;
+  - `copyText`: `navigator.clipboard`, else `execCommand`;
+  - `contractOf`; `mountBase` from `slop.pageUrl()`.
+- `agent.js`: `ws.contract`; `ws.types` shows declared kinds and units and "not seen"; a prompt line. `index.html` loads `contract.js`, and `style.css` gains a few rules.
+- Ticket scripts:
+  - `01-seed.sh` pushes the worktree's Tap to the local `tap` store, makes `ctrc` (`--app tap`), saves `pantry-board.js`, adds a describe note, and pushes six events with `status=ok`;
+  - `02-browser.mjs` opens the board and the pane, takes screenshots, copies, reads the clipboard, compares with the CLI, and calls `ws.contract` through `run_js`.
+- Screenshots: `screenshots/01-board.png`, `02-for-agents.png`, `03-for-agents-bottom.png`.
+- Commit `867497a2`.
+
+### Why
+- The page runs framed on a sandbox origin, so it cannot know its mount URL from `location`. `slop.pageUrl()` (`slop help capability-slop`) is the address the visitor opened.
+
+### What worked
+- Final run: `status pills: ["ok","ok","kind differs","not seen","not seen"]`, `copied the contract (62 lines)`, and `same as the CLI, but for the HTTP line and ages: true`.
+  - The command copied was `slop tap ctrc board contract pantry`; the URL was `http://apps.localhost:18371/ctrc/api/boards/pantry/contract`.
+  - `ws.contract` returned the same statuses. There were no page errors.
+- The board shows the problem the contract describes: ERRORS reads 6 of 6 because `status` arrived as `"ok"`, and SQLite orders every text above every number, so `"ok" >= 500` holds.
+
+### What didn't work
+- Seeding:
+  - `slop tap ctr …` answered `invalid_argument: ctr runs ctr, not tap (alias tap)`. `slop tap` runs on stores that run the `tap` store's app; a store needs `store new NAME --app tap`.
+  - `policy set ctrc …` answered `ctrc runs the app tap; policy belongs to the app`.
+  - The stores `ctr` and `ctrb` from those attempts remain on the local test server.
+- Reading the clipboard from the app frame: `NotAllowedError: … The Clipboard API has been blocked because of a permissions policy`. slop's frame allows `clipboard-write`, not `clipboard-read`. The copy itself worked; the script now reads the clipboard from the top page.
+- Copy URL first gave `http://sa7848…sbx.localhost:18371/v/26/api/boards/pantry/contract`, the sandbox frame's address. Fixed with `slop.pageUrl()`. When that is empty (an older server), the button is hidden and no endpoint is claimed.
+- The example JSON came back as `{"data":…,"run":…,"type":…}` because the actor's answer passes through Go with sorted keys. `exampleLine` rebuilds the order: type, run, data in the table's order.
+
+### What I learned
+- An app on slop can write to the clipboard but not read it. Tests of Copy must read from the shell's page.
+
+### What should be done in the future
+- Phases 6 and 7.
+
+### Code review instructions
+- `panes.contract`, `copyText` and `mountBase` in `apps/tap/js/app.js`.
+- Run `scripts/01-seed.sh` and then `scripts/02-browser.mjs` (needs `PW_DIR`, `SLOP_BIN`, `TAP_TEST`).
+
+## Step 6: Warnings at ingest, docs, the og-work example (phases 6 and 7)
+
+Events that do not match their type's declaration are stored, and the answer says what did not match. The docs, the in-app API reference, the page agent's prompt and the `og-work` example now cover declarations and contracts. The branch is pushed and PR #72's description has a SLOP3-058 section.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1.
+**Assistant interpretation:** Phases 6 and 7 of the guide.
+**Inferred user intent:** The agent finds out it sends the wrong thing when it sends it, and can learn the feature from the docs.
+
+### What I did
+- Fixture, committed failing before the change: a board declares `job.done` with `run: 'required'`, values, and a required `id`. A wrong push, a matching push, and a batch of two mismatches.
+- `actor.js`: `eventKind`, `atPath`, `mismatches`; `ingest` reads each type's declaration once per call. `index.js`: `batch` sums the warnings over its calls.
+- Commit `88345173`.
+- Docs:
+  - a "Board contracts" section in `pkg/doc/applications/04-tap.md`;
+  - `tap.type` and `ws.contract` in `help.js`, and markdown in `dash`'s `.doc`;
+  - a prompt line asking the page agent to document and declare boards that others will feed;
+  - `og-work` declares `og.build`, `og.test`, `og.patch` and `og.note`, matching the demo data, and gets a string doc.
+- `gofmt` on the test file. Commit `38c76496`; branch pushed; PR #72's description updated through `gh api -X PATCH`.
+
+### Why
+- Warnings at ingest give feedback at the moment an agent instruments a program. Without them the agent finds out only when someone opens the board.
+
+### What worked
+- Full checks:
+  - `node --test apps/tap/test/*.test.js`: 64 pass;
+  - `go test -tags sqlite_fts5 ./pkg/host` passes (all host tests, 87 s), as do `./pkg/appverbs` and `./pkg/doc/...`;
+  - `og-work` builds with no warnings.
+
+### What didn't work
+- The first ingest messages contained the value (`got string "1"`), so a batch of two gave two messages instead of one with `(2 events)`. Now there is one message per mismatch, with the first value as its example.
+- The fixture expected plain quotes; `asJSON` escapes them as `\"`. I switched to raw strings.
+- `og-work`'s source is a template literal inside `catalog.js`:
+  - its new `.doc` template had to be escaped (`` \` ``);
+  - a `\'` in a declaration became a bare `'` and broke the board source (`SyntaxError: Unexpected identifier 's'`). I reworded to avoid apostrophes.
+- `golangci-lint run ./pkg/host/...` reports one `nonamedreturns` issue in `one_principal_e_test.go:214`, a file this ticket did not touch.
+
+### What I learned
+- Messages keyed by the mismatch, not the value, aggregate well across a batch.
+
+### What warrants a second pair of eyes
+- Ingest warnings check only fields a board declared. `describe`'s notes carry no kind and are not checked.
+
+### What should be done in the future
+- The vault report, then the review round. Pushing to slop.f needs the mount's route list updated first (Step 4). This ticket did not ask for publishing.
+
+### Code review instructions
+- `mismatches` and `ingest` in `apps/tap/actor.js`; the Board contracts section of `slop help tap`.

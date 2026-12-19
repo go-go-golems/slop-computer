@@ -11,21 +11,25 @@ DocType: design-doc
 Intent: long-term
 Owners: []
 RelatedFiles:
-    - Path: /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/verbs/lib/dsl.js
-      Note: tap.type, dash().doc, node .doc, build() and the IR; declarations and build-time checks go here
-    - Path: /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/verbs/lib/core.js
-      Note: query specs and expression nodes (field paths), inferFields, storeRows; field-use extraction goes here
     - Path: /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/actor.js
       Note: types() and typeDoc, the describe action, HTTP routes, ingest; the board reactor, setup and the contract route go here
-    - Path: /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/verbs/board.js
-      Note: board save, check, inspect; board contract and printed build warnings go here
     - Path: /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/js/app.js
       Note: board header, drawer panes, evalDocs; the contract pane and Copy go here
+    - Path: /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/verbs/board.js
+      Note: board save, check, inspect; board contract and printed build warnings go here
+    - Path: /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/verbs/lib/core.js
+      Note: query specs and expression nodes (field paths), inferFields, storeRows; field-use extraction goes here
+    - Path: /home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/verbs/lib/dsl.js
+      Note: tap.type, dash().doc, node .doc, build() and the IR; declarations and build-time checks go here
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-052/apps/tap/verbs/lib/contract.js
+      Note: the contract object, markdown, endpoint rows
+    - Path: abs:///home/manuel/code/wesen/slop-worktrees/slop3-052/pkg/host/tap_contract_test.go
+      Note: 'host tests: publishing, CLI and HTTP contract, ingest warnings'
 ExternalSources: []
-Summary: "For a new intern: the parts of Tap that a board contract touches, what exists today, and the design and implementation plan for hand-written board docs, event schemas declared in JavaScript, their publication to the store, build-time and drift checks, and one contract served to the CLI, HTTP, the page and the page agent."
+Summary: 'For a new intern: the parts of Tap that a board contract touches, what exists today, and the design and implementation plan for hand-written board docs, event schemas declared in JavaScript, their publication to the store, build-time and drift checks, and one contract served to the CLI, HTTP, the page and the page agent.'
 LastUpdated: 2026-12-19T13:30:00-05:00
-WhatFor: "Implementing SLOP3-058 and reviewing it"
-WhenToUse: "Before changing how Tap boards document and check the events they read"
+WhatFor: Implementing SLOP3-058 and reviewing it
+WhenToUse: Before changing how Tap boards document and check the events they read
 ---
 
 # Tap board contracts: analysis, design and implementation guide
