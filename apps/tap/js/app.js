@@ -353,6 +353,7 @@
   }
   panes.source = function (pane) {
     const doc = st.boards[st.cur] || {};
+    const openedAt = doc.at;   // SLOP3-057: save only onto the board this source was opened from
     const src = st.preview !== null ? st.preview : doc.source || '';
     const gut = h('div', { class: 'gut' });
     const ta = h('textarea', { spellcheck: 'false', 'aria-label': 'board source' });
@@ -371,7 +372,9 @@
     const save = async () => {
       const ok = await run(); if (!ok) return;
       const name = st.board.name;
-      await st.db.doc('boards/' + name).set(Object.assign({}, st.boards[name] || {}, { name, title: st.board.title, group: st.board.group || (st.boards[name] || {}).group || '', source: ta.value, overrides: (st.boards[name] || {}).overrides || [], at: Date.now(), by: st.me }));
+      const snap = await st.db.doc('boards/' + name).get(), fresh = snap.exists ? snap.data() : null;
+      if (fresh && name === doc.name && fresh.at !== openedAt) { R.toast('not saved: ' + name + ' changed since you opened its source (saved by ' + (fresh.by || '?') + ' at ' + R.clock(fresh.at) + '). Copy your text, reopen the source and merge.', 'bad'); return; }
+      await st.db.doc('boards/' + name).set(Object.assign({}, fresh || st.boards[name] || {}, { name, title: st.board.title, group: st.board.group || (st.boards[name] || {}).group || '', source: ta.value, overrides: (st.boards[name] || {}).overrides || [], at: Date.now(), by: st.me }));
       st.preview = null; R.toast('saved ' + name);
       location.hash = '#/b/' + name;
     };

@@ -200,7 +200,9 @@ existing one is replaced and keeps its overrides (edits made in the page):
 It answers {saved, created, version, nodes, overrides}. When the code starts with the
 line board show prints (… version N …), or with --if-version N, the save is refused if
 the board changed since version N, so you do not overwrite what someone else (the page's
-agent, the person) changed in the meantime: read it again, merge, save.`;
+agent, the person) changed in the meantime: read it again, merge, save. Without a
+version, a save replaces only a board the command line saved last: a board the page's
+agent or the person saved needs its version (board show prints it).`;
 function save(code, title, group, if_version) {
   const b = tap();
   const src = bare(code);
@@ -211,6 +213,9 @@ function save(code, title, group, if_version) {
   const old = getBoard(b, board.name);
   if (want && !old) throw new Error("board " + board.name + " no longer exists (you read version " + want + "); save without --if-version to create it again");
   if (want && old && old.version !== want) throw conflict(board.name, want, old);
+  // SLOP3-057 (r2c/flaky-tests): a save without a version replaced the page agent's board.
+  // Without a version the save only replaces what the command line saved last.
+  if (!want && old && old.body && old.body.by && old.body.by !== "cli") throw blind(board.name, old);
   const kept = (old && old.body && old.body.overrides) || [];
   let r;
   try {
@@ -220,6 +225,12 @@ function save(code, title, group, if_version) {
     throw e;
   }
   return { saved: board.name, created: !old, version: (r && r.versions && r.versions["boards/" + board.name]) || null, nodes: Object.keys(built.nodes).length, overrides: kept.length };
+}
+function blind(name, now) {
+  const e = new Error("board " + name + " was last saved by " + now.body.by + " at " + new Date(now.body.at || 0).toISOString().slice(11, 16) + " (version " + now.version + ", " + (now.body.overrides || []).length + " overrides). " +
+    "A save without its version would replace that work. Read it (slop tap <store> board show " + name + "), merge your change into it, and save that; or pass --if-version " + now.version + " to replace it.");
+  e.code = "conflict";
+  return e;
 }
 function conflict(name, want, now) {
   const e = new Error("board " + name + " changed since version " + want + (now ? " (now version " + now.version + ", saved by " + (now.body.by || now.by || "?") + " at " + new Date(now.body.at || now.at || 0).toISOString().slice(11, 16) + ", " + (now.body.overrides || []).length + " overrides)" : "") +

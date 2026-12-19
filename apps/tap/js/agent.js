@@ -42,9 +42,23 @@
     board.build({ overrides: overrides || [], runs: A.runIds(), params: A.paramsFor(name) });
     return board;
   }
-  async function writeBoard(name, patch) {
-    const d = st.boards[name] || {};
-    await st.db.doc('boards/' + name).set(Object.assign({}, d, patch, { name, at: Date.now() }));
+  // SLOP3-057 (r2c/flaky-tests: a replacement dropped the OG's layout): a change is applied
+  // only to the board it was planned on. base is the board's at when the change was planned
+  // (null: no board then); a later at this page agent wrote itself still counts as planned.
+  const ownAt = {};
+  function planBase(name) { const d = st.boards[name]; return d ? { at: d.at || 0 } : null; }
+  async function writeBoard(name, patch, base) {
+    const snap = await st.db.doc('boards/' + name).get();
+    const fresh = snap.exists ? snap.data() : null;
+    if (base !== undefined) {
+      const mine = !!fresh && ownAt[name] === fresh.at;
+      const look = 'ws.board(' + JSON.stringify(name) + ')';
+      if (base === null && fresh && !mine) throw new Error('board ' + name + ' was created by ' + (fresh.by || 'someone') + ' at ' + R.clock(fresh.at) + ' after this plan was made: nothing was written. Look at it (' + look + '.source(), .show()) and change that board instead.');
+      if (base && (!fresh || (fresh.at !== base.at && !mine))) throw new Error('board ' + name + (fresh ? ' changed since this plan was made (saved by ' + (fresh.by || '?') + ' at ' + R.clock(fresh.at) + ')' : ' was deleted since this plan was made') + ': nothing was written. Read it again (' + look + '.source(), .show()) and redo the change on the current board.');
+    }
+    const at = Date.now();
+    await st.db.doc('boards/' + name).set(Object.assign({}, fresh || st.boards[name] || {}, patch, { name, at }));
+    ownAt[name] = at;
   }
   // ops of one run_js call build on each other: each sees the ones before it, applied or planned
   const virt = {};
@@ -61,7 +75,8 @@
     }
     if (run) run.virtual[name] = ops; else virt[name] = ops;
     const label = name + ': ' + (op.op === 'param' ? 'default of param ' + op.name + ' = ' + JSON.stringify(op.default) : op.op + ' ' + (op.at || op.id || (op.src || '').slice(0, 60))) + (op.value !== undefined ? ' = ' + JSON.stringify(op.value) : '') + (op.after ? ' after ' + op.after : op.before ? ' before ' + op.before : '');
-    return mutate(label, async () => { await writeBoard(name, { overrides: ops }); delete virt[name]; return { op: op.op, board: name, overrides: ops.length, check: 'ws.board(' + JSON.stringify(name) + ').show()' }; }, detail);
+    const planned = planBase(name);
+    return mutate(label, async () => { await writeBoard(name, { overrides: ops }, planned); delete virt[name]; return { op: op.op, board: name, overrides: ops.length, check: 'ws.board(' + JSON.stringify(name) + ').show()' }; }, detail);
   }
   // what the person sees on the open board: params, and every panel's value, rows, emptiness, error
   // declared params: default, the person's choice, and the value queries use (latest → a run id)
@@ -153,11 +168,13 @@
           const b = check(name, text, []).build({ runs: A.runIds() });
           const df = a.diff(b);
           if (df.length) throw new Error('bake refused: the new source differs from source + ' + (d.overrides || []).length + ' overrides:\n' + C.yaml(df));
-          return mutate(name + ': bake ' + (d.overrides || []).length + ' overrides into the source', () => writeBoard(name, { source: text, overrides: [] }));
+          const base = planBase(name);
+          return mutate(name + ': bake ' + (d.overrides || []).length + ' overrides into the source', () => writeBoard(name, { source: text, overrides: [], by: 'agent' }, base));
         }
         const b = check(name, text, d.overrides || []);
         if (b.name !== name) throw new Error('the source registers dash(' + JSON.stringify(b.name) + '); this is board ' + name + '. Use ws.create(source) for a new board.');
-        return mutate(name + ': new source (' + text.split('\n').length + ' lines)', () => writeBoard(name, { source: text, title: b.title, group: b.group || d.group }));
+        const base = planBase(name);
+        return mutate(name + ': new source (' + text.split('\n').length + ' lines)', () => writeBoard(name, { source: text, title: b.title, group: b.group || d.group, by: 'agent' }, base));
       },
       set: (path, value) => addOp(name, { op: 'set', at: String(path).replace(/\./g, '/'), value }),
       add: (node, p) => {
@@ -299,11 +316,17 @@
       source = sourceText(source);
       if (typeof source !== 'string') throw new Error('ws.create(source): the board\'s source code as a string (a template literal `…`) or as () => { … }, ending in dash(name)….register(). A built dash(…) object cannot be saved: its source is what is stored.');
       const b = check('new', source, []);
-      if (st.boards[b.name] && !o.replace) throw new Error('board ' + b.name + ' exists: ws.create(source, { replace: true }) replaces its source (its overrides are dropped), or change it with ws.board(' + JSON.stringify(b.name) + ').set/.add/.remove');
+      if (st.boards[b.name] && !o.replace) throw new Error('board ' + b.name + ' exists: ws.create(source, { replace: true }) replaces its source (page edits that still apply to it are kept), or change it with ws.board(' + JSON.stringify(b.name) + ').set/.add/.remove');
       // synthesis of rounds 1-3: an identical replacement still cost the person an approval
       if (st.boards[b.name] && st.boards[b.name].source === source && !(st.boards[b.name].overrides || []).length) return { unchanged: true, board: b.name, note: 'the saved source is the same: nothing to do' };
       const verb = st.boards[b.name] ? 'replace board ' : 'create board ';
-      return mutate(verb + b.name, async () => { await writeBoard(b.name, { source, title: b.title, group: b.group || (st.boards[b.name] && st.boards[b.name].group) || 'agent', overrides: [], by: 'agent' }); location.hash = '#/b/' + b.name; return { [verb === 'create board ' ? 'created' : 'replaced']: b.name, check: 'ws.board(' + JSON.stringify(b.name) + ').show()' }; }, describePlanBoard(source).concat([{ source }]));
+      // SLOP3-057: a replacement keeps the page edits (overrides) that still build on the new
+      // source, and the plan names the ones it drops
+      const old = st.boards[b.name], kept = [], dropped = [];
+      ((old && old.overrides) || []).forEach((op) => { try { check(b.name, source, kept.concat([op])); kept.push(op); } catch (e) { dropped.push(op); } });
+      const edits = dropped.length ? ' (drops ' + dropped.length + ' page edit' + (dropped.length > 1 ? 's' : '') + ': ' + dropped.map((op) => op.op + ' ' + (op.at || op.id || '')).join(', ') + ')' : kept.length ? ' (keeps ' + kept.length + ' page edit' + (kept.length > 1 ? 's' : '') + ')' : '';
+      const base = old ? planBase(b.name) : null;
+      return mutate(verb + b.name + edits, async () => { await writeBoard(b.name, { source, title: b.title, group: b.group || (old && old.group) || 'agent', overrides: kept, by: 'agent' }, base); location.hash = '#/b/' + b.name; return { [verb === 'create board ' ? 'created' : 'replaced']: b.name, check: 'ws.board(' + JSON.stringify(b.name) + ').show()' }; }, describePlanBoard(source).concat([{ source }]));
     },
     open: (name) => { boardDoc(name); location.hash = '#/b/' + name; return { opened: name }; },
     install: (hb, opts) => {
@@ -341,7 +364,8 @@
       name = name || st.cur;
       const d = boardDoc(name), ops = d.overrides || [];
       if (!ops.length) throw new Error(name + ' has no overrides to undo');
-      return mutate(name + ': undo ' + ops[ops.length - 1].op + ' ' + (ops[ops.length - 1].at || ops[ops.length - 1].id || ''), () => writeBoard(name, { overrides: ops.slice(0, -1) }));
+      const base = planBase(name);
+      return mutate(name + ': undo ' + ops[ops.length - 1].op + ' ' + (ops[ops.length - 1].at || ops[ops.length - 1].id || ''), () => writeBoard(name, { overrides: ops.slice(0, -1) }, base));
     },
     bake: (name) => { const d = boardDoc(name || st.cur); return { source: d.source, overrides: d.overrides || [], hint: 'write the new source with ws.board(name).source(text, { bake: true }); it is accepted only if it builds to the same IR' }; },
     // a live widget in the chat: any mode (it changes nothing); the person can pin, add or export it

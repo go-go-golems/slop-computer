@@ -110,7 +110,7 @@ func TestTapRound2(t *testing.T) {
 			t.Fatalf("message: %s", m)
 		}
 		d := h.call(admin, "docs.get", map[string]any{"store": "t1", "path": "boards/agentb"}).(map[string]any)
-		verb(og, "t1", "board save", map[string]any{"code": code, "if_version": d["version"]})
+		verb(og, "t1", "board save", map[string]any{"code": code, "if-version": d["version"]})
 		// the CLI's own save, saved again: no version needed
 		verb(og, "t1", "board save", map[string]any{"code": code})
 	})
