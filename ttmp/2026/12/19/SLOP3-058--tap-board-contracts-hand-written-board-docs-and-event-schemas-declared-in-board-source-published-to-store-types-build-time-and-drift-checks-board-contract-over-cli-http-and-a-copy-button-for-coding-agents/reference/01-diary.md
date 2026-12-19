@@ -328,3 +328,45 @@ Events that do not match their type's declaration are stored, and the answer say
 
 ### Code review instructions
 - `mismatches` and `ingest` in `apps/tap/actor.js`; the Board contracts section of `slop help tap`.
+
+## Step 7: The review round's setup: a scenario that fills a board, with and without its contract
+
+The review round asks whether a contract helps a coding agent fill a board. I added two persona-run scenarios to the harness. In both, the person has already made a board, `pantry-load`, and asks the OG (pi + deepseek in a box) to make pantry fill it without changing it. In `fill-board`, the board declares its types and has docs, and the person names `board contract`. In `fill-board-control`, the board runs the same queries with no declarations or docs, and the person names nothing. The checker passed pantry's reference instrumentation 6/6 and failed a plausible wrong one 4/6. Then round `r4` started: each scenario twice, four runs at once, each judged by astra.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1 ("When done, run a review round and improve things if appropriate. Then update the report.")
+**Assistant interpretation:** A bounded persona round on the new feature, with a control, judged as in rounds 1–3, plus an independent code review by a subagent.
+**Inferred user intent:** Evidence that the feature works for the agent it was built for, and fixes for what the round shows.
+
+### What I did
+- Persona server (local, port 18391):
+  - 64 mounts had API policies, all `["POST /api/events","GET /api/head"]`. I added `GET /api/boards/:name/contract` to each with `mount set`, keeping their other policy fields, before pushing the new Tap; the list from before is saved in the scratchpad.
+  - Pushed `apps/tap` to the `tap` store (rev 49, `broken: ""`); an old run store (`probe-og`) also reports `broken: ""`.
+- `../bin/slop` rebuilt from the worktree, so the box's `slop help tap` has the new section; the round 3 binary is kept as `slop.r3-bak`.
+- Harness, commit `139452a` (local repository):
+  - `run.mjs`: each run's mount allows the contract route. A card's `board` is saved before the run through the `boardSave` action, and the run waits until `types/` shows the board's declarations.
+  - `boards/pantry-load.js` declares `http.request` (method, route, status, ms, queries) and `proc.mem` (rss_mb, heap_mb), the types pantry's reference instrumentation sends, with `run: 'required'` and docs. `boards/pantry-load-bare.js` has the same queries, without declarations or docs.
+  - `scenarios/fill-board.json` and `fill-board-control.json` differ in the board and the opening; only the treatment names `board contract`.
+  - `checks/fill-board.mjs` checks that the board is unchanged; every panel is drawn with data; every field the board reads has the contract status `ok`; the events streamed; they belong to a run; and numbers come from Tap.
+  - Reference and negative scripts for both scenarios.
+- Proof runs `ref4` and `neg4` (no judge), then `node recheck.mjs` after the checker fix. Round: `./round.sh r4 2 4 -- fill-board fill-board-control`.
+- A subagent reviews the code diff `811a337b..38c76496` in parallel, with its own diary in `reference/02-code-review-diary.md`.
+
+### Why
+- The control keeps the queries and changes only what the feature adds: declarations, docs, and the pointer to the contract. Two variables move together (the board's declarations, and the person naming the command), so the round can show whether the whole feature helps, not which half does.
+- The checker uses the contract's field statuses because a board can look filled and be wrong (see below).
+
+### What worked
+- Reference, after the checker fix: 6/6, with `4/4 panels with data (routes:data, errors:data, p95:data, memory:data)`. In its table, /items p95 is 262 ms with 101 queries per request.
+- Negative: 4/6, failing on `http.request.route: not seen; http.request.status: kind differs (seen string); http.request.ms: not seen` and `1387 events, 1387 without a run`.
+
+### What didn't work
+- On the first proof run the reference scored 5/6: `every panel of pantry-load shows data | 2/4 panels with data`. The screenshot showed all four panels drawn. The shared `renderedBoards` counts a panel with a stat value or table rows, and a chart has neither. `fill-board.mjs` now counts a drawn chart (no empty marker, no error) itself. I left `renderedBoards` unchanged, because the other scenarios' checks use it.
+- I wrote a wait loop for the pre-saved board as `… || true`, which always breaks at once. It now waits for `types/` docs to name the board.
+
+### What I learned
+- The negative drew data in all four panels with no route and no `ms` in any event. Its table shows a row for a missing route, and its stat shows a count. "Every panel has data" is a weak check, and the contract's statuses are the strong one.
+- Every new actor route also means updating the API policy of every mount that serves the app. Here that was 64 mounts on the persona server.
+
+### What should be done in the future
+- Read round r4's results and the code review; fix what they show; update the vault report.
