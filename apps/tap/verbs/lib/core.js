@@ -223,7 +223,25 @@
   }
   // a lambda made by x.countDistinct(fn), x.max(fn) …: its source is the call that made it, so a
   // node rebuilt from source (widgets, tiles, exports) makes it again (synthesis of rounds 1-3)
-  function lamOf(f, text) { f.toString = () => text; return f; }
+  // a lambda x.countIf(e => …), x.max(e => …) … returns: it also takes the arithmetic of an
+  // expression, applied to what it returns per row (four round 2 runs: "x.countIf(...).mul is
+  // not a function"); a lambda argument is called with the row too (….div(x.count()))
+  const ARITH = ['add', 'sub', 'mul', 'div', 'mod', 'round', 'abs', 'num', 'int'];
+  // an argument as source text: an expression refuses String() (comparisons in JavaScript are a mistake)
+  const argText = (a) => { try { return typeof a === 'function' && !isExpr(a) ? String(a) : isExpr(a) ? exprSrc(nodeOf(a)) : JSON.stringify(a); } catch (e) { return '…'; } };
+  function lamOf(f, text) {
+    f.toString = () => text;
+    ARITH.forEach((m) => {
+      f[m] = function () {
+        const args = Array.prototype.slice.call(arguments);
+        return lamOf((r, p) => {
+          const v = f(r, p), e = isExpr(v) ? v : E(nodeOf(v), {});
+          return e[m].apply(null, args.map((a) => (typeof a === 'function' && !isExpr(a) ? a(r, p) : a)));
+        }, text + '.' + m + '(' + args.map(argText).join(', ') + ')');
+      };
+    });
+    return f;
+  }
   const x = {
     count: () => E({ k: 'agg', fn: 'count' }, {}),
     // a lambda is fine too (agg calls it with the row): x.countDistinct(e => e.data.comm)
@@ -250,6 +268,13 @@
     if (typeof f === 'function' && !isExpr(f)) return lamOf((r, p) => x.when(f(r, p), 1).count(), 'x.countIf(' + String(f) + ')');
     if (isExpr(f)) return x.when(f, 1).count();
     throw new TypeError('x.countIf(e => e.data.ret.ne(0)): a condition, or a lambda that makes one');
+  };
+  // x.pct(e => cond): the percentage (0-100) of the group's rows where cond holds; NULL for an
+  // empty group. CAST first: SQLite divides integers as integers.
+  x.pct = (f) => {
+    if (typeof f === 'function' && !isExpr(f)) return lamOf((r, p) => x.when(f(r, p), 1).count().num().mul(100).div(x.count()), 'x.pct(' + String(f) + ')');
+    if (isExpr(f)) return x.when(f, 1).count().num().mul(100).div(x.count());
+    throw new TypeError('x.pct(e => e.data.status.gte(500)): the percentage (0-100) of rows where a condition holds');
   };
   x.p = (n, f) => {
     if (typeof f === 'function' && !isExpr(f)) return lamOf((r, p) => { const v = f(r, p); return (isExpr(v) ? v : E(nodeOf(v), {})).p(n); }, 'x.p(' + JSON.stringify(n) + ', ' + String(f) + ')');
@@ -343,7 +368,14 @@
       since: (d) => next({ since: d && d._isParam ? { param: d.name } : { ms: dur(d, 'since') } }),
       until: (d) => next({ until: d && d._isParam ? { param: d.name } : { ms: dur(d, 'until') } }),
       where: (fn) => {
-        const r = nodeOf(lam(fn, 'where'));
+        let r;
+        try { r = nodeOf(lam(fn, 'where')); }
+        catch (e) {
+          // r2c/flaky-tests: .where(r => r.failed.gt(0)) on an output of .agg
+          const m = /"(\w+)" is not one of them/.exec(String(e && e.message || '')), aggs = Object.keys(s.agg || {}), keys = Object.keys(s.groupBy || {});
+          if (m && (aggs.indexOf(m[1]) >= 0 || keys.indexOf(m[1]) >= 0)) throw new TypeError(m[1] + ' is an output of .' + (aggs.indexOf(m[1]) >= 0 ? 'agg' : 'groupBy') + '; .where filters events before they are grouped. Filter the groups with .having(r => r.' + m[1] + (aggs.indexOf(m[1]) >= 0 ? '.gt(0)' : '.eq(…)') + ').');
+          throw e;
+        }
         if (hasAgg(r)) throw new TypeError('where(…) filters rows; an aggregate like .avg() or .p(95) belongs in .agg({…})');
         return next({ where: s.where.concat([r]) });
       },

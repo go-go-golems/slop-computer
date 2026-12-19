@@ -3,6 +3,7 @@
 
 const CAT = require("./lib/catalog.js");
 const D = require("./lib/dsl.js");
+const H = require("./lib/help.js");
 function tap() { return require("slop").board(); }
 function scope(b) { return D.create({ install: (spec, opts) => b.call("handlerInstall", Object.assign({ spec }, opts || {})) }); }
 
@@ -20,9 +21,21 @@ An example's source, the commands that feed it and the handlers it reads, as Jav
   slop tap <store> examples show kernel-boot
   slop tap <store> examples show kernel-boot --source > board.js     only the board
   slop tap <store> board save --code "$(cat board.js)"`;
+// a recipe asked for by name (r2c/slow-route: examples show http-before-after): its code, and
+// where it runs (recipes live in slop tap <store> api show recipes)
+function recipe(name) {
+  const help = H.create({ types: () => ({}), boards: () => [] });
+  let e = help(String(name).replace(/-/g, " "));
+  if (e && e.notFound && e.search && e.search[0] && /^recipe: /.test(e.search[0].name)) e = help(e.search[0].name);
+  if (!e || e.notFound || !/^recipe: /.test(e.name || "")) return null;
+  const code = e.example || "";
+  const where = /\bws\.|await /.test(code) ? "the page agent's run_js code (ws.…)" : /dash\(/.test(code) ? "a board: slop tap <store> board save --code \"$(cat board.js)\"" : "a query: slop tap <store> q \"…\"";
+  return "// " + e.name + " (a recipe, not an example board: slop tap <store> api show recipes lists them)\n// " + (e.doc || "") + "\n// it is " + where + "\n\n" + code + "\n";
+}
 function show(name, source) {
   const b = CAT.find(name);
-  if (!b) throw new Error("no example " + name + "; examples: " + CAT.boards.map((x) => x.name).join(", "));
+  if (!b) { const r = recipe(name); if (r) return r; }
+  if (!b) throw new Error("no example " + name + "; examples: " + CAT.boards.map((x) => x.name).join(", ") + "; recipes: slop tap <store> api show recipes");
   if (source) return b.source.replace(/\s*$/, "") + "\n";
   return "// " + b.title + " (" + b.name + ")\n// " + b.summary + "\n\n// feed it:\n" + b.feed.map((f) => "//   " + f).join("\n") +
     ((b.handlers || []).length ? "\n\n// handlers it reads (they need admin: examples install " + b.name + " installs them with the board):\n" + b.handlers.map((h) => CAT.handlers[h].source).join("\n\n") : "") + "\n\n// the board (only this part: --source):\n" + b.source + "\n";
