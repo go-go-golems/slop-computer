@@ -109,7 +109,11 @@ slop tap tap describe mm.fault --summary "A page fault in the guest" \
 `describe` writes notes that the page, the agent and `fields` show next to
 inferred types. Write them for the types you push: the agent reads them.
 `--set`, `--field` and `--param` take one `key=value` per occurrence, split at
-the first `=`, so a note keeps its commas; repeat the flag for each field.
+the first `=`, so a note keeps its commas; repeat the flag for each field. A
+value is a number only when it is a plain decimal (`12`, `-3`, `4.5`);
+`true`, `false`, `null` and JSON (`[1,2]`, `{"a":1}`) are parsed too. Anything
+else stays text: a commit `68e5503`, a zip code `01234`, an integer too large
+for a float, `1e3`. Give a number in another form with `--data`.
 
 ## Query
 
@@ -129,7 +133,7 @@ slop tap tap sql "SELECT type, count(*) AS n FROM events GROUP BY type"         
 | filter | `.where(e => …)`, `.run(id)`, `.since('2m')` (before the newest event), `.until(…)` |
 | shape | `.select(e => ({…}))`, `.groupBy(e => ({…}))`, `.bucket('1s')`, `.agg({…})`, `.order(k, 'desc')`, `.latest(n)`, `.limit(n)`, `.count()` |
 | values | `.gt .gte .lt .lte .eq .ne .in .like .glob`, `.add .sub .mul .div`, `.round(n) .abs() .lower()` |
-| aggregates | `x.count()`, `x.countIf(cond)`, `x.pct(cond)` (percent of rows, 0-100), `x.countDistinct(v)`, `.avg() .sum() .min() .max()`, `.p(95)` (nearest rank), `.first() .last()`, `.series(bucket, how)`; arithmetic chains on them: `x.countIf(e => …).num().mul(100).div(x.count())` |
+| aggregates | `x.count()`, `x.countIf(cond)`, `x.pct(cond)` (percent of rows, 0-100), `x.countDistinct(v)`, `.avg() .sum() .min() .max()`, `.p(95)` (nearest rank), `.first() .last()`, `.series(bucket, how)`; arithmetic chains on them: `x.countIf(e => …).num().mul(100).div(x.count())`, also beside percentiles in one `.agg`: `{ fail_pct: x.pct(…), p95: e => e.data.ms.p(95), spread: e => e.data.ms.p(95).sub(e.data.ms.p(50)) }` |
 | helpers | `x.when(cond, a, b)`, `x.and/or/not`, `x.runStart(e.run)` (to align runs), `x.now()` |
 
 A typo gets a suggestion (`latency is not a method … did you mean lat_us?`),
@@ -172,6 +176,11 @@ slop tap tap q "derived('faults-max').order('max', 'desc')"
 A board is JavaScript: params, queries over them, and a `dash(name)` with a
 view. Queries and params are symbolic (⚙ build time); the lambdas given to
 `.sub`, `.tone`, `.rule`, `.highlight` run in the page with the rows (▶):
+
+A run picker's `latest` is the newest run that has events, and `previous` the
+one before it: a run just opened shows nothing until its first event, so the
+board stays on the last run with data and moves to the new one when its first
+event arrives. `current` is the open run, events or not.
 
 ```js
 const run = param.select('run', tap.runs().latest(20), { default: 'latest' })
@@ -223,9 +232,12 @@ A board that builds can still show nothing, or the wrong number: `board check
 --data` runs its queries the way the page does and prints what each panel shows,
 computed by the page's own code (a stat's text and the column it comes from, a
 table's first row, a tail's first line), with problems: a failed query, no rows,
-a `.value`/`.format`/`.sub` callback that throws, a stat over several rows. Its
-last line counts the panels it checked; run, handler and type lists are not
-checked. A stat shows its query's first column (or `v`), unless `.value` picks.
+a `.value`/`.format`/`.sub` callback that throws, a stat over several rows, a
+stat over a query that returns events (it would show a field of the first event,
+such as its `seq`: count them with `.count()`). Its last line counts the panels
+it checked; run, handler and type lists are not checked. A stat shows its
+query's first column (or `v`), unless `.value` picks; the page shows the same
+warnings under the stat.
 
 Recipes for common tasks (a test suite, HTTP before and after, a live service,
 an order alert) are in `slop tap tap api show recipes`; `api show live-service`
@@ -251,7 +263,11 @@ with `ws.compare(rows, { key, baseline })`, and changes things only through
 (which returns a receipt: what a dry run would emit, and the state after),
 `ws.save.query`. Three modes:
 **Auto** applies its changes, **Ask** (the default) shows them as a plan
-with Apply and Discard, **Read-only** refuses them. Board changes are
+with Apply and Discard, **Read-only** refuses them. In Ask mode a handler the
+code installs is planned, not installed: `ws.handler(name)` and
+`ws.emissions(name)` say so in the same call, and the tool result reports the
+plan as `applied`, `applied with errors: k of n changes failed`, or
+`discarded by the person`. Board changes are
 overrides; the IR drawer lists them with who made them and removes them one
 by one. The agent is paid by the person who asks (`slop help llm-access`).
 With `slop serve --llm fake`, `/tool run_js {"code":"return ws.types()"}`

@@ -429,7 +429,8 @@
         panels.forEach((p) => {
           if (p.error) problems.push(p.id + ': ' + p.error);
           else if (/^EMPTY/.test(p.shows || '')) problems.push(p.id + ': empty (' + p.shows + ')');
-          else if (/\[object Object\]|\{"/.test(p.shows || '') || /^first of \d+ rows/.test(p.sub || '')) problems.push(p.id + ': a stat of a query with several rows shows only the first: aggregate to one row (.agg({ v: … })), or pick with .value((rows, c) => …)');
+          else if (/\[object Object\]|\{"/.test(p.shows || '') || /(^| · )first of \d+ rows/.test(p.sub || '')) problems.push(p.id + ': a stat of a query with several rows shows only the first: aggregate to one row (.agg({ v: … })), or pick with .value((rows, c) => …)');
+          else if (/(^| · )this query returns /.test(p.sub || '')) problems.push(p.id + ': ' + p.sub.split(' · ').filter((x) => /^this query returns /.test(x))[0]);
           (p.issues || []).filter((i) => !(i.issue === 'empty' && /^EMPTY/.test(p.shows || ''))).forEach((i) => problems.push(p.id + ': ' + (i.issue || JSON.stringify(i)) + (i.text ? ' (' + i.text + ')' : '')));
         });
         warns.forEach((m) => problems.push(m));
