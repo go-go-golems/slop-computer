@@ -213,6 +213,7 @@ top-level `slop` object.
 | Field | Form | What it does |
 | --- | --- | --- |
 | `slop.verbs` | `{alias?, include, title?}` | Command-line verbs for `slop on <store> …`. |
+| `slop.docs` | list of globs of `.md` files | Help pages: `slop <alias> <store> help`, `slop app docs`. |
 | `slop.modules` | list of `system`, `workshop` | Trusted Go modules the actor may `use()` once an admin runs `slop app trust`. |
 | `slop.fetch` | list of origins | Origins the actor may request with `use('fetch')`. |
 | `slop.secrets` | list of names | Secrets the actor may read with `use('secrets')`. |
@@ -240,6 +241,21 @@ Errors: `slop.verbs.include: 1 to 16 globs`,
 `slop.verbs.include: "/x" is not a relative glob in the tree`,
 `slop.verbs.title: "…" is not a document path`. Writing the verbs
 themselves: `slop help app-verbs`.
+
+### slop.docs
+
+```json
+"slop": { "docs": ["docs/*.md"] }
+```
+
+The app's help pages: markdown files with the front matter of `slop help`
+pages (`Slug`, `Title`, `Short`, `Topics`, `Commands`, `SectionType`, …),
+shown by `slop <alias> <store> help` and served by `slop app docs`. 1 to 16
+globs relative to the tree, each ending in `.md`; at most 100 pages and
+2 MiB. `slop push` refuses pages that do not load. Errors:
+`slop.docs: 1 to 16 globs`,
+`slop.docs: "docs/*" is not a relative glob of .md files in the tree (docs/*.md)`.
+Writing the pages: `slop help app-help-pages`.
 
 ### slop.modules
 
@@ -310,6 +326,7 @@ The manifest is not the only file with a meaning:
 | --- | --- |
 | `sql/*.sql` | Migrations for the store's SQL tables, applied in name order when a store activates a snapshot, in the same transaction as the actor's `setup`. Only files directly in `sql/`. An applied migration must never change: add a new file. |
 | `verbs/*.js` (or whatever `slop.verbs.include` names) | Command-line verbs. |
+| `docs/*.md` (or whatever `slop.docs` names) | Help pages. |
 | `vendor/` | Packages written by `slop vendor`, with `vendor/vendor.json` as the lock. |
 
 `slop app status <store> --migrations` lists the migrations a store has
@@ -364,5 +381,6 @@ An app with an actor that uses the trusted `workshop` module:
 - `slop help tutorial-first-app` — a manifest in use, end to end
 - `slop help actors` — what `actor` points at
 - `slop help app-verbs` — what `slop.verbs` points at
+- `slop help app-help-pages` — what `slop.docs` points at
 - `slop help page-runtime` — `claude.use(name)` in the page
 - `slop help access-control` — levels, groups and policy cells

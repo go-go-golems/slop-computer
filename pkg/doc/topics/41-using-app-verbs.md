@@ -1,7 +1,7 @@
 ---
 Title: "Using an app's command-line verbs"
 Slug: "using-app-verbs"
-Short: "Run any app's verbs with slop on or an alias such as slop pb: discovery, the cache, adding aliases, positional arguments, --help at each level, other servers."
+Short: "Run any app's verbs with slop on or an alias such as slop pb: discovery, the cache, adding aliases, positional arguments, --help at each level, the app's help pages, other servers."
 Topics:
 - app-verbs
 - cli
@@ -81,10 +81,60 @@ Usage:
   …
 ```
 
+When the app ships help pages, the store's `--help` lists them under the
+description (`Help pages (slop pb s-e3owvugb help <slug>; …)`), and each
+verb's `--help` ends with the pages about it.
+
 `slop pb --help` (no store) only prints the usage line; the verbs depend on
 the app the store runs, so the store comes first. `slop --help` lists your
 aliases (`pb  The pinboard app's verbs on yolo: …`); `slop alias ls` shows
 them with their server and the file that defines each.
+
+## The app's help pages
+
+An app may ship help pages with its verbs: markdown pages about its data,
+its workflows and its errors, written by the app's author. They are the
+app's manual; read them before guessing at verbs. The `help` word under the
+store reaches them:
+
+```text
+$ slop pb Kitchen help
+pinboard@2's help pages (slop pb Kitchen help <slug> reads one; help --search <words> searches them and the verbs):
+
+General topics
+  overview     Pinboard from the command line
+               What a board holds, how to name it, which verb does what at which level, the ids you will see, and what the output looks like.
+  collections  Collections and queries
+               Rows with fields in named collections: coll insert with --set, how values are typed, coll query with --where conditions, order and limits.
+
+Examples
+  recipes      Recipes: whole command lines
+               Add links from a file, retag clips in bulk, export a collection to CSV, and ask the board's agent and check what it did.
+$ slop pb Kitchen help collections          # one page
+$ slop pb Kitchen help --search contains    # pages, then verbs, with the lines that match
+2 matches for "contains" in pinboard@2:
+
+  collections  Collections and queries (page: slop pb Kitchen help collections)
+      | `~` | contains, ignoring case | `--where 'name~soup'` |
+
+  coll query   Rows of a collection (verb: slop pb Kitchen coll query --help)
+      --where 'minutes<30' --where 'tags~easy' (~ is "contains").
+$ slop pb Kitchen help --topic queries      # the pages with a topic
+$ slop pb Kitchen help coll query           # a verb's --help
+```
+
+- Piped (as an agent reads it), `help <slug>` prints the page's markdown
+  exactly as written, then `Verbs:` (the verbs it is about), its topics and
+  `All pages:`. At a terminal it is rendered.
+- Every word given to `--search` must appear; words in a title count most.
+- The pages are those of the snapshot the store runs, cached with the verb
+  files; a pinned alias shows those of its copy.
+- An app without pages says so and points to `--help`. An app with pages
+  and no verbs answers `slop on <store> help` all the same.
+- `slop app docs <store> [slug] [--search …] [--topic …]` returns the same
+  pages as JSON from the server (MCP: `app_docs`).
+
+Writing pages for an app: `slop help app-help-pages`.
 
 ## Positional arguments and flags
 
@@ -167,9 +217,11 @@ App verbs are not built into the binary. On every `slop on <store> …` the CLI:
 1. Asks the server (`app.verbs`) which app and **snapshot** the store runs,
    telling it which `app@snapshot` it already has cached for that store.
 2. If the snapshot changed (or nothing is cached), downloads the verb files
-   (the JavaScript listed in the app's `slop.verbs.include`) and caches them
-   as `apps/<app>@<snapshot>.json`. A snapshot never changes, so a cached one
-   is reused for every store that runs it.
+   (the JavaScript listed in the app's `slop.verbs.include`) and the app's
+   help pages (`slop.docs`), and caches them as `apps/<app>@<snapshot>.json`.
+   A snapshot never changes, so a cached one is reused for every store that
+   runs it. (Entries written by a slop older than help pages are fetched
+   again once.)
 3. If the app has an alias and you have none for this server, prints the
    command that adds it (`slop alias add pb --app pinboard --remote yolo`);
    with `--add-aliases` it adds it.
@@ -248,6 +300,9 @@ built-in command: use `slop on` for that app, or another name.
 - `slop app tools` lists the verbs of the apps your stores run as MCP tools
   (`pb_clip_add`, `pb_coll_query`, …; only apps with an alias), each with a
   JSON schema whose `store` property names the store.
+- `slop app docs <store>` lists the app's help pages as JSON; with a slug
+  it returns one page (its markdown in `content`), with `--search` the
+  pages that hold the words. MCP clients call it as `app_docs`.
 
 ## Troubleshooting
 
@@ -270,11 +325,15 @@ built-in command: use `slop on` for that app, or another name.
 | `permission_denied: … needs interact; you have view` | Your level on that store | `slop explain can <store> interact`; ask the owner for a grant |
 | `<app>@N's verbs: …` | The app's verb files have an error | Tell the app's author; `slop call <store> <action>` still works |
 | Old verbs after a push | The store does not follow `main`, or the push went to another ref | `slop app status <store>` shows the snapshot it runs |
+| `pinboard@2 ships no help pages` | The app has no `slop.docs` | The verbs' `--help`; `slop help <app>` when slop ships a page about it |
+| `no help page "x" in pinboard@2; did you mean …` | A slug that is not there | `slop pb <store> help` lists them; `help --search <words>` finds by content |
+| `help: docs/x.md: …` on stderr | One of the app's pages does not load; the others do | Tell the app's author |
 
 ## See Also
 
 - `slop help cli-configuration` — remotes, `.slop.yml`, and adding aliases
 - `slop help app-verbs` — writing verbs for your own app
+- `slop help app-help-pages` — writing help pages for your own app
 - `slop help pinboard` — Pinboard's verbs, one by one
 - `slop help cli-reference-guide` — the built-in verbs, output formats, errors
 - `slop help agent-quickstart` — logging in, `--server`, `SLOP_SERVER`

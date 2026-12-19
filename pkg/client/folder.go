@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/go-go-golems/slop-computer/pkg/apphelp"
 )
 
 // FileEntry is one file of a push manifest or an export.
@@ -106,6 +108,9 @@ func (c *Client) Push(store, dir string, args map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := CheckDocs(files, data); err != nil {
+		return nil, err
+	}
 	if args == nil {
 		args = map[string]any{}
 	}
@@ -124,6 +129,40 @@ func (c *Client) Push(store, dir string, args map[string]any) (any, error) {
 		return c.Call("files.push", args)
 	}
 	return res, err
+}
+
+// CheckDocs is the push's check of an app's help pages (SLOP3-054): when
+// the folder's app.json lists pages under slop.docs, every page must load
+// and they must be within the limits, or nothing is pushed. The server
+// leaves out a page that does not load; this says so before anyone runs
+// into it.
+func CheckDocs(files []FileEntry, data map[string][]byte) error {
+	byPath := map[string]FileEntry{}
+	for _, f := range files {
+		byPath[f.Path] = f
+	}
+	app, ok := byPath["app.json"]
+	if !ok {
+		return nil
+	}
+	var m struct {
+		Slop struct {
+			Docs []string `json:"docs"`
+		} `json:"slop"`
+	}
+	if json.Unmarshal(data[app.SHA256], &m) != nil || len(m.Slop.Docs) == 0 {
+		return nil // a manifest that does not parse is the server's to report
+	}
+	var pages []apphelp.File
+	for _, f := range files {
+		if apphelp.Match(m.Slop.Docs, f.Path) {
+			pages = append(pages, apphelp.File{Path: f.Path, Source: string(data[f.SHA256])})
+		}
+	}
+	if err := apphelp.Check(pages); err != nil {
+		return fmt.Errorf("invalid_argument: app.json's slop.docs: %w\nNothing was pushed. Fix the pages (slop help app-help-pages), or leave them out of slop.docs", err)
+	}
+	return nil
 }
 
 // RefAt is the snapshot a store's ref (default main) points at, 0 when the

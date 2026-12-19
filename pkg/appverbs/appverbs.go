@@ -62,7 +62,18 @@ type Source struct {
 	// Actions are the store's actor actions, sent when the app ships no
 	// verbs, so the error can point to slop call.
 	Actions []string `json:"actions,omitempty"`
+	// Docs are the app's help pages (slop.docs, SLOP3-054) as written, and
+	// DocsProblem why the server sent none although there are some.
+	Docs        []File `json:"docs,omitempty"`
+	DocsProblem string `json:"docsProblem,omitempty"`
+	// Format is the cache's format, written by the CLI (cacheFormat).
+	Format int `json:"format,omitempty"`
 }
+
+// cacheFormat marks cache entries that hold the help pages (SLOP3-054). An
+// entry an older CLI wrote has no pages although the server has them; it is
+// fetched again once.
+const cacheFormat = 2
 
 // Key is the cache key of a source: app@snapshot.
 func (s *Source) Key() string { return fmt.Sprintf("%s@%d", s.App, s.Snapshot) }
@@ -112,7 +123,7 @@ func readCached(dir, key string) *Source {
 		return nil
 	}
 	var s Source
-	if json.Unmarshal(b, &s) != nil || s.Key() != key {
+	if json.Unmarshal(b, &s) != nil || s.Key() != key || s.Format != cacheFormat {
 		return nil
 	}
 	return &s
@@ -121,6 +132,7 @@ func readCached(dir, key string) *Source {
 func writeCached(dir, store string, s *Source) {
 	_ = os.MkdirAll(filepath.Join(dir, "apps"), 0o700)
 	_ = os.MkdirAll(filepath.Join(dir, "stores"), 0o700)
+	s.Format = cacheFormat
 	if b, err := json.Marshal(s); err == nil {
 		_ = os.WriteFile(filepath.Join(dir, "apps", safeName.ReplaceAllString(s.Key(), "_")+".json"), b, 0o600)
 	}
@@ -214,6 +226,9 @@ func Scan(src *Source) (*Registry, error) {
 		}
 	}
 	if err := topLevel(reg); err != nil {
+		return nil, err
+	}
+	if err := reservedHelp(reg); err != nil {
 		return nil, err
 	}
 	argumentHelp(reg)
@@ -394,6 +409,16 @@ func Execute(ctx context.Context, src *Source, c Caller, b Board, use []string, 
 	hideGlazedFlags(parent)
 	strictVerbGroups(parent)
 	noteLists(parent)
+	// The app's help pages (SLOP3-054): the help word, and the pages named
+	// in --help.
+	pages, problems := loadPages(src, reg)
+	app := src.Key()
+	if src.Snapshot == 0 {
+		app = src.App
+	}
+	h := &appHelp{app: app, prefix: strings.Join(use, " "), pages: pages, problems: problems, reg: reg, parent: parent}
+	h.link()
+	parent.AddCommand(h.command())
 	args = outputAsFormat(parent, args)
 	top.SetArgs(append(append([]string{}, use[1:]...), args...))
 	top.SetOut(stdout)
