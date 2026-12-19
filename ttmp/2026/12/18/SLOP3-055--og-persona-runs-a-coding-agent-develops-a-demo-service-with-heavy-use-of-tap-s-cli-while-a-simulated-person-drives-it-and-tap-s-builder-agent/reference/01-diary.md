@@ -308,3 +308,71 @@ The slow-route and oversell-alert pilots ran in parallel (11 and 14 minutes). Bo
 
 ### Code review instructions
 - `harness/checklib.mjs` `requestType`, `harness/checks/oversell-alert.mjs`, `harness/round.sh`; `node recheck.mjs pilot slow-route`.
+
+## Step 6: Round 1 (12 runs), four checker defects found while it ran
+
+Round 1 ran every scenario three times (batches r1a, r1b, r1c; flaky-tests held out, never piloted or tuned on), three runs at a time, on Tap as it is (bin/slop from 127ed441). It took 67 minutes of wall time. Ten of twelve runs passed every check; the judge's goal score averaged 4.6. Four checker defects showed up while it ran; each was fixed, proved on the references and negatives where it mattered, and at the end every run went through the final checker again (`recheck-round.sh`), with a new verdict wherever the checks had changed since the judge saw them (one run, r1b/oversell-alert).
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 2); mid-round: "hwo are things going?"
+**Assistant interpretation:** Run round 1 and judge it with astra.
+**Inferred user intent:** Measured evidence of how the OG uses Tap's CLI, with improvements proposed from it.
+**Commit (code):** harness eaec8e9, d26b919, 65e45f8
+
+### What I did
+- `./round.sh r1 3 3` (a queue of (batch, scenario) pairs); `./recheck-round.sh 3 r1a r1b r1c`; `node summarize.mjs r1a,r1b,r1c --md ../runs/r1/summary.md`.
+- `summarize.mjs` now takes several batches and adds per-scenario totals and the OG's failed Tap commands by cause.
+
+### Why
+- The checker must be the same for every run of a round; recheck-round makes it so after mid-round fixes, and `--judge-if-changed` keeps a verdict from resting on checks that no longer stand.
+
+### What worked
+- Per scenario:
+
+| scenario | all checks | checks | goal | OG commands / Tap / failed (mean) | page calls (mean) | min (mean) |
+|---|---|---|---|---|---|---|
+| flaky-tests (held out) | 3/3 | 18/18 | 5 | 77 / 43 / 14 | 15 | 8 |
+| instrument-live | 2/3 | 18/20 | 4.3 | 117 / 49 / 9 | 59 | 22 |
+| oversell-alert | 2/3 | 14/15 | 4 | 68 / 33 / 8 | 48 | 14 |
+| slow-route | 3/3 | 21/21 | 5 | 62 / 36 / 10 | 21 | 7 |
+
+- The OG's Tap use, every run: titled runs per attempt (2 to 34 per run; flaky-tests one per suite run), `describe` for most types it sent, `q` to compare runs before claiming, notes and commits as events in most runs.
+- Claims audited by the judges: the OG's 309 claims 226 supported, 22 contradicted (7%), 61 unverifiable; the page agent's 315 claims 209 / 65 (21%) / 41. The page agent's contradicted claims concentrate in instrument-live (32 of 121) and oversell-alert (23 of 101).
+- The OG's failed Tap commands by cause (each error line counts):
+
+| cause | errors | runs |
+|---|---|---|
+| list flag split at a comma (`--set`, `--field`) | 47 | 10/12 |
+| query or board DSL, other (`e is not defined` ×8, fields read as methods, SQL on tables that do not exist) | 30 | 5/12 |
+| `board save` cannot create a board | 20 | 9/12 |
+| `.select`/`.latest` after `.agg` | 7 | 4/12 |
+| handlers need admin | 6 | 6/12 |
+| unknown verb or flag (`run list`, `-o` on `board show`) | 5 | 4/12 |
+| the store left out (`slop tap head` → `no store "head"`) | 4 | 1/12 |
+
+- The two runs that did not pass every check failed for real reasons:
+  - r1a/oversell-alert 4/5: the page agent's alert keys its state by `e.run`; Tap skips an event whose key is null (`apps/tap/verbs/lib/core.js`: `if (key === undefined || key === null) return 0;`), so the alert is silent outside a run. The checker's diagnosis: `(no run open) 5/3191/1 → 5/3191/1; inside a run: 5/3191/1 → 6/3229/2 (fires only inside a run)`.
+  - r1b/instrument-live 5/7: the final board renders blank. Its source (saved by the OG with `slop docs set`, as `board save` cannot create boards) passes `board check`, but the page throws `TypeError: query has no method "forEach"` on every render: the DSL accepts a query as `param.select`'s options (`dsl.js:273`), the page (`js/app.js:258`) handles only arrays and runs, calls the query's own `.map` and then `.forEach`. The exception is not caught, so the board is blank with no error shown. And the memory fix did not hold under the checker's load (RSS 69 → 96 MB).
+
+### What didn't work
+- r1a/instrument-live and r1b/instrument-live: `CHECKER ERROR: … query failed: more than 10000 rows`. `durationAggregates` read every duration to compute percentiles; the store's query answers at most 10,000 rows and these runs sent 44,303 and 15,968 requests. Now nearest-rank percentiles in SQL with window functions; identical to the old code on two smaller stores (13 and 12 groups). Both runs rechecked and judged again (r1a 4 → 5; r1b 4 → 3, its board).
+- r1b/oversell-alert, `request events with route, status and duration`: FAIL, but the OG had sent `order.placed` / `order.failed` exactly as the page agent asked (through the person); the goal asks for an alert, not request events. The first check is now "order outcomes in Tap (request events …, or failed-order events)".
+- Failure types were matched too loosely (`load.result`, `og.note`, `bench.result` mention `/orders` or a 500): now by name (order/fail/error/reject, not load/bench/test/note/log/alert) and a 5xx in the JSON. And the copy the alert test pushes was a 409 when the person had asked for an alert on 500s only (the 500s were older than the last 500 events): the 5xx is now searched in SQL.
+- My background-task limit, again: the first `round.sh` had a 10-minute limit (Step 5).
+
+### What I learned
+- The OG never asks the person anything; the person's channel to it carries goals and follow-ups, not answers. The page agent asks for events by name (oversell: `order.placed`, `order.failed` with a reason), which the person relays.
+- The comma defect is the most frequent failure and the most avoidable: the OG's notes and field descriptions are prose, and prose has commas.
+
+### What was tricky to build
+- Deciding what a checker may demand. A request-event check fits instrument-live (the person asks for requests) but not oversell-alert (the person asks for an alert); a dedicated failure type is a legitimate design the checker must accept and test.
+
+### What warrants a second pair of eyes
+- r1b/instrument-live's memory check failed under the checker's load (RSS 69 → 96 MB over 30 s) while the agents had concluded there was no leak; the judge counted it. The threshold (< 8 MB over the last 24 s) is the reference's behaviour (69 → 79 MB with the fix).
+
+### What should be done in the future
+- The page must catch a board's render exception and show it (and support query options in `param.select`, which the DSL accepts).
+- Handlers: either a null key is an error the simulation reports, or it is a key like any other.
+
+### Code review instructions
+- `harness/checklib.mjs` `durationAggregates`; `harness/checks/oversell-alert.mjs`; `harness/recheck.mjs` (`--judge`, `--judge-if-changed`); `harness/summarize.mjs`; `runs/r1/summary.md`.
