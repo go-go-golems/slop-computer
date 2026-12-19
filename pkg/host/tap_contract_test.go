@@ -154,6 +154,24 @@ func TestTapContract(t *testing.T) {
 		}
 	})
 
+	sub("events that do not match their declaration are stored, with warnings in the answer", func(t *testing.T) {
+		verb(og, "c1", "board save", map[string]any{"code": "tap.type('job.done', { run: 'required', fields: { ms: 'number', state: { type: 'string', values: ['ok', 'failed'] }, id: { type: 'string', required: true } } })\ndash('jobs').view(ui.stat(tap.events('job.done').count()).id('n')).register()"})
+		waitFor(t, "types/job.done", func() bool { return boardsOf("job.done")["jobs"] != nil })
+		r := asJSON(verb(og, "c1", "push", map[string]any{"type": "job.done", "set": []string{"ms=fast", "state=done"}}))
+		for _, want := range []string{"job.done: ms is declared number, got string \"fast\"", "job.done: state is \"done\", declared one of ok, failed", "job.done: id is required", "job.done: events need a run (board jobs shows one run at a time)"} {
+			if !strings.Contains(r, want) {
+				t.Fatalf("push: no %q in %s", want, r)
+			}
+		}
+		if r := asJSON(verb(og, "c1", "push", map[string]any{"type": "job.done", "run": "r1", "set": []string{"ms=12", "state=ok", "id=a1"}})); strings.Contains(r, "warnings") {
+			t.Fatalf("a matching push warned: %s", r)
+		}
+		st, out := api(t, h, og, "app.verb", map[string]any{"store": "c1", "verb": "batch", "values": map[string]any{"json": `{"type":"job.done","run":"r1","data":{"ms":"1","id":"a"}}` + "\n" + `{"type":"job.done","run":"r1","data":{"ms":"2","id":"b"}}` + "\n" + `{"type":"other.kind","data":{}}`}})
+		if b := asJSON(out); st != 200 || !strings.Contains(b, "job.done: ms is declared number, got string \"1\" (2 events)") {
+			t.Fatalf("batch: %d %s", st, b)
+		}
+	})
+
 	// boards saved before the app (or this feature) existed: setup publishes them, once per version
 	sub("setup publishes boards that were saved before", func(t *testing.T) {
 		h.call(admin, "store.new", map[string]any{"id": "c2"})
