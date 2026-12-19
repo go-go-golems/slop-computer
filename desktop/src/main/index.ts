@@ -22,6 +22,7 @@ import { cliLogin, grantLLM, handoffURL, needsCLILogin } from './auth.ts';
 import { backupNow, list as listBackups, restore } from './backup.ts';
 import { cliState, cliTarget, installCLI } from './cli.ts';
 import { createDesktop, type Desktop, registerBridgeIPC, type TestAnswers } from './desktop/electron.ts';
+import { widgetKey, type WidgetSink } from './desktop/widgets.ts';
 import { Installations } from './desktop/installations.ts';
 import { LogFile } from './logs.ts';
 import { choosePort } from './net.ts';
@@ -78,7 +79,26 @@ function fileArgs(argv: string[]): string[] {
   if (process.platform === 'darwin') return []; // macOS sends open-file
   return argv.slice(1).filter((a) => !a.startsWith('-') && existsSync(a) && statSync(a).isFile());
 }
+// A cold launch can receive the URL before there is a server or a plan.
+// Only the latest pending selection matters in the single Slop window.
+let initialWindowReady = false;
+let pendingWidget: string | undefined;
+function flushWidget() {
+  if (!initialWindowReady || !deskReady || !desk || !pendingWidget) return;
+  const key = pendingWidget;
+  pendingWidget = undefined;
+  void desk.openWidget(key).catch(err => log.note(`opening widget: ${err.message}`));
+}
+
 app.on('will-finish-launching', () => {
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    const key = widgetKey(url);
+    if (key) {
+      pendingWidget = key;
+      flushWidget();
+    }
+  });
   app.on('open-file', (e, path) => {
     e.preventDefault();
     pendingFiles.push(path);
@@ -153,6 +173,20 @@ async function moveMountsAfterPortChange(): Promise<void> {
   slopWindow = null;
 }
 
+let testCatalog = '[]';
+function widgetSink(): WidgetSink | undefined {
+  if (testMode) return { publish(json) { testCatalog = json; } };
+  if (process.platform !== 'darwin' || !app.isPackaged || process.env.SLOP_DESKTOP_USER_DATA) return;
+  const path = join(process.resourcesPath, 'SlopWidgets.node');
+  if (!existsSync(path)) return;
+  try {
+    return require(path) as WidgetSink;
+  } catch (err) {
+    log.note(`widgets unavailable: ${(err as Error).message}`);
+    return;
+  }
+}
+
 // startDesktop runs the installed desktop apps against the server; a new
 // port means new installations (their delegates live in that server).
 function startDesktop(): void {
@@ -160,6 +194,7 @@ function startDesktop(): void {
   if (desk && desk.port === settings.port) return;
   stopDesktop();
   desk = createDesktop({
+    widgetSink: widgetSink(),
     root,
     binary,
     port: settings.port,
@@ -184,6 +219,8 @@ function startDesktop(): void {
   void desk.host.startAll().then(() => {
     if (desk !== started) return;
     deskReady = true;
+    desk.widgets?.flush();
+    flushWidget();
     void flushFiles();
   });
   updateTimer = setInterval(() => void desk?.host.checkUpdates(), testMode ? 3000 : 120_000);
@@ -575,6 +612,7 @@ function registerIPC(): void {
 if (testMode) {
   (globalThis as any).slopDesktopTest = {
     answers: testAnswers,
+    catalog: () => JSON.parse(testCatalog),
     ready: () => !!desk,
     inspect: () => desk?.inspect() ?? null,
     install: (store: string) => needDesk().host.install(store).then((i) => i.store),
@@ -609,6 +647,8 @@ if (!app.requestSingleInstanceLock()) {
     } else {
       await openSlop('/');
     }
+    initialWindowReady = true;
+    flushWidget();
     startUpdater({
       log,
       beforeInstall: async (version) => {

@@ -446,6 +446,9 @@ const menuMethods: Record<string, Method> = {
 
 const CORE: Record<string, Record<string, Method>> = {
   root: {
+    widget(_r, c, at, id: unknown) {
+      return wrap(create(c, 'widget', `widget:${ident(id, 'widget', at)}`, at), c);
+    },
     tray(_r, c, at, id: unknown) {
       return wrap(create(c, 'tray', `tray:${ident(id, 'tray', at)}`, at), c);
     },
@@ -543,6 +546,22 @@ const CORE: Record<string, Record<string, Method>> = {
     },
   },
   params: {},
+  widget: {
+    title: setter('title'), heading: setter('heading'), metric: setter('metric'), list: setter('list'),
+    families(r, c, at, ...names: unknown[]) {
+      if (!names.length) throw new DesktopError('invalid_argument', 'widget.families needs a size', { at });
+      return setter('families')(r, c, at, names);
+    },
+    content(r, c, at, fn: unknown) {
+      // One flat card. Reuse the node so signal edges point straight to its properties.
+      buildChild(c, fn, r, at, 'widget.content');
+      return wrap(r, c);
+    },
+    link(r, c, at, label: unknown, route: unknown) {
+      r.props.label = value(c, r, 'label', label, at);
+      return setter('route')(r, c, at, route);
+    },
+  },
   tray: {
     icon: setter('icon'), tooltip: setter('tooltip'), label: setter('label'), badge: setter('badge'),
     status: setter('status'), visible: setter('visible'),

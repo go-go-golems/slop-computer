@@ -142,6 +142,8 @@ let ins = await inspect();
 assert.equal(ins.statuses[0].state, 'running', JSON.stringify(ins.statuses));
 assert.deepEqual(ins.trays.map((x) => [x.key, x.shown]), [['notes tray:notes', true]]);
 assert.equal(ins.shortcuts[0].accel, 'CmdOrCtrl+Shift+Y');
+const [card] = await dt(t => t.catalog());
+assert.equal(card.metric, '0');
 const menu = ins.trays[0].menu;
 assert.deepEqual([menu[0], menu[1], menu[5], menu[6], menu[8], menu[9]], ['Open Notes', 'Quick note…', 'Mark all read (off)', 'Delete all notes', 'Import…', 'Export…']);
 assert.deepEqual(menu[2], { 'New from template': ['idea', 'meeting'] });
@@ -153,6 +155,7 @@ ins = await until('the tray badge and an enabled Mark all read', async () => {
   const i = await inspect();
   return i.trays[0].title === '1' && i.trays[0].menu[5] === 'Mark all read' ? i : null;
 });
+await until('the widget count', async () => (await dt(t => t.catalog()))[0]?.metric === '1');
 step(`an actor call set a state value; the tray shows '${ins.trays[0].title}'`);
 
 await dt((t) => t.dispatch('notes', 'shortcut:param-quickKey', 'press'));
@@ -233,6 +236,11 @@ await dt((t) => t.dispatch('notes', 'tray:notes/menu/9', 'click'));
 assert.match(readFileSync(exported, 'utf8'), /- opened with Slop Desktop\n- opened with Slop Desktop\n$/);
 step('Import… read a picked file; Export… wrote the chosen file');
 
+await app.evaluate(({ app }, id) => {
+  app.emit('open-url', { preventDefault() {} }, 'slop-widget://open/' + id);
+}, card.id);
+await until('widget opens Notes', async () => app.windows().some(w => w.url().endsWith('/desktop/notes#/')));
+step('widget snapshot followed the actor and its URL opened Notes');
 await app.close();
 assert.equal(existsSync(join(ud, 'slop.pid')), false, 'quitting stopped the server');
 const free = await fetch(`http://127.0.0.1:${port}/healthz`).then(() => false, () => true);
@@ -253,7 +261,9 @@ const ins2 = await until('desktop-notes to start again', async () => {
   return i?.statuses?.[0]?.state === 'running' && i.trays.length === 1 ? i : null;
 });
 assert.equal(ins2.trays[0].key, 'notes tray:notes');
+assert.equal(await app.evaluate(() => globalThis.slopDesktopTest.catalog()[0].id), card.id);
 await app.evaluate(() => globalThis.slopDesktopTest.uninstall('notes'));
+assert.deepEqual(await app.evaluate(() => globalThis.slopDesktopTest.catalog()), []);
 const ins3 = await app.evaluate(() => globalThis.slopDesktopTest.inspect());
 assert.deepEqual([ins3.trays.length, ins3.shortcuts.length, ins3.statuses.length], [0, 0, 0]);
 step('the installation started again on launch; removing it took the tray and shortcut away');

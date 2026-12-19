@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "digest": "9a18f859be1415e91a377c82371a4e991938e0aaeeca288601e10c80ec814b9a",
+  "request": {
+    "ticket": "SLOP3-051",
+    "operation_id": "native",
+    "summary": "Add the SwiftUI app extension, native publisher and opt-in signing workflow with cross-language tests",
+    "phase": "checkpoint",
+    "next": "Document the validation and publish both branches",
+    "task_ids": [
+      "0eaf"
+    ],
+    "evidence": null,
+    "expected": null
+  },
+  "receipt": {
+    "sequence": 4,
+    "operation_id": "native",
+    "state": "committed",
+    "created_at": "2026-12-17T21:13:06.913677Z",
+    "changed_paths": [
+      "tasks.md",
+      "changelog.md"
+    ],
+    "before": {
+      "changelog.md": "37a2db7a2086f62457df3147476971ec9160972ad33f0986fe501c7b7b71a682",
+      "tasks.md": "ac56ea36ec827a71852369bb15891ecd04e9a353cb285772d66895e0bc1bfb6a"
+    },
+    "after": {
+      "changelog.md": "e0b42e0672902d4d1f1230caa2e91dd56f6fd0ba29d2dc47be02f31c578775d9",
+      "tasks.md": "981009a409f75f09ce5c61df2d7a713d64e98578019eb3c722a21ff850f685b6"
+    }
+  },
+  "changes": [
+    {
+      "path": "tasks.md",
+      "before": "ac56ea36ec827a71852369bb15891ecd04e9a353cb285772d66895e0bc1bfb6a",
+      "after": "IyBUYXNrcwoKIyMgVE9ETwotIFt4XSBUcmFjZSBEZXNrdG9wIE5vdGVzLCBwcm9iZSB0aGUgbmF0aXZlIGJvdW5kYXJ5IGFuZCB3cml0ZSB0aGUgaW50ZXJuIGd1aWRlIDwhLS0gdDp0aG9oIC0tPgotIFt4XSBWYWxpZGF0ZSB0aGUgdGlja2V0IGFuZCBkZWxpdmVyIHRoZSBndWlkZSB0byByZU1hcmthYmxlIDwhLS0gdDp5eHduIC0tPgotIFt4XSBFeHRlbmQgdGhlIG1hbmlmZXN0IGFuZCBzaWduYWwgZ3JhbW1hciB3aXRoIGEgTm90ZXMgZXhhbXBsZSBhbmQgcGFyaXR5IHRlc3RzIDwhLS0gdDpnNW0yIC0tPgotIFt4XSBQdWJsaXNoIGFwcHJvdmVkIHNjZW5lIGRhdGEgYW5kIGhhbmRsZSBjb2xkIGFuZCB3YXJtIHdpZGdldCBsaW5rcyA8IS0tIHQ6NW1zbiAtLT4KLSBbeF0gQnVpbGQgdGhlIFN3aWZ0VUkgZXh0ZW5zaW9uLCBBcHAgR3JvdXAgYnJpZGdlIGFuZCBtYWNPUyBwYWNrYWdpbmcgPCEtLSB0OjBlYWYgLS0+Ci0gWyBdIFJ1biBpbnRlZ3JhdGlvbiBjaGVja3MsIGRvY3VtZW50IHJlbGVhc2UgZ2F0ZXMgYW5kIHB1Ymxpc2ggdGhlIHByb2plY3QgcmVwb3J0IGFuZCBQUnMgPCEtLSB0OngyaWMgLS0+Ci0gWyBdIFZlcmlmeSBnYWxsZXJ5IHBsYWNlbWVudCwgdXBkYXRlcyBhbmQgcmVtb3ZhbCBvbiBhIHNpZ25lZCBtYWNPUyBpbnN0YWxsIDwhLS0gdDp6YXBwIC0tPgo="
+    },
+    {
+      "path": "changelog.md",
+      "before": "37a2db7a2086f62457df3147476971ec9160972ad33f0986fe501c7b7b71a682",
+      "after": "IyBDaGFuZ2Vsb2cKCiMjIDIwMjYtMTItMTcKCi0gSW5pdGlhbCB3b3Jrc3BhY2UgY3JlYXRlZAoKIyMgMjAyNi0xMi0xNwoKRG9jdW1lbnQgdGhlIHNpZ25hbCBwYXRoLCBuYXRpdmUgZGVzaWduIGFuZCB2ZXJpZmllZCBjbG91ZCB1cGxvYWQKCk9wZXJhdGlvbjogYGRlc2lnbmAKCiMjIDIwMjYtMTItMTcKCkFkZCB0aGUgZGVjbGFyYXRpdmUgd2lkZ2V0IGdyYW1tYXIgYW5kIE5vdGVzIGV4YW1wbGUgd2l0aCBOb2RlIGFuZCBHbyBwYXJpdHkKCk9wZXJhdGlvbjogYHBsYW5zYAoKIyMgMjAyNi0xMi0xNwoKUHVibGlzaCBhcHByb3ZlZCB3aWRnZXQgY2FyZHMgZnJvbSB0aGUgc2NlbmUgYW5kIHJlc29sdmUgY3VycmVudCBhcHAgbGlua3MKCk9wZXJhdGlvbjogYGNhdGFsb2dgCgojIyAyMDI2LTEyLTE3CgpBZGQgdGhlIFN3aWZ0VUkgYXBwIGV4dGVuc2lvbiwgbmF0aXZlIHB1Ymxpc2hlciBhbmQgb3B0LWluIHNpZ25pbmcgd29ya2Zsb3cgd2l0aCBjcm9zcy1sYW5ndWFnZSB0ZXN0cwoKT3BlcmF0aW9uOiBgbmF0aXZlYAo="
+    }
+  ]
+}

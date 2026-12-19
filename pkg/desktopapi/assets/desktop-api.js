@@ -1,4 +1,4 @@
-/* built from web/desktop-api by make desktop-api: do not edit. source sha256:eba0ecefde9f15659d463dad0972a940604fb32b527d71cc74bb9d15d3f4238a */
+/* built from web/desktop-api by make desktop-api: do not edit. source sha256:4f0f43f4f8378f49b789ce0b6bb27471c0d53ededcb4f32ee9b59bce31a97444 */
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -275,8 +275,22 @@
     }
   });
   var FILE_TYPES = ["md", "txt", "json", "csv", "pdf", "png", "jpg", "eml", "ics"];
-  var FEATURES = ["tray", "menu", "windows", "shortcuts", "notifications", "files", "drop", "dock", "timers"];
+  var FEATURES = ["tray", "menu", "windows", "shortcuts", "notifications", "files", "drop", "dock", "timers", "widgets"];
   var KINDS = {
+    widget: {
+      feature: "widgets",
+      props: {
+        title: fixed(str),
+        heading: fixed(str),
+        list: fixed(strings),
+        label: fixed(str),
+        route: fixed(route),
+        metric: fixed(t("a number or string", (v) => typeof v === "string" ? null : num.check(v))),
+        families: fixed(listOf("small", "medium"))
+      },
+      events: [],
+      required: ["title"]
+    },
     tray: {
       feature: "tray",
       props: { icon: asset, tooltip: nullable(str), label: nullable(str), badge, status: nullable(oneOf("idle", "busy", "error", "attention")), visible: bool },
@@ -333,7 +347,7 @@
     "param.color": { props: { label: str, default: str }, events: [] },
     "param.shortcut": { props: { label: str, default: accel }, events: [] }
   };
-  var RENDERED = ["tray", "menu", "item", "separator", "menubar", "window", "shortcut", "drop", "files", "dock"];
+  var RENDERED = ["tray", "menu", "item", "separator", "menubar", "window", "shortcut", "drop", "files", "dock", "widget"];
 
   // src/builder.ts
   function newCtx(build, features) {
@@ -662,6 +676,9 @@
   };
   var CORE = {
     root: {
+      widget(_r, c, at, id) {
+        return wrap(create(c, "widget", `widget:${ident(id, "widget", at)}`, at), c);
+      },
       tray(_r, c, at, id) {
         return wrap(create(c, "tray", `tray:${ident(id, "tray", at)}`, at), c);
       },
@@ -759,6 +776,24 @@
       }
     },
     params: {},
+    widget: {
+      title: setter("title"),
+      heading: setter("heading"),
+      metric: setter("metric"),
+      list: setter("list"),
+      families(r, c, at, ...names) {
+        if (!names.length) throw new DesktopError("invalid_argument", "widget.families needs a size", { at });
+        return setter("families")(r, c, at, names);
+      },
+      content(r, c, at, fn) {
+        buildChild(c, fn, r, at, "widget.content");
+        return wrap(r, c);
+      },
+      link(r, c, at, label, route2) {
+        r.props.label = value(c, r, "label", label, at);
+        return setter("route")(r, c, at, route2);
+      }
+    },
     tray: {
       icon: setter("icon"),
       tooltip: setter("tooltip"),

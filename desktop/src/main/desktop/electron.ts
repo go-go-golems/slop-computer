@@ -6,6 +6,7 @@ import { writeFileSync } from 'node:fs';
 
 import { type BrowserWindow, dialog, ipcMain, Notification, shell, utilityProcess } from 'electron';
 
+import { widgetCatalog, type WidgetSink } from './widgets.ts';
 import { type Spawn } from './appprocess.ts';
 import { LiveBridge } from './bridge.ts';
 import { electronAdapters } from './adapters/electron.ts';
@@ -26,6 +27,7 @@ export function electronSpawn(entry: string): Spawn {
 }
 
 export interface DesktopOptions {
+  widgetSink?: WidgetSink;
   root: string; // Slop Desktop's userData
   binary: string;
   port: number;
@@ -63,6 +65,7 @@ const FEATURE_TEXT: Record<string, string> = {
   files: 'opening and saving files you pick',
   drop: 'files and text you drop on its icons',
   dock: 'a badge on the dock icon',
+  widgets: 'publish summaries in the macOS widget picker, on the desktop and in Notification Center',
   timers: 'work on a schedule while Slop Desktop runs',
 };
 
@@ -172,6 +175,10 @@ export function createDesktop(o: DesktopOptions) {
     },
   };
 
+  const widgets = o.widgetSink && widgetCatalog(o.widgetSink,
+    store => installations.get(store)?.features.includes('widgets') === true, o.log);
+  if (widgets) ad.adapters.widget = widgets.adapter;
+
   const host = new DesktopHost({
     installations,
     ui,
@@ -187,6 +194,12 @@ export function createDesktop(o: DesktopOptions) {
   return {
     host,
     bridge,
+    widgets,
+    async openWidget(key: string) {
+      const dest = widgets?.destination(key);
+      const inst = dest && installations.get(dest.store);
+      if (dest && inst) await ui.open(inst, dest.route);
+    },
     installations,
     port: o.port,
     /** windows of Slop Desktop itself take the application menu back */
@@ -202,6 +215,7 @@ export function createDesktop(o: DesktopOptions) {
     stop: () => {
       bridge.stop();
       host.stopAll();
+      widgets?.close();
       ad.setFocused(null);
     },
   };

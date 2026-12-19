@@ -134,3 +134,41 @@ SMOKE_APP="$PWD/release/mac-arm64/Slop Desktop.app/Contents/MacOS/Slop Desktop" 
 - The port is chosen once. Changing it changes every app's origin, so their
   browser storage starts over.
 - Backups copy `data/` with the server stopped, `secret.key` included.
+
+## Native Mac widgets (SLOP3-051)
+
+`make desktop` retains the existing package. For the WidgetKit variant use
+`make desktop-widgets` from the repository root on a Mac with full Xcode
+selected, the macOS 14+ SDK, Node headers, Python 3 and a Developer ID
+Application signing identity. Set `APPLE_TEAM_ID` and `WIDGET_SIGN_IDENTITY`
+(the full identity for codesign) for the same team electron-builder uses.
+Set `NODE_INCLUDE_DIR` to the directory containing `node_api.h` if your
+Node distribution does not install headers next to its bin directory.
+This target packages locally. Distribution still requires notarization.
+
+`widgets/package.sh` builds the universal Node-API addon and the Xcode
+extension. Xcode extracts the App Intents metadata. `widgets/config.py`
+extends the existing electron-builder configuration with a URL scheme,
+the two native files and separate entitlement files. The Mac team-prefixed
+App Group is shared only by the main application and the sandboxed
+extension. The addon runs in main. Custom `SLOP_DESKTOP_USER_DATA`
+profiles skip publication to keep the production catalog separate.
+
+`make desktop-widget-test` only needs the command-line SDK, Node with
+TypeScript support and its headers. It decodes a real scene export, links
+the SwiftUI widget, builds both addon slices and verifies that plain Node
+cannot publish without group configuration. `make desktop-smoke` uses
+a fake sink to exercise the Electron integration. Neither checks system
+discovery. For release testing use a signed install in Applications.
+
+1. Launch the app with the default profile and approve Desktop Notes.
+2. Place Slop in Edit Widgets and choose Notes. Check both sizes, then
+   change the count. WidgetKit determines the actual refresh time.
+3. Test navigation while running and a cached click during cold launch.
+   Try two stores with the same widget ID. Remove one store and confirm
+   that the other selection survives and stale URLs cannot open the removed app.
+4. Inspect `codesign -d --entitlements -` on the outer app and its
+   `Contents/PlugIns/SlopWidgets.appex`. Confirm matching groups, the
+   extension sandbox and no inherited JIT entitlement on the extension.
+
+See `slop help capability-desktop` for the author API.
