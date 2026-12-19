@@ -9,7 +9,7 @@ require (
 	github.com/dop251/goja_nodejs v0.0.0-20260918173711-b481721df8a2
 	github.com/evanw/esbuild v0.25.12
 	github.com/go-go-golems/geppetto v0.14.3
-	github.com/go-go-golems/glazed v1.4.3
+	github.com/go-go-golems/glazed v1.5.0
 	github.com/go-go-golems/go-go-goja v0.10.8-0.20261108231830-9d7ede7027c7
 	github.com/go-go-golems/pinocchio v0.11.20-0.20261123025511-c76512406646
 	github.com/go-jose/go-jose/v4 v4.1.9
