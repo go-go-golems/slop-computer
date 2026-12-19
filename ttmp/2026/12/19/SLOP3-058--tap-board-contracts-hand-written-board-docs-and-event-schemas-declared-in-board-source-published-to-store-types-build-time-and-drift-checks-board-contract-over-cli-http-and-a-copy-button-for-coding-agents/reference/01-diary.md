@@ -507,3 +507,34 @@ The user asked for the simplest way to deal with the contract route breaking old
 ### What should be done in the future
 - On slop.f, `examples install og-work` would give its og-work board the declared version (it replaces that board). Not done: not asked.
 - `~/.local/bin/slop` is older than the server's app-verb features; updating it is a separate step.
+
+## Step 11: slop.f on the branch's binary, from ~/.local/bin/slop; og-work declared
+
+The user asked to update `~/.local/bin/slop`, to run the slop.f service from that binary, and to update og-work. Both are done. The CLI and the server are now one binary, built from the PR branch at `6667966b`, and slop.f's og-work declares its four event types.
+
+### Prompt Context
+**User prompt (verbatim):** "update ~/.local/bin/slop, and use that binary for the systemd service too. also update og-work"
+**Assistant interpretation:** Build the branch's slop, install it as the CLI, point `slop-f.service` at it, restart safely, and reinstall the og-work example on slop.f.
+**Inferred user intent:** One current slop everywhere on this machine, and slop.f showing the feature.
+
+### What I did
+- Built `go build -tags sqlite_fts5 ./cmd/slop` at `6667966b`, which includes main's merged PRs.
+- Smoke test: the new binary served a copy of `~/.local/share/slop-f` (613M) with the real config on `127.0.0.1:18397`. It ran with no error lines, and the control and apps hosts answered 200. I stopped it by its PID and removed the copy.
+- CLI: `~/.local/bin/slop` backed up as `slop.bak-2026-12-08` and replaced (`cmp` equal).
+- Unit: `~/.config/systemd/user/slop-f.service` backed up as `.bak-2026-12-19`; `ExecStart` now `%h/.local/bin/slop serve …`.
+- Swap:
+  - stopped at 15:42:08 (graceful, 11 s);
+  - data backed up to `~/.local/share/slop-f.bak-2026-12-19-pm` (611M);
+  - `daemon-reload`; both units started at 15:42:20; both active.
+- Verified:
+  - the journal since the start has 0 error lines;
+  - `https://slop.f.scapegoat.dev/` and `https://apps.slop.f.scapegoat.dev/tap/` answer 200;
+  - all 11 stores report `broken: ""`;
+  - the new CLI loads Tap's verbs: 17 boards.
+- og-work: it had 0 overrides, so `slop on tap examples install og-work` loses nothing. Result: handler `test-suites` unchanged, board saved with facts.
+  - Its contract shows og.build, og.patch, og.note and og.test as declared, with 0 warnings against slop.f's existing events.
+  - `fields og.patch` shows declared kinds.
+- Memory note updated: the server now runs the CLI binary, so replacing the CLI changes the server at its next restart.
+
+### What didn't work
+- Nothing failed. The stop marked `slop-f-proxy` as failed until it was started again together with the server, as the memory note expects.
