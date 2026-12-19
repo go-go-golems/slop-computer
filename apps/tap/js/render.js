@@ -173,11 +173,11 @@
     const r = V.statValue(n, rows, this.opts.ir.queries && this.opts.ir.queries[n.query], (name, f, args, dflt) => this.call(n, name, f, args, dflt), c);
     this.vals[n.id] = r.v;
     this.texts[n.id] = r.text;
-    return { v: r.v, c, text: r.text };
+    return { v: r.v, c, text: r.text, column: r.column };
   }
   const KINDS = {
     stat(n, body, rows) {
-      const { v, c, text } = statValue.call(this, n, rows);
+      const { v, c, text, column } = statValue.call(this, n, rows);
       c.value = v;
       let tone = typeof n.fns.tone === 'string' ? n.fns.tone : n.fns.tone ? this.call(n, 'tone', n.fns.tone, [v, c], 'ok') : '';
       if (!TONES[tone]) tone = '';
@@ -187,8 +187,10 @@
       body.className = 'panel-body stat-body' + (tone ? ' tone-' + tone : '');
       body.append(h('div', { class: 'stat-value', text }), h('div', { class: 'stat-label', text: c.attr('label') || n.title || '' }));
       if (sub) body.append(h('div', { class: 'stat-sub', text: sub }));
-      // a stat over many rows shows the first: say so, so nobody reads it as a total
-      if (!n.fns.value && rows && rows.length > 1) body.append(h('div', { class: 'stat-sub stat-warn', text: 'first of ' + rows.length + ' rows: aggregate the query or use .value(…)' }));
+      // a stat over many rows, or over raw events, shows one field of the first: say so, so nobody
+      // reads it as a total (view.js; board check --data reports the same)
+      const warn = V.statWarning(n, rows || [], this.opts.ir.queries && this.opts.ir.queries[n.query], column, v);
+      if (warn) body.append(h('div', { class: 'stat-sub stat-warn', text: warn }));
       if (tone && tone !== 'ok' && tone !== 'good') body.prepend(h('span', { class: 'tone-badge', text: tone === 'warn' ? '▲ warn' : tone === 'hot' ? '● hot' : tone === 'dim' ? '' : '■ ' + tone }));
       if (spark && spark.length > 1) body.append(sparkSvg(spark, this.width(body), 34, tone));
     },

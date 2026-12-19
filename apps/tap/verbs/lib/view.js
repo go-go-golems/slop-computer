@@ -91,6 +91,22 @@
     const text = n.fns.format ? String(call('format', n.fns.format, [v, c], v)) : fmtUnit(v, c.attr('unit'));
     return { v, text, column };
   }
+  // a stat that may not show what its label says. Round 3, b/oversell-alert: an alerts stat over
+  // tap.events('alert.orders') read "4,184", the seq of the first event (SLOP3-057). The query
+  // decides, so a board says so before any event arrives too.
+  function rawRows(q) {
+    const sp = q && q.spec;
+    return !!sp && !sp.count && !sp.agg && !sp.bucket && !sp.groupBy && !sp.select && !(sp.post && sp.post.length);
+  }
+  function statWarning(n, rows, q, column, v) {
+    if (n.fns.value) return null;
+    if (rawRows(q)) {
+      const what = q.spec.source === 'derived' ? 'the rows of a view' : 'events';
+      return 'this query returns ' + what + ', not a number' + (column ? ': the stat shows ' + column + '=' + (typeof v === 'number' ? fmtNum(v) : String(v)) + ' of the first one' : '') + '. Count them with .count(), or choose what to show with .value(rows => …)';
+    }
+    if (rows.length > 1) return 'first of ' + rows.length + ' rows: aggregate the query or use .value(…)';
+    return null;
+  }
   function cellText(n, k, v, c, r, call) {
     const f = n.fns['format:' + k], u = n.attrs['unit:' + k];
     const txt = f ? call('format ' + k, f, [v, c, r], v) : u ? fmtUnit(v, u) : v !== null && typeof v === 'object' ? JSON.stringify(v) : typeof v === 'number' ? fmtNum(v) : v;
@@ -132,7 +148,8 @@
       const s = statValue(n, rows, q, caller(o), c);
       vals[id] = s.v; texts[id] = s.text;
       o.value = s.v; o.text = s.text; if (s.column) o.column = s.column;
-      if (!n.fns.value && rows.length > 1) o.warning = 'first of ' + rows.length + ' rows: aggregate the query or use .value(…)';
+      const w = statWarning(n, rows, q, s.column, s.v);
+      if (w) o.warning = w;
     });
     ids.forEach((id) => {
       const n = ir.nodes[id], rows = data[n.query] || [], q = ir.queries[n.query], o = out[id], call = caller(o);
@@ -172,5 +189,5 @@
     return o.rows ? (o.columns || []).slice(0, 4).join(', ') : '';
   }
 
-  return { fmtNum, fmtUnit, clock, ago, colsOf, ctx, statValue, cellText, tableRows, tailLine, display, shows, QUERY_KINDS };
+  return { fmtNum, fmtUnit, clock, ago, colsOf, ctx, statValue, statWarning, cellText, tableRows, tailLine, display, shows, QUERY_KINDS };
 });

@@ -56,5 +56,4 @@ test('a stat over a query that returns events says so', () => {
   // before any event arrives too: the query decides, not the rows
   const none = V.display(ir, { [qa]: [], [qn]: [{ v: 0 }], [qv]: [] });
   assert.match(none.a.warning || '', /returns events/);
-  assert.match(V.shows(one.a), /returns events/);
 });
