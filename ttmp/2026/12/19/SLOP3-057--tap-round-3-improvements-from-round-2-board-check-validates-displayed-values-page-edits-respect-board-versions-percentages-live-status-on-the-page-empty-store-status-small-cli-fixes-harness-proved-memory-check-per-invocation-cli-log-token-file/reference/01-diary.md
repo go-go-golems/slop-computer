@@ -226,3 +226,40 @@ This step covers guide section 5: the box and run loop, the checkers, the run ca
 
 ### Code review instructions
 - `git -C slop-pantry-agent-reviews/harness show 96e9b49`; `node prove-memory.mjs 5`.
+
+## Step 4: Checkers proved on the round 3 build, round 2 rechecked, round 3 started
+
+This milestone covers the setup for round 3: the references and negatives on the round 3 build, a recheck of round 2's twelve runs with the new checkers, and the start of round 3. The recheck changed round 2's result: its three "failed" memory checks were wrong.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1): "… and then start round 3"
+**Assistant interpretation:** Run round 3 on the new build with the proved checkers, comparable with a rechecked round 2.
+**Inferred user intent:** A fair before-and-after.
+**Commit (code):** harness 96e9b49; slop 1d62dc9b
+
+### What I did
+- `./batch.sh ref3 4 --reference -- …` and `./batch.sh neg3 4 --negative -- …`.
+- Copied each round 2 `run.json` to `run.r2-checks.json`, then ran `node recheck.mjs B S` for all 12 runs without re-judging; logs in `recheck-r3.log`. `summarize.mjs r2a,r2b,r2c --md ../runs/r2/summary-rechecked.md` (copied to `reference/round-3/round-2-rechecked-summary.md`).
+- `./round.sh r3 5 3` (20 runs, batches r3a–r3e), log `runs/r3.log`. Change list: `reference/round-3/changes.md`.
+
+### What worked
+- References: 6/6, 6/6, 5/5, 7/7; negatives: 2/6, 1/6, 2/5, 4/7 (as in rounds 1 and 2). The CLI log recorded every call: references 16, 6, 11 and 11 calls with 0 failures. The token file works, since every Tap call succeeded with only `SLOP_TOKEN_FILE` set. No raw `clilog/` was left and `cli.ndjson` holds no token.
+- Round 2 rechecked: all 12 runs pass every check (75/75; before: 72/75, 9 of 12 runs).
+  - r2a/instrument-live: heap after GC `[7.4 … 7.6]` with RSS `[70 … 73]`. The RSS check had failed this run.
+  - r2b: heap `[7.9 … 8.3]` while RSS rose from 70 to 100.
+  - r2c: heap `[7.7 … 8.1]` while RSS rose from 70 to 91.
+
+  The OG had fixed the leak in all three runs. The RSS check was wrong, not the agents.
+- flaky-tests executions under the new rule: 18, 40 and 18 (the median reports per test), all passing.
+
+### What didn't work
+- Nothing failed.
+
+### What I learned
+- After a fix, RSS can keep rising by 20 to 30 MB while the retained heap stays flat. RSS is not evidence of a leak.
+
+### What warrants a second pair of eyes
+- Round 2 was not re-judged after the recheck. Its goal scores are the ones the judge gave while seeing three failed memory checks, and instrument-live's mean goal of 4 may be lower than the work deserved.
+
+### What should be done in the future
+- After round 3: recheck, summarize, synthesize against the rechecked round 2, the report.
