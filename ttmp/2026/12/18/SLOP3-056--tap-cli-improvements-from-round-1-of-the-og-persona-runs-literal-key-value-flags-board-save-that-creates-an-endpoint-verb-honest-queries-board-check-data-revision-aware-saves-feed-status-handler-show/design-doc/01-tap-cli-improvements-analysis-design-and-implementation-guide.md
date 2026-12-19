@@ -212,7 +212,7 @@ const reqs = tap.events('pantry.request').run(run);
 dash('pantry-live').title('pantry, live')
   .view(ui.row(
     ui.stat(reqs.count()).title('requests'),
-    ui.chart(reqs.bucket('10s').agg({ p95: e => e.data.ms.p(95) })).title('p95')))
+    ui.chart.line(reqs.bucket('10s').agg({ p95: e => e.data.ms.p(95) })).title('p95')))
   .register();
 ```
 
@@ -262,6 +262,8 @@ Each subsection has the same structure: what went wrong, why, the design, pseudo
 **Evidence.** `slop tap S describe test.result --field "attempt=which execution of the whole suite, 1..N"` answers `error: Error: --field takes name=note`. `push --set text="switched to a join, faster"` answers `--set takes key=value …:  faster`.
 
 **Cause.** `set`, `field` and `param` are declared `type: "stringList"` (`index.js:49,146,198`). glazed registered `stringList` as a pflag `StringSlice`, which parses each value as CSV: the note arrives as two list items, and the second has no `=`. Tap's own `kv()` and `describe()` then refuse it with a message that does not mention commas.
+
+> **Update after implementation (diary step 2).** `keyValue` cannot be used: slop refuses it in app verbs (`pkg/appverbs/remote.go`, `plainTypes`), because glazed loads a file for a `keyValue` value that starts with `@`, so an app's verb could read the person's files, or the server's files through `app.verb`. The fields are `type: "stringArray"` instead (glazed v1.5.0's `TypeStringArray`: one item per occurrence, no file reading), mapped by go-go-goja PR #109 and accepted as a plain type by slop. Tap splits each item at its first `=` in its own code. The rest of this section describes the first design.
 
 **Design.** Declare the three fields `type: "keyValue"`. With glazed v1.5.0 each occurrence is one pair, split at the first `=` (else the first `:`), and the verb receives an object. The verb code accepts the object (and, for safety, the old list form):
 
