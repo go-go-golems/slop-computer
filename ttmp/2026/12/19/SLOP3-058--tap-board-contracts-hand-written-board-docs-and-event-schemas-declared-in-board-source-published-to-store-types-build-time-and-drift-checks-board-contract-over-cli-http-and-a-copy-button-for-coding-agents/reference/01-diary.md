@@ -436,3 +436,35 @@ Round 4 passed in all four runs, and its control did not measure what I meant it
 ### Code review instructions
 - Start at `facts`/`cleanFacts` in `apps/tap/verbs/lib/contract.js`, then `publishBoard` and `boardContract` in `apps/tap/actor.js`. Check that `grep -n "evaluateBoard\|dsl.js" apps/tap/actor.js` finds nothing.
 - `go test -tags sqlite_fts5 ./pkg/host -run 'TestTapContract/board_source'`.
+
+## Step 9: Round 5 after the fixes, the report updated
+
+One run per arm on the fixed design confirmed it end to end. The declared arm read the contract first, made 24 slop calls with none failing, and passed 6/6. The control passed 5/6; its load ran 20 seconds, too short for the streaming check. The vault report now has a review-round section, and its sections on publishing and the contract are corrected.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1 ("Then update the report.")
+**Assistant interpretation:** Close the review round and update the vault report with it.
+**Inferred user intent:** The report should describe what shipped and how the review changed it.
+
+### What I did
+- Round `r5` (`./round.sh r5 1 2 -- fill-board fill-board-control`):
+  - r5a/fill-board: 6/6, goal 5, 24 slop calls, 0 failed, `board contract` at call 1.
+  - r5a/fill-board-control: 5/6, goal 4, 35 calls, 0 failed, `board contract` at call 6. Failed check: `{"windows":5,"seconds":20,"n":1189}`.
+  - Summary in `reference/round-5/`.
+- From the r5 judge: a short "filling a board someone else made" workflow in `slop help tap`, commit `9df230b0`.
+- The vault report gets section 11 (the review round: the persona round with its table, the code review's findings, the security hole explained, round 5). Section 5 now describes facts, and sections 7 and 10 are corrected. Vault commit `5cef002`.
+
+### What didn't work
+- **Correction to Step 8.** I wrote "Control: 46 and 36+ calls"; the second number came from a listing I cut at 160 lines. From `cli.ndjson`, the exact slop call counts are:
+  - treatment: 22, 46 and (r5) 24;
+  - control: 47, 63 and (r5) 35;
+  - failed calls: treatment 0, 0, 0; control 1, 1, 0.
+  The report uses these.
+
+### What I learned
+- Three runs per arm show a direction (fewer calls, no failures with declarations), not a measurement. This board's field names were guessable from its queries.
+
+### What should be done in the future
+- Decide on the HTTP route and old allowlists (drop it, or have slop skip unlisted routes).
+- Publish to slop.f after adding the route to its `tap` mount, if wanted.
+- A verb that refreshes every board's facts.

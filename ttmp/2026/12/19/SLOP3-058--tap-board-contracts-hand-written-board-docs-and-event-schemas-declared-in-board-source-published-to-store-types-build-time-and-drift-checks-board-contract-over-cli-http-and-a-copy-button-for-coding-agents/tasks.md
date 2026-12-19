@@ -9,6 +9,6 @@
 - [x] Phase 5: page For agents pane with Copy, ws.contract, prompt <!-- t:r4cw -->
 - [x] Phase 6: ingest warnings <!-- t:4axs -->
 - [x] Phase 7: docs, api entries, an example board with declarations <!-- t:jtxp -->
-- [ ] Vault report <!-- t:14jp -->
-- [ ] Review round, improvements <!-- t:fl5i -->
-- [ ] Update the report after the review <!-- t:w7d5 -->
+- [x] Vault report <!-- t:14jp -->
+- [x] Review round, improvements <!-- t:fl5i -->
+- [x] Update the report after the review <!-- t:w7d5 -->
