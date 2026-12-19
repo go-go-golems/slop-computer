@@ -135,3 +135,47 @@ I wrote the fixtures before touching the code and ran each against `8f4609d6` to
 ### Code review instructions
 - `node --test apps/tap/test/*.test.js`; `go test -tags sqlite_fts5 ./pkg/appverbs ./pkg/host -run 'Tap' -count=1`.
 - `git show 4d787d23` (the fixtures), then `git diff 4d787d23 5ef09317 -- apps/tap`.
+
+## Step 3: The page, the page agent, the API reference and slop help tap
+
+D1, 5.9's diagnostics, 5.10's recipes and 5.12, then the help page for everything in steps 2 and 3. I checked the page in Chromium on the local Tap server (pushed to a fresh store, `d1test`), because no node test can see whether a board renders. That check found a bug in my first version of the query select: its values were strings, so the panel matched nothing. A new test of the recipes found that one recipe used a component that does not exist.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1)
+**Assistant interpretation:** The rest of the ranked list, D1, and the documentation.
+**Inferred user intent:** The agents in round 2 read accurate help.
+**Commit (code):** slop aa316766
+
+### What I did
+- `js/app.js`: `openBoard0` catches an exception from the render and calls `showBoardError` (message and source drawer). `paramControl` handles a select whose options are a query: `queryOptions` runs it once (`queryMany`), lists the distinct values of its first column with their types kept (`sel._typed`), and starts on the first value when the default (`latest`) is not one of them.
+- `board.js` `checkData`: for a query select, runs its options query and says when the resolved value is not among them.
+- `js/agent.js`: a domain-neutral opening for `PROMPT`; `ws.types()` described as an object keyed by type; `ws.compare`'s baseline error shows the long-form call. `verbs/lib/dsl.js`: the `internal: <how>` error names the component and method.
+- `verbs/lib/help.js`: `.latest` (input of aggregates), `e.data.at`, `ws.types` (`Object.entries`), and four recipes (a test suite, HTTP before and after, a live service, an order alert). `apps/tap/test/round1.test.js`: the two board recipes build and their SQL runs on Tap's tables.
+- `pkg/doc/applications/04-tap.md`: the mount command with both routes and why; `endpoint`, `status`; one `key=value` per occurrence; admin for handlers and `reset` with the run-based alternative; `handler show`; null keys; `board save`/`show`/`check --data` and versions; `examples --source`; SQL tables and quoting keywords; the test command.
+- Browser check: built `slop` from the branch into the scratchpad (`bin-new`), pushed `apps/tap` to a new store `d1test` on the local server (port 18371), seeded three `proc.mem` events, saved a board with `param.select('pid', tap.events('proc.mem').select(e => ({ pid: e.data.pid })))`, and opened it with Playwright (the SLOP3-052 helpers, `05-browser.mjs`).
+
+### Why
+- r1b/instrument-live ended with a blank board and no error; the person and both agents believed it worked.
+
+### What worked
+- Through the real CLI: `slop on d1test describe proc.mem --field "rss_mb=resident set, MiB (RSS), every 5 s"` stored the note with its commas; the first `board save` answered `created: true`.
+- In Chromium: `{"options":["11*","22"],"stat":"…2 samples","boardErr":null}`, no page errors. With the renderer's `mount` replaced by one that throws, the board shows `query has no method "forEach" (simulated)` and opens the source drawer.
+- 44 node tests pass; the Tap Go tests pass.
+
+### What didn't work
+- First browser run: the select listed `11*` and `22`, but the stat read `0`. The page passed `"11"` (a string) and `json_extract(data,'$.pid') = '11'` matches nothing for the number 11. Option values now keep their type.
+- The first simulated-render-error check found `boardErr: null`: the board was already open, so setting the same hash did not reopen it. The check now opens `#/examples` first.
+- The recipe test failed: `TypeError: ui.chart is not a function`. Charts are `ui.chart.line` / `ui.chart.bar`. Fixed in the recipe and in the guide's section 3.5, which had the same mistake.
+- `node --test apps/tap/test/` (the README's form) matches no file on this Node version; the README and the help now say `node --test apps/tap/test/*.test.js`.
+
+### What I learned
+- `board check --data` cannot run a query select's options the way the page does without the page's choice of value; it reports the mismatch instead of guessing.
+
+### What warrants a second pair of eyes
+- `queryOptions` calls `setParam` when the default is not among the values, which reruns the board's queries once after it opens.
+
+### What should be done in the future
+- Round 2.
+
+### Code review instructions
+- `git show aa316766 -- apps/tap/js/app.js apps/tap/js/agent.js`; screenshots `scratchpad/d1-pidsel.png`, `scratchpad/d1-throw.png` (not kept in the repo).
