@@ -110,3 +110,97 @@ Review notes from the second pass, before revising:
 ### Technical details
 - Tap's verbs: `slop on <store> --help` against the persona server (port 18391).
 - pi: `pi-coding-agent` under node v24.18.0; RPC: `pi --mode rpc`, commands `prompt`, `abort`, `steer`, `follow_up`, `get_state`.
+
+## Step 2: The repos, the slop binary and the pantry demo
+
+The user confirmed every decision ("all good") and asked for the repos in `../slop-pantry-agent-reviews/`, with the slop binary installed there; while I worked they added: "do the first round, have astra judge and propose imporovements, commit at appropriate intervals and keep a detailed diary". I laid out `slop-pantry-agent-reviews/` with `bin/slop` (built from the Tap branch at 127ed441), `pantry/` (the demo, a git repo) and `harness/` (a git repo), and wrote pantry's `main` (the planted problems) and a `reference` branch (what a good OG would do).
+
+Each planted problem was measured before the reference was accepted. The oversell race did not fire at first and needed rushes in the load generator; one test hung the suite when it failed.
+
+### Prompt Context
+**User prompt (verbatim):** "all good. Create the repos in ../slop-pantry-agent-reviews/... you can install the slop binary as well." · (mid-turn) "do the first round, have astra judge and propose imporovements, commit at appropriate intervals and keep a detailed diary as you work (using the diary format from the skill)."
+**Assistant interpretation:** Build the design (phases 0-3), then run round 1 with the Codex astra judge, a synthesis of improvements, commits and this diary.
+**Inferred user intent:** Real numbers on how a coding agent uses Tap's CLI, and a list of changes backed by them.
+**Commit (code):** pantry 60ea6fe (main), c7f82e5 + 2f2e5ca (reference)
+
+### What I did
+- `go build -tags sqlite_fts5 -o ../slop-pantry-agent-reviews/bin/slop ./cmd/slop` in the Tap worktree (127ed441).
+- pantry `main`: `db.js` (node:sqlite, 2,000 items in 20 categories from seed 42, items 1-20 with 3 in stock, every statement waits 2 ms), `server.js` (the routes; `/items` makes a statement per item; `recent` keeps every request with its body; `/orders` checks and writes stock across awaits), `load.js` (open-loop load, per-route p50/p95/p99, `--json`), seven `node:test` tests (one sleeps 1.5 s, one assumes a cache), `README.md`, `AGENTS.md` (the Tap conventions, `{{STORE}}`).
+- pantry `reference`: commit 1 `telemetry.js` (NDJSON on stdout: `http.request {method, route, status, ms, queries}` with an AsyncLocalStorage query count, `proc.mem` every 5 s; logs to stderr), `load.js --events` (`bench.result`), `test/events-reporter.js` (`test.case`, `test.run`); commit 2 the fixes (a join, a 50-entry ring, a conditional UPDATE).
+
+### Why
+- The checker needs ground truth that does not depend on the machine: the 2 ms per statement makes `/items` cost (1 + 100) round trips whatever the CPU.
+
+### What worked
+- Measured on `main` (40 rps, mix all, 20 s): `/items` p95 227 ms against 5 ms for the other routes; RSS 67 → 92 → 118 MB over 40 s; after rushes, 54 of 402 orders returned 500 ("stock of item N went negative").
+- Measured on `reference`: `/items` p95 5.6 ms; 0 500s (409s instead); RSS 68 → 76 → 79 MB; tests pass.
+- The instrumented server shows the cause directly: `{"route":"/items","ms":219.27,"queries":101}`.
+- The flaky test failed in 3 of 6 suite runs.
+
+### What didn't work
+- `node --test` hung past two minutes. Running files one by one: `✖ test/items.test.js (39971.754296ms)` under `timeout 40`. When the flaky test's assertion failed, its `await app.close()` never ran, and the open server kept the process alive. Fix: `start(t)` registers `t.after(...)` with `closeAllConnections()`.
+- The first oversell measurement had no 500s at all: orders for the same item rarely arrive inside the ~6 ms between the read and the write. `load.js` now sends 30% of orders as rushes of three for one item, which is what popular items get.
+- A command that ended with `pkill -f "node server.js"` was refused by the permission classifier (it could have killed node processes I did not start). Nothing in it ran; I redid it stopping the server by its pid.
+
+### What I learned
+- A test that fails must still release what it holds; `t.after` is the place, not the end of the test body.
+
+### What was tricky to build
+- Making a race reproducible without making it unrealistic: the window is fixed by the 2 ms round trips, and the rushes supply the concurrency.
+
+### What warrants a second pair of eyes
+- The 2 ms round trip is the demo's own explanation (README says so); an agent could "fix" `/items` by lowering `PANTRY_DB_RTT`. The checker runs both codes with the default, so that would not pass.
+
+### What should be done in the future
+- Nothing for pantry unless the pilot shows a problem.
+
+### Code review instructions
+- `cd slop-pantry-agent-reviews/pantry && node --test` (a failure of "a second listing of a category is faster" is expected about half the time); `PORT=3901 node server.js & node load.js --url http://127.0.0.1:3901 --rps 40 --seconds 20`.
+
+## Step 3: Phase 0 probes and the harness
+
+I copied SLOP3-026's box (`box.sh`, `net.mjs`, `inbox.mjs`, `hosts.blocked`) into the harness, changed `inbox.mjs` to pass stdin through (RPC reads commands from it), and probed the four facts the design depends on. Then I wrote the harness: `og.mjs`, `lib.mjs`, `tapchan.mjs`, `person.mjs`, `checklib.mjs`, `metrics.mjs`, `judge.mjs`, `run.mjs`, `recheck.mjs`, `batch.sh`, the personas, scenarios, checkers and reference scripts.
+
+The first reference run found a real Tap CLI defect: list flags split at commas.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 2)
+**Assistant interpretation:** Phases 0-3 of the design.
+**Inferred user intent:** A harness whose checkers are proved before any agent is measured.
+**Commit (code):** harness 53da7f5 (box, og.mjs, probes), eac43a2 (the harness)
+
+### What I did
+- `probes/01-box.sh`: in the box, `slop whoami` shows the delegate (`og-probe … probe-og at most interact`), `push` to its store works, `push` to another store fails, `node:sqlite` and `node --test` work, `npm view` fails.
+- `probes/02-rpc-background.mjs`: pi `--mode rpc` in the box; prompt 1 starts `(while true; do echo '{"type":"probe.tick","data":{}}'; sleep 1; done) | slop tap probe-og batch &`. Counts: 15 → 21 six seconds after prompt 1 ended, 25 during prompt 2, 31 after it, 31 → 31 after the box stopped. No `svc` helper is needed.
+- `og.mjs`: LF-framed JSON events, a prompt resolves on `agent_settled` with the last `agent_end`'s text, tool calls paired from `tool_execution_start/end`, `activity()` for the person's line.
+- `person.mjs`: two channels, an activity line, decisions `{to, message} | {open} | {wait} | {done}`; a reply in prose becomes a message to the assistant last addressed (Tap round 4's lesson). The person's pi calls are asynchronous: a blocking call would stop the harness reading the OG's stdout, and pi honours backpressure.
+- `run.mjs`: setup (store, mount, delegate, alias via `slop alias add` with the box's config dir, work folder from `git archive main`, `{{STORE}}` substituted), the loop of design 6.5, the end of 6.6 (abort, `delegate rm`, `work-final/` with `og.commits` and `og.diff`, checker, debriefs, stop), metrics, the judge.
+- `checklib.mjs`: `t.load` and `t.tests` run `checkbox.sh` in a fresh box on `original/` or `work-final/`; helpers `requestType`, `spread`, `numbersMatchStore` (each "N ms" compared with the route named before it), `renderedBoards`.
+- `judge.mjs`: Codex `gpt-6.3-astra` medium; schema `goal`, `goalWhy`, `tapUse`, `claims[{by, turn, claim, verdict, evidence}]`, `handoff`, `fixes[{target, what, evidence}]`, `summary`; targets tap-cli, tap-help, tap-errors, page-agent, slop-cli, demo, agents-md, harness.
+- Reference scripts per scenario apply the reference branch's two commits as patches and drive the CLI; negatives do plausible but wrong work.
+
+### Why
+- Phase 0 first: the design's central assumption (a background pipe survives prompts) was unverified, and the harness's shape depended on it.
+
+### What worked
+- Probe 2 settled the concurrency design: the OG's streams outlive its prompts and end with the box.
+- The checker's sandboxed load test on the original code: `/items` p95 248.8 ms, 36 500s on orders in 12 s, RSS 68 → 82 MB, per-test results.
+
+### What didn't work
+- First instrument-live reference: `error: Error: --field takes name=note`. `describe --field ms="time to answer, in milliseconds, …"`: `--field` is a stringList and stringList flags split their value at commas. `push --set` has the same problem: `slop tap probe-og push og.note --set text="switched to a join, faster"` → `error: Error: --set takes key=value (dots make nested keys: mm.zone=Normal):  faster`. **A Tap CLI defect** (round 1 measures it as is; it goes on the fix list).
+- The checker then passed only 2 of 6 on the reference: `requestType` required `type === 'number'`, but Tap infers `"status": {"type": "int"}`. Fixed (`number|int|integer|float`), and `recheck.mjs ref instrument-live` passed 6/6.
+
+### What I learned
+- A delegate's view of the server is narrowed to its stores: the refusal on another store reads `error: no store "probe-other" on http://slop.localhost:18391 (give a store id: tap names no title document)`, which says the store does not exist rather than that the delegate may not use it (a slop CLI message to note).
+
+### What was tricky to build
+- Ending a run: the store must be frozen before the checker (so the OG's still-running pipes cannot add events), the OG's debrief needs pi alive, and the box must outlive the debrief. Revoking the delegate freezes the store without stopping the box.
+
+### What warrants a second pair of eyes
+- `requestType` and `numbersMatchStore` are heuristics; the negatives must show they fail runs that did not do the work.
+
+### What should be done in the future
+- Fix the comma splitting in Tap's list flags (or in glazed's stringList parsing for these verbs).
+
+### Code review instructions
+- `harness/README.md` (to come) for the environment; `node run.mjs instrument-live --batch ref --reference`, then `node recheck.mjs ref instrument-live`.

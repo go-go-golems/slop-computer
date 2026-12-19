@@ -11,3 +11,7 @@ Ticket created; design and implementation guide written and revised after a whol
 ### Related Files
 
 - /home/manuel/code/wesen/slop-computer/ttmp/2026/12/18/SLOP3-055--og-persona-runs-a-coding-agent-develops-a-demo-service-with-heavy-use-of-tap-s-cli-while-a-simulated-person-drives-it-and-tap-s-builder-agent/design-doc/01-og-persona-runs-design-and-implementation-guide.md — the guide
+
+## 2026-12-18
+
+Decisions confirmed. Repos in ../slop-pantry-agent-reviews: bin/slop (127ed441), pantry (main 60ea6fe with the planted problems, reference c7f82e5+2f2e5ca), harness (53da7f5 box+og.mjs+probes, eac43a2 the harness). Phase 0 probes pass (RPC in the box; a background pipe survives prompts). Found: Tap's list flags (--set, --field) split at commas.
