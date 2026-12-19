@@ -288,3 +288,24 @@ The OG used the new verbs without being told about them, other than in the help:
 ### Code review instructions
 - `reference/round-2/synthesis.md` §1 (the comparison) and §4 (ranked improvements); `reference/round-2/summary.md`.
 - The two defects: `apps/tap/verbs/board.js` `checkData` (its last line and `sample`).
+
+## Step 6: The round 2 report in the vault
+
+This milestone entry covers the report. I wrote the round 2 report for the go-go-parc vault, with the same structure as round 1's report. It explains how each change was built and proved, the checkers proved again, the results against round 1, astra's verdict on each change, what remains, the credential, the limits and the next ranking. I also filled in the status column of the round 1 report's improvement table and linked the two reports.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1)
+**Assistant interpretation:** Record round 2 where round 1's report is, so that the history of the CLI changes stays in one place.
+**Inferred user intent:** A record of what each fix was for and whether it worked.
+**Commit (code):** go-go-parc 4623766
+
+### What I did
+- `Projects/2026/12/19/PROJECT REPORT - SLOP3-056 - Tap's CLI under a coding agent - Round 2 … .md`.
+- Round 1's report: section 8's status column (as of 2026-12-19), an update paragraph for the two checker-found defects, a related-notes link.
+- Checked every wikilink resolves and that no token is in the note; staged only the two notes.
+
+### What didn't work
+- My first draft had four errors, which I corrected against the sources before committing. The header example did not match `header()` in `board.js`. The sequence diagram said `by: page` where the message says "saved by cli". The cause table merged rows that round 1's summary keeps apart. It also said "eight run cards" were truncated where the synthesis says four.
+
+### Code review instructions
+- `git -C /home/manuel/code/wesen/go-go-golems/go-go-parc show 4623766 --stat`.

@@ -15,3 +15,7 @@ Fixtures (14, failing on 8f4609d6) and the fixes on PR #72's branch: stringArray
 ## 2026-12-19
 
 Round 2 (12 runs on Tap 489be8b8): OG failed commands 121 → 48, comma and first-save errors gone, goal 4.58 → 4.75; astra's comparison and ranking in reference/round-2; two defects found in board check --data
+
+## 2026-12-19
+
+Vault: round 2 report (go-go-parc 4623766, Projects/2026/12/19) and the round 1 report's status column
