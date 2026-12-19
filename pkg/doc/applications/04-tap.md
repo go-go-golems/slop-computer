@@ -66,7 +66,7 @@ slop tap tap run start boot-20 --title "mm_init patch"     # new events land in 
 slop tap tap push mm.fault --set cpu=2 --set lat_us=140 --set comm=bash
 slop tap tap push boot.stage --data '{"stage":"initcalls","phase":"start"}'
 slop tap tap push og.note --set "text=switched to a join, 40x faster" --set step=3   # one key=value per --set; commas stay
-slop tap tap batch < events.ndjson                        # one {"type","data","ts"?,"run"?} per line
+slop tap tap batch < events.ndjson                        # one {"type","data","ts"?,"run"?} per line (--source S: who sent them)
 tail -f trace.ndjson | slop tap tap batch                 # read as it comes: stored every 250 ms or 1,000 events
 slop tap tap batch --json '[{"type":"irq","data":{"irq":11,"cpu":0,"us":4}}]'   # inline
 slop tap tap run end
@@ -98,9 +98,10 @@ Look at what arrived:
 ```bash
 slop tap tap types                      # types, counts, rates, inferred fields
 slop tap tap fields mm.fault            # one type's fields: type, range, an example
-slop tap tap peek mm.fault --limit 5    # the newest
+slop tap tap peek mm.fault --limit 5    # the newest (--run R: of one run)
 slop tap tap tail --after 1200          # follow: repeat with the last seq
 slop tap tap status --type mm.fault     # still arriving? per run: events, newest seq, age, rate, sources
+slop tap tap status --all               # also declared types, boards (what they read), handlers
 slop tap tap describe mm.fault --summary "A page fault in the guest" \
   --field "lat_us=µs in the handler, from entry to return" --field "kind=minor|major|cow"
 ```
@@ -128,7 +129,7 @@ slop tap tap sql "SELECT type, count(*) AS n FROM events GROUP BY type"         
 | filter | `.where(e => …)`, `.run(id)`, `.since('2m')` (before the newest event), `.until(…)` |
 | shape | `.select(e => ({…}))`, `.groupBy(e => ({…}))`, `.bucket('1s')`, `.agg({…})`, `.order(k, 'desc')`, `.latest(n)`, `.limit(n)`, `.count()` |
 | values | `.gt .gte .lt .lte .eq .ne .in .like .glob`, `.add .sub .mul .div`, `.round(n) .abs() .lower()` |
-| aggregates | `x.count()`, `x.countIf(cond)`, `x.countDistinct(v)`, `.avg() .sum() .min() .max()`, `.p(95)` (nearest rank), `.first() .last()`, `.series(bucket, how)` |
+| aggregates | `x.count()`, `x.countIf(cond)`, `x.pct(cond)` (percent of rows, 0-100), `x.countDistinct(v)`, `.avg() .sum() .min() .max()`, `.p(95)` (nearest rank), `.first() .last()`, `.series(bucket, how)`; arithmetic chains on them: `x.countIf(e => …).num().mul(100).div(x.count())` |
 | helpers | `x.when(cond, a, b)`, `x.and/or/not`, `x.runStart(e.run)` (to align runs), `x.now()` |
 
 A typo gets a suggestion (`latency is not a method … did you mean lat_us?`),
@@ -197,12 +198,13 @@ dash('faults')
 
 ```bash
 slop tap tap board check --code "$(cat faults.js)"         # build it: diagnostics, nodes, queries (saves nothing)
-slop tap tap board check --code "$(cat faults.js)" --data  # also run each panel's query: rows, a sample, problems
+slop tap tap board check --code "$(cat faults.js)" --data  # also run each panel's query: rows, what it shows, problems
 slop tap tap board save --code "$(cat faults.js)"          # creates the board or replaces its source
 slop tap tap board set faults lat.query.since 5m          # an override, kept beside the source
 slop tap tap board show faults > faults.js                # its source, starting with its version
 slop tap tap board save --code "$(cat faults.js)"          # refused if it changed since that version
 slop tap tap board check faults --data                     # the saved board, with its overrides
+slop tap tap board inspect faults -o json                  # the board as data: version, panels, what they read, overrides
 slop tap tap examples ls && slop tap tap examples show kernel-boot   # 17 boards to start from
 slop tap tap examples show kernel-boot --source > board.js           # only the board's source
 ```
@@ -212,11 +214,22 @@ the board's overrides (edits made in the page). `board show` starts with a
 comment line naming the board's version; saving that text, or passing
 `--if-version N`, is refused if the board changed since (someone saved it, or
 the page added overrides), with who changed it and when. Read it again, merge,
-save. A board that builds can still show nothing: `board check --data` runs
-its queries the way the page does.
+save. Without a version, a save replaces only a board the command line saved
+last: a board the page's agent or the person saved needs its version. The
+page's agent checks the same way before it writes, and a replacement there keeps
+the page edits that still apply.
+
+A board that builds can still show nothing, or the wrong number: `board check
+--data` runs its queries the way the page does and prints what each panel shows,
+computed by the page's own code (a stat's text and the column it comes from, a
+table's first row, a tail's first line), with problems: a failed query, no rows,
+a `.value`/`.format`/`.sub` callback that throws, a stat over several rows. Its
+last line counts the panels it checked; run, handler and type lists are not
+checked. A stat shows its query's first column (or `v`), unless `.value` picks.
 
 Recipes for common tasks (a test suite, HTTP before and after, a live service,
-an order alert) are in `slop tap tap api show recipes`.
+an order alert) are in `slop tap tap api show recipes`; `api show live-service`
+or `examples show http-before-after` prints one by name.
 
 Components: `ui.stat`, `ui.table`, `ui.tail`, `ui.chart.line/area/bar`,
 `ui.timeline`, `ui.heat`, `ui.spark`, `ui.grid/row/stack/section/tabs`,
@@ -229,7 +242,8 @@ and overrides; ⓘ on a panel shows its docs and SQL.
 
 The ✦ Agent drawer is an `agent` session (`tap:builder`) whose one tool,
 `run_js`, runs JavaScript in the page with `ws` (the workspace) and the DSL in
-scope. It looks with `ws.types()`, `ws.peek()`, `ws.rows(query)` and
+scope. It looks with `ws.types()`, `ws.peek()`, `ws.status()` (is data
+arriving, and is each panel of the open board up to date), `ws.rows(query)` and
 checks with `ws.board(name).show()` and `ws.preview(source)`, compares runs
 with `ws.compare(rows, { key, baseline })`, and changes things only through
 `ws`: `ws.board(name).set/add/replace/remove/move/delete`,
