@@ -15,3 +15,7 @@ Harness 96e9b49 (token file, CLI log, heap memory check proved 4.4-4.6 vs 0.1-0.
 ## 2026-12-19
 
 Round 3 (20 runs): 124/125 checks, 19/20 goal 5, 0 tokens printed (round 2: 60), OG 67.5 commands/3.4 failed per run; the one failed check is a real missed leak; summary and astra's synthesis in reference/round-3
+
+## 2026-12-19
+
+After round 3: six fixes with fixtures (8cf9b6f5..811a337b; harness 6ee7147); Tap published to slop.f as rev 54; PR #72 description updated

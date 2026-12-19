@@ -15,3 +15,5 @@
 - [x] Harness: heap probe memory check proved against pantry main and reference <!-- t:u9tl -->
 - [x] Round 3: build, persona server, references/negatives, recheck round 2, 5 x 4 runs, summary, synthesis <!-- t:bh68 -->
 - [ ] Round 3 report (vault) and diary <!-- t:f8im -->
+- [x] After round 3: six fixes (x.pct beside percentiles, stat over raw events, latest = newest run with events, --set numbers, planned handlers and plan status, harness leftovers), fixtures first <!-- t:qnph -->
+- [x] Publish Tap to slop.f (tap store) and update PR #72's description <!-- t:imu5 -->

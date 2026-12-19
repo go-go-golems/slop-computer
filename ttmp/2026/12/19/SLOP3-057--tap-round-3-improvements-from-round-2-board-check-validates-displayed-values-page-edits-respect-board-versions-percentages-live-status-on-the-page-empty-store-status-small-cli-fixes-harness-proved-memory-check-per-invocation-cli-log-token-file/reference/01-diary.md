@@ -356,3 +356,89 @@ Round 3 ran 20 runs (r3a–r3e, five of each scenario) on Tap and slop at `1d62d
 
 ### Code review instructions
 - `reference/round-3/summary.md` (per-verb table), `reference/round-3/synthesis.md` §1.1–1.4 and §4.
+
+## Step 6: After round 3: what to fix and what to leave, six fixes, publish, PR
+
+The user asked whether Tap had entered diminishing returns, and what I would fix versus leave to the agents. I said yes for the CLI, with a rule: fix what shows a wrong answer that looks right, or hides information the agent cannot get otherwise; leave what fails loudly, names its fix, and costs one command. The user then asked me to fix my list, publish the app, update the PR, and write a vault report. I wrote fixtures for five of the six fixes first; four of the five failed as the agents saw it (the fifth was a fixture mistake, below). I checked the page fixes in Chromium, published Tap to slop.f as rev 54, and updated PR #72's description.
+
+### Prompt Context
+**User prompt (verbatim):** "are we entered diminishing returns? what would you fix and what would you just say \"let the agent figure it out, it's not that bad\"?" then "ok, fix, and then publish the CLI / the app, and PR.  write a detailed project report for the obsidian vault as a deep dive technical analysis blog post using a textbook writing style (no analogies, see skill). Commit and push the bsidian vault when done (go-go-parc vault)."
+**Assistant interpretation:** Implement the six fixes from my answer, with fixtures. Push Tap (its page and its CLI verbs) to the `tap` store on slop.f, as in SLOP3-052. Put the work on PR #72 and update its description. Then write the round 3 report in the vault.
+**Inferred user intent:** Close the loop on round 3 with the fixes that matter and a durable write-up, without chasing friction the agents handle themselves.
+**Commit (code):** slop 8cf9b6f5 (fixtures), 21672107, 4d0c658b, 5ff1b94c, 079787f8, 0815e418, 811a337b (pushed); harness 6ee7147
+
+### What I did
+- Fixtures:
+  - `apps/tap/test/round3.test.js`: 2 node tests;
+  - `pkg/host/tap_round3_test.go`: 4 subtests.
+- On 1d62dc9b they failed:
+  - `TypeError: agg "fail_pct": with percentiles, each value is one aggregate (no arithmetic between them)`;
+  - the raw-events stat had no warning (`actual: ''`);
+  - `push … 400 … json: unsupported value: +Inf`;
+  - the board check printed `n stat 1 0` with `params: run="lr-b"`;
+  - `n… 1 (seq)  first of 3 rows…` (no word about events).
+  - Record: `$S/r4-fixtures-before.txt`.
+- Fix 1, percentiles (`core.js`): in the window path every aggregate an output uses becomes a leaf with an internal name (`_a0`, …), computed in a CTE `f`; the outer select applies the arithmetic. `lowerAggs(n, f)` replaces each aggregate node with `{k: 'out', name}`. Outputs keep their names and order; `.having` and `.count()` wrap it as before.
+- Fix 2, stat warning (`view.js` `statWarning`): a stat without `.value` over a query with no `.count/.agg/.bucket/.groupBy/.select/.map` says `this query returns events, not a number: the stat shows seq=… of the first one`. The page (`render.js`), `board check --data` and `ws.preview` show it.
+- Fix 3, latest run: `runIds()` (page) and `runs(b)` (verbs) list runs with events. The picker still lists every run, and `runKey` follows the filtered list, so the board moves to a new run with its first event.
+- Fix 4, `--set` (`verbs/index.js` `value`): a number only for `/^-?(0|[1-9]\d*)(\.\d+)?$/`, and a safe integer when it has no point.
+- Fix 5, page agent (`agent.js`):
+  - `plannedHandler`, `noHandler`; Ask-mode `installSpec` records `run.handlers[name]` and returns `{ handler, version, change, planned }`;
+  - `ws.handler`, `ws.emissions`, `ws.describe` and `ws.handlers` show planned handlers; retune and uninstall say "planned";
+  - `ag.discarded` gives the time a handler's plan was discarded;
+  - a plan with failed changes: `applied with errors: k of n changes failed`.
+- Fix 6, harness: `og.leftovers({kill})` (`og.mjs`); `run.mjs` kills the leftovers at the freeze, before the delegate is removed. `prove-leftovers.mjs`.
+- Docs: `slop help tap` (`--set` numbers, latest, percentiles, the stat warning, planned handlers and plan status); help.js entries for `x.pct` and `param.select`; the agent prompt's `latest`.
+- Published: `slop push apps/tap --store tap` on slop.f → rev 54, `broken: ""`. On slop.f's Dec 15 server, `q` with `x.pct` beside `p(95)` returned `slow_pct` per CPU, and `board check alerts --data` printed what each panel shows.
+- PR #72: the description gained a section for SLOP3-056 and SLOP3-057. `gh pr edit` failed (`GraphQL: Projects (classic) is being deprecated …`), so the body was set with `gh api -X PATCH repos/go-go-golems/slop-computer/pulls/72 -F body=@…`.
+
+### Why
+- The six are silent wrong answers (the "4,184 alerts" stat, the blank latest board), missing information (planned handlers), data damage (`+Inf`), our own documented helper failing (`x.pct`), or measurement integrity (leftovers). The rest of round 3's friction recovers in one command, and help text costs every reader.
+
+### What worked
+- Node: 52 tests pass.
+- Host: `TestTapRound3`, `TestTapRound2`, `TestTapRound1` and `TestTap` pass.
+- Full `go test -tags sqlite_fts5 ./... -count=1`: only `pkg/cliconfig TestNoWalkOutsideAWorkTree` fails, as before.
+- golangci-lint on `pkg/host`: one finding, in `one_principal_e_test.go` (older code).
+- Chromium (`$S/r4check.mjs`, `$S/r4preview.mjs`; Tap pushed to `d1test`; no page errors):
+  - Latest run: the picker read `latest (lr-a-…)` with the stat at 3 while `lr-b` was open and empty. After one push to `lr-b` it read `latest (lr-b-…)` and 1.
+  - The raw stat showed `18 / alerts ⚠ this query returns events, not a number: the stat shows seq=18 of the first one…`.
+  - `ws.rows` with `x.pct` beside `p(95)`: `fail_pct: 33.3333, n: 3, p95: 30, spread: 10`.
+  - Ask mode, install then read in the same call:
+    - `install: {handler: lr-count, version: 1, change: new handler: replays the log, planned: …}`;
+    - `ws.handler` → `planned: true, state: planned: installed when the person applies the plan…`;
+    - `emissions` → `planned: true, total: 0`;
+    - `ws.handlers()` → `state: planned (in this call's plan)`;
+    - after Apply: `plan.status: applied`; the next call read `live`.
+  - A plan whose second change the actor refused: `status: applied with errors: 1 of 2 changes failed`.
+  - A discarded install, then `ws.handler('lr-gone')`: `no handler "lr-gone" (it was in a plan the person discarded at 10:34:11.994)`.
+  - `ws.preview` of a stat with a `.sub` over raw events: `raw: this query returns events…`.
+- `prove-leftovers.mjs`: `before: [sleep 301, sleep 302], killed: 2, after: [], piRunning: true`.
+
+### What didn't work
+- My `q` fixture used `tap.events('tc')`: `Error: tap is not defined`. The verb takes `events(…)`. I fixed the fixture before committing it.
+- The latest-run fixture expected `"shows":"3"`, but `board check` prints text: `n      stat  1     3\nparams: run="lr-a"`. The assertion now matches that text.
+- The raw-events fixture also asserted the warning inside `shows()`. `board check` prints warnings in its problem column, so that would print it twice; I removed the assertion.
+- My first edit put `plannedHandler`/`noHandler` inside `mutate`'s body: the anchor `}; }` closed the `if` block, not the function. The browser check failed with `error: plannedHandler is not defined`. I moved them after `mutate`.
+- The first `leftovers` killed the stand-in pi too (`killed: 4, piRunning: false`): `inbox.mjs` carries pi's arguments (`-- … --mode rpc`) on its own command line, so it matched first. pi is now the deepest match.
+- The browser script ran without `PW_DIR`: `Cannot find module 'playwright-core'`. It then called `tap.events` in `frame.evaluate`: `ReferenceError: tap is not defined`; the query now goes through `TapAgent.runJs`.
+- Assets on slop.f: `/tap/`, `/tap/verbs/lib/view.js` and `/tap/js/agent.js` all answer the same 873-byte page without a sign-in, so the published page files cannot be checked with curl. The verbs load the same files from the same revision.
+
+### What I learned
+- A run picker's "latest" and the open run are different questions. The person watching a new run wants the open run (`current`). The person reading results wants the newest run with data (`latest`).
+
+### What was tricky to build
+- The percentile lowering keeps three orders aligned: the SQL text, the bound args (window values, WHERE, then the outer select's literals), and the output columns, which the page reads in `.agg` order.
+- Finding pi from outside the box: an orphan is reparented to the box's init, so it stays under the bwrap process. pi's bash tool starts a new detached shell per command, so pi has no child worth keeping.
+
+### What warrants a second pair of eyes
+- `latest` now skips empty runs everywhere a board resolves it, including the CLI's `board check`. A board meant to show an empty open run should use `current`.
+- `value()` no longer parses `1e3` or `.5` as numbers.
+
+### What should be done in the future
+- The vault report (task f8im).
+- Not done, by decision: `handler verify`, marking runs valid or invalid, semantic diffs on board approvals, a measurement contract in pantry's AGENTS.md, more help for errors that already name their fix.
+
+### Code review instructions
+- `git diff 1d62dc9b 811a337b -- apps/tap pkg/host/tap_round3_test.go`.
+- `node --test apps/tap/test/*.test.js`; `go test -tags sqlite_fts5 ./pkg/host -run 'TestTapRound'`; `node prove-leftovers.mjs` in the harness.
