@@ -19,3 +19,7 @@ Round 3 (20 runs): 124/125 checks, 19/20 goal 5, 0 tokens printed (round 2: 60),
 ## 2026-12-19
 
 After round 3: six fixes with fixtures (8cf9b6f5..811a337b; harness 6ee7147); Tap published to slop.f as rev 54; PR #72 description updated
+
+## 2026-12-19
+
+Round 3 report in the vault (go-go-parc b02db49); diary step 7 corrects step 5's page-agent counts (code only: ws.status 46 calls in 11 runs, x.pct 52 calls in 5 runs)

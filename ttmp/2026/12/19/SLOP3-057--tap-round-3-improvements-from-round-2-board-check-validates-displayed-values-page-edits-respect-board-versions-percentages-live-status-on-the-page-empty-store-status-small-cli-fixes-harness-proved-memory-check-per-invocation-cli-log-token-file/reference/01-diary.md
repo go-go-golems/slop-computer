@@ -442,3 +442,40 @@ The user asked whether Tap had entered diminishing returns, and what I would fix
 ### Code review instructions
 - `git diff 1d62dc9b 811a337b -- apps/tap pkg/host/tap_round3_test.go`.
 - `node --test apps/tap/test/*.test.js`; `go test -tags sqlite_fts5 ./pkg/host -run 'TestTapRound'`; `node prove-leftovers.mjs` in the harness.
+
+## Step 7: The round 3 report in the vault
+
+I wrote the round 3 report as a technical deep dive in the go-go-parc vault, in the format of the round 2 report. While checking its numbers I found that two of step 5's counts were inflated, and corrected them in the report.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 6)
+**Assistant interpretation:** A durable, textbook-style account of round 3: the changes, the measurement fixes and their proofs, the results, the diminishing-returns decision, and the six fixes after the round.
+**Inferred user intent:** A record that explains why the persona-run loop stops here for the CLI, and what it would take to measure further.
+**Commit (code):** go-go-parc b02db49
+
+### What I did
+- `Projects/2026/12/19/PROJECT REPORT - SLOP3-057 - Tap's CLI under a coding agent - Round 3 of the OG persona runs - Displayed values, a proved memory check, and diminishing returns - A Technical Deep Dive.md` (393 lines). Sections:
+  - the system's parts (mermaid);
+  - the round 3 changes; the "0 tests" cause (Go's JSON key order); the two-writer protocol (sequence diagram);
+  - the memory check and its proof, the round 2 recheck, the smaller measurement fixes, the credential;
+  - results, the variance analysis;
+  - the fix-or-leave rule and the six fixes, with the generated SQL for `x.pct` beside `p(95)`;
+  - verification, limits, method lessons, next steps.
+- Wikilinks to the round 1, round 2 and SLOP3-052 reports, the persona-testing article and the playbook (all exist). Staged only the new note; `Research/2026/11/26/.mpl/` and `check.png` were left untracked.
+
+### What didn't work
+- **Step 5's page-agent counts were too high.** I had matched patterns against the whole page-agent trace, outputs included. Counting only the code of `run_js` calls gives:
+  - `ws.status`: 46 calls in 11 runs (step 5 said 59 occurrences);
+  - `x.pct`: 52 calls in 5 runs (not 7 runs);
+  - `replace: true`: 4 calls in 4 runs.
+
+  The report uses these numbers.
+- **The freeze time was wrong.** I told the user the person ended r3c/instrument-live at 14:15:27. `new Date(1797689687586)` is 14:14:47.586Z, and the late `run end` (1797689737634) was at 14:15:37.634Z. The report has the right times.
+- **Time zones were mixed.** The round's start and end in the run log (08:15, 10:00) are local time (UTC−5). The report gives 13:15–15:00 UTC, to match section 6.6.
+- **One edit script stopped partway.** It asserted on a sentence I had misquoted, stopped at the sixth edit, and wrote nothing. I reran it with a check per edit.
+
+### What I learned
+- Whether a feature was used has to be counted from what the agent sent, not from what came back: help output and error messages repeat API names.
+
+### What should be done in the future
+- Nothing for this ticket. A next round would need harder scenarios, scored on contradicted claims (report section 10).
