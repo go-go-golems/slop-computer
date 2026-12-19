@@ -89,3 +89,46 @@ test('string docs on a board and a panel: first paragraph summary, the rest body
   const ir2 = build("dash('x').doc({ summary: 's', facts: ['f'] }).view(ui.stat(1)).register()");
   assert.deepStrictEqual(ir2.docs, [{ summary: 's', facts: ['f'] }]);
 });
+
+// phase 2: which fields a query reads, and how
+test('fieldUse: the fields a query reads and the kinds their use implies', () => {
+  const q = C.events('x').where((e) => e.data.status.eq('fail').and(e.data.name.like('a%')))
+    .groupBy((e) => ({ n: e.data.name }))
+    .agg({ p: (e) => e.data.ms.p(95), pct: C.x.pct((e) => e.data.ok.eq(true)), m: (e) => e.data.mm.zone.lower().max(), n: C.x.count() });
+  const u = C.fieldUse(q.spec());
+  assert.deepStrictEqual(u.status, { kinds: ['string'], uses: [".eq('fail')"] });
+  assert.deepStrictEqual(u.name, { kinds: ['string'], uses: [".like('a%')", 'grouped by'] });
+  assert.deepStrictEqual(u.ms, { kinds: ['number'], uses: ['.p(95)'] });
+  assert.deepStrictEqual(u.ok, { kinds: ['boolean'], uses: ['.eq(true)'] });
+  assert.deepStrictEqual(u['mm.zone'], { kinds: ['string'], uses: ['.lower()'] });
+  assert.deepStrictEqual(Object.keys(u).sort(), ['mm.zone', 'ms', 'name', 'ok', 'status']);
+  const b = C.fieldUse(C.events('y').where((e) => e.data.v.gte(500).and(e.data.k.in(['a', 'b']))).select((e) => ({ t: e.data.t.add(1), w: e.data.w })).spec());
+  assert.deepStrictEqual(b.v.kinds, ['number']);
+  assert.deepStrictEqual(b.k.kinds, ['string']);
+  assert.deepStrictEqual(b.t.kinds, ['number']);
+  assert.deepStrictEqual(b.w, { kinds: [], uses: ['shown as w'] });
+});
+
+test('build checks: an undeclared field of a declared type, and a use against its declared kind', () => {
+  const s = D.create({ install: () => ({}) });
+  s.evaluateBoard(`
+const req = tap.type('pantry.request', { fields: { route: 'string', ms: 'number', status: 'string' } })
+const doc = tap.type('only.doc', { doc: 'a type with a doc and no fields' })
+dash('w').view(ui.grid(
+  ui.chart.line(tap.events(req).bucket('10s').agg({ p95: e => e.data.lat_ms.p(95) })).x('t').y('p95').id('p95'),
+  ui.stat(tap.events(req).where(e => e.data.status.gte(500)).count()).id('errors'),
+  ui.stat(tap.events(req).where(e => e.data.ms.gt(250)).count()).id('slow'),
+  ui.stat(tap.events(doc).where(e => e.data.anything.gt(1)).count()).id('free'),
+  ui.stat(tap.events('undeclared.type').where(e => e.data.whatever.gt(1)).count()).id('free2'),
+)).register()`).build({ runs: [] });
+  const w = s.warnings.join('\n');
+  assert.match(w, /panel p95: e\.data\.lat_ms is not a declared field of pantry\.request \(declared: route, ms, status\)\. Did you mean ms\?/);
+  assert.match(w, /panel errors: status is declared string, but \.gte\(500\) uses it as a number/);
+  assert.doesNotMatch(w, /slow|free|anything|whatever/);
+});
+
+test('build checks use the store\'s declarations too (env.typeDecl)', () => {
+  const s = D.create({ install: () => ({}), typeDecl: (t) => (t === 'ci.build' ? { type: t, fields: { commit: { type: 'string' }, ms: { type: 'number' } } } : null) });
+  s.evaluateBoard("dash('ci').view(ui.stat(tap.events('ci.build').where(e => e.data.comit.eq('x')).count()).id('n')).register()").build({ runs: [] });
+  assert.match(s.warnings.join('\n'), /panel n: e\.data\.comit is not a declared field of ci\.build \(declared: commit, ms\)\. Did you mean commit\?/);
+});
