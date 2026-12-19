@@ -77,3 +77,61 @@ Reading the code corrected two conclusions of the round 1 synthesis, and changed
 ### Technical details
 - Ticket: `ttmp/2026/12/18/SLOP3-056--tap-cli-improvements-from-round-1-of-the-og-persona-runs-…/`.
 - Branch for code: `task/slop3-052-tap` in `/home/manuel/code/wesen/slop-worktrees/slop3-052` (PR #72), at `8f4609d6`.
+
+## Step 2: Fixtures first, then the CLI fixes; keyValue refused, stringArray instead
+
+I wrote the fixtures before touching the code and ran each against `8f4609d6` to record how it failed: 14 failures, each the same failure an agent hit in round 1. Then I fixed the verbs, the compiler, the handler runner and the actor's SQL check, and added `endpoint`, `status`, `handler show`, `board check --data` and versioned board saves. Every fixture passes now. Improvement 1 took a detour: Tap could not use glazed's `keyValue`, because slop refuses that type in app verbs on purpose. It uses glazed's new `stringArray` instead, which needed a one-case change in go-go-goja (PR go-go-golems/go-go-goja#109, not merged; slop pins its commit).
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1)
+**Assistant interpretation:** Fixtures, then improvements 1–11 and the handler-key defect, each proved by its fixture.
+**Inferred user intent:** Fixes that are known to work before any model is run again.
+**Commit (code):** slop 4d787d23 (fixtures, failing), 05169a2f (appverbs, store.show), 5ef09317 (Tap); go-go-goja 6c1d7a6 (branch `task/jsverbs-string-array`, PR #109)
+
+### What I did
+- Fixtures in three layers:
+  - `apps/tap/test/round1.test.js` (node with `node:sqlite`): `latest(1).agg` over three suites; `latest(2).count()`; misused aggregate names; a handler keyed by `e.run`; later, every example's `show` output as a board file.
+  - `pkg/appverbs/tap_round1_test.go` (cobra, Tap's real verb files, fake caller): commas in `--field` and `--set`; "admin" in the help of five verbs.
+  - `pkg/host/tap_round1_test.go` (a real server, an `interact` user as the OG was): first board save, stale save, SQL, `endpoint`, `status`, `board check --data`, `examples show --source`, `handler show`.
+- Failures recorded on `8f4609d6`:
+  - node: `actual: [ 10 ], expected: [ 1 ]`; `actual: 3, expected: 2`; `select: "worst" must be a column expression like e.data.worst`; `actual: 1, expected: 3`.
+  - appverbs: `describe: Error: --field takes name=note`; `reset --help` without "admin".
+  - host: `404 … not_found: no document boards/first` (and `boards/shared`); `queries are read-only; this one contains COMMIT`; `t1 has no verb "endpoint"`, `"status"`, `"handler show"`; `examples show has no field "source"`; `board check` without `data`.
+- The fixes: `index.js` (flags, `status`, `endpoint`, `reset` help, the `sql` hint), `board.js` (`getBoard`, the version header, `save`/`check`/`set`/`rm`), `handler.js` (`show`, "(admin)"), `examples.js` (`--source`, `//` notes), `core.js` (`latest` before aggregates, `aggMethod`, null keys), `actor.js` (`statementVerb`, `keywordHint`), `pkg/commands/mounts.go` (`apis` in `store.show`, `mountAPIView`), `pkg/appverbs/appverbs.go` (`board.show()`), `pkg/appverbs/remote.go` (`TypeStringArray` as a plain type).
+- go-go-goja, in a worktree on `task/jsverbs-string-array` from `origin/main`: `case "stringarray"` → `fields.Type("stringArray")`, its default normalized like a string list, a test, a docs line. Pushed and opened PR #109; slop pins `v0.10.8-0.20261219041716-6c1d7a6d7817`.
+
+### Why
+- Fixtures first, because round 1's numbers only mean something if the fixes are proved to change the behaviour the agents saw.
+
+### What worked
+- All 14 fixtures pass. `go test ./pkg/host ./pkg/commands ./pkg/appverbs` and 43 node tests pass.
+- The new verbs read well (from a probe run; the probe was then removed):
+  - `board check --data`: `empty  table  0  no rows (pantry.request)` and `1 of 3 panels have a problem`.
+  - The conflict: `board shared changed since version 1 (now version 2, saved by cli at 04:16, 1 overrides). Read it again (slop tap <store> board show shared), merge your change into it, and save that (or pass --if-version 2).`
+  - `endpoint`: `http://apps.localhost:18399/t1/api/events POST yes Authorization: Bearer <a slop token: SLOP_TOKEN or slop login's>`; on an unmounted store: `t2 is not mounted: pipe NDJSON to slop tap t2 batch instead, or ask an admin to mount it with --api '…'`.
+
+### What didn't work
+- **keyValue was refused.** `describe: --field is a keyValue field, which reads files; app verbs take plain values (string, bool, int, float, lists, choice, date)` (`pkg/appverbs/remote.go` `checkTypes`). The rule is deliberate: glazed loads a file for a `keyValue` value that starts with `@`, so an app's verb could read the person's files from the CLI, or the server's files through `app.verb`. The guide's 5.1 was wrong on this point. Tap now uses `stringArray` (one item per occurrence, no file reading) and splits each item at its first `=` in its own code.
+- **go-go-goja could not move to glazed v1.5.0 in this change.** `go get github.com/go-go-golems/glazed@v1.5.0` broke its CLIs: `undefined: settings.NewGlazedSchema` (`pkg/jsverbscli/list.go:24`, `cmd/xgoja/root.go:70`). After renaming to `settings.NewStructuredOutputSection`, five tests failed with `unknown flag: --output` (glazed v1.4 changed the output section). I reverted that and named the type by its value, `fields.Type("stringArray")`, which builds against glazed v1.3.5 and is the real type wherever glazed v1.5.0 is resolved (slop).
+- **A verb in its own file gets the file's name as its group.** `apps/tap/verbs/endpoint.js` registered `endpoint endpoint` (found by listing `reg.Verbs()` in a throwaway test), so `t1 has no verb "endpoint"`. Moved into `index.js`, whose verbs are top-level.
+- **`h.call` in subtests.** The first host run stopped at the first failing subtest: `h.call` fails through the parent test. The fixture uses `api(cur, …)` with the subtest's `t`, so each fixture reports its own failure.
+- **The `handler show` fixture was too weak at first.** It passed because `alert.slow` appears in the handler's source, while `emitted` said `nothing yet` (replay emits nothing). It now pushes a slow request after the handler is live and waits for `alert.slow ×1`.
+
+### What I learned
+- **Round 1's `COMMIT` refusal hid an invalid query.** `SELECT json_extract(data,'$.commit') AS commit …` is not valid SQLite (`COMMIT` is a reserved word): with the keyword scan gone, SQLite answers `near "commit": syntax error`. The old check reported "contains COMMIT", which sent the agent looking for a read-only problem. The actor now adds `"commit" is an SQL keyword: as a name, quote it (AS "commit") or choose another (AS commit_)`.
+- Without an API policy a mount serves every actor route (`MatchRoute` with a nil policy), so `endpoint` reports that case as allowed. The pilot's 404 in round 1 had another cause (the OG's guessed URL).
+
+### What was tricky to build
+- `latest(n)` before an aggregate. The WHERE clause moves into a subquery, `(SELECT * FROM events WHERE … ORDER BY seq DESC LIMIT n) AS events`. The arguments must keep their text order: the select list's placeholders come before the subquery's, as they came before the WHERE clause. The `having` path had cleared `latest` for its inner query and now keeps it.
+
+### What warrants a second pair of eyes
+- `statementVerb` (actor.js): a query is read-only when its first statement verb outside parentheses is `select` or `values`. The rolled-back transaction remains.
+- `store.show`'s `apis` is visible at `view`: route keys and middleware names only.
+- slop pins a go-go-goja branch commit until PR #109 is merged.
+
+### What should be done in the future
+- The page (D1, 5.9 diagnostics, 5.12), the help pages and the API reference, then round 2.
+
+### Code review instructions
+- `node --test apps/tap/test/*.test.js`; `go test -tags sqlite_fts5 ./pkg/appverbs ./pkg/host -run 'Tap' -count=1`.
+- `git show 4d787d23` (the fixtures), then `git diff 4d787d23 5ef09317 -- apps/tap`.
