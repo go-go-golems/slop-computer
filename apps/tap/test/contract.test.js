@@ -181,7 +181,8 @@ test('contract: types, fields with declared kind, use and what was seen, panels,
   assert.deepStrictEqual(req.seen, { n: 120, rate: 2, last: 1000 });
   const f = Object.fromEntries(req.fields.map((x) => [x.name, x]));
   assert.deepStrictEqual(Object.keys(f), ['route', 'ms', 'status', 'cache', 'method']);
-  assert.strictEqual(f.route.doc, 'pattern as registered in express');      // describe's note wins
+  assert.strictEqual(f.route.doc, 'Express route pattern, not the URL');    // the board's own words first
+  assert.strictEqual(f.route.note, 'pattern as registered in express');    // describe's note beside them
   assert.strictEqual(f.ms.unit, 'ms');
   assert.deepStrictEqual(f.ms.used, [{ panel: 'p95', use: '.p(95)' }]);
   assert.strictEqual(f.ms.status, 'ok');
@@ -219,4 +220,54 @@ test('contract of a board that declares nothing: every field it reads, with the 
   assert.strictEqual(t.declared, false);
   assert.deepStrictEqual(t.fields.map((x) => [x.name, x.kind, x.kindFrom, x.status]), [['ok', 'boolean', 'use', 'not seen'], ['secs', 'number', 'use', 'not seen']]);
   assert.match(K.markdown(c), /not declared: kinds below come from how the board uses each field/);
+});
+
+// the SLOP3-058 review: the actor never evaluates board source, so the facts a writer stores
+// must survive a round trip through a document and garbage written by anyone must not
+test('facts: from an IR, through JSON and cleanFacts, give the same contract; garbage gives null or less', () => {
+  const ir = build(PANTRY);
+  const f = K.facts(ir, ['w1']);
+  const back = K.cleanFacts(JSON.parse(JSON.stringify(f)));
+  const st = { store: 'tap', board: { name: 'pantry' }, records: {}, observed: {}, handlers: [] };
+  assert.deepStrictEqual(K.contract(back, st), K.contract(ir, Object.assign({ warnings: ['w1'] }, st)));
+  assert.deepStrictEqual(back.types[0].decl.fields.map((x) => x[0]), ['route', 'ms', 'status', 'cache', 'method']);   // order kept
+  assert.strictEqual(K.cleanFacts('x'), null);
+  assert.strictEqual(K.cleanFacts([1]), null);
+  const bad = K.cleanFacts({ types: [{ type: 'ok.t', decl: { fields: [['a', 'float']] } }, { type: 'Not A Type' }, 7], panels: [{ id: 1, reads: 'x' }], warnings: [{}, 'w'] });
+  assert.deepStrictEqual(bad.types.map((t) => [t.type, t.decl]), [['ok.t', null]]);   // the invalid declaration is dropped
+  assert.deepStrictEqual(bad.panels, [{ id: '', kind: '', title: '', doc: '', reads: [] }]);
+  assert.deepStrictEqual(bad.warnings, ['w']);
+  assert.deepStrictEqual(K.declsOf(K.cleanFacts(f))['proc.mem'].fields.rss_mb, { type: 'number', unit: 'MB' });
+});
+
+test('review findings: nested fields, fields under an object, min/max, kinds only seen, JSON-looking strings', () => {
+  // nested: seen through state.paths (the actor samples dotted paths)
+  const s1 = D.create({ install: () => ({}) });
+  const ir1 = s1.evaluateBoard("tap.type('mm.fault', { fields: { 'mm.zone': 'string', meta: 'object' } })\ndash('n').view(ui.grid(ui.stat(tap.events('mm.fault').where(e => e.data.mm.zone.eq('Normal').and(e.data.meta.cpu.eq(1))).count()).id('a'), ui.stat(tap.events('ci.build').agg({ v: e => e.data.commit.max() })).id('b'))).register()").build({ runs: [] });
+  assert.deepStrictEqual(s1.warnings, []);                     // meta.cpu is under the declared object; max implies no kind
+  const c1 = K.contract(ir1, { store: 's', board: { name: 'n' }, records: {},
+    observed: { 'mm.fault': { n: 3, fields: { mm: { type: 'object', n: 3 } } }, 'ci.build': { n: 2, fields: { commit: { type: 'string', n: 2, example: 'abc' }, err: { type: 'mixed', n: 2 } } } },
+    paths: { 'mm.fault': { 'mm.zone': { type: 'string', n: 3, example: 'Normal' }, 'meta.cpu': { type: 'int', n: 3, example: 1 } } } });
+  const st = (t, f) => c1.types.find((x) => x.type === t).fields.find((x) => x.name === f);
+  assert.strictEqual(st('mm.fault', 'mm.zone').status, 'ok');
+  assert.strictEqual(st('mm.fault', 'meta.cpu').status, 'ok');        // not "not declared": meta covers it
+  assert.deepStrictEqual(c1.types[0].alsoSeen, []);                   // mm is the parent of mm.zone, not another field
+  assert.strictEqual(st('ci.build', 'commit').status, 'ok');           // max of a string is fine
+  assert.match(c1.send.push[1], /--set commit=abc/);
+  // a field whose kind only comes from what was seen is ok, whatever it was
+  const c2 = K.contract(build("dash('e').view(ui.table(tap.events('job').select(e => ({ err: e.data.err }))).id('t')).register()"),
+    { store: 's', board: { name: 'e' }, records: {}, observed: { job: { n: 2, fields: { err: { type: 'mixed', n: 2, example: null } } } } });
+  assert.strictEqual(c2.types[0].fields[0].status, 'ok');
+  // a use against what arrived says "uses it as", not "declared"
+  const c3 = K.contract(build("dash('u').view(ui.stat(tap.events('job').where(e => e.data.ms.gt(5)).count()).id('t')).register()"),
+    { store: 's', board: { name: 'u' }, records: {}, observed: { job: { n: 2, fields: { ms: { type: 'string', n: 2, example: 'fast' } } } } });
+  assert.match(K.markdown(c3), /ms: kind differs: the board uses it as a number, events carry string/);
+  // strings that --set would turn into JSON go in --data
+  assert.match(K.pushCommand('s', 't', { payload: '{"a":1}' }, false), /--data '\{"payload":"\{\\"a\\":1\}"\}'/);
+});
+
+test('the contract lists the store\'s other types', () => {
+  const c = K.contract(build(PANTRY), { store: 's', board: { name: 'pantry' }, records: {}, observed: { 'pantry.note': { n: 3, summary: 'a finding' }, 'pantry.request': { n: 9, fields: {} } } });
+  assert.deepStrictEqual(c.others, [{ type: 'pantry.note', n: 3, summary: 'a finding' }]);
+  assert.match(K.markdown(c), /## Other event types in the store[^\n]*\n\npantry\.note \(3: a finding\)/);
 });

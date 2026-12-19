@@ -7,7 +7,6 @@
 //   view@<tag>, and swap the rows in when they catch up
 const sql = use('sql'), db = use('db'), room = use('room'), alarm = use('alarm');
 const C = require('./verbs/lib/core.js');
-const D = require('./verbs/lib/dsl.js');
 const K = require('./verbs/lib/contract.js');
 const SC = require('./verbs/lib/scenarios.js');
 
@@ -25,23 +24,24 @@ function str(v, max) { return v === undefined || v === null ? '' : String(v).sli
 // one. Events are stored anyway; the answer carries the messages.
 function eventKind(v) { return v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v === 'number' ? (Number.isInteger(v) ? 'int' : 'number') : typeof v; }
 function atPath(o, path) { return path.split('.').reduce((x, k) => (x && typeof x === 'object' ? x[k] : undefined), o); }
-function mismatches(decl, type, data, run) {
-  const out = [];
-  if (decl.run === 'required' && !run) {
-    const bs = Object.keys(decl.fields).length ? decl.declaredBy.filter((x) => x.indexOf('board:') === 0).map((x) => x.slice(6)) : [];
-    out.push(type + ': events need a run (board' + (bs.length === 1 ? ' ' : 's ') + bs.join(', ') + ' shows one run at a time): open one with run start, or give each event a run');
-  }
-  Object.keys(decl.fields).forEach((k) => {
-    const f = decl.fields[k];
-    if (!f.by.some((x) => x.indexOf('board:') === 0)) return;   // describe's notes carry no kind
-    const v = atPath(data, k);
-    if (v === undefined) { if (f.required) out.push(type + ': ' + k + ' is required'); return; }
-    const kind = eventKind(v);
-    // one message per mismatch, whatever the value: the first value seen is its example
-    if (f.type !== 'any' && !C.kindsAgree(f.type, kind)) out.push([type + ': ' + k + ' is declared ' + f.type + ', got ' + kind, v]);
-    else if (f.values && f.values.indexOf(v) < 0) out.push([type + ': ' + k + ' is not one of the declared values ' + f.values.join(', '), v]);
-  });
-  return out;
+// a type's checker, built once per call from its declaration: the fields boards declared (describe's
+// notes carry no kind), as [path split, field] pairs, so each event costs one walk per field
+function checker(decl, type) {
+  const fs = Object.keys(decl.fields).filter((k) => decl.fields[k].by.some((x) => x.indexOf('board:') === 0)).map((k) => [k, k.split('.'), decl.fields[k]]);
+  const bs = decl.declaredBy.filter((x) => x.indexOf('board:') === 0).map((x) => x.slice(6));
+  const needRun = decl.run === 'required' ? type + ': events need a run (board' + (bs.length === 1 ? ' ' : 's ') + bs.join(', ') + ' shows one run at a time): open one with run start, or give each event a run' : null;
+  return (data, run, out) => {
+    if (needRun && !run) out.push(needRun);
+    for (const [k, ps, f] of fs) {
+      let v = data;
+      for (const p of ps) v = v && typeof v === 'object' ? v[p] : undefined;
+      if (v === undefined) { if (f.required) out.push(type + ': ' + k + ' is required'); continue; }
+      const kind = eventKind(v);
+      // one message per mismatch, whatever the value: the first value seen is its example
+      if (f.type !== 'any' && !C.kindsAgree(f.type, kind)) out.push([type + ': ' + k + ' is declared ' + f.type + ', got ' + kind, v]);
+      else if (f.values && f.values.indexOf(v) < 0) out.push([type + ': ' + k + ' is not one of the declared values ' + f.values.join(', '), v]);
+    }
+  };
 }
 function ingest(ctx, items, source) {
   if (!Array.isArray(items) || !items.length) ctx.fail('invalid_argument', 'nothing to push: give {type, data} or a list of them');
@@ -49,8 +49,11 @@ function ingest(ctx, items, source) {
   const dflt = openRun();
   const types = {};
   let first = 0, last = 0;
-  const decls = {}, warned = {};
-  const declOf = (t) => { if (!(t in decls)) { const d = C.typeDecl(typeDoc(t)); decls[t] = d && d.schema ? d : null; } return decls[t]; };
+  const checks = {}, warned = {}, known = {};
+  const checkOf = (t) => { if (!(t in checks)) { const d = C.typeDecl(typeDoc(t)); checks[t] = d && d.schema ? checker(d, t) : null; } return checks[t]; };
+  // a run named in an event that nobody started: it is made by the event, and becomes the latest
+  // run with events (round 4: a probe push with --run nope-not-a-run became a board's latest run)
+  const isRun = (r) => { if (!(r in known)) known[r] = !!sql.one('SELECT 1 AS x FROM runs WHERE id = ?', r); return known[r]; };
   items.forEach((it, i) => {
     if (!it || typeof it !== 'object') ctx.fail('invalid_argument', 'event ' + i + ' is not an object');
     const type = String(it.type || '');
@@ -62,8 +65,11 @@ function ingest(ctx, items, source) {
     let ts = it.ts === undefined || it.ts === null ? ctx.now : Number(it.ts);
     if (!isFinite(ts)) ctx.fail('invalid_argument', 'event ' + i + ': ts must be milliseconds');
     const run = it.run === undefined || it.run === null || it.run === '' ? dflt : str(it.run, 80);
-    const decl = declOf(type);
-    if (decl) mismatches(decl, type, data, run).forEach((w) => {
+    const ws = [];
+    const chk = checkOf(type);
+    if (chk) chk(data, run, ws);
+    if (run && run !== dflt && !isRun(run)) ws.push('run ' + run + ' was never started (run start): these events made it, and it is now the latest run with events');
+    ws.forEach((w) => {
       const [m, ex] = Array.isArray(w) ? w : [w];
       const o = warned[m] = warned[m] || { n: 0, ex: Array.isArray(w) ? ', e.g. ' + JSON.stringify(ex).slice(0, 40) : '' };
       o.n++;
@@ -163,83 +169,88 @@ function runs() {
 }
 
 /* ---------- the event types boards declare (SLOP3-058) ---------- */
-// A board declares event types in its source (tap.type). The actor evaluates the board (dsl.js,
-// as the verbs and the page do) and keeps each board's declaration in types/TYPE.boards[board],
-// beside describe's notes. types/ is the actor's to write; boards are written by the page, its
-// agent and the CLI, so the actor follows boards/* with a reactor and republishes at setup.
+// A board declares event types in its source (tap.type). The actor never evaluates board source:
+// boards/ is written at interact, and code the actor runs, runs as the store. Whoever saves a
+// board evaluates it in its own runtime and stores its facts (TapContract.facts) in the board's
+// document; the actor validates them (cleanFacts) and keeps each board's declarations in
+// types/TYPE.boards[board], beside describe's notes. A reactor follows boards/*, and setup
+// republishes once per app version.
 function docBody(path) { const x = db.doc(path).get(); return x.exists ? x.data() : null; }
-function boardScope() {
-  return D.create({
-    libSource: (n) => (docBody('lib/' + n) || {}).source,
-    fragmentSources: () => db.collection('fragments').get().docs.map((x) => ({ name: x.id, source: (x.data() || {}).source })),
-    boardSource: (n) => (docBody('boards/' + n) || {}).source,
-    querySource: (n) => (docBody('queries/' + n) || {}).source,
-    queryNames: () => db.collection('queries').get().docs.map((x) => x.id),
-    install: () => ({ notInstalled: 'only read here' }),
-    typeDecl: (t) => C.typeDecl(typeDoc(t)),
-  });
+// the types/ records, read once per publish
+function typeRecords() {
+  const out = {};
+  db.collection('types').get().docs.forEach((x) => { const r = x.data() || {}; out[r.type || x.id] = r; });
+  return out;
 }
-// the event types a saved board declares (null: no board)
-function boardDecls(name) {
-  const d = docBody('boards/' + name);
-  if (!d || !d.source) return null;
-  return boardScope().evaluateBoard(d.source).types();
-}
-function publish(ctx, name, decls) {
+// publish one board's declarations (decls: type → {summary, body, run, fields}; null: none)
+function publish(ctx, name, decls, recs) {
   decls = decls || {};
   const entry = (x) => ({ summary: x.summary || '', body: x.body || '', run: x.run || 'optional', fields: x.fields || {} });
   Object.keys(decls).forEach((t) => {
-    const rec = typeDoc(t) || { type: t, summary: '', fields: {} };
+    const rec = recs[t] || { type: t, summary: '', fields: {} };
     const boards = Object.assign({}, rec.boards || {});
     const want = entry(decls[t]);
     // unchanged: no write (the page writes a board on every override)
     if (boards[name] && JSON.stringify(entry(boards[name])) === JSON.stringify(want)) return;
     boards[name] = Object.assign(want, { at: ctx.now });
-    db.doc('types/' + t).set(Object.assign({}, rec, { type: t, boards }));
+    recs[t] = Object.assign({}, rec, { type: t, boards });
+    db.doc('types/' + t).set(recs[t]);
   });
   // the types this board declared before and does not any more
-  db.collection('types').get().docs.forEach((x) => {
-    const rec = x.data() || {}, t = rec.type || x.id;
+  Object.keys(recs).forEach((t) => {
+    const rec = recs[t];
     if (!rec.boards || !rec.boards[name] || decls[t]) return;
     const boards = Object.assign({}, rec.boards); delete boards[name];
-    if (!rec.summary && !Object.keys(rec.fields || {}).length && !Object.keys(boards).length) db.doc('types/' + t).delete();
-    else db.doc('types/' + t).set(Object.assign({}, rec, { boards }));
+    if (!rec.summary && !Object.keys(rec.fields || {}).length && !Object.keys(boards).length) { db.doc('types/' + t).delete(); delete recs[t]; }
+    else { recs[t] = Object.assign({}, rec, { boards }); db.doc('types/' + t).set(recs[t]); }
   });
 }
-function publishBoard(ctx, name, deleted) {
-  let decls = null;
-  if (!deleted) {
-    try { decls = boardDecls(name); }
-    catch (e) { console.log('board ' + name + ' does not build; its declared types stay as they were: ' + e.message); return; }
-  }
-  publish(ctx, name, decls);
+// a board document's facts, validated; null when it has none (saved by an older client, or by
+// hand): its declarations then stay as they were
+function boardFacts(doc) { return doc ? K.cleanFacts(doc.facts) : null; }
+function publishBoard(ctx, name, deleted, recs) {
+  recs = recs || typeRecords();
+  if (deleted) { publish(ctx, name, null, recs); return; }
+  const f = boardFacts(docBody('boards/' + name));
+  if (!f) return;
+  publish(ctx, name, K.declsOf(f), recs);
 }
 
-// a saved board's contract (SLOP3-058): the board built with its overrides, the store's
-// records of the types it reads, what arrived, the handlers. Endpoints are the caller's.
 function noBoard(name) {
   const names = db.collection('boards').get().docs.map((x) => x.id);
   const near = C.nearest(String(name || ''), names);
   return 'no board ' + JSON.stringify(String(name || '')) + '.' + (near ? ' Did you mean ' + near + '?' : '') + ' Boards: ' + (names.join(', ') || 'none');
 }
-// null when there is no such board
-function boardContract(ctx, name, endpoints) {
+// the newest events' values at dotted paths (mm.zone): what types() cannot say, as it reads
+// top-level fields only
+function pathsSeen(f) {
+  const out = {};
+  f.types.forEach((t) => {
+    const ps = t.uses.map((u) => u[0]).concat(t.decl ? t.decl.fields.map((x) => x[0]) : []).filter((k, i, a) => k.indexOf('.') > 0 && a.indexOf(k) === i);
+    if (!ps.length) return;
+    const recent = sql.all('SELECT data FROM events WHERE type = ? ORDER BY seq DESC LIMIT 200', t.type).map((r) => { try { return JSON.parse(r.data); } catch (e) { return null; } });
+    const flat = recent.map((d) => { const o = {}; ps.forEach((k) => { const v = atPath(d, k); if (v !== undefined) o[k] = v; }); return o; });
+    out[t.type] = C.inferFields(flat);
+  });
+  return out;
+}
+// a board's contract, null when there is no such board. given: facts the caller computed from the
+// board (a verb, the page: fresh, with their rights); else the facts saved with the board
+function boardContract(ctx, name, endpoints, given) {
   const snap = C.NAME.test(String(name || '')) ? db.doc('boards/' + name).get() : null;
   if (!snap || !snap.exists) return null;
   const d = snap.data() || {};
-  const sc = boardScope();
-  const ir = sc.evaluateBoard(d.source || '').build({ overrides: d.overrides || [], runs: [] });
+  const f = K.cleanFacts(given) || boardFacts(d);
+  if (!f) return { missing: true };
   const records = {};
-  Object.keys(ir.queries).forEach((q) => (ir.queries[q].reads.types || []).forEach((t) => { if (!/[*?]/.test(t)) records[t] = typeDoc(t); }));
-  Object.keys(ir.types || {}).forEach((t) => { records[t] = typeDoc(t); });
-  Object.keys(records).forEach((t) => { if (!records[t]) delete records[t]; });
-  return K.contract(ir, {
+  f.types.forEach((t) => { const r = typeDoc(t.type); if (r) records[t.type] = r; });
+  return K.contract(f, {
     store: (ctx.store && ctx.store.id) || '<store>',
     board: { name: d.name || name, version: snap.version, by: d.by || null, at: d.at || null },
-    records, observed: types(ctx, {}), handlers: handlerList(), endpoints: endpoints || [],
-    warnings: sc.warnings.filter((w, i) => sc.warnings.indexOf(w) === i),
+    records, observed: types(ctx, {}), paths: pathsSeen(f), handlers: handlerList(), endpoints: endpoints || [],
   });
 }
+const NO_FACTS = ' was saved without its facts (by a client from before board contracts, or by hand): save it again (slop tap <store> board save, or Save in the page), or read slop tap <store> board contract NAME, which computes them';
 
 /* ---------- handlers ---------- */
 const compiled = {};   // name → {key, h}: lives as long as this actor runtime
@@ -444,7 +455,10 @@ function simTick(ctx) {
 defineActor({
   // once per app version: boards saved before this version (or before the reactor existed)
   setup(ctx) {
-    db.collection('boards').get().docs.forEach((x) => { try { publishBoard(ctx, x.id, false); } catch (e) { console.log('publish ' + x.id + ': ' + e.message); } });
+    const recs = typeRecords();
+    db.collection('boards').get().docs.forEach((x) => {
+      try { const f = boardFacts(x.data()); if (f) publish(ctx, x.id, K.declsOf(f), recs); } catch (e) { console.log('publish ' + x.id + ': ' + e.message); }
+    });
   },
   actions: {
     push: { requires: 'interact', run(ctx, a) { return ingest(ctx, [{ type: a && a.type, data: a && a.data, run: a && a.run, ts: a && a.ts }], a && a.source || 'cli'); } },
@@ -461,8 +475,9 @@ defineActor({
     types: { requires: 'view', run: (ctx, a) => types(ctx, a) },
     // a board's contract: what it reads, what each field means, how to send it (SLOP3-058)
     contract: { requires: 'view', run(ctx, a) {
-      const c = boardContract(ctx, a && a.board, a && a.endpoints);
+      const c = boardContract(ctx, a && a.board, a && a.endpoints, a && a.facts);
       if (!c) ctx.fail('not_found', noBoard(a && a.board));
+      if (c.missing) ctx.fail('failed_precondition', 'board ' + a.board + NO_FACTS);
       return a && a.format === 'md' ? { markdown: K.markdown(c) } : c;
     } },
     peek: { requires: 'view', run(ctx, a) {
@@ -504,7 +519,8 @@ defineActor({
       if (!C.TYPE.test(type)) ctx.fail('invalid_argument', 'describe(type, …): a type like mm.fault');
       const old = typeDoc(type) || {};
       const fields = Object.assign({}, old.fields || {}, a.fields || {});
-      db.doc('types/' + type).set({ type, summary: a.summary !== undefined ? str(a.summary, 2000) : old.summary || '', fields, by: ctx.visitor.name || ctx.visitor.id, at: ctx.now });
+      // the rest of the record stays: boards' declarations (types/TYPE.boards) are not describe's
+      db.doc('types/' + type).set(Object.assign({}, old, { type, summary: a.summary !== undefined ? str(a.summary, 2000) : old.summary || '', fields, by: ctx.visitor.name || ctx.visitor.id, at: ctx.now }));
       return { type, summary: a.summary || old.summary || '', fields };
     } },
     handlerInstall: { requires: 'admin', run: (ctx, a) => install(ctx, a) },
@@ -528,7 +544,9 @@ defineActor({
       if (!C.NAME.test(name)) ctx.fail('invalid_argument', 'board names are lowercase words: kernel-boot');
       const old = db.doc('boards/' + name).get();
       const prev = old.exists ? old.data() : {};
-      db.doc('boards/' + name).set({ name, title: str(a.title, 200) || prev.title || name, source: String(a.source || ''), overrides: a.keepOverrides && prev.overrides ? prev.overrides : [], group: str(a.group, 60) || prev.group || '', order: Number(a.order) || prev.order || 0, by: ctx.visitor.name || ctx.visitor.id, at: ctx.now });
+      // facts: what the caller computed from the source (TapContract.facts); the actor does not
+      // evaluate the source itself (SLOP3-058 review)
+      db.doc('boards/' + name).set({ name, title: str(a.title, 200) || prev.title || name, source: String(a.source || ''), facts: K.cleanFacts(a.facts), overrides: a.keepOverrides && prev.overrides ? prev.overrides : [], group: str(a.group, 60) || prev.group || '', order: Number(a.order) || prev.order || 0, by: ctx.visitor.name || ctx.visitor.id, at: ctx.now });
       return { saved: name };
     } },
     boards: { requires: 'view', run: () => db.collection('boards').get().docs.map((s) => { const d = s.data(); return { name: d.name, title: d.title, group: d.group, overrides: (d.overrides || []).length, at: d.at }; }) },
@@ -573,6 +591,7 @@ defineActor({
       const base = String(req.base || '').replace(/\/$/, '');
       const c = boardContract(ctx, req.params.name, [{ url: base + '/api/events', method: 'POST', allowed: 'yes', auth: 'Authorization: Bearer <a slop token> (on the host you read this from)' }]);
       if (!c) return { status: 404, text: noBoard(req.params.name) + '\n' };
+      if (c.missing) return { status: 409, text: 'board ' + req.params.name + NO_FACTS + '\n' };
       const json = (req.query && req.query.format === 'json') || /application\/json/.test((req.headers && req.headers.accept) || '');
       return json ? { status: 200, json: c } : { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' }, text: K.markdown(c) };
     } },

@@ -642,8 +642,12 @@
         const panel = String(q.nodes[0] || qid).split(':')[0];
         const use = C.fieldUse(sp);
         Object.keys(use).forEach((f) => {
-          const top = declared[f.split('.')[0]];
-          const dec = declared[f] || (top && (top.type === 'object' || top.type === 'any') ? top : null);
+          // a field under a declared object (or any) is covered by it, and its kind is unknown
+          const ps = f.split('.');
+          let under = null;
+          for (let i = ps.length - 1; i > 0 && !under; i--) { const x = declared[ps.slice(0, i).join('.')]; if (x && (x.type === 'object' || x.type === 'any')) under = x; }
+          const dec = declared[f] || null;
+          if (!dec && under) return;
           if (!dec) {
             const near = C.nearField(f, names);
             warn('panel ' + panel + ': e.data.' + f + ' is not a declared field of ' + sp.types.join(', ') + ' (declared: ' + names.join(', ') + ').' + (near ? ' Did you mean ' + near + '?' : ''));

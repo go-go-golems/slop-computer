@@ -3,6 +3,7 @@
 
 const CAT = require("./lib/catalog.js");
 const D = require("./lib/dsl.js");
+const K = require("./lib/contract.js");
 const H = require("./lib/help.js");
 function tap() { return require("slop").board(); }
 function scope(b) { return D.create({ install: (spec, opts) => b.call("handlerInstall", Object.assign({ spec }, opts || {})) }); }
@@ -61,8 +62,10 @@ function install(names, all) {
     out.push({ kind: "handler", name: h, result: r.unchanged ? "unchanged" : r.building ? "building from seq 0" : JSON.stringify(r) });
   });
   list.forEach((x) => {
-    s.evaluateBoard(x.source).build({ runs: [] });
-    b.docs.set("boards/" + x.name, { name: x.name, title: x.title, group: x.group, source: x.source, overrides: [], example: true, at: Date.now(), by: "cli" });
+    // the board's facts (its declarations, what it reads), for the actor (SLOP3-058)
+    const w0 = s.warnings.length;
+    const ir = s.evaluateBoard(x.source).build({ runs: [] });
+    b.docs.set("boards/" + x.name, { name: x.name, title: x.title, group: x.group, source: x.source, overrides: [], example: true, facts: K.facts(ir, s.warnings.slice(w0)), at: Date.now(), by: "cli" });
     out.push({ kind: "board", name: x.name, result: "saved" });
   });
   return out;

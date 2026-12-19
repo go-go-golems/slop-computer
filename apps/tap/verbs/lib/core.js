@@ -909,7 +909,8 @@
   // query reads (e.data paths, dotted), the kinds their use implies, and how each is used.
   // Queries are symbolic, so this reads the spec without running anything (SLOP3-058).
   const ARITH_OPS = { '+': 1, '-': 1, '*': 1, '/': 1, '%': 1 };
-  const AGG_KIND = { p: 'number', avg: 'number', sum: 'number', min: 'number', max: 'number', series: 'number' };
+  // min and max imply nothing: SQLite compares strings too (max of a commit hash is fine)
+  const AGG_KIND = { p: 'number', avg: 'number', sum: 'number', series: 'number' };
   const FN_KIND = { lower: 'string', upper: 'string', length: 'string', round: 'number', abs: 'number' };
   function kindOf(v) {
     if (typeof v === 'number') return 'number';

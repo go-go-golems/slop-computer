@@ -150,6 +150,18 @@
     return { scope, board };
   }
   function paramsFor(name) { return st.params[name] || (st.params[name] = {}); }
+  // a board's facts (what it declares and reads), computed here and saved with the board: the
+  // actor publishes and serves contracts from them, and never runs board source, which anyone
+  // with interact can write (SLOP3-058 review). null when the board does not build.
+  function factsFor(doc) {
+    try {
+      const sc = D.create(env({ warn: () => {}, install: () => ({ notInstalled: 'facts only' }) }));
+      const ir = sc.evaluateBoard(doc.source || '').build({ overrides: doc.overrides || [], runs: runIds(), openRun: st.head.run });
+      return TapContract.facts(ir, sc.warnings);
+    } catch (e) { return null; }
+  }
+  const withFacts = (doc) => Object.assign({}, doc, { facts: factsFor(doc) });
+  st.withFacts = withFacts;
   function build(board, doc) {
     return board.build({ params: paramsFor(board.name), overrides: (doc && doc.overrides) || [], runs: runIds(), openRun: st.head.run });
   }
@@ -382,7 +394,7 @@
       const name = st.board.name;
       const snap = await st.db.doc('boards/' + name).get(), fresh = snap.exists ? snap.data() : null;
       if (fresh && name === doc.name && fresh.at !== openedAt) { R.toast('not saved: ' + name + ' changed since you opened its source (saved by ' + (fresh.by || '?') + ' at ' + R.clock(fresh.at) + '). Copy your text, reopen the source and merge.', 'bad'); return; }
-      await st.db.doc('boards/' + name).set(Object.assign({}, fresh || st.boards[name] || {}, { name, title: st.board.title, group: st.board.group || (st.boards[name] || {}).group || '', source: ta.value, overrides: (st.boards[name] || {}).overrides || [], at: Date.now(), by: st.me }));
+      await st.db.doc('boards/' + name).set(withFacts(Object.assign({}, fresh || st.boards[name] || {}, { name, title: st.board.title, group: st.board.group || (st.boards[name] || {}).group || '', source: ta.value, overrides: (st.boards[name] || {}).overrides || [], at: Date.now(), by: st.me })));
       st.preview = null; R.toast('saved ' + name);
       location.hash = '#/b/' + name;
     };
@@ -505,7 +517,7 @@
   };
   async function setOverrides(ovs) {
     const doc = st.boards[st.cur]; if (!doc) return;
-    await st.db.doc('boards/' + st.cur).set(Object.assign({}, doc, { overrides: ovs, at: Date.now() }));
+    await st.db.doc('boards/' + st.cur).set(withFacts(Object.assign({}, doc, { overrides: ovs, at: Date.now() })));
   }
   panes.docs = function (pane, id) {
     const ir = st.ir, n = ir && ir.nodes[id];
@@ -536,7 +548,10 @@
   const mountBase = () => { const u = st.slop && typeof st.slop.pageUrl === 'function' ? st.slop.pageUrl() : ''; return u ? u.replace(/\/+$/, '') : null; };
   async function contractOf(name) {
     const base = mountBase();
-    const c = await call('contract', { board: name, endpoints: base ? [{ url: base + '/api/events', method: 'POST', allowed: 'yes', auth: 'Authorization: Bearer <a slop token> (slop tap <store> endpoint says whether this mount takes it)' }] : [] });
+    const doc = st.boards[name];
+    const facts = doc ? factsFor(doc) : null;
+    if (doc && !facts) throw new Error('board ' + name + ' does not build: open its source to see why');
+    const c = await call('contract', { board: name, facts, endpoints: base ? [{ url: base + '/api/events', method: 'POST', allowed: 'yes', auth: 'Authorization: Bearer <a slop token> (slop tap <store> endpoint says whether this mount takes it)' }] : [] });
     return Object.assign(c, { markdown: TapContract.markdown(c) });
   }
   // the clipboard: navigator.clipboard needs a secure context and the frame's clipboard-write
@@ -632,7 +647,7 @@
     let name = 'board-' + (Object.keys(st.boards).length + 1);
     while (st.boards[name]) name += 'x';
     const src = "const run = param.select('run', tap.runs().latest(20), { default: 'latest' })\n\ndash('" + name + "')\n  .title('New board')\n  .params(run)\n  .view(ui.grid(\n    ui.stat(tap.events().run(run).count()).label('Events').id('n'),\n    ui.tail(tap.events().run(run)).title('Events').id('tail').span(2),\n  ).cols(3))\n  .register()\n";
-    await st.db.doc('boards/' + name).set({ name, title: 'New board', group: '', source: src, overrides: [], at: Date.now(), by: st.me });
+    await st.db.doc('boards/' + name).set(withFacts({ name, title: 'New board', group: '', source: src, overrides: [], at: Date.now(), by: st.me }));
     st.drawer = 'source';
     location.hash = '#/b/' + name;
   }
@@ -643,7 +658,7 @@
     const hs = names ? CAT.handlersFor(names) : Object.keys(CAT.handlers);
     for (const k of hs) { try { await s.evaluate('return (' + CAT.handlers[k].source + ');'); } catch (e) { R.toast('handler ' + k + ': ' + e.message, 'bad'); } }
     const list = names ? CAT.boards.filter((b) => names.indexOf(b.name) >= 0) : CAT.boards;
-    for (const b of list) await st.db.doc('boards/' + b.name).set({ name: b.name, title: b.title, group: b.group, source: b.source, overrides: (st.boards[b.name] || {}).overrides || [], example: true, at: Date.now(), by: st.me });
+    for (const b of list) await st.db.doc('boards/' + b.name).set(withFacts({ name: b.name, title: b.title, group: b.group, source: b.source, overrides: (st.boards[b.name] || {}).overrides || [], example: true, at: Date.now(), by: st.me }));
     R.toast('installed ' + list.length + ' board' + (list.length > 1 ? 's' : '') + (hs.length ? ' and ' + hs.length + ' handler' + (hs.length > 1 ? 's' : '') : ''));
     refreshState();
   }

@@ -166,6 +166,7 @@ func TestTapContract(t *testing.T) {
 				t.Fatalf("push: no %q in %s", want, r)
 			}
 		}
+		verb(og, "c1", "run start", map[string]any{"id": "r1"})
 		if r := asJSON(verb(og, "c1", "push", map[string]any{"type": "job.done", "run": "r1", "set": []string{"ms=12", "state=ok", "id=a1"}})); strings.Contains(r, "warnings") {
 			t.Fatalf("a matching push warned: %s", r)
 		}
@@ -175,15 +176,62 @@ func TestTapContract(t *testing.T) {
 		}
 	})
 
-	// boards saved before the app (or this feature) existed: setup publishes them, once per version
-	sub("setup publishes boards that were saved before", func(t *testing.T) {
+	// boards saved before the app (or this feature) existed: setup publishes the ones saved with
+	// their facts (hand-made here), and skips the rest without breaking the version
+	sub("setup publishes boards saved with facts; boards without facts are skipped", func(t *testing.T) {
 		h.call(admin, "store.new", map[string]any{"id": "c2"})
-		h.call(admin, "docs.set", map[string]any{"store": "c2", "path": "boards/old", "data": map[string]any{"name": "old", "source": "tap.type('old.kind', { fields: { v: 'number' } })\ndash('old').view(ui.stat(tap.events('old.kind').count()).id('n')).register()"}})
-		h.call(admin, "docs.set", map[string]any{"store": "c2", "path": "boards/broken", "data": map[string]any{"name": "broken", "source": "dash('broken').view(ui.nothing()).register()"}})
+		h.call(admin, "docs.set", map[string]any{"store": "c2", "path": "boards/old", "data": map[string]any{"name": "old", "source": "dash('old').view(ui.stat(1)).register()",
+			"facts": map[string]any{"board": "old", "types": []any{map[string]any{"type": "old.kind", "decl": map[string]any{"run": "optional", "fields": []any{[]any{"v", map[string]any{"type": "number"}}}}}}}}})
+		h.call(admin, "docs.set", map[string]any{"store": "c2", "path": "boards/nofacts", "data": map[string]any{"name": "nofacts", "source": "tap.type('nf.kind', { fields: { a: 'int' } })\ndash('nofacts').view(ui.stat(1)).register()"}})
+		h.call(admin, "docs.set", map[string]any{"store": "c2", "path": "boards/garbage", "data": map[string]any{"name": "garbage", "source": "x", "facts": "not facts"}})
 		h.push(admin, map[string]any{"store": "c2", "files": appDir(t, "tap")})
 		waitFor(t, "types/old.kind in c2", func() bool {
 			code, res := api(t, h, admin, "docs.get", map[string]any{"store": "c2", "path": "types/old.kind"})
 			return code == 200 && res["result"].(map[string]any)["body"].(map[string]any)["boards"] != nil
 		})
+		if code, _ := api(t, h, admin, "docs.get", map[string]any{"store": "c2", "path": "types/nf.kind"}); code == 200 {
+			t.Fatal("a board without facts was published: the actor evaluated its source")
+		}
+	})
+
+	// the review's exploit: board source an interact user writes never runs in the actor (as the
+	// store, where it could reach sql and db)
+	sub("board source written at interact does not run in the actor", func(t *testing.T) {
+		verb(og, "c1", "push", map[string]any{"type": "keep.me", "set": []string{"a=1"}})
+		evil := "sql.run('DELETE FROM events'); use('db').doc('handlers/evil').set({ x: 1 }); dash('evil').view(ui.stat(1)).register()"
+		st, out := api(t, h, og, "docs.set", map[string]any{"store": "c1", "path": "boards/evil", "data": map[string]any{"name": "evil", "source": evil}})
+		if st != 200 {
+			t.Fatalf("docs.set boards/evil: %d %v", st, out)
+		}
+		// a later commit: the board reactor has seen boards/evil by the time this push answers
+		verb(og, "c1", "push", map[string]any{"type": "keep.me", "set": []string{"a=2"}})
+		if r := asJSON(verb(og, "c1", "status", map[string]any{"type": "keep.me"})); !strings.Contains(r, `"events":2`) {
+			t.Fatalf("events after the evil board: %s", r)
+		}
+		if code, _ := api(t, h, admin, "docs.get", map[string]any{"store": "c1", "path": "handlers/evil"}); code == 200 {
+			t.Fatal("board source ran in the actor: handlers/evil exists")
+		}
+		// the CLI computes facts from the source in the verb's runtime, where sql is not defined
+		if st2, out2 := api(t, h, og, "app.verb", map[string]any{"store": "c1", "verb": "board contract", "values": map[string]any{"name": "evil"}}); st2 == 200 || !strings.Contains(asJSON(out2), "does not build") {
+			t.Fatalf("board contract evil: %d %s", st2, asJSON(out2))
+		}
+	})
+
+	sub("describe keeps the boards' declarations", func(t *testing.T) {
+		verb(og, "c1", "describe", map[string]any{"type": "job.done", "summary": "a job finished"})
+		if b := boardsOf("job.done"); b == nil || b["jobs"] == nil {
+			t.Fatalf("describe dropped types/job.done.boards: %v", typeDoc("job.done"))
+		}
+		r := asJSON(verb(og, "c1", "push", map[string]any{"type": "job.done", "run": "r1", "set": []string{"ms=slow", "state=ok", "id=x"}}))
+		if !strings.Contains(r, "ms is declared number") {
+			t.Fatalf("no warning after describe: %s", r)
+		}
+	})
+
+	sub("a push naming a run nobody started warns", func(t *testing.T) {
+		r := asJSON(verb(og, "c1", "push", map[string]any{"type": "keep.me", "run": "nope-not-a-run", "set": []string{"a=3"}}))
+		if !strings.Contains(r, "run nope-not-a-run was never started") {
+			t.Fatalf("push --run nope-not-a-run: %s", r)
+		}
 	})
 }

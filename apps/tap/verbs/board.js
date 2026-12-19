@@ -223,10 +223,25 @@ match, and how to send them. Give it to whoever instruments a program for the bo
 
 The page's For agents button copies the same text; GET /api/boards/<name>/contract serves
 it over HTTP on a mount that allows that route (slop tap <store> endpoint says).`;
+// a board's facts (what it declares and reads), built here with the caller's rights and saved
+// with the board: the actor publishes and serves contracts from them, and never runs board source
+// (SLOP3-058 review). null when the board does not build.
+function factsOf(b, source, overrides) {
+  try {
+    const sc = scope(b);
+    const ir = sc.evaluateBoard(bare(source)).build({ overrides: overrides || [], runs: runs(b) });
+    return K.facts(ir, sc.warnings);
+  } catch (e) { return null; }
+}
 function contract(name, json) {
   const b = tap();
+  const d = getBoard(b, name);
+  if (!d || !d.body) throw noBoard(b, name);
+  // fresh facts from the source (a board saved before contracts has none stored)
+  const facts = factsOf(b, d.body.source, d.body.overrides);
+  if (!facts) throw new Error("board " + name + " does not build: slop tap " + b.id + " board check " + name + " says why");
   let c;
-  try { c = b.call("contract", { board: name, endpoints: K.endpointRows(b.show() || {}, b.id) }); }
+  try { c = b.call("contract", { board: name, endpoints: K.endpointRows(b.show() || {}, b.id), facts }); }
   catch (e) { if (/no board/.test(String(e && e.message))) throw noBoard(b, name); throw e; }
   c.store = b.id;
   return json ? JSON.stringify(c, null, 2) + "\n" : K.markdown(c) + "\n";
@@ -264,7 +279,7 @@ function save(code, title, group, if_version) {
   const kept = (old && old.body && old.body.overrides) || [];
   let r;
   try {
-    r = b.docs.set("boards/" + board.name, { name: board.name, title: title || board.title, group: group || board.group || "", source: src, overrides: kept, at: Date.now(), by: "cli" }, want ? { ifVersion: want } : undefined);
+    r = b.docs.set("boards/" + board.name, { name: board.name, title: title || board.title, group: group || board.group || "", source: src, overrides: kept, facts: kept.length ? factsOf(b, src, kept) : K.facts(built, sc.warnings), at: Date.now(), by: "cli" }, want ? { ifVersion: want } : undefined);
   } catch (e) {
     if (e && e.code === "conflict") throw conflict(board.name, want, getBoard(b, board.name));
     throw e;
@@ -302,8 +317,9 @@ function set(name, path, value) {
   let v = value;
   if (v !== "" && !isNaN(Number(v))) v = Number(v); else if (v === "true" || v === "false") v = v === "true";
   const ops = (d.body.overrides || []).concat([{ op: "set", at: path.replace(/\./g, "/"), value: v, by: "cli", at_ms: Date.now() }]);
-  scope(b).evaluateBoard(d.body.source).build({ overrides: ops, runs: runs(b) });
-  const r = b.docs.set("boards/" + name, Object.assign({}, d.body, { overrides: ops, at: Date.now(), by: "cli" }), { ifVersion: d.version });
+  const sc = scope(b);
+  const ir = sc.evaluateBoard(d.body.source).build({ overrides: ops, runs: runs(b) });
+  const r = b.docs.set("boards/" + name, Object.assign({}, d.body, { overrides: ops, facts: K.facts(ir, sc.warnings), at: Date.now(), by: "cli" }), { ifVersion: d.version });
   return { board: name, overrides: ops.length, version: (r && r.versions && r.versions["boards/" + name]) || null };
 }
 __verb__("set", { parents: ["board"], short: "Override a node's setting (title, query.since, attrs.warn …)", fields: { name: { argument: true, help: "The board" }, path: { argument: true, help: "node.setting, like lat.query.since" }, value: { argument: true, help: "The value" } } });

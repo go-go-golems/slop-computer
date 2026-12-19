@@ -66,7 +66,8 @@
       if (base && (!fresh || (fresh.at !== base.at && !mine))) throw new Error('board ' + name + (fresh ? ' changed since this plan was made (saved by ' + (fresh.by || '?') + ' at ' + R.clock(fresh.at) + ')' : ' was deleted since this plan was made') + ': nothing was written. Read it again (' + look + '.source(), .show()) and redo the change on the current board.');
     }
     const at = Date.now();
-    await st.db.doc('boards/' + name).set(Object.assign({}, fresh || st.boards[name] || {}, patch, { name, at }));
+    // with the board's facts: the actor publishes and serves contracts from them (SLOP3-058)
+    await st.db.doc('boards/' + name).set(st.withFacts(Object.assign({}, fresh || st.boards[name] || {}, patch, { name, at })));
     ownAt[name] = at;
   }
   // ops of one run_js call build on each other: each sees the ones before it, applied or planned

@@ -105,7 +105,12 @@ async function batch(json_, run, source) {
         n += r.n; chunks++; seq = r.seq;
         if (first === null) first = r.first;
         // what did not match the declarations (SLOP3-058), summed over the calls
-        (r.warnings || []).forEach((w) => { const m = /^(.*?)(?: \((\d+) events\))?$/.exec(w); warned[m[1]] = (warned[m[1]] || 0) + Number(m[2] || 1); });
+        // grouped by the mismatch, not its example: one line per mismatch over every call
+        (r.warnings || []).forEach((w) => {
+          const m = /^(.*?)(, e\.g\. .*?)?(?: \((\d+) events\))?$/.exec(w);
+          const o = warned[m[1]] = warned[m[1]] || { n: 0, ex: m[2] || "" };
+          o.n += Number(m[3] || 1);
+        });
       }
     }
   } catch (e) {
@@ -114,7 +119,7 @@ async function batch(json_, run, source) {
   }
   const out = { n, first, seq, chunks };
   const ws = Object.keys(warned);
-  if (ws.length) out.warnings = ws.slice(0, 5).map((w) => w + (warned[w] > 1 && !/ more;/.test(w) ? " (" + warned[w] + " events)" : ""));
+  if (ws.length) out.warnings = ws.slice(0, 5).map((w) => w + warned[w].ex + (warned[w].n > 1 && !/ more;/.test(w) ? " (" + warned[w].n + " events)" : ""));
   return out;
 }
 __verb__("batch", {
