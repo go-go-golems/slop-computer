@@ -479,3 +479,48 @@ I wrote the round 3 report as a technical deep dive in the go-go-parc vault, in 
 
 ### What should be done in the future
 - Nothing for this ticket. A next round would need harder scenarios, scored on contradicted claims (report section 10).
+
+## Step 8: slop.f updated to the branch's binary
+
+The user asked to replace slop.f's server binary, a Dec 15 build, with one built from PR #72's branch (`811a337b`). It runs now. A backup of the old binary and of the data is kept. There was one unplanned outage of about 3 minutes, which I caused: the proxy stopped with the server and did not start again with it.
+
+### Prompt Context
+**User prompt (verbatim):** "what's the \"older server\"?" then "update the older server for the new binary"
+**Assistant interpretation:** Build slop at the branch head and install it as slop.f's server binary, with backups, then restart and verify.
+**Inferred user intent:** slop.f should have the slop-side changes too (control-host hint, help pages), not only Tap's files.
+
+### What I did
+- Found how slop.f runs:
+  - systemd user unit `slop-f.service` running `~/.local/lib/slop-f/slop-codex-sample serve --config ~/.config/slop-f/slop.yaml --data ~/.local/share/slop-f --listen 127.0.0.1:18343`;
+  - `slop-f-proxy.service`, a Caddy container, in front.
+- Checked the swap could not drop anything:
+  - The old binary has no VCS stamp.
+  - main at Dec 15 11:37 (`60c9a8c5`) is an ancestor of the branch.
+  - The two binaries have the same commands and `serve` flags.
+- Backed up the data with the service stopped: `~/.local/share/slop-f.bak-2026-12-19`, 608 MB; downtime 1 s.
+- Smoke test: a copy of the backup, served by the new binary on 127.0.0.1:18398 with the same config:
+  - no error in its log;
+  - main 200, `/tap/` 200;
+  - the control-host POST named `https://apps.slop.f.scapegoat.dev/tap/api/events`.
+
+  I stopped it by PID.
+- The swap: stop; `rsync` the data backup again; old binary to `slop-codex-sample.bak-2026-12-15`; `install -m 755` the new one; start `slop-f.service` and `slop-f-proxy.service`. Downtime 1 s.
+
+### What worked
+- The installed file is byte-identical to the 811a337b build (`cmp`), and its `slop help tap` has today's `--set` text.
+- No error in the journal; the server and its eval worker are running.
+- `https://slop.f.scapegoat.dev/tap/api/events` (POST) answers with the new hint.
+- `tap status` works, and all 10 stores' apps report `broken: ""`.
+
+### What didn't work
+- **The proxy outage.** After the first stop and start (for the backup), `curl https://slop.f.scapegoat.dev/` gave `curl: (7) Failed to connect to slop.f.scapegoat.dev port 443`, though the server answered on 127.0.0.1:18343. `slop-f-proxy.service` has `Requires=slop-f.service`, so the stop stopped it, and starting the server does not start it again. It was down from 10:48:51 until I started it, about 3 minutes. The swap started both units together.
+- **A zsh loop.** My first check of every store ran one iteration: zsh does not split an unquoted `$ids`. Rerun under `bash -c`.
+
+### What should be done in the future
+- To roll back:
+  ```
+  systemctl --user stop slop-f.service
+  cp -a ~/.local/lib/slop-f/slop-codex-sample.bak-2026-12-15 ~/.local/lib/slop-f/slop-codex-sample
+  systemctl --user start slop-f.service slop-f-proxy.service
+  ```
+  If the old binary refuses the data, restore `~/.local/share/slop-f.bak-2026-12-19` too. That loses anything written since the swap.
