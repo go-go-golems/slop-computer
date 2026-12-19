@@ -223,6 +223,7 @@
         h('div', { class: 'acts' }, [
           h('button', { class: 'btn', text: '{ } Source', onclick: () => drawer('source') }),
           h('button', { class: 'btn', text: '⌗ IR', onclick: () => drawer('ir') }),
+          h('button', { class: 'btn', text: '⧉ For agents', title: 'The board’s contract: the events it reads, what each field means, how to send them. Copy it for a coding agent.', onclick: () => drawer('contract') }),
         ]),
       ]),
       h('p', { class: 'summary', id: 'bsummary' }),
@@ -352,7 +353,7 @@
     d.classList.add('open');
     $('#btn-agent').classList.toggle('on', which === 'agent');
     d.innerHTML = '';
-    const tabs = h('div', { class: 'dtabs' }, [['source', '{ } Source'], ['ir', '⌗ IR'], ['docs', 'i Docs'], ['agent', '✦ Agent']].map(([k, l]) => h('button', { class: k === which ? 'on' : '', text: l, onclick: () => drawer(k, k === 'docs' ? st.drawerArg : undefined) })));
+    const tabs = h('div', { class: 'dtabs' }, [['source', '{ } Source'], ['ir', '⌗ IR'], ['docs', 'i Docs'], ['contract', '⧉ For agents'], ['agent', '✦ Agent']].map(([k, l]) => h('button', { class: k === which ? 'on' : '', text: l, onclick: () => drawer(k, k === 'docs' ? st.drawerArg : undefined) })));
     tabs.append(h('button', { class: 'x', text: '✕', title: 'close', onclick: () => drawer(null) }));
     const pane = h('div', { class: 'dpane' });
     d.append(tabs, pane);
@@ -528,6 +529,86 @@
     if (n.uses.length) pane.append(h('h4', { style: 'margin:4px 0 0', text: 'Fragments' }), h('div', null, n.uses.map((u) => { const f = st.scope.frags[u]; return h('div', { class: 'small' }, [h('b', { text: u }), ' ', (f && f.docs[0] && f.docs[0].summary) || '', ' · attrs ', h('span', { class: 'mono', text: JSON.stringify(Object.keys(f ? f.attrs : {}).reduce((o, k) => { const v = n.attrs[k]; o[k] = v && v._isParam ? 'p.' + v.name + ' = ' + ir.values[v.name] : v; return o; }, {})) })]); })));
     pane.append(h('div', { class: 'row-btns' }, [h('button', { class: 'btn', text: '✦ Ask the agent about ' + id, onclick: () => { drawer('agent', { about: id }); } })]));
   };
+
+  /* ---------- the board's contract, for whoever instruments a program (SLOP3-058) ---------- */
+  // the mount the visitor opened (the page runs framed on a sandbox origin; the shell tells it
+  // its address): the API routes live under it. null under a server without pageUrl.
+  const mountBase = () => { const u = st.slop && typeof st.slop.pageUrl === 'function' ? st.slop.pageUrl() : ''; return u ? u.replace(/\/+$/, '') : null; };
+  async function contractOf(name) {
+    const base = mountBase();
+    const c = await call('contract', { board: name, endpoints: base ? [{ url: base + '/api/events', method: 'POST', allowed: 'yes', auth: 'Authorization: Bearer <a slop token> (slop tap <store> endpoint says whether this mount takes it)' }] : [] });
+    return Object.assign(c, { markdown: TapContract.markdown(c) });
+  }
+  // the clipboard: navigator.clipboard needs a secure context and the frame's clipboard-write
+  // permission (slop's app frame allows it); without them, a selected textarea and execCommand
+  function copyByCommand(text) {
+    const ta = h('textarea', { style: 'position:fixed;top:-1000px;opacity:0' });
+    ta.value = text; document.body.append(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove();
+    if (!ok) throw new Error('the browser refused to copy');
+  }
+  async function copyText(text, what) {
+    try {
+      try { await navigator.clipboard.writeText(text); } catch (e) { copyByCommand(text); }
+      R.toast('copied ' + what);
+    } catch (e) { R.toast('could not copy ' + what + ': ' + e.message, 'bad'); }
+  }
+  panes.contract = async function (pane) {
+    const name = st.cur;
+    if (!name || !st.boards[name]) { pane.append(h('div', { class: 'muted', text: 'Open a saved board: its contract says what to send it.' })); return; }
+    const wait = h('div', { class: 'muted', text: 'building the contract…' });
+    pane.append(wait);
+    let c;
+    try { c = await contractOf(name); } catch (e) { wait.textContent = 'contract: ' + e.message; return; }
+    if (st.drawer !== 'contract' || st.cur !== name) return;
+    wait.remove();
+    const cmd = 'slop tap ' + c.store + ' board contract ' + name;
+    const base = mountBase(), url = base ? base + '/api/boards/' + name + '/contract' : null;
+    pane.append(h('div', { class: 'ctr-head' }, [
+      h('p', { class: 'small', text: 'Everything a coding agent needs to send this board its data: the event types and fields it reads, what they mean, how to send them, and whether what arrived matches. Copy it into the agent’s prompt, or point the agent at the command or URL.' }),
+      h('div', { class: 'row-btns' }, [
+        h('button', { class: 'btn primary', text: '⧉ Copy for an agent', title: 'the contract as markdown', onclick: () => copyText(c.markdown, 'the contract (' + c.markdown.split('\n').length + ' lines)') }),
+        h('button', { class: 'btn', text: 'Copy command', title: cmd, onclick: () => copyText(cmd, 'the command') }),
+        url ? h('button', { class: 'btn', text: 'Copy URL', title: url + ' (GET with a bearer token, on a mount whose API allows it)', onclick: () => copyText(url, 'the URL') }) : null,
+      ]),
+      st.preview !== null ? h('div', { class: 'warn small', text: 'This is the saved board’s contract; your unsaved preview is not in it.' }) : null,
+    ]));
+    if (c.doc) pane.append(h('div', { class: 'doccard' }, [h('p', { text: c.doc.summary }), c.doc.body ? h('div', { html: R.md(c.doc.body) }) : null]));
+    const STATUS = { ok: 'st-live', 'not seen': '', 'not declared': 'st-error', 'kind differs': 'st-error' };
+    c.types.forEach((t) => {
+      if (t.glob) { pane.append(h('div', { class: 'small muted', text: t.panels.join(', ') + ' read every type matching ' + t.type })); return; }
+      const sub = [t.declared ? 'declared by ' + t.declaredBy.map((x) => x.replace(/^board:/, 'board ')).join(', ') : 'not declared: kinds come from how the board uses each field',
+        t.seen ? t.seen.n + ' seen' : 'never seen', t.run === 'required' ? 'needs a run' : t.run === 'selected' ? 'the board picks a run' : ''].filter(Boolean).join(' · ');
+      const card = h('div', { class: 'doccard ctr-type' }, [
+        h('div', { class: 'kind', text: sub }),
+        h('h4', null, [h('code', { text: t.type }), t.summary ? ' — ' + t.summary : '']),
+        t.body ? h('div', { class: 'small', html: R.md(t.body) }) : null,
+      ]);
+      if (t.fields.length) {
+        card.append(h('div', { class: 'tbl-wrap' }, [h('table', { class: 'tbl' }, [
+          h('thead', null, [h('tr', null, ['field', 'kind', 'unit', 'meaning', 'read by', 'seen', ''].map((x) => h('th', { text: x })))]),
+          h('tbody', null, t.fields.map((f) => h('tr', { class: f.status === 'ok' || f.status === 'not seen' ? '' : 'tone-bad' }, [
+            h('td', null, [h('code', { text: f.name })]),
+            h('td', { class: f.kindFrom === 'declared' ? '' : 'cell-dim', title: f.kindFrom ? 'from ' + (f.kindFrom === 'use' ? 'how the board uses it' : f.kindFrom === 'seen' ? 'the events seen' : 'the declaration') : '', text: f.kind }),
+            h('td', { text: f.unit || '' }),
+            h('td', { text: [f.doc, f.example !== undefined ? 'e.g. ' + JSON.stringify(f.example) : '', f.values ? 'one of ' + f.values.join(', ') : '', f.required ? 'required' : ''].filter(Boolean).join('; ') }),
+            h('td', { class: 'small', text: f.used.map((u) => u.panel + ' ' + u.use).join('; ') || '—' }),
+            h('td', { class: 'cell-dim', text: f.seen ? f.seen.kind : '—' }),
+            h('td', null, [h('span', { class: 'pill ' + (STATUS[f.status] || ''), text: f.status })]),
+          ]))),
+        ])]));
+      } else card.append(h('div', { class: 'small muted', text: 'Read for its count only: no fields.' }));
+      if (t.alsoSeen.length) card.append(h('div', { class: 'small muted', text: 'Also in the events, not read here: ' + t.alsoSeen.join(', ') }));
+      const i = c.send.examples.findIndex((e) => e.type === t.type);
+      if (i >= 0) card.append(h('pre', { class: 'yaml', text: c.send.push[i] + '\n' + TapContract.exampleLine(c.send.examples[i], t) }));
+      pane.append(card);
+    });
+    if (c.views.length) pane.append(h('div', { class: 'doccard' }, [h('h4', { text: 'Views (handlers)' }), h('ul', { class: 'facts' }, c.views.map((v) => h('li', { text: v.view + ': ' + (v.handler ? 'reduces ' + (v.on.join(', ') || 'events') : 'no handler installed') + ' → ' + v.panels.join(', ') })))]));
+    if (c.warnings.length) pane.append(h('div', { class: 'doccard' }, [h('h4', { text: 'Warnings' }), h('ul', { class: 'facts' }, c.warnings.map((w) => h('li', { class: 'warn', text: w })))]));
+    pane.append(h('details', null, [h('summary', { class: 'small', text: 'The markdown an agent gets' }), h('pre', { class: 'yaml', text: c.markdown })]));
+  };
+  // the page agent's ws.contract
+  st.contractOf = contractOf;
 
   /* ---------- side bar ---------- */
   const GROUPS = ['start', 'kernel', 'boot', 'og', 'compare', ''];

@@ -298,3 +298,10 @@ pre.yaml { margin: 0; font: 11.5px/1.5 var(--mono); background: var(--tint); pad
 .panel:hover .panel-head .panel-menu, .panel-head .panel-menu:focus-within { opacity: 1; }
 .msg.plan .plan-src summary { cursor: pointer; color: var(--muted); margin: 2px 0 0 2px; }
 .msg.plan .plan-src pre { margin: 3px 0 0; padding: 6px 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; }
+/* the board's contract (For agents, SLOP3-058) */
+.ctr-head { display: flex; flex-direction: column; gap: 6px; }
+.ctr-head p { margin: 0; color: var(--muted); }
+.ctr-type h4 code { font-size: 14px; }
+.ctr-type .tbl-wrap { margin: 6px 0 0; max-height: none; }
+.ctr-type pre.yaml { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dpane .warn, .doccard .warn { color: var(--warn-ink); }

@@ -174,6 +174,17 @@
   }
 
   /* ---------- markdown ---------- */
+  // an example event as one JSON line: type, run, data, and data's fields in the table's order
+  // (the actor's answer comes back through Go with its keys sorted)
+  function exampleLine(ex, t) {
+    const data = {}, src = ex.data || {};
+    t.fields.forEach((f) => { const k = f.name.split('.')[0]; if (k in src && !(k in data)) data[k] = src[k]; });
+    Object.keys(src).forEach((k) => { if (!(k in data)) data[k] = src[k]; });
+    const o = { type: ex.type };
+    if (ex.run !== undefined) o.run = ex.run;
+    o.data = data;
+    return JSON.stringify(o);
+  }
   const cell = (s) => String(s === undefined || s === null ? '' : s).replace(/\|/g, '\\|').replace(/\n+/g, ' ');
   const ago = (ms) => { if (!ms) return ''; const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 90 ? s + 's ago' : s < 5400 ? Math.round(s / 60) + 'm ago' : s < 129600 ? Math.round(s / 3600) + 'h ago' : Math.round(s / 86400) + 'd ago'; };
   function markdown(c) {
@@ -232,7 +243,7 @@
         L.push('Example (values in <…> are yours to fill):');
         L.push('');
         L.push('    ' + c.send.push[i]);
-        L.push('    ' + JSON.stringify(c.send.examples[i]));
+        L.push('    ' + exampleLine(c.send.examples[i], t));
         L.push('');
       }
     });
@@ -294,5 +305,5 @@
     return rows;
   }
 
-  return { contract, markdown, pushCommand, endpointRows, ROUTES };
+  return { contract, markdown, pushCommand, exampleLine, endpointRows, ROUTES };
 });
