@@ -483,8 +483,12 @@ func flagError(c *cobra.Command, err error, positional []string) error {
 	if c.Flags().Lookup("format") == nil && (strings.Contains(err.Error(), "'o' in -o") || strings.Contains(err.Error(), "--output")) {
 		hint := ""
 		if p := c.Parent(); p != nil {
-			if ls, _, ferr := p.Find([]string{"ls"}); ferr == nil && ls != nil && ls != p {
-				hint = "; for data, " + ls.CommandPath() + " -o json"
+			// a sibling that returns one item as data (Tap's board inspect, SLOP3-057) before ls
+			for _, name := range []string{"inspect", "ls"} {
+				if sib, _, ferr := p.Find([]string{name}); ferr == nil && sib != nil && sib != p && sib != c {
+					hint = "; for data, " + sib.CommandPath() + " -o json"
+					break
+				}
 			}
 		}
 		return fmt.Errorf("%w: %s prints text and has no -o%s (%s --help)", err, c.CommandPath(), hint, c.CommandPath())

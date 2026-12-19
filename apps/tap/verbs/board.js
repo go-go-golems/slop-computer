@@ -62,6 +62,35 @@ function show(name, ir) {
 __verb__("show", { parents: ["board"], short: "A board's source with its version (or --ir: its nodes and queries)", output: "text", fields: { name: { argument: true, help: "The board" }, ir: { type: "bool", help: "Print the built IR instead" } } });
 
 doc`---
+verb: inspect
+---
+A board as data, for programs and for -o json (board show prints the source as text):
+
+  slop tap <store> board inspect pantry-live -o json
+
+One row per board (every board without a name): name, version, who saved it last and
+when, params with their values, panels (id, kind, title, the event types its query
+reads), overrides (edits made in the page) and the source. A board whose source no
+longer builds has its error in "error".`;
+function inspect(name) {
+  const b = tap();
+  const docs = name ? [getBoard(b, name)] : b.docs.query("boards", {});
+  if (name && (!docs[0] || !docs[0].body)) throw noBoard(b, name);
+  return docs.filter((d) => d && d.body).map((d) => {
+    let ir = null, error = null;
+    try { ir = scope(b).evaluateBoard(bare(d.body.source)).build({ overrides: d.body.overrides || [], runs: runs(b) }); } catch (e) { error = e.message; }
+    const panels = ir ? (ir.order || Object.keys(ir.nodes)).map((id) => ir.nodes[id]).filter((n) => n && (n.query || ["runs", "handlers", "types", "md"].indexOf(n.kind) >= 0))
+      .map((n) => ({ id: n.id, kind: n.kind, title: n.title || (n.attrs && typeof n.attrs.label === "string" ? n.attrs.label : "") || "", reads: n.query && ir.queries[n.query] && ir.queries[n.query].reads ? ir.queries[n.query].reads.types : [] })) : [];
+    return {
+      name: d.body.name || String(d.path || "").replace(/^boards\//, ""), version: d.version, by: d.body.by || "", at: d.body.at ? new Date(d.body.at).toISOString().slice(0, 16).replace("T", " ") : "",
+      params: ir ? (ir.params || []).map((p) => ({ name: p.name, kind: p.kind, value: ir.values[p.name] })) : [],
+      panels, overrides: d.body.overrides || [], error, source: bare(d.body.source),
+    };
+  });
+}
+__verb__("inspect", { parents: ["board"], short: "A board as data: version, who saved it, params, panels and what they read, overrides, source (use -o json)", fields: { name: { argument: true, default: "", help: "The board (default: every board)" } } });
+
+doc`---
 verb: check
 ---
 Evaluate and build a board without saving it; prints the IR or the diagnostic:
