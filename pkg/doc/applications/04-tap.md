@@ -324,6 +324,19 @@ Declaring has four effects:
 A board that declares nothing still has a contract: every field it reads, with
 the kind its use implies.
 
+Filling a board someone else made:
+
+```bash
+slop tap tap board contract pantry-load     # what to send, field by field
+# instrument the program; then, while it runs under load:
+slop tap tap run start load-1               # if the board picks runs
+slop tap tap board check pantry-load --data # every panel shows a value
+slop tap tap board contract pantry-load     # every field it reads: ok
+slop tap tap run end
+```
+
+`board show` is the source, for when the contract leaves a question open.
+
 Tap's actor never runs board source: anyone with interact can write a board,
 and code the actor ran would run as the store. Whoever saves a board (the page,
 its agent, `board save`, `board set`, `examples install`) evaluates it with
