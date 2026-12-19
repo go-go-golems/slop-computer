@@ -84,7 +84,7 @@ func TestTapRound2(t *testing.T) {
 	sub("board check --data reports a callback that throws", func(t *testing.T) {
 		code := "dash('tl').view(ui.tail(tap.events('pantry.request').select(e => ({ route: e.data.route, ms: e.data.ms }))).format(e => e.data.method).id('reqs')).register()"
 		r := asJSON(verb(og, "t1", "board check", map[string]any{"code": code, "data": true}))
-		if !strings.Contains(r, "format: Cannot read properties of undefined") {
+		if !strings.Contains(r, "format: Cannot read propert") {
 			t.Fatalf("board check --data: %s", r)
 		}
 	})

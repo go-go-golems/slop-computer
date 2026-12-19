@@ -23,17 +23,8 @@
   };
 
   /* ---------- numbers, units, time ---------- */
-  function fmtNum(v) {
-    if (v === null || v === undefined || v === '') return '—';
-    if (typeof v !== 'number') return String(v);
-    if (!isFinite(v)) return String(v);
-    const a = Math.abs(v);
-    if (Number.isInteger(v)) return v.toLocaleString('en-US');
-    if (a >= 100) return Math.round(v).toLocaleString('en-US');
-    if (a >= 10) return v.toFixed(1);
-    if (a >= 1) return v.toFixed(2);
-    return v.toPrecision(2);
-  }
+  const V = window.TapView, fmtNum = V.fmtNum, fmtUnit = V.fmtUnit, clock = V.clock, ago = V.ago, colsOf = V.colsOf;
+  const pad = (n, w) => String(n).padStart(w || 2, '0');
   const SCALES = {
     ns: [[1e9, 's'], [1e6, 'ms'], [1e3, 'µs'], [1, 'ns']], 'µs': [[1e6, 's'], [1e3, 'ms'], [1, 'µs']], us: [[1e6, 's'], [1e3, 'ms'], [1, 'µs']],
     ms: [[6e4, 'min'], [1e3, 's'], [1, 'ms']], s: [[3600, 'h'], [60, 'min'], [1, 's']],
@@ -47,25 +38,6 @@
     const pick = sc.find((x) => Math.abs(ref) >= x[0] * (x[0] === 1 ? 0 : 1)) || sc[sc.length - 1];
     return (v) => { const x = v / pick[0]; return (Number.isInteger(x) ? x.toLocaleString('en-US') : fmtNum(x)) + ' ' + pick[1]; };
   }
-  function fmtUnit(v, u) {
-    if (v === null || v === undefined || v === '') return '—';
-    if (typeof v !== 'number' || !u) return fmtNum(v) + (u && typeof v === 'number' ? ' ' + u : '');
-    const a = Math.abs(v);
-    switch (u) {
-      case 'ns': return a >= 1e6 ? fmtNum(v / 1e6) + ' ms' : a >= 1e3 ? fmtNum(v / 1e3) + ' µs' : fmtNum(v) + ' ns';
-      case 'µs': case 'us': return a >= 1e6 ? fmtNum(v / 1e6) + ' s' : a >= 1e3 ? fmtNum(v / 1e3) + ' ms' : fmtNum(v) + ' µs';
-      case 'ms': return a >= 1e4 ? fmtNum(v / 1e3) + ' s' : fmtNum(v) + ' ms';
-      case 's': return a >= 120 ? fmtNum(v / 60) + ' min' : fmtNum(v) + ' s';
-      case 'B': return a >= 1048576 ? fmtNum(v / 1048576) + ' MiB' : a >= 1024 ? fmtNum(v / 1024) + ' KiB' : fmtNum(v) + ' B';
-      case 'KiB': return a >= 1048576 ? fmtNum(v / 1048576) + ' GiB' : a >= 1024 ? fmtNum(v / 1024) + ' MiB' : fmtNum(v) + ' KiB';
-      case 'MiB': return a >= 1024 ? fmtNum(v / 1024) + ' GiB' : fmtNum(v) + ' MiB';
-      case '%': return fmtNum(v) + '%';
-      default: return fmtNum(v) + ' ' + u;
-    }
-  }
-  const pad = (n, w) => String(n).padStart(w || 2, '0');
-  function clock(ts, ms) { if (typeof ts !== 'number') return String(ts == null ? '—' : ts); const d = new Date(ts); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) + (ms ? '.' + pad(d.getMilliseconds(), 3) : ''); }
-  function ago(ts) { const s = Math.round((Date.now() - ts) / 1000); return s < 60 ? s + ' s ago' : s < 3600 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago'; }
   const isTime = (v) => typeof v === 'number' && v > 1e11 && v < 1e14;
 
   /* ---------- scales ---------- */
@@ -112,15 +84,12 @@
     this._sized = {};
   }
   BoardRender.prototype.ctx = function (n, rows) {
-    const self = this, ir = this.opts.ir;
-    const attr = (k) => { const v = n.attrs[k]; return v && v._isParam ? ir.values[v.name] : v; };
-    return {
-      params: ir.values, rows: rows || [], row: rows && rows[0], node: n.id, attr,
+    const self = this;
+    return V.ctx(this.opts.ir, n, rows, {
       board: { rows: (id) => self.rowsOf(id), value: (id) => self.vals[id], text: (id) => self.texts[id] || fmtNum(self.vals[id]) },
-      clock: (ts) => clock(ts), ago, fmt: (v) => fmtUnit(v, attr('unit')), num: fmtNum, unit: fmtUnit,
       rate: (type) => { const t = self.opts.extra.types && self.opts.extra.types[type]; return t ? fmtNum(t.rate) : '—'; },
-      toast: (m) => toast(m), now: Date.now(),
-    };
+      toast: (m) => toast(m),
+    });
   };
   BoardRender.prototype.rowsOf = function (id) {
     const n = this.opts.ir.nodes[id]; if (!n) return null;
@@ -197,14 +166,14 @@
 
   /* ---------- components ---------- */
   const TONES = { ok: 1, warn: 1, bad: 1, hot: 1, dim: 1, good: 1 };
+  // the value and its text come from view.js, as board check --data reports them: the query's
+  // first column, not a row's first key (rows arrive with sorted keys: r2b's "0 tests")
   function statValue(n, rows) {
     const c = this.ctx(n, rows);
-    let v = n.fns.value ? this.call(n, 'value', n.fns.value, [rows, c], null) : rows.length ? (('v' in rows[0]) ? rows[0].v : rows[0][Object.keys(rows[0])[0]]) : null;
-    this.vals[n.id] = v;
-    const unit = c.attr('unit');
-    const text = n.fns.format ? String(this.call(n, 'format', n.fns.format, [v, c], v)) : fmtUnit(v, unit);
-    this.texts[n.id] = text;
-    return { v, c, text };
+    const r = V.statValue(n, rows, this.opts.ir.queries && this.opts.ir.queries[n.query], (name, f, args, dflt) => this.call(n, name, f, args, dflt), c);
+    this.vals[n.id] = r.v;
+    this.texts[n.id] = r.text;
+    return { v: r.v, c, text: r.text };
   }
   const KINDS = {
     stat(n, body, rows) {
@@ -227,8 +196,7 @@
       const c = this.ctx(n, rows);
       let cols = n.attrs.columns || colsOf(this.opts.ir.queries && this.opts.ir.queries[n.query], rows);
       let data = rows.slice();
-      if (n.attrs.sort) { const [k, d] = n.attrs.sort; data.sort((a, b) => (a[k] > b[k] ? 1 : a[k] < b[k] ? -1 : 0) * (d === 'desc' ? -1 : 1)); }
-      if (n.attrs.limit) data = data.slice(0, n.attrs.limit);
+      data = V.tableRows(n, data);
       const hl = this.highlights(n, data, c);
       body.innerHTML = '';
       if (!data.length) { body.append(h('div', { class: 'empty', text: 'no rows' })); return; }
@@ -240,12 +208,10 @@
         const note = hl.get(r);
         const tr = h('tr', { class: (TONES[tone] ? 'tone-' + tone : '') + (note ? ' hl' : '') });
         cols.forEach((k) => {
-          let v = r[k];
-          const f = n.fns['format:' + k];
-          const u = n.attrs['unit:' + k];
-          const txt = f ? this.call(n, 'format ' + k, f, [v, c, r], v) : u ? fmtUnit(v, u) : v !== null && typeof v === 'object' ? JSON.stringify(v) : typeof v === 'number' ? fmtNum(v) : v;
+          const v = r[k];
+          const txt = V.cellText(n, k, v, c, r, (name, f, args, dflt) => this.call(n, name, f, args, dflt));
           const ct = n.fns['tone:' + k] ? this.call(n, 'tone ' + k, n.fns['tone:' + k], [v, c, r], '') : '';
-          tr.append(h('td', { class: (typeof v === 'number' ? 'num' : '') + (TONES[ct] && ct !== 'ok' ? ' cell-' + ct : ''), text: txt === undefined || txt === null ? '—' : String(txt), title: note || undefined }));
+          tr.append(h('td', { class: (typeof v === 'number' ? 'num' : '') + (TONES[ct] && ct !== 'ok' ? ' cell-' + ct : ''), text: txt, title: note || undefined }));
         });
         if (note) tr.firstChild.prepend(h('span', { class: 'hl-mark', title: note, text: '◆ ' }));
         tb.append(tr);
@@ -357,22 +323,6 @@
     (n.docs || []).forEach((d) => { if (typeof d !== 'function') return; const x = this.call(n, 'doc', d, [c], null); (x && x.highlights || []).forEach((hl) => { if (hl && hl.row) m.set(hl.row, hl.note || 'highlighted'); }); });
     return m;
   };
-
-  // a table's columns in the order the query names them (rows lose key order on the way)
-  function colsOf(q, rows) {
-    const sp = q && q.spec;
-    const have = rows[0] ? Object.keys(rows[0]) : [];
-    let order = [];
-    if (sp) {
-      if (sp.count) order = ['v'];
-      else if (sp.agg || sp.bucket || sp.groupBy) order = (sp.bucket ? ['t'] : []).concat(Object.keys(sp.groupBy || {}), Object.keys(sp.agg || { n: 1 }));
-      else if (sp.select) order = Object.keys(sp.select);
-      else if (sp.source === 'events') order = ['seq', 'ts', 'run', 'type', 'data'];
-    }
-    const out = order.filter((k) => have.indexOf(k) >= 0);
-    have.forEach((k) => { if (out.indexOf(k) < 0 && !(k === 'data' && rows[0] && typeof rows[0].data === 'object')) out.push(k); });
-    return sp && sp.source === 'derived' && !sp.select && !sp.agg ? out.filter((k) => ['seq', 'ts'].indexOf(k) < 0) : out;
-  }
 
   /* ---------- charts ---------- */
   const SERIES = 8;

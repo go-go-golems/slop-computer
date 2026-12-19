@@ -3,6 +3,7 @@
 
 const D = require("./lib/dsl.js");
 const C = require("./lib/core.js");
+const V = require("./lib/view.js");
 function tap() { return require("slop").board(); }
 function runs(b) { return b.call("runs", {}).map((r) => r.id); }
 // the board's document, or null when there is none (docs.get throws not_found: round 1's
@@ -69,9 +70,13 @@ Evaluate and build a board without saving it; prints the IR or the diagnostic:
   slop tap <store> board check pantry-live            a saved board, with its overrides
 
 --data also runs every panel's query the way the page does (params at their defaults)
-and prints one line per panel: its rows, a sample value, and what looks wrong (an error,
-no rows, a param no query reads, a default outside its options). A board that builds can
-still show nothing: check it with --data before you tell anyone it works.
+and prints one line per panel: its rows, what it shows (a stat's text and the column it
+comes from, a table's first row, a tail's first line: computed by the page's own code),
+and what looks wrong (a failed query, no rows, a .value/.format/.sub callback that
+throws, a stat over several rows, a param no query reads, a default outside its
+options). The last line says how many panels it checked; run, handler and type lists
+are not checked. A board that builds can still show nothing: check it with --data
+before you tell anyone it works.
 
   slop tap <store> board check --code "$(cat board.js)" --data`;
 function check(name, code, data, explain) {
@@ -95,28 +100,33 @@ function check(name, code, data, explain) {
 function checkData(b, ir) {
   const ids = Object.keys(ir.queries).filter((q) => ir.queries[q].sql);
   const res = ids.length ? b.call("queryMany", { queries: ids.map((q) => ({ sql: ir.queries[q].sql, args: ir.queries[q].args })) }) : [];
-  const byQ = {};
+  const byQ = {}, data = {};
   ids.forEach((q, i) => {
     const r = res[i] || {};
     if (r.error) { byQ[q] = { error: r.error }; return; }
     let rows = C.shapeRows(ir.queries[q].spec, r.rows || []);
     try { rows = C.applyPost(ir.queries[q].spec, rows, { params: ir.values }); } catch (e) { byQ[q] = { error: "▶ " + e.message }; return; }
-    byQ[q] = { rows };
+    byQ[q] = { rows }; data[q] = rows;
   });
-  const sample = (rows) => {
-    const r = rows[rows.length - 1]; if (!r) return "";
-    return Object.keys(r).filter((k) => k !== "data").slice(0, 3).map((k) => k + "=" + (typeof r[k] === "number" ? Math.round(r[k] * 1000) / 1000 : String(r[k]).slice(0, 24))).join(" ");
-  };
-  const lines = [["panel", "kind", "rows", "sample", "problem"]];
-  Object.keys(ir.queries).forEach((q) => {
-    const x = ir.queries[q], out = byQ[q];
-    (x.nodes || []).forEach((n) => {
-      const id = n.split(":")[0], node = ir.nodes[id] || {};
-      if (x.runs) { lines.push([id, node.kind || "", "runs", "", ""]); return; }
-      if (!out) return;
-      if (out.error) lines.push([id, node.kind || "", "—", "", "query failed: " + out.error]);
-      else lines.push([id, node.kind || "", String(out.rows.length), sample(out.rows), out.rows.length ? "" : "no rows (" + (x.reads.types.join(",") || "?") + (x.params && x.params.length ? "; " + x.params.map((p) => p + "=" + JSON.stringify(ir.values[p])).join(" ") : "") + ")"]);
-    });
+  // what each panel shows, computed by the page's own code (lib/view.js): SLOP3-057, round 2's
+  // CLI sample said tests=8 while the page showed "0 tests"
+  const shown = V.display(ir, data);
+  const cut = (t) => { t = String(t || ""); return t.length > 48 ? t.slice(0, 47) + "…" : t; };
+  const lines = [["panel", "kind", "rows", "shows", "problem"]];
+  let checked = 0, unchecked = 0;
+  (ir.order || Object.keys(ir.nodes)).forEach((id) => {
+    const node = ir.nodes[id] || {}, x = node.query ? ir.queries[node.query] : null;
+    if (node.kind === "runs" || node.kind === "handlers" || node.kind === "types" || (x && x.runs)) { lines.push([id, node.kind, "—", "(not checked: a " + (node.kind === "runs" || (x && x.runs) ? "run" : node.kind === "handlers" ? "handler" : "type") + " list)", ""]); unchecked++; return; }
+    if (!V.QUERY_KINDS[node.kind] || !x) return;
+    const out = byQ[node.query];
+    if (!out) { lines.push([id, node.kind, "—", "(not checked)", ""]); unchecked++; return; }
+    checked++;
+    if (out.error) { lines.push([id, node.kind, "—", "", "query failed: " + out.error]); return; }
+    const o = shown[id] || { errors: [] };
+    const problems = o.errors.map((e) => "▶ " + e);
+    if (!out.rows.length) problems.push("no rows (" + (x.reads.types.join(",") || "?") + (x.params && x.params.length ? "; " + x.params.map((p) => p + "=" + JSON.stringify(ir.values[p])).join(" ") : "") + ")");
+    if (o.warning) problems.push(o.warning);
+    lines.push([id, node.kind, String(out.rows.length), cut(out.rows.length ? V.shows(o) : ""), problems.join("; ")]);
   });
   const used = {};
   Object.keys(ir.queries).forEach((q) => (ir.queries[q].params || []).forEach((p) => { used[p] = 1; }));
@@ -138,13 +148,17 @@ function checkData(b, ir) {
     }
     return t;
   });
-  const w = lines[0].map((_, i) => Math.min(40, Math.max.apply(null, lines.map((l) => String(l[i]).length))));
+  const w = lines[0].map((_, i) => Math.min(48, Math.max.apply(null, lines.map((l) => String(l[i]).length))));
   const fmt = (l) => l.map((c, i) => String(c).padEnd(w[i])).join("  ").trimEnd();
   const bad = lines.slice(1).filter((l) => l[4]).length;
-  return lines.map(fmt).join("\n") + "\n" + (notes.length ? "params: " + notes.join(" · ") + "\n" : "") +
-    (bad ? bad + " of " + (lines.length - 1) + " panels have a problem\n" : "every panel has rows\n");
+  // never a success line for a board nothing was checked on (r2c/instrument-live: a board
+  // of run lists printed "every panel has rows")
+  const total = checked + unchecked;
+  const last = !checked ? "no panel was checked: " + (unchecked ? "this board shows run, handler or type lists only" : "the board has no panel that reads a query") :
+    "checked " + checked + " of " + total + " panels" + (unchecked ? " (" + unchecked + " not checked)" : "") + (bad ? "; " + bad + (bad === 1 ? " has a problem" : " have a problem") : "; each shows a value");
+  return lines.map(fmt).join("\n") + "\n" + (notes.length ? "params: " + notes.join(" · ") + "\n" : "") + last + "\n";
 }
-__verb__("check", { parents: ["board"], short: "Build a board (source or a saved one) and print its IR, or with --data each panel's rows", output: "text", fields: { name: { argument: true, default: "", help: "A saved board (instead of --code)" }, code: { help: "The board source" }, data: { type: "bool", help: "Run each panel's query and report its rows, a sample and problems" }, explain: { help: "Also explain a param or an event type" } } });
+__verb__("check", { parents: ["board"], short: "Build a board (source or a saved one) and print its IR, or with --data each panel's rows", output: "text", fields: { name: { argument: true, default: "", help: "A saved board (instead of --code)" }, code: { help: "The board source" }, data: { type: "bool", help: "Run each panel's query and report its rows, what it shows and problems" }, explain: { help: "Also explain a param or an event type" } } });
 
 doc`---
 verb: save
