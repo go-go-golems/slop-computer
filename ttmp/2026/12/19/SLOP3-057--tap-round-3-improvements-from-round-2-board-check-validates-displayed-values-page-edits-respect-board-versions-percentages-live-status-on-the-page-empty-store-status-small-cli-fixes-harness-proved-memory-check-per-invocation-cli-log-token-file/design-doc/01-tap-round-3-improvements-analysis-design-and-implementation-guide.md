@@ -379,7 +379,9 @@ Boards are built to read `reads.types` from their queries; a board that fails to
 
 - **`peek --run R`.** The actor's `peek` method takes `run`; the verb adds the flag.
 - **`batch --source S`.** The verb passes `source` to the actor's `batch` call (default `"cli"`).
-- **`endpoint --url`.** Prints only the URL when exactly one mount accepts the POST; otherwise an error that lists them.
+- **An events POST on the control host** (replaces `endpoint --url`, see the update below). slop's control host answers `POST …/api/events` with 404 and the same path on the live host, where mounts are served.
+
+> **Update after implementation (diary step 2).** `endpoint --url` was dropped: a rows verb cannot print a bare string (jsverbs turns it into a one-row table with a `value` column, and slop's app verbs have no `--select`). Reading r2b/instrument-live again showed the URL problem had another cause: pantry derived its URL from `SLOP_SERVER`, the control host, before the OG ran `endpoint`, and `endpoint -o json` then fixed it in one step. The 404 on the control host was the message that could have said so, and now does.
 - **`reset` without admin.** The verb catches `permission_denied` and adds: `To start over without admin, open a new run (slop tap S run start NAME) and read only that run.`
 - **Recipes by name.** `api show "a live service"` and `api show live-service` find `recipe: a live service`. `examples show NAME`, when NAME is not an example, looks for a recipe and prints it with a note on where it runs (board source, page `run_js` code, or shell).
 - **SQLite casts.** `keywordHint` (`actor.js`) also recognises `unrecognized token: ":"` and answers `SQLite has no :: casts: CAST(x AS REAL), or json_extract(data, '$.ms') + 0`.
@@ -500,7 +502,7 @@ The harness changes are proved by running them: the memory proof (5.1), a matche
 | `slop tap S status [--type T] [--run R]` | declared types, boards and handlers on an empty store |
 | `slop tap S peek [TYPE] --run R` | new flag |
 | `slop tap S batch --source S` | new flag |
-| `slop tap S endpoint --url` | new flag |
+| `POST <control host>/…/api/events` | 404 with the live host's URL |
 | `slop tap S examples show NAME` | finds recipes |
 | `x.pct(e => cond)`; `x.countIf(…).mul(…)` etc. | new |
 | `ws.status({type, run})` | new |
