@@ -151,3 +151,72 @@ test('typeDecl: the effective declaration of a type, from describe and each boar
   assert.strictEqual(C.typeDecl({ type: 't', summary: 's', fields: { a: 'n' } }).schema, false);
   assert.strictEqual(C.typeDecl(null), null);
 });
+
+// phase 4: the contract
+const K = require('../verbs/lib/contract.js');
+function pantryContract() {
+  const ir = build(PANTRY);
+  return K.contract(ir, {
+    store: 'tap',
+    board: { name: 'pantry', version: 7, by: 'cli', at: 0 },
+    records: { 'pantry.request': { type: 'pantry.request', fields: { route: 'pattern as registered in express' } } },
+    observed: { 'pantry.request': { n: 120, rate: 2, last: 1000, fields: {
+      route: { type: 'string', n: 120, example: '/items/:id' }, ms: { type: 'number', n: 120, example: 3.5 },
+      status: { type: 'string', n: 120, example: '200' }, user: { type: 'string', n: 120, example: 'u1' } } } },
+    handlers: [],
+    endpoints: [{ url: 'https://h.example/tap/api/events', method: 'POST', allowed: 'yes', auth: 'Authorization: Bearer <token>' }],
+    warnings: ['a build warning'],
+  });
+}
+
+test('contract: types, fields with declared kind, use and what was seen, panels, how to send', () => {
+  const c = pantryContract();
+  assert.strictEqual(c.board, 'pantry');
+  assert.strictEqual(c.version, 7);
+  assert.deepStrictEqual(c.doc, { summary: 'Answers: is pantry healthy right now?', body: 'Read p95 per route first. Errors are 5xx only.' });
+  assert.strictEqual(c.runs, 'required');
+  assert.deepStrictEqual(c.types.map((t) => t.type), ['pantry.request', 'proc.mem']);
+  const req = c.types[0];
+  assert.strictEqual(req.declared, true);
+  assert.deepStrictEqual(req.seen, { n: 120, rate: 2, last: 1000 });
+  const f = Object.fromEntries(req.fields.map((x) => [x.name, x]));
+  assert.deepStrictEqual(Object.keys(f), ['route', 'ms', 'status', 'cache', 'method']);
+  assert.strictEqual(f.route.doc, 'pattern as registered in express');      // describe's note wins
+  assert.strictEqual(f.ms.unit, 'ms');
+  assert.deepStrictEqual(f.ms.used, [{ panel: 'p95', use: '.p(95)' }]);
+  assert.strictEqual(f.ms.status, 'ok');
+  assert.strictEqual(f.status.status, 'kind differs');                   // declared int, seen string
+  assert.deepStrictEqual(f.status.seen, { kind: 'string', example: '200' });
+  assert.strictEqual(f.cache.status, 'not seen');
+  assert.deepStrictEqual(req.alsoSeen, ['user']);
+  assert.deepStrictEqual(req.panels, ['n', 'p95', 'errors']);
+  const mem = c.types[1];
+  assert.strictEqual(mem.seen, null);
+  assert.deepStrictEqual(mem.fields.map((x) => [x.name, x.status]), [['rss_mb', 'not seen'], ['heap_used_mb', 'not seen']]);
+  assert.deepStrictEqual(c.panels.find((p) => p.id === 'n'), { id: 'n', kind: 'stat', title: 'requests', doc: 'Requests in the selected run', reads: ['pantry.request'] });
+  assert.match(c.send.push[0], /^slop tap tap push pantry\.request --run <run> --set route=\/items\/:id --set ms=3\.5 --set status=200 /);
+  assert.strictEqual(c.check, 'slop tap tap board check pantry --data');
+  assert.deepStrictEqual(c.warnings, ['a build warning']);
+});
+
+test('contract markdown: what to send first, a table per type, panels, the check', () => {
+  const md = K.markdown(pantryContract());
+  const at = (s) => { const i = md.indexOf(s); assert.ok(i >= 0, 'markdown has ' + s + '\n' + md); return i; };
+  assert.ok(at('# Board pantry') < at('## What to send') && at('## What to send') < at('### pantry.request') && at('### proc.mem') < at('## Panels') && at('## Panels') < at('## Check'));
+  at('POST https://h.example/tap/api/events');
+  at('| status | int |');
+  at('kind differs: declared int, events carry string');
+  at('Memory of the service, every 2 s');
+  at('never seen');
+  at('slop tap tap board check pantry --data');
+  at('⚠ a build warning');
+});
+
+test('contract of a board that declares nothing: every field it reads, with the kinds its use implies', () => {
+  const ir = build("dash('free').view(ui.grid(ui.stat(tap.events('ci.build').where(e => e.data.ok.eq(false)).count()).id('fails'), ui.chart.line(tap.events('ci.build').bucket('1h').agg({ p50: e => e.data.secs.p(50) })).x('t').y('p50').id('dur'))).register()");
+  const c = K.contract(ir, { store: 's', board: { name: 'free' }, records: {}, observed: {}, handlers: [] });
+  const t = c.types[0];
+  assert.strictEqual(t.declared, false);
+  assert.deepStrictEqual(t.fields.map((x) => [x.name, x.kind, x.kindFrom, x.status]), [['ok', 'boolean', 'use', 'not seen'], ['secs', 'number', 'use', 'not seen']]);
+  assert.match(K.markdown(c), /not declared: kinds below come from how the board uses each field/);
+});

@@ -1,6 +1,8 @@
 package host
 
 import (
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -94,6 +96,59 @@ func TestTapContract(t *testing.T) {
 		}
 		verb(og, "c1", "board rm", map[string]any{"name": "other"})
 		waitFor(t, "board other's declaration gone", func() bool { b := boardsOf("pantry.request"); return b != nil && b["other"] == nil && b["pantry"] != nil })
+	})
+
+	sub("board contract: the CLI prints the contract, --json the object", func(t *testing.T) {
+		verb(og, "c1", "push", map[string]any{"type": "pantry.request", "set": []string{"route=/items/:id", "ms=4.5", "status=ok"}})
+		r := asJSON(verb(og, "c1", "board contract", map[string]any{"name": "pantry"}))
+		for _, want := range []string{"# Board pantry", "## What to send", "### pantry.request", "| ms | number | ms |", "kind differs: declared int, events carry string", "lat_ms", "slop tap c1 board check pantry --data"} {
+			if !strings.Contains(r, want) {
+				t.Fatalf("board contract: no %q in %s", want, r)
+			}
+		}
+		j := asJSON(verb(og, "c1", "board contract", map[string]any{"name": "pantry", "json": true}))
+		if !strings.Contains(j, `"board":"pantry"`) || !strings.Contains(j, `"status":"kind differs"`) {
+			t.Fatalf("board contract --json: %s", j)
+		}
+		if r := asJSON(verb(og, "c1", "endpoint", nil)); !strings.Contains(r, "/api/boards/") {
+			t.Fatalf("endpoint lists no contract route: %s", r)
+		}
+	})
+
+	sub("GET /api/boards/:name/contract on a mount with an API policy", func(t *testing.T) {
+		live := h.cfg.Hosts.Live[0]
+		h.call(admin, "mount.set", map[string]any{"host": live, "path": "/c1", "store": "c1", "api": map[string]any{"prefix": "/api", "routes": []string{"POST /api/events", "GET /api/head", "GET /api/boards/:name/contract"}, "middleware": []map[string]any{{"name": "apiToken", "config": map[string]any{"required": true}}}}})
+		get := func(path, tok, accept string) (int, string) {
+			req, _ := http.NewRequest("GET", h.ts.URL+"/c1"+path, nil)
+			req.Host = live
+			if tok != "" {
+				req.Header.Set("Authorization", "Bearer "+tok)
+			}
+			if accept != "" {
+				req.Header.Set("Accept", accept)
+			}
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			b, _ := io.ReadAll(res.Body)
+			return res.StatusCode, res.Header.Get("Content-Type") + "\n" + string(b)
+		}
+		code, body := get("/api/boards/pantry/contract", og, "")
+		if code != 200 || !strings.HasPrefix(body, "text/plain") || !strings.Contains(body, "# Board pantry") || !strings.Contains(body, "/c1/api/events") {
+			t.Fatalf("GET contract: %d %s", code, body)
+		}
+		code, body = get("/api/boards/pantry/contract?format=json", og, "")
+		if code != 200 || !strings.Contains(body, `"board":"pantry"`) {
+			t.Fatalf("GET contract json: %d %s", code, body)
+		}
+		if code, body = get("/api/boards/pantry/contract", "", ""); code != 401 {
+			t.Fatalf("GET contract without a token: %d %s", code, body)
+		}
+		if code, body = get("/api/boards/nope/contract", og, ""); code != 404 || !strings.Contains(body, "pantry") {
+			t.Fatalf("GET contract of no board: %d %s", code, body)
+		}
 	})
 
 	// boards saved before the app (or this feature) existed: setup publishes them, once per version
