@@ -44,4 +44,19 @@ func TestScheduleOfDeletedStore(t *testing.T) {
 	if ids := due(); slices.Contains(ids, "ghost") {
 		t.Fatalf("Fire left the orphan schedule: due = %v", ids)
 	}
+
+	// An instance whose app store is gone also fails with ErrNoStore, but
+	// the instance is still registered: its schedule stays.
+	h.call(admin, "store.new", map[string]any{"id": "src"})
+	h.call(admin, "store.new", map[string]any{"id": "inst", "app": "src"})
+	h.call(admin, "store.rm", map[string]any{"id": "src"})
+	if err := h.k.Registry.SetSchedule(ctx, "inst", past); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.a.Fire(ctx, "inst", ""); !errors.Is(err, kernel.ErrNoStore) {
+		t.Fatalf("Fire(inst) = %v, want ErrNoStore", err)
+	}
+	if ids := due(); !slices.Contains(ids, "inst") {
+		t.Fatalf("Fire dropped a registered instance's schedule: due = %v", ids)
+	}
 }
