@@ -26,6 +26,10 @@ type Config struct {
 	// the model a call with images runs on when its tier's model cannot
 	// read images (it must be one that can).
 	Tiers map[string]string
+	// LocalProviders allows plain-HTTP and loopback/private-network provider
+	// URLs (pi.WithLocalProviders), for a model server in the same cluster
+	// or on the same host. Without it such a provider's calls fail.
+	LocalProviders bool
 	// Options are passed to pi.LoadAgentDir (tests: WithLocalProviders, WithEnv).
 	Options []pi.Option
 }
@@ -53,6 +57,9 @@ func New(cfg Config) (*Backend, error) {
 	opts := append([]pi.Option{
 		pi.WithProviderHeaders("lunaroute", lunarouteHeaders()),
 	}, cfg.Options...)
+	if cfg.LocalProviders {
+		opts = append(opts, pi.WithLocalProviders())
+	}
 	dir, err := pi.LoadAgentDir(cfg.AgentDir, opts...)
 	if err != nil {
 		return nil, err

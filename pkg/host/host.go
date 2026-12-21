@@ -102,9 +102,12 @@ func (s *Server) setupLLM(ctx context.Context) error {
 			home, _ := os.UserHomeDir()
 			agent = filepath.Join(home, ".pi", "agent")
 		}
-		b, err := gepp.New(gepp.Config{AgentDir: agent, Tiers: s.Cfg.Pi.Models})
+		b, err := gepp.New(gepp.Config{AgentDir: agent, Tiers: s.Cfg.Pi.Models, LocalProviders: s.Cfg.Pi.LocalProviders})
 		if err != nil {
 			return fmt.Errorf("load Pi's models from %s: %w", agent, err)
+		}
+		if s.Cfg.Pi.LocalProviders {
+			log.Printf("Pi providers may use plain HTTP and local networks (pi.local_providers)")
 		}
 		log.Printf("Pi models ready (Geppetto): %d", len(b.Models()))
 		s.Env.A.SetLLM(b)
