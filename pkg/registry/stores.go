@@ -149,7 +149,8 @@ func (d *Registry) SetStoreApp(ctx context.Context, actor, via, id, app string) 
 	})
 }
 
-// RemoveStore deletes a store's registry row, its grants and links.
+// RemoveStore deletes a store's registry row, its grants and links, and its
+// alarm schedule (schedules has no foreign key to stores).
 func (d *Registry) RemoveStore(ctx context.Context, actor, via, id string) error {
 	return d.Tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM stores WHERE id = ?`, id)
@@ -158,6 +159,9 @@ func (d *Registry) RemoveStore(ctx context.Context, actor, via, id string) error
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return sysdb.ErrNotFound
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM schedules WHERE store = ?`, id); err != nil {
+			return err
 		}
 		_, err = sysdb.Log(ctx, tx, d.NowMs(), actor, via, "deleted store "+id, sysdb.Change{Kind: "store", Key: id, Op: "delete"})
 		return err

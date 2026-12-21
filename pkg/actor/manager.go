@@ -1162,6 +1162,12 @@ func (m *Manager) Fire(ctx context.Context, id, name string) error { return m.Fi
 // alarm is rescheduled from the real time, as by Fire.
 func (m *Manager) FireAt(ctx context.Context, id, name string, at int64) error {
 	a, err := m.Get(ctx, id)
+	if errors.Is(err, kernel.ErrNoStore) {
+		// a schedule that outlived its store (servers before RemoveStore
+		// cleared it): drop it, or the scheduler fires it every second
+		_ = m.K.Registry.ClearSchedule(ctx, id)
+		return err
+	}
 	if err != nil {
 		return err
 	}
