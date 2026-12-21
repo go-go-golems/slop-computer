@@ -67,3 +67,23 @@ func TestEvalConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestPiLocalProviders(t *testing.T) {
+	load := func(yaml string) *Config {
+		p := filepath.Join(t.TempDir(), "slop.yaml")
+		if err := os.WriteFile(p, []byte(yaml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := Load(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	if c := load("llm: pi\npi: {agent_dir: /etc/slop-pi}\n"); c.Pi.LocalProviders {
+		t.Fatal("local providers are off by default")
+	}
+	if c := load("llm: pi\npi: {agent_dir: /etc/slop-pi, local_providers: true}\n"); !c.Pi.LocalProviders {
+		t.Fatalf("pi.local_providers: %+v", c.Pi)
+	}
+}

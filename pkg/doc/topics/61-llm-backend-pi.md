@@ -47,6 +47,7 @@ pi:
     quick: lunaroute/small
     default: lunaroute/medium
     complex: lunaroute/large:high
+  local_providers: false             # true: allow plain-HTTP and local-network providers
 ```
 
 slop reads `pi.agent_dir` only; it does not look at `PI_CODING_AGENT_DIR`.
@@ -73,7 +74,31 @@ Values in `models.json` (`apiKey`, header values) and `auth.json` keys may be
 `$NAME` or `${NAME}`, read from slop's environment; `$$` is a literal `$`.
 Pi's `!command` values are **not** run by slop. Provider URLs must be public
 HTTPS: slop refuses plain-HTTP and loopback or private-network endpoints, so
-a gateway on `localhost` does not work.
+a gateway on `localhost` does not work, unless `pi.local_providers: true` is
+set (next section).
+
+### A model server on the same host or in the same cluster
+
+`pi.local_providers: true` lets every provider in the agent directory use
+plain HTTP and loopback, private or link-local addresses, for a model
+server next to slop (a Kubernetes Service, `localhost`, a LAN address). It
+is off by default because it also lets whoever controls the agent directory
+point slop's model calls at internal services; turn it on only for an
+agent directory you control. Without it, such a provider's models are
+listed but every call answers `upstream_error` and no request is sent. The
+server logs `Pi providers may use plain HTTP and local networks` at start.
+
+Such a server usually has no API key, but a provider counts only with a
+credential, so give it any `apiKey`; it is sent as `Authorization: Bearer
+…`. A provider's `headers` cannot replace `Authorization`, so an endpoint
+that needs basic auth does not work. `models.json`:
+
+```json
+{ "providers": { "lunatic": {
+    "baseUrl": "http://lunatic.lunatic-local.svc:8080/v1", "api": "openai-completions", "apiKey": "unused",
+    "models": [
+      { "id": "Qwen4-35B-A3B", "reasoning": true, "input": ["text", "image"], "contextWindow": 32768, "maxTokens": 16384 } ] } } }
+```
 
 A minimal hand-written directory, with one provider and its key in the
 environment. `models.json`:
@@ -252,7 +277,7 @@ hosts. Restart the pod after changing either object.
 | `unknown llm "…" (pi or fake)` | Bad `llm` value | `pi`, `fake`, or empty |
 | Every call: "this server has no model backend" | No `llm` set | `llm: pi` or `--llm pi` |
 | `authentication_error` in `slop sample run` | The provider refused the credential (expired, revoked, or a Codex token another machine rotated) | Log in through Pi on the server; restart slop |
-| `upstream_error` "The model provider request failed…" | Network, a wrong `baseUrl`, an unset `$NAME`, or a local/HTTP endpoint | Check the URL is public HTTPS and the environment variable is set |
+| `upstream_error` "The model provider request failed…" | Network, a wrong `baseUrl`, an unset `$NAME`, or a local/HTTP endpoint | Check the URL is public HTTPS (or set `pi.local_providers: true` for a local one) and the environment variable is set |
 | `rate_limited` | The provider's rate limit | Wait; spread load over tiers |
 | Codex stops working after a while | `auth.json` is read-only, or the same login is used elsewhere | A writable directory and a login of its own |
 | `images_unavailable` | The tier's model has no image input, and no `vision` model is set | Set `pi.models.vision` to an image model, or map that tier to one (`"input": ["text", "image"]`) |

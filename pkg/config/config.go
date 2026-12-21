@@ -153,6 +153,11 @@ func (c *Config) EvalAdminsOnly() bool { return c != nil && c.Eval.Access == "ad
 type Pi struct {
 	AgentDir string            `yaml:"agent_dir"` // ~/.pi/agent (models, credentials, settings)
 	Models   map[string]string `yaml:"models"`    // tier (quick, default, complex, and vision for calls with images) -> provider/model
+	// LocalProviders lets the agent directory's providers use plain HTTP and
+	// loopback or private-network addresses: a model server inside the
+	// same cluster or on the same host. Off by default, because it also lets
+	// whoever controls the agent directory point slop at internal services.
+	LocalProviders bool `yaml:"local_providers"`
 }
 
 // Load reads a YAML file (optional) and applies defaults.

@@ -129,6 +129,7 @@ test: false
 | `secret_key_file` | `<data>/secret.key` | HMAC key for sandbox labels and app secrets, at least 16 bytes. Generated on first start when unset. |
 | `llm` | empty | `pi` (Pi's models through Geppetto) or `fake`; empty disables model calls |
 | `pi.agent_dir`, `pi.models` | `~/.pi/agent`, Pi's default model | See `slop help llm-backend-pi` |
+| `pi.local_providers` | `false` | Allow providers on plain HTTP and local networks (a model server in the cluster); see `slop help llm-backend-pi` |
 | `actors.runtime` | `engine` | Only `engine` is accepted |
 | `eval.access` | `everyone` | Who may run `slop eval` programs: `everyone` signed in, or `admins`. Programs run in worker processes with the limits below, so `everyone` is safe for the server; `admins` keeps `eval` to admins for other reasons |
 | `eval.workers` | 4 | The most eval worker processes at once (a program runs in one; see "eval workers" below) |

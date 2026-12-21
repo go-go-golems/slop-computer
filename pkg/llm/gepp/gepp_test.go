@@ -111,6 +111,16 @@ func setup(t *testing.T, tiers map[string]string, script ...func(w http.Response
 // setupAPI is setup with the provider's wire API chosen (Pi's "api" field).
 func setupAPI(t *testing.T, api string, tiers map[string]string, script ...func(w http.ResponseWriter)) (*Backend, *provider) {
 	t.Helper()
+	p, dir := agentDir(t, api, script...)
+	b, err := New(Config{AgentDir: dir, Tiers: tiers, Options: []pi.Option{pi.WithLocalProviders()}})
+	require.NoError(t, err)
+	return b, p
+}
+
+// agentDir writes a Pi agent directory whose lunaroute provider is a
+// scripted server on 127.0.0.1 over plain HTTP.
+func agentDir(t *testing.T, api string, script ...func(w http.ResponseWriter)) (*provider, string) {
+	t.Helper()
 	p := &provider{t: t, script: script}
 	srv := httptest.NewServer(p)
 	t.Cleanup(srv.Close)
@@ -123,9 +133,7 @@ func setupAPI(t *testing.T, api string, tiers map[string]string, script ...func(
 			map[string]any{"id": "small", "reasoning": true, "input": []string{"text", "image"}, "maxTokens": 1000},
 		},
 	}}})
-	b, err := New(Config{AgentDir: dir, Tiers: tiers, Options: []pi.Option{pi.WithLocalProviders()}})
-	require.NoError(t, err)
-	return b, p
+	return p, dir
 }
 
 type recorder struct {
@@ -538,4 +546,29 @@ func TestVisionModelTakesImages(t *testing.T) {
 	_, err := New(Config{AgentDir: dir, Tiers: map[string]string{"vision": "lunaroute/big"}, Options: []pi.Option{pi.WithLocalProviders()}})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cannot read images")
+}
+
+// A provider on plain HTTP or a local network (here 127.0.0.1) is refused
+// unless the server opts in with Config.LocalProviders (slop.yaml
+// pi.local_providers); the refusal happens before any request is sent.
+func TestLocalProvidersAreOptIn(t *testing.T) {
+	p, dir := agentDir(t, "openai-completions", text("ok"))
+
+	b, err := New(Config{AgentDir: dir})
+	require.NoError(t, err, "the catalog loads; only calls are refused")
+	rec := &recorder{}
+	require.NoError(t, b.Sample(context.Background(), req("hi", llm.Options{}), rec.emit, noTools))
+	e := rec.last("error").Error
+	require.NotNil(t, e)
+	assert.Equal(t, "upstream_error", e.Code)
+	assert.Empty(t, rec.of("result"))
+	assert.Empty(t, p.bodies, "nothing reaches a local provider without the opt-in")
+
+	b, err = New(Config{AgentDir: dir, LocalProviders: true})
+	require.NoError(t, err)
+	rec = &recorder{}
+	require.NoError(t, b.Sample(context.Background(), req("hi", llm.Options{}), rec.emit, noTools))
+	require.Nil(t, rec.last("error").Error)
+	assert.Equal(t, "ok", rec.last("result").Result.Text)
+	assert.Len(t, p.bodies, 1)
 }
