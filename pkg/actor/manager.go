@@ -26,6 +26,7 @@ import (
 	"github.com/go-go-golems/slop-computer/pkg/registry"
 	"github.com/go-go-golems/slop-computer/pkg/rt"
 	"github.com/go-go-golems/slop-computer/pkg/store"
+	"github.com/go-go-golems/slop-computer/pkg/sysdb"
 )
 
 // Manager owns the actors of all stores.
@@ -1162,6 +1163,16 @@ func (m *Manager) Fire(ctx context.Context, id, name string) error { return m.Fi
 // alarm is rescheduled from the real time, as by Fire.
 func (m *Manager) FireAt(ctx context.Context, id, name string, at int64) error {
 	a, err := m.Get(ctx, id)
+	if errors.Is(err, kernel.ErrNoStore) {
+		// A schedule that outlived its store (servers before RemoveStore
+		// cleared it): drop it, or the scheduler fires it every second.
+		// ErrNoStore also means an instance's app store is gone; the
+		// instance keeps its schedule then.
+		if _, lookup := m.K.Registry.StoreByID(ctx, id); errors.Is(lookup, sysdb.ErrNotFound) {
+			_ = m.K.Registry.ClearSchedule(ctx, id)
+		}
+		return err
+	}
 	if err != nil {
 		return err
 	}
