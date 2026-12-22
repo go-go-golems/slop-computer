@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/go-go-golems/slop-computer/pkg/appverbs"
 )
 
 // tumblrSite is apps/examples/tumblr (SLOP3-059) on a test server. The owner
@@ -465,5 +467,25 @@ func TestTumblrSites(t *testing.T) {
 	}
 	if line := lab("post", map[string]any{"as": "indexer", "body": "x"}); !regexp.MustCompile(`^p\w+$`).MatchString(line) {
 		t.Fatalf("a post in a store without an address: %q", line)
+	}
+}
+
+// Every verb's help shows its own command, ready to copy.
+func TestTumblrHelpShowsEachCommand(t *testing.T) {
+	src, err := appverbs.FolderSource("../../apps/examples/tumblr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := appverbs.Scan(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(reg.Verbs()); n != 13 {
+		t.Fatalf("%d verbs, want 13", n)
+	}
+	for _, v := range reg.Verbs() {
+		if !strings.Contains(v.Long, "slop on tumblr "+v.FullPath()) {
+			t.Errorf("%s: no example in %q", v.FullPath(), v.Long)
+		}
 	}
 }
