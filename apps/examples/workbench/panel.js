@@ -121,7 +121,8 @@ function createAgent({ bench, scope, system, context, placeholder, hello = {} })
   /* ---- its session ---- */
   /* the server lists a model once, with the first tier it serves: with one model that has a tier, that one serves all */
   const entryOf = c => { if (!TIERS[c]) return models.find(m => refOf(m) === c); const t = models.filter(m => m.tier); return t.find(m => m.tier === c || m.tier === 'all') || (t.length === 1 ? t[0] : undefined); };
-  const choice = () => models.length && !entryOf(model) ? 'default' : model;       // a model that is not offered here any more
+  /* A model may be gone from this server. A tier never is: when it shares its model with another tier, only the list lacks it. */
+  const choice = () => TIERS[model] || !models.length || entryOf(model) ? model : 'default';
   const levelNow = () => levelsOf(entryOf(choice())).includes(level) ? level : '';
   async function connect() {
     const agent = root.claude && root.claude.use ? await root.claude.use('agent').catch(() => null) : null;
@@ -137,7 +138,7 @@ function createAgent({ bench, scope, system, context, placeholder, hello = {} })
     const use = choice(), lv = levelNow(), want = use + ':' + lv;
     if (session && key === want) return { s: session, fresh: false };
     const agent = await connect(), e = entryOf(use);
-    if (session) session.close();
+    if (session) { session.close(); session = null; key = ''; }      // now: if open() fails, the closed one must not be used again
     const ref = TIERS[use] ? (lv && e && e.tier !== 'all' ? refOf(e) : '') : use;
     session = await agent.open('bench:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), { title: document.title, system: system(), modelTier: TIERS[use] ? use : 'default', model: ref ? ref + (lv ? ':' + lv : '') : undefined, tools: [runTool], toolTimeout: 1800000 });
     session.on(heard); key = want;
@@ -177,7 +178,16 @@ function createAgent({ bench, scope, system, context, placeholder, hello = {} })
     const before = earlier(), from = log.length + 1;
     log.push({ me: text }); busy = new AbortController(); stopped = null; closing = false; run = null; tool.reset(); draw(true);
     const last = () => log.slice(from).filter(m => m.think == null && !m.note).at(-1), answered = () => { const m = last(); return !!(m && m.say && /\S/.test(m.say)); };
-    const say = async (s, words, extra) => { try { const r = await s.send(words, { context: extra, signal: busy.signal }); if (r.text && !answered()) log.push({ say: r.text }); return r; } catch (e) { if (stopped && !closing) return {}; throw e; } };
+    /* r.text is the whole answer. The log can have less of it: events are lost while the connection is down. */
+    const size = t => t.replace(/\s+/g, '').length;
+    const say = async (s, words, extra) => {
+      run = null;
+      try {
+        const r = await s.send(words, { context: extra, signal: busy.signal }), got = log.filter(m => m.say && m.seg && run && m.seg.startsWith(run.id));
+        if (size(r.text || '') > size(got.map(m => m.say).join(''))) { for (const m of got) log.splice(log.indexOf(m), 1); log.push({ say: r.text }); }
+        return r;
+      } catch (e) { if (stopped && !closing) return {}; throw e; }
+    };
     try {
       const { s, fresh } = await open();
       const r = await say(s, text, 'The page now:\n' + context() + (fresh && before ? `\n\nEarlier in this chat:\n${before}` : ''));

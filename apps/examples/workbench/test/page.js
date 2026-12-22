@@ -38,6 +38,25 @@ async function drag(p, from, to, at) {
 const send = async (f, text) => { await f.locator('.ain').fill(text); await f.locator('.ain').press('Enter'); };
 const idle = f => f.waitForFunction(() => !PAGE.busy, null, { timeout: 15000 }), log = f => f.evaluate(() => PAGE.log.map(m => m.me ? 'me' : m.note ? 'note' : m.think != null ? 'think' : m.code != null ? 'code' : m.bad ? 'bad' : 'say'));
 
+/* Stands between the page and slop's agent: TEST.fail opens fail, TEST.models changes the list, TEST.pass(event) false loses
+   an event. slop locks window.claude, so this runs before slop does and leaves the lock open. */
+async function between({ p, site }) {
+  await p.addInitScript(() => { const def = Object.defineProperty; Object.defineProperty = (o, k, d) => def(o, k, o === window && k === 'claude' ? { ...d, configurable: true } : d); });
+  await p.reload(); const f = await site.frame(p);
+  await f.evaluate(() => {
+    const real = window.claude; window.TEST = { opened: [], lost: 0 };
+    const over = (o, more) => new Proxy({}, { get: (_, k) => { if (k in more) return more[k]; const v = o[k]; return typeof v === 'function' ? v.bind(o) : v; } });
+    Object.defineProperty(window, 'claude', { configurable: true, value: over(real, { use: async (name, ...a) => {
+      const agent = await real.use(name, ...a); if (name !== 'agent' || !agent) return agent;
+      return over(agent, {
+        limits: async () => { const l = await agent.limits(); return TEST.models ? { ...l, models: TEST.models(l.models) } : l; },
+        open: async (key, o) => { TEST.opened.push(o); if (TEST.fail) { TEST.fail--; throw Object.assign(new Error('not now'), { code: 'unavailable' }); } const s = await agent.open(key, o); return over(s, { on: fn => s.on(ev => { if (!TEST.pass || TEST.pass(ev)) fn(ev); else TEST.lost++; }) }); },
+      });
+    } }) });
+  });
+  return f;
+}
+
 const tests = {
   'drag a tab to an edge, to the middle, to the window': async ({ p, f }) => {
     await drag(p, tab(f, 'params'), f.locator('.stack:has([data-tab=editor]) .body'), [0.1, 0.5]); await agree(f);
@@ -121,6 +140,20 @@ const tests = {
   'agent: another model knows the chat so far': async ({ f }) => {
     await send(f, 'hello, my name is Kim'); await idle(f); await f.locator('.mpick').click(); await f.locator('.mi', { hasText: 'Second' }).click(); await send(f, 'who am I'); await idle(f);
     const last = seen.filter(s => s.model === 'second').at(-1); assert.ok(last, 'the second model got no message'); assert.match(last.users.join('\n'), /Earlier in this chat:[\s\S]*my name is Kim/);
+  },
+  'agent: a model that does not open leaves no dead chat': async page => {
+    const f = await between(page); const to = async name => { await f.locator('.mpick').click(); await f.locator('.mi', { hasText: name }).last().click(); };
+    await to('main'); await send(f, 'hello'); await idle(f); await to('Second'); await f.evaluate(() => { TEST.fail = 1; }); await send(f, 'are you there'); await idle(f); assert.equal((await log(f)).at(-1), 'bad');
+    await to('main'); await send(f, 'and you'); await idle(f); assert.match(await f.locator('.amsg.bot').last().innerText(), /I am main\./);
+  },
+  'agent: a tier that shares its model with another one can be chosen': async page => {
+    const f = await between(page); await f.evaluate(() => { TEST.models = m => m.slice(0, 2).map((x, i) => ({ ...x, tier: ['quick', 'default'][i] })); });
+    await send(f, 'hello'); await idle(f); await f.locator('.mpick').click(); await f.locator('.mi', { hasText: 'Complex' }).click(); await send(f, 'again'); await idle(f);
+    assert.deepEqual(await f.evaluate(() => TEST.opened.map(o => o.modelTier)), ['default', 'complex']);
+  },
+  'agent: an answer whose events were lost is shown in full': async page => {
+    const f = await between(page); await f.evaluate(() => { let n = 0; TEST.pass = ev => !/^ChatText/.test(ev.name) || ++n < 3; }); await send(f, 'hello'); await idle(f);
+    assert.equal((await f.locator('.amsg.bot .bub').allInnerTexts()).join('|').trim(), 'I am main.'); assert.ok(await f.evaluate(() => TEST.lost > 0), 'no event was lost, so this shows nothing');
   },
 };
 
