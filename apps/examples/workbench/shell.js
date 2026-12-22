@@ -5,7 +5,8 @@
 'use strict';
 const { h, icon, menu, dialog, toast } = root.UI;
 const MAC = /Mac|iP/.test(navigator.platform), shown = key => key ? key.replace('Mod+', MAC ? '⌘' : 'Ctrl ').replace('Alt+', MAC ? '⌥' : 'Alt ').replace('Shift+', MAC ? '⇧' : 'Shift ').replace('Enter', '↵') : '';
-const pressed = (e, key) => { const p = key.split('+'), k = p.pop(); return e.key.toLowerCase() === k.toLowerCase() && (e.metaKey || e.ctrlKey) === p.includes('Mod') && e.altKey === p.includes('Alt') && e.shiftKey === p.includes('Shift'); };
+/* e.code too: with Alt, a Mac keyboard gives another letter in e.key */
+const pressed = (e, key) => { const p = key.split('+'), k = p.pop(); return (e.key.toLowerCase() === k.toLowerCase() || e.code === 'Key' + k.toUpperCase()) && (e.metaKey || e.ctrlKey) === p.includes('Mod') && e.altKey === p.includes('Alt') && e.shiftKey === p.includes('Shift'); };
 
 /* top, dock     the two elements of the page
    brand         [name, small text]

@@ -37,7 +37,7 @@ const actions = {
   run: { title: 'Run', desc: 'Read plan.js again', key: 'Mod+Enter', icon: 'play', primary: true, run: () => { clearTimeout(soon); api.run(); } },
   rehearse: { title: 'Rehearse', desc: 'Play the plan with simulated readings', key: 'Alt+R', off: () => !st.ir || playing > 0, run: rehearse },
 };
-const status = () => st.problem ? { level: 'err', text: '1 problem', note: st.problem, tile: 'editor' } : playing ? { level: 'run', text: 'Rehearsing…', tile: 'steps' } : { level: 'ok', text: `${st.ir.steps.length} steps`, tile: 'steps' };
+const status = () => st.problem ? { level: 'err', text: '1 problem', note: st.problem, tile: 'editor' } : playing ? { level: 'run', text: 'Rehearsing…', tile: 'steps' } : { level: 'ok', text: `${st.ir.steps.length} step${st.ir.steps.length === 1 ? '' : 's'}`, tile: 'steps' };
 
 /* ---- the tiles ---- */
 const stepsTile = { title: 'Steps', icon: 'list', desc: 'The plan, in the order it runs', create() {}, draw(t) {

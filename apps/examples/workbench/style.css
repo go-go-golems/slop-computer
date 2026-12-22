@@ -212,6 +212,7 @@ ol.steps{list-style:none;margin:-12px -14px 12px;padding:4px 0}
 .amsg.bot .bub{background:var(--panel);border:1px solid var(--line)}
 .bub.thinking{color:var(--mute);animation:pulse 1.4s infinite}
 .ecard{border:1px solid var(--line);border-radius:9px;background:var(--bg);font-size:12.5px}
+.alog>.ecard{margin:6px 0}
 .ecard>summary{display:flex;gap:8px;align-items:center;padding:6px 9px;list-style:none;color:var(--ink)}
 .ecard>summary::-webkit-details-marker{display:none}
 .ecard>summary code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}

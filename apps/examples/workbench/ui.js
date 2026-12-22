@@ -73,7 +73,8 @@ function menu(anchor, items, o = {}) {
   if (maxH < 220 && r.top > maxH) { el.style.bottom = (innerHeight - r.top + 4) + 'px'; el.style.maxHeight = (r.top - 12) + 'px'; }
   else { el.style.top = below + 'px'; el.style.maxHeight = maxH + 'px'; }
   openMenu = el;
-  setTimeout(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', menuKey, true); const f = el.querySelector('.msearch') || el.querySelector('.mi'); if (f) f.focus(); }, 0);
+  document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', menuKey, true);
+  setTimeout(() => { const f = el.querySelector('.msearch') || el.querySelector('.mi'); if (f) f.focus(); }, 0);
   return el;
 }
 

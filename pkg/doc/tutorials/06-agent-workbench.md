@@ -84,10 +84,14 @@ as a list of steps, and as a rehearsal with simulated readings.
 | --- | --- |
 | `kit.js` | The reusable part: strict names, fluent objects, queries, the registry, running code, layouts, guards |
 | `plan.js` | The example: a small language for plans, the plan as data, and the members of `bench` |
-| `dock.js` | Draws a layout: splits, and stacks of tabs |
-| `panel.js` | Ready tiles for the agent, the console, the parameters and the documentation |
-| `app.js` | The agent's prompt, and the tiles that show a plan |
+| `ui.js` | What the page draws with: elements, menus, dialogs, icons, and code, YAML and Markdown as elements |
+| `dock.js` | The tiles: drag, split, resize, maximize, add and close them |
+| `shell.js` | The frame: top bar, command palette, shortcuts, and layouts that a person can save |
+| `panel.js` | Ready tiles for the agent, the editor, the console, the parameters and the documentation |
+| `style.css` | The look, for light and dark, from one list of colours |
+| `app.js` | The agent's prompt, the actions, and the tile that shows a plan |
 | `test/scenarios.js`, `test/agent.js` | Requests with checkers, and the runner that measures the agent |
+| `test/page.js` | Tests of the frame, the tiles and the agent tile, with a scripted model |
 
 Now follow one request. The person writes: "Every step that deploys a stateful
 service needs a backup check. Add the ones that are missing."
@@ -899,15 +903,62 @@ Rules for tiles that people and agents share:
   tile in all three wordings that we tried.
 - **A person may close what they like.** `keep` applies to calls, not to
   clicks.
+- **The mouse and the API change the same tree.** After each drag, `dock.js`
+  calls `changed(tree)` with the data that `bench.layout.set()` takes. The page
+  passes it through the same `layout()` check. So the agent sees what the
+  person arranged, and the person can save what the agent arranged.
 - **A tile's element is made once and moved.** Making it again on each change
-  loses the scroll position and half-written text. `dock.js` keeps a map of
-  the elements.
+  loses half-written text. Moving is not enough either: an element that leaves
+  the page for a moment forgets its focus and its scroll position, so `dock.js`
+  puts both back.
 - **Tiles use the public API too.** The Params tile calls
   `api.params.set()`. When a tile needs something that `bench` lacks, the
   agent lacks it as well.
 
-`dock.js` has no dragging. If you add it, let dragging produce a new tree and
-draw that, so that code and mouse stay equal.
+### Layouts with a name
+
+People have a few arrangements for a few kinds of work. `plan.js` lists them
+with a title and one line about their purpose, and the Layout menu, the command
+palette and the agent all read that list:
+
+```js
+return bench.layout.use('review')
+```
+
+```yaml
+changed:
+  - layout.use:
+      open: [steps, editor, agent, params]
+      closed: [docs]
+```
+
+`bench.layout.save('friday')` adds the layout of now. The page remembers saved
+layouts, and where the tiles were, in the browser.
+
+### The frame around the tiles
+
+`createShell()` in `shell.js` draws the top bar and makes the dock. You give it
+a list of **actions**, and each is one record: a title, a function, and perhaps
+a shortcut. The bar, the Actions menu, the command palette (⌘K or Ctrl K) and
+the keyboard all read this list, so they cannot disagree.
+
+```text
+actions = {
+  run:      { title: 'Run', key: 'Mod+Enter', icon: 'play', primary: true,
+              run: () => api.run() },
+  rehearse: { title: 'Rehearse', key: 'Alt+R', off: () => playing > 0,
+              run: rehearse } }
+```
+
+A `primary` action is a button in the bar. An action that is `off()` is grey in
+the menu and missing from the palette. When `run` throws, the person sees the
+message.
+
+The look comes from the variables at the top of `style.css`. Each is one line
+with a colour for light and one for dark. Two of them carry meaning: `--b` is
+for what the page builds or has selected, and `--r` for what is running or needs
+attention at run time. Red is only for errors. To make the page yours, change
+`--b`, the name in the bar and the fonts, and leave the rest.
 
 ## 9. The tool and its guards
 
@@ -934,15 +985,24 @@ evaluate(code):
   cut the text at the limit, and say how much was cut
 ```
 
-Four guards surround it. They prevent accidents; they are no protection
+Five guards surround it. They prevent accidents; they are no protection
 against hostile code, which runs in the page with all its rights.
 
-**The same call again.** A model that is stuck repeats itself. When a call and
-its result are equal to the one before, the result says so. The third time in a
-row, the call is refused: "Not run: this call gave the same result twice in a
-row. Answer now with what you know, and say what is missing." The fourth time,
-the page stops the run and tells the person why. Only repetition *in a row*
-counts. `run()`, an edit, and `run()` again is normal work.
+**The same call again.** A model that is stuck repeats itself, and not always
+the same call: we saw one take three calls in turn for four minutes. So the tool
+remembers every call of the message with its result. When a call was made before
+and gives the same result, the result says so. After two of these in a row, the
+next known call is refused: "Not run: you made this call before, and your last
+calls gave the same results again. Answer now with what you know, and say what
+is missing." The one after that ends the run. A call with a new result starts
+the count again, so `run()`, an edit, and `run()` again is normal work.
+
+**No answer.** A model can also use up its length while it thinks. The request
+then ends without an error and without a text, and the person sees nothing at
+all. `createAgent()` treats this like the end of a loop: it asks once, "You
+stopped without an answer to my last message. Answer it now …", and refuses
+calls while it waits. The log shows that the page asked. If there is still no
+answer, it says so.
 
 **Read-only.** Members with `changes: true` refuse the agent's code when the
 person has switched changes off, and the refusal says how to go on: "Say what
@@ -951,8 +1011,11 @@ members for the person, whose own slider must still work. For the same reason, a
 change that the person makes while a call is running is reported apart, as
 "changed by the person meanwhile".
 
-A mode where the person approves each change needs a place where changes wait;
-`slop help agent-api-playbook` ("Authority and approval") describes one.
+**Asking first.** With the switch "Run without asking" off, each piece of code
+waits in the log until the person presses Run or Skip. Turning the switch on
+while one waits runs it. This approves *code*. Approving each *change* on its
+own needs a place where changes wait; `slop help agent-api-playbook` ("Authority
+and approval") describes one.
 
 **A question to the person.** `bench.ask()` waits for an answer in the middle
 of the work. It takes the same `param.*` definitions as the plan, so the
@@ -1097,6 +1160,11 @@ answered by playing an animation. That run failed because of our scenario.
 export SLOP_BIN=$(which slop) NODE_PATH=<folder with playwright-core>
 node apps/examples/workbench/test/agent.js --prove
 ```
+
+`test/page.js`, with the same two variables, tests what is around the agent: it
+drags tiles, saves a layout, types into the editor, and plays the agent's part
+with a scripted model that goes round in circles or gives no answer. Run it
+after each change to `dock.js`, `shell.js` or `panel.js`.
 
 Each scenario has a `good` solution that must pass every check and a `bad` one,
 a likely mistake, that must fail at least one. A checker that rejects the right
@@ -1327,10 +1395,12 @@ Copy `apps/examples/workbench`. This is what happens to each file:
 
 | File | What to do |
 | --- | --- |
-| `kit.js`, `dock.js`, `panel.js`, `style.css`, `test/agent.js` | Keep |
+| `kit.js`, `ui.js`, `dock.js`, `shell.js`, `panel.js`, `test/agent.js`, `test/server.js` | Keep |
+| `style.css` | Keep, and change the colours at the top |
 | `plan.js` | Replace it by your domain file |
-| `app.js` | Write the prompt (`RULES`), what the agent hears with each message (`now`), your own tiles, and `snapshot()`. Change the names: the domain file's factory, and the placeholder and first code of the agent and console tiles |
+| `app.js` | Write the prompt (`RULES`), what the agent hears with each message (`now`), the actions, your own tiles, and `snapshot()`. Change the names: the domain file's factory, the brand, the examples in the agent tile, and the first code of the console |
 | `test/scenarios.js` | Replace the scenarios, keep the format |
+| `test/page.js` | Change the names of tiles, and the few lines that use a plan |
 | `index.html`, `app.json` | Change the title, and the name of the domain file |
 
 ### The smallest domain file
@@ -1492,20 +1562,48 @@ new name in the message.
 | `pick(lead, value, valid)` | Returns the value if it is in the list, or fails with the valid ones: `pick('There is no check', type, CHECKS)` |
 | `toText(value)` | A value as YAML-like text. An object with a `[SHOW]()` method prints what that returns |
 
-The kit has no dependencies. Copy it into your app and change it there.
+`kit.js` has no dependencies and needs no page. Copy the files into your app and
+change them there. `index.html` loads CodeMirror for the editor and markdown-it
+for the answers; without them, the page shows plain text.
 
-`Panel`, from `panel.js`, needs a page:
+The rest needs a page. `createShell()` puts it together:
 
-| Function | What it does |
+```text
+shell = Shell.createShell({ top, dock,          // two elements of the page
+  brand: ['plans', 'bench'], tiles, actions,
+  controls: [ … ],                              // more elements for the bar
+  status: () => ({ level: 'ok', text: '5 steps', tile: 'steps' }),
+  layouts: { all, use, save },
+  arranged: tree => … })                        // the person moved a tile
+shell.draw(tree)                                // a new layout
+shell.refresh()                                 // the same layout, new content
+```
+
+A tile is an object with these fields:
+
+| Field | What it is |
 | --- | --- |
-| `createAgent({ bench, scope, system, context, placeholder })` | Session, log and tile of the agent: returns `{ tile, ask, log, busy, asking }`. `system()` returns the prompt, `context()` what goes with each message. Pass `ask` on to your domain file for `bench.ask()` |
-| `paramsTile({ defs, values, set })` | Controls for the declared parameters |
-| `docsTile(bench)`, `consoleTile(evaluate, code)` | The documentation, and a place to run code |
-| `el(tag, props, ...children)`, `button(text, onclick)`, `control(name, param, value, onchange)` | Small helpers for your own tiles |
+| `title`, `icon`, `desc` | For its tab and for the menus. Icons are names in `UI.ICONS` |
+| `create(element)` | Runs once, when the tile is shown for the first time |
+| `draw(element)` | Runs after each change while the tile is visible |
+| `resize(element)` | Runs when its size changes, for a canvas or an editor |
+| `fill` | `true` when the tile arranges its own parts and scrolls them itself |
 
-A tile is `{ title, create(element), draw?(element) }`. `create` runs once,
-`draw` after each change. `createDock(element, tiles)` from `dock.js` returns
-`draw(tree)` and `refresh()`.
+| From `panel.js` (`Panel`) | What it does |
+| --- | --- |
+| `createAgent({ bench, scope, system, context, placeholder, hello })` | Session, log and tile of the agent: returns `{ tile, ask, send, log, busy, asking }`. `system()` returns the prompt, `context()` what goes with each message, `hello` is what an empty chat shows. Pass `ask` on to your domain file for `bench.ask()` |
+| `editorTile({ title, text, write, problem, mode })` | A code editor. It shows changes that others make to the text |
+| `paramsTile({ defs, values, set })` | Controls for the declared parameters |
+| `docsTile(bench)`, `consoleTile(evaluate, code)` | The documentation with a search, and a place to run code |
+| `control(name, param, value, onchange)` | One control; `.set(value)` changes it |
+
+| From `ui.js` (`UI`) and `shell.js` (`Shell`) | What it does |
+| --- | --- |
+| `h(tag, attributes, ...children)`, `s(…)` | An element, or an SVG element. `onclick` and its kind are listeners |
+| `button(text, onclick, classes)`, `icon(name)`, `Shell.toggle(label, on, onchange)` | Small parts in the style of the page |
+| `menu(anchor, items)`, `dialog({ title, input })`, `toast(text, kind)` | A menu, a question in the page, a short message |
+| `codeBlock(js)`, `yamlBlock(text)`, `markdown(text)` | Text as elements with colours. HTML from a model stays text |
+| `store.get(name, fallback)`, `store.set(name, value)` | What this browser remembers |
 
 ## Troubleshooting
 
