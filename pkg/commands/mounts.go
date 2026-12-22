@@ -732,9 +732,9 @@ func (e mountEnv) show(ctx context.Context, p access.Principal, id string) (map[
 		urls := []string{}
 		apis := []map[string]any{}
 		for _, m := range ms {
-			if m.Store == id {
-				urls = append(urls, e.Cfg.Origin(m.Host)+m.Path)
-				apis = append(apis, mountAPIView(e.Cfg.Origin(m.Host)+m.Path, m.API))
+			if at, ok := storePath(ms, m, id, row.Type); ok {
+				urls = append(urls, e.Cfg.Origin(m.Host)+at)
+				apis = append(apis, mountAPIView(e.Cfg.Origin(m.Host)+at, m.API))
 			}
 		}
 		out["mounted"] = urls
@@ -794,6 +794,31 @@ func (e mountEnv) show(ctx context.Context, p access.Principal, id string) (map[
 	next = append(next, "slop explain can "+id+" view --subject @guest (who can open it)")
 	out["next"] = next
 	return out, nil
+}
+
+// storePath is the path at which m serves the store id of type typ: the path
+// of a mount that names the store, or a :param mount's path with id in the
+// place of its store param. ok is false when m does not serve the store, when
+// the path has another param to fill, and when a better mount takes the path.
+func storePath(all []registry.Mount, m registry.Mount, id, typ string) (string, bool) {
+	if m.StoreParam == "" {
+		return m.Path, m.Store == id
+	}
+	if m.Type != "" && m.Type != typ {
+		return "", false
+	}
+	segs := strings.Split(m.Path, "/")
+	for i, s := range segs {
+		if s == ":"+m.StoreParam {
+			segs[i] = id
+		} else if strings.HasPrefix(s, ":") {
+			return "", false
+		}
+	}
+	at := strings.TrimSuffix(strings.Join(segs, "/"), "/*")
+	sameHost := slices.DeleteFunc(slices.Clone(all), func(o registry.Mount) bool { return o.Host != m.Host })
+	best, ok := registry.BestMount(sameHost, at)
+	return at, ok && best.Mount.Path == m.Path
 }
 
 // mountAPIView is a mount's API policy as anyone who can read the store may see
