@@ -377,24 +377,26 @@ function createBench(name, { limit = 12000 } = {}) {
     return text.length <= limit ? text : text.slice(0, limit) + `\ncut: ${text.length - limit} more characters. Return less: a count, some fields, or .slice(…).`;
   }
 
-  /* The agent's one tool. The same call with the same result in a row gets a note, then a refusal, then stop(). */
+  /* The agent's one tool. A call that was made before and gives the same result again says nothing new, also when some
+     calls take turns (A, B, A, B). It gets a note; after two of them in a row the next known call is refused, and the one
+     after that ends the run with stop(). */
   function tool({ scope, stop = () => {}, after = () => '' } = {}) {
-    let last = {};
+    let seen = new Map(), stale = 0, refused = false;
     return {
-      reset() { last = {}; },
+      reset() { seen = new Map(); stale = 0; refused = false; },
       name: 'run_js',
       description: `Runs JavaScript in the page: the body of an async function with ${[name, ...Object.keys(scope || {})].join(', ')} in scope. Return a value; it comes back as YAML. Each call starts fresh.`,
       inputSchema: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] },
       async execute({ code }, { signal } = {}) {
-        if (code === last.code && last.count >= 2) {
-          if (last.refused) stop();
-          last.refused = true;
-          throw new Error('Not run: this call gave the same result twice in a row. Answer now with what you know, and say what is missing.');
+        if (seen.has(code) && stale >= 2) {
+          if (refused) stop();
+          refused = true;
+          throw new Error('Not run: you made this call before, and your last calls gave the same results again. Answer now with what you know, and say what is missing.');
         }
         let text = await evaluate(code, scope, { signal, agent: true });
-        const same = code === last.code && text === last.text;
-        last = { code, text, count: same ? last.count + 1 : 1 };
-        if (same) text += '\nsame: this call and its result are the same as the one before.';
+        const same = seen.get(code) === text;
+        seen.set(code, text); stale = same ? stale + 1 : 0;
+        if (same) text += '\nsame: you made this call before, and its result is the same.';
         const extra = after();
         return extra ? `${text}\nnote: ${extra}` : text;
       },

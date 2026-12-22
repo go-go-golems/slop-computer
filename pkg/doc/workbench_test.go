@@ -127,6 +127,16 @@ func TestWorkbenchBehaviour(t *testing.T) {
 			 const r = tool.execute({ code: 'await null; await null; await null; bench.steps().slow()' }, { signal: stop }); await null; stop.press(); await r; await later();
 			 return /readings.set/.test(text) + ' / ' + b.st.readings.health`,
 			"true / 1"},
+		{"calls that take turns are refused, and then end the run",
+			`let ended = false; const tool = make().bench.tool({ stop: () => { ended = true } }), out = [];
+			 for (const code of ['return 1', 'return 2', 'return 1', 'return 2', 'return 1', 'return 2']) out.push(await tool.execute({ code }).then(t => /^same:/m.test(t) ? 'same' : 'new', () => 'refused'));
+			 return out.join() + ' / ' + ended`,
+			"new,new,same,same,refused,refused / true"},
+		{"a new result starts the count of repeated calls again",
+			`const tool = make().bench.tool(), out = [];
+			 for (const code of ['return 1', 'return 1', 'return 3', 'return 1', 'return 4', 'return 1']) out.push(await tool.execute({ code }).then(t => /^same:/m.test(t) ? 'same' : 'new', () => 'refused'));
+			 return out.join()`,
+			"new,same,new,same,new,same"},
 		{"read-only stops the agent, not the person",
 			`const b = make(); b.bench.readOnly = true; const text = await b.bench.tool().execute({ code: 'bench.params.set({ replicas: 5 })' });
 			 b.bench.api.params.set({ replicas: 4 }); return /read-only/.test(text) + ' / ' + b.st.ir.params.replicas`,

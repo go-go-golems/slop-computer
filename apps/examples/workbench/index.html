@@ -4,14 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Release plans</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Spectral:wght@600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.min.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main id="dock"></main>
+<header id="top" class="top" aria-label="Toolbar"></header>
+<main id="dock" class="dock" aria-label="Workspace"></main>
+<!-- These are optional: without CodeMirror the editor is a plain text field, without markdown-it answers are plain text. -->
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/javascript/javascript.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/edit/matchbrackets.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/edit/closebrackets.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/markdown-it@14.1.0/dist/markdown-it.min.js"></script>
 <script src="kit.js"></script>
-<script src="plan.js"></script>
+<script src="ui.js"></script>
 <script src="dock.js"></script>
+<script src="shell.js"></script>
 <script src="panel.js"></script>
+<script src="plan.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
