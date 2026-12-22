@@ -108,6 +108,8 @@ type Pool struct {
 	closed bool
 	nextID atomic.Int64
 
+	closing sync.Once
+
 	started, retired, killed, running atomic.Int64
 }
 
@@ -150,12 +152,12 @@ func (p *Pool) Warm() { go p.refill() }
 // Close ends every worker: their stdin closes (a worker exits when it
 // ends), and any still running a second later is killed. It also waits for a
 // worker that is being started: p.n counts it, p.all does not have it yet.
-func (p *Pool) Close() {
+// Every call returns only when the workers are gone, also a second one made
+// while the first still waits.
+func (p *Pool) Close() { p.closing.Do(p.close) }
+
+func (p *Pool) close() {
 	p.mu.Lock()
-	if p.closed {
-		p.mu.Unlock()
-		return
-	}
 	p.closed = true
 	p.idle = nil
 	p.broadcast()
@@ -502,24 +504,32 @@ func (p *Pool) refill() {
 		}
 		p.n++
 		p.mu.Unlock()
-		w, err := p.start()
-		p.mu.Lock()
-		if err != nil {
-			p.n--
-			p.broadcast()
-			p.mu.Unlock()
-			log.Printf("eval pool: start a worker: %v", err)
+		if !p.startIdle() {
 			return
 		}
-		if p.closed {
-			p.mu.Unlock()
-			_ = w.stdin.Close()
-			return
-		}
-		p.idle = append(p.idle, w)
-		p.broadcast()
-		p.mu.Unlock()
 	}
+}
+
+// startIdle starts a worker whose place the caller has taken (p.n) and
+// leaves it waiting for a job; false when that failed or the pool closed
+// meanwhile.
+func (p *Pool) startIdle() bool {
+	w, err := p.start()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err != nil {
+		p.n--
+		p.broadcast()
+		log.Printf("eval pool: start a worker: %v", err)
+		return false
+	}
+	if p.closed {
+		_ = w.stdin.Close()
+		return false
+	}
+	p.idle = append(p.idle, w)
+	p.broadcast()
+	return true
 }
 
 // broadcast wakes every get that waits (p.mu held).

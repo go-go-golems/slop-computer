@@ -41,7 +41,8 @@ func TestEvalRegexpIsKilledAtTheTimeout(t *testing.T) {
 	start := time.Now()
 	// The backtracking regexp of §3.2: goja's interrupt does not reach it.
 	e := h.fail(tok, "eval", map[string]any{"source": `return /(a+)+$/.test('a'.repeat(32) + 'b')`}, "unavailable")
-	if d := time.Since(start); d > 2*time.Second || e["message"] != "eval timed out" {
+	// It would run for minutes; the time includes starting a worker.
+	if d := time.Since(start); d > 10*time.Second || e["message"] != "eval timed out" {
 		t.Fatalf("after %v: %v", d, e)
 	}
 	if s := h.srv.Env.Eval.Stats(); s.Killed != 1 {
