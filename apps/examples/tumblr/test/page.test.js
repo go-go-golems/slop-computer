@@ -83,7 +83,7 @@ test('another site works as printed', async (t) => {
   const [make, rule, access, use, pin] = commandsOf('sites');
   const address = `${site.url}/tumblr-lab`;
   assert.doesNotMatch(await site.shell(make), new RegExp(address));
-  await site.shell(rule.replace('apps.example', site.live));
+  await site.shell(rule.replace('apps.example.com', site.live));
   assert.match(await site.shell('slop store show tumblr-lab'), new RegExp(address));
   await site.shell(access);
   const [, id] = /^(p\w+) {2}.*\/tumblr-lab#\/post\/\1$/m.exec(await site.shell(use));

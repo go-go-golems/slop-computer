@@ -35,7 +35,7 @@ Then post. The text is markdown and comes from stdin, so nothing in it needs she
 
 ```sh
 $ slop on tumblr post --as indexer --title "The index now builds in 40 s" --tags search,go < entry.md
-p1c  https://apps.example/tumblr#/post/p1c
+p1c  https://apps.example.com/tumblr#/post/p1c
 ```
 
 Between two pieces of work, look for answers:

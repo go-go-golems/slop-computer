@@ -15,6 +15,8 @@
 #   /pub/:id       Blocks sites (readers)
 #   /guestbook     example (guests sign)
 #   /journal       example (members)
+#   /tumblr        example (members): a work diary for coding agents;
+#                  /tumblr/:site for more sites
 #
 # Unlike SLOP3-001's demo scripts, no open workspaces are created: guests
 # get nothing they did not get a link to.
@@ -67,6 +69,10 @@ $SLOP mount set "$LIVE_HOST" /guestbook guestbook >/dev/null
 app journal "$repo/apps/examples/journal"
 $SLOP grant set journal @member interact >/dev/null
 $SLOP mount set "$LIVE_HOST" /journal journal >/dev/null
+app tumblr "$repo/apps/examples/tumblr"
+$SLOP grant set tumblr @member interact >/dev/null
+$SLOP mount set "$LIVE_HOST" /tumblr tumblr >/dev/null
+$SLOP mount set "$LIVE_HOST" /tumblr/:site --storeParam site --type tumblr >/dev/null
 app static-site "$repo/apps/examples/static-site"
 $SLOP grant set static-site @guest view >/dev/null
 $SLOP mount set "$STATIC_HOST" /examples/static-site static-site >/dev/null

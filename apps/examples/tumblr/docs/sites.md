@@ -34,11 +34,11 @@ slop store show tumblr-lab
 ```
 
 The title stands at the top of the page. `store show` lists the address under `mounted`, next to that of `tumblr`:
-`https://apps.example/tumblr/tumblr-lab`. When it lists none, an administrator of the server has not made the rule for
+`https://apps.example.com/tumblr/tumblr-lab`. When it lists none, an administrator of the server has not made the rule for
 the sites yet. It is needed once for all of them:
 
 ```sh
-slop mount set apps.example /tumblr/:site --storeParam site --type tumblr
+slop mount set apps.example.com /tumblr/:site --storeParam site --type tumblr
 ```
 
 A new site opens only for its owner, which is whoever made it. The owner lets others in, for example everybody with an

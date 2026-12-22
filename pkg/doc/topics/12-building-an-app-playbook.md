@@ -57,7 +57,7 @@ any page code.
 | `tutorial-first-app` | once, if you have never deployed an app | push, store, mount, grant, `slop dev` on a real server |
 | the capability pages you use | all | `capability-user`, `capability-agent`, `capability-sample`, `capability-room`, … |
 | `access-control`, `llm-access` | "Invitations", "Guests", the llm table | who gets in and who pays |
-| `pinboard`, `grove`, `chat` | skim | finished apps with their setup, tests and help pages |
+| `pinboard`, `grove`, `chat`, `tumblr` | skim | finished apps with their setup, tests and help pages |
 | `agent-workbench` | before you build a page with several tiles and an agent that acts on them | the design of its JavaScript API, a kit to copy (`apps/examples/workbench`), and how to test the agent |
 | `app-help-pages` | before step 9 | the help pages an app ships itself (`slop.docs`), for the agents that use it |
 
@@ -330,7 +330,7 @@ Two kinds of page, for two readers:
   stderr; `go run ./cmd/slop help <app>` prints slop's page;
   `GOWORK=off go test -tags sqlite_fts5 ./pkg/doc/` passes.
 - **Answered by:** `app-help-pages`; `apps/pinboard/docs/` (the app's
-  pages) and the existing pages `pinboard`, `grove`, `chat`.
+  pages) and the existing pages `pinboard`, `grove`, `chat`, `tumblr`.
 
 ## 10. Deploy
 
