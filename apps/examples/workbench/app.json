@@ -1,0 +1,6 @@
+{
+  "title": "Release plans",
+  "type": "workbench",
+  "page": "index.html",
+  "capabilities": { "agent": {} }
+}

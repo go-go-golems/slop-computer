@@ -298,6 +298,11 @@ and the totals (354 → 282) hid the regression.
 
 - **A conclusion needs two runs that agree** (the hours tracker's rule).
   One run of identical code differed from the next by one check.
+- **Vary the words, not only the run.** Some models are deterministic. An
+  agent for assembly instructions was asked eight requests three times each,
+  and in seven of them every call was the same. Such repeats are one
+  observation. Write each request in three wordings with the same meaning, and
+  use one wording for each run.
 - **Three repeats support totals, not per-scenario claims.** In the CAD
   workbench, per-case means moved by ±3 tool calls between runs of
   identical code.
@@ -440,6 +445,7 @@ screenshots. Keep the round summaries and syntheses (Tap keeps them in
 
 ## See Also
 
+- `slop help agent-workbench` — an example page with proven scenarios and a small runner to copy
 - `slop help agent-api-playbook` — what to change in an agent's API, results, errors and prompt
 - `slop help capability-agent` — sessions, tools, `--llm fake` for deterministic tests
 - `slop help building-an-app-playbook` — where agent testing fits in building an app
