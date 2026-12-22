@@ -552,6 +552,7 @@ unnecessary.
 ## See Also
 
 - `slop help capability-agent` — sessions, tools that run in the page, limits, `--llm fake`
+- `slop help agent-workbench` — a guide with a reusable kit that has these rules built in, and an example page
 - `slop help agent-persona-testing` — measuring an agent with a simulated person, checkers and a judge
 - `slop help building-an-app-playbook` — the order of decisions for a whole app
 - `slop help tap` — the app these rules were measured on

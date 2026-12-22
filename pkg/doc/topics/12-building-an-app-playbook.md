@@ -58,6 +58,7 @@ any page code.
 | the capability pages you use | all | `capability-user`, `capability-agent`, `capability-sample`, `capability-room`, … |
 | `access-control`, `llm-access` | "Invitations", "Guests", the llm table | who gets in and who pays |
 | `pinboard`, `grove`, `chat` | skim | finished apps with their setup, tests and help pages |
+| `agent-workbench` | before you build a page with several tiles and an agent that acts on them | the design of its JavaScript API, a kit to copy (`apps/examples/workbench`), and how to test the agent |
 | `app-help-pages` | before step 9 | the help pages an app ships itself (`slop.docs`), for the agents that use it |
 
 The chat app's builder line-counted `building-apps` and moved on, then
@@ -201,8 +202,9 @@ model's words from the asker's.
 - **Answered by:** `capability-agent` (session rules, `limits()`, testing
   with `--llm fake`), `capability-sample`, `actors` ("sample from an actor"),
   `llm-access`. An agent that acts on the app through tools:
-  `agent-api-playbook` (its workspace, results, errors and prompt) and
-  `agent-persona-testing` (measuring it before people use it).
+  `agent-workbench` (a guide with code to copy), `agent-api-playbook` (its
+  workspace, results, errors and prompt) and `agent-persona-testing`
+  (measuring it before people use it).
 - **Pitfall:** the fake engine answers in one piece, so it never exercises
   intermediate streaming; test the streaming path with a fake `onText` in
   node, and try a real model on a staging server.
@@ -368,5 +370,6 @@ real browsers. Then go through "Before calling it production" in
 - `slop help llm-access` — who may call the model, and budgets
 - `slop help deploying-apps` — push, stores, mounts, policy, deploy scripts
 - `slop help chat` — the app this playbook was derived from
+- `slop help agent-workbench` — building a page with tiles and an agent, from a kit
 - `slop help agent-api-playbook` — an agent's `run_js` tool: workspace, results, errors, prompt
 - `slop help agent-persona-testing` — measuring an agent with persona runs
