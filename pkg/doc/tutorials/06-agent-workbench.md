@@ -1195,8 +1195,9 @@ chat API. Run *n* uses wording *n*. Each run leaves a transcript with every
 call and its result.
 
 These are two rounds of the example with Qwen4-35B-A3B. A is its first version,
-and B is the version in the repository. The numbers are the calls with wording
-1, 2 and 3. Bold means that a check failed:
+and B is the version after four repairs, from before the page got its present
+tiles and its named layouts. The numbers are the calls with wording 1, 2 and 3.
+Bold means that a check failed:
 
 | Scenario | A | B |
 | --- | --- | --- |
