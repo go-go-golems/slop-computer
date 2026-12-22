@@ -178,13 +178,15 @@ function createAgent({ bench, scope, system, context, placeholder, hello = {} })
     const before = earlier(), from = log.length + 1;
     log.push({ me: text }); busy = new AbortController(); stopped = null; closing = false; run = null; tool.reset(); draw(true);
     const last = () => log.slice(from).filter(m => m.think == null && !m.note).at(-1), answered = () => { const m = last(); return !!(m && m.say && /\S/.test(m.say)); };
-    /* r.text is the whole answer. The log can have less of it: events are lost while the connection is down. */
-    const size = t => t.replace(/\s+/g, '').length;
+    /* The log can lack a part of the answer: events are lost while the connection is down. r.text has it all, or only the
+       last round when the provider gives every round the same id. So: is a paragraph of it missing? Then show it in full. */
+    const bare = t => t.replace(/\s+/g, '');
     const say = async (s, words, extra) => {
       run = null;
       try {
         const r = await s.send(words, { context: extra, signal: busy.signal }), got = log.filter(m => m.say && m.seg && run && m.seg.startsWith(run.id));
-        if (size(r.text || '') > size(got.map(m => m.say).join(''))) { for (const m of got) log.splice(log.indexOf(m), 1); log.push({ say: r.text }); }
+        const all = bare(r.text || ''), shown = got.map(m => bare(m.say)).join('\n');
+        if ((r.text || '').split(/\n\s*\n/).some(t => !shown.includes(bare(t)))) { for (const m of got) if (all.includes(bare(m.say))) log.splice(log.indexOf(m), 1); log.push({ say: r.text }); }
         return r;
       } catch (e) { if (stopped && !closing) return {}; throw e; }
     };

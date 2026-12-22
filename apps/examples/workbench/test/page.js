@@ -154,6 +154,9 @@ const tests = {
   'agent: an answer whose events were lost is shown in full': async page => {
     const f = await between(page); await f.evaluate(() => { let n = 0; TEST.pass = ev => !/^ChatText/.test(ev.name) || ++n < 3; }); await send(f, 'hello'); await idle(f);
     assert.equal((await f.locator('.amsg.bot .bub').allInnerTexts()).join('|').trim(), 'I am main.'); assert.ok(await f.evaluate(() => TEST.lost > 0), 'no event was lost, so this shows nothing');
+    /* the first text arrives, and the second one without its end */
+    await f.evaluate(() => { let ended = 0, n = 0; TEST.lost = 0; TEST.pass = ev => !/^ChatText/.test(ev.name) || (/Finished$/.test(ev.name) ? !ended++ : !ended || ++n < 5); }); await send(f, 'work'); await idle(f);
+    assert.deepEqual((await f.locator('.amsg.bot .bub').allInnerTexts()).slice(1).map(t => t.trim()), ['Looking at it.', 'It has 5 replicas.']); assert.ok(await f.evaluate(() => TEST.lost > 0));
   },
 };
 
