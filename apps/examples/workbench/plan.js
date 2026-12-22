@@ -9,6 +9,14 @@ const { STATE, param, checkParam, pick, anyOf, readDoc, strict } = K;
 const SERVICES = { db: { stateful: true }, queue: { stateful: true }, api: { stateful: false }, web: { stateful: false } };
 const CHECKS = ['backup', 'health', 'smoke'];
 const TILES = ['editor', 'steps', 'params', 'docs', 'console', 'agent'];
+/* Arrangements of the tiles by name, for the Layout menu and for bench.layout.use(). A function, because each page gets its own. */
+const named = (title, desc, make) => ({ title, desc, tree: K.layout(make, { tiles: TILES }).tree });
+const LAYOUTS = () => ({
+  plan: named('Plan', 'text, steps and agent side by side', l => l.row(l.col('editor', 'console').sizes(2.4, 1), l.col('steps', l.tabs('params', 'docs')).sizes(1.7, 1), 'agent').sizes(1.25, 1.25, 1)),
+  write: named('Write', 'the text first, the steps beside it', l => l.row(l.col('editor', 'console').sizes(3, 1), l.tabs('steps', 'params', 'agent')).sizes(1.5, 1)),
+  review: named('Review', 'the steps first, the agent beside them', l => l.row(l.tabs('steps', 'editor'), l.col('agent', 'params').sizes(3, 1)).sizes(1.6, 1)),
+  learn: named('Learn', 'the documentation beside the console', l => l.row('docs', l.col('editor', 'console').sizes(1.3, 1), 'agent')),
+});
 const DEFAULT = `const replicas = param.slider({ min: 1, max: 9, default: 3 })
 
 return plan('friday')
@@ -112,7 +120,10 @@ function createPlanBench(host = {}) {
 
   /* ---- the state ---- */
   const st = { files: { 'plan.js': DEFAULT }, values: {}, readings: { health: 120, smoke: 1, backup: 1 }, ir: null, defs: {}, problem: null, done: [],
-    layout: K.layout(l => l.row(l.col('editor', 'console').sizes(3, 1), l.tabs('steps', 'params', 'docs'), 'agent'), { tiles: TILES }) };
+    layouts: LAYOUTS(), layout: null };
+  st.layout = K.layout(st.layouts.plan.tree, { tiles: TILES });
+  /* A change by hand. A person may close every tile, also the agent's; calls keep that one open. */
+  const arrange = tree => { st.layout = tree ? K.layout(tree, { tiles: TILES }) : { tree: null, open: [], added: [] }; };
   const file = name => pick('There is no file', name, Object.keys(st.files));
   function run() {
     const before = st.ir;
@@ -150,6 +161,12 @@ function createPlanBench(host = {}) {
       rows: '() the joined rows, as an array.', ids: '()', count: '()', one: '() the only row; throws when there is not exactly one.',
     },
   });
+
+  const place = x => {
+    const was = st.layout.open;
+    st.layout = K.layout(x, { tiles: TILES, keep: ['agent'] }); changed();
+    return { open: st.layout.open, closed: was.filter(t => !st.layout.open.includes(t)), note: st.layout.added.length ? 'The agent tile stays open: the person reads your answer there.' : undefined };
+  };
 
   /* ---- the public members ---- */
   bench.define({
@@ -201,10 +218,16 @@ function createPlanBench(host = {}) {
     } },
     layout: 'Where the tiles are.',
     'layout.current': { doc: 'The layout as data. layout.set() takes the same shape.', get: () => st.layout.tree },
-    'layout.set': { args: ['layout'], changes: true, doc: () => ({ text: `Arranges the tiles; tiles that you leave out are closed. l.row(…), l.col(…) and l.tabs(…) take names of tiles, or each other; .sizes(2, 1) sets their shares of the space. Tiles: ${TILES.join(', ')}.`, example: "bench.layout.set(l => l.row('steps', l.col('editor', 'agent').sizes(3, 1)))" }), run: x => {
-      const was = st.layout.open;
-      st.layout = K.layout(x, { tiles: TILES, keep: ['agent'] }); changed();
-      return { open: st.layout.open, closed: was.filter(t => !st.layout.open.includes(t)), note: st.layout.added.length ? 'The agent tile stays open: the person reads your answer there.' : undefined };
+    'layout.set': { args: ['layout'], changes: true, doc: () => ({ text: `Arranges the tiles; tiles that you leave out are closed. l.row(…), l.col(…) and l.tabs(…) take names of tiles, or each other; .sizes(2, 1) sets their shares of the space. Tiles: ${TILES.join(', ')}.`, example: "bench.layout.set(l => l.row('steps', l.col('editor', 'agent').sizes(3, 1)))" }), run: x => place(x) },
+    'layout.use': { args: ['name'], changes: true, doc: () => ({ text: `Arranges the tiles as a named layout: ${Object.entries(st.layouts).map(([k, l]) => `${k} (${l.desc})`).join(', ')}.`, example: "bench.layout.use('review')" }),
+      run: name => place(st.layouts[pick('There is no layout', name, Object.keys(st.layouts))].tree) },
+    'layout.save': { args: ['name'], changes: true, doc: { text: 'Keeps the layout of now under a name, for layout.use() and the Layout menu.', example: "bench.layout.save('friday')" }, run: name => {
+      const key = String(name).trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+      if (!key) throw new TypeError('A layout needs a name with a letter or a digit.');
+      if (LAYOUTS()[key]) throw new TypeError(`"${key}" is a layout of the page. Choose another name.`);
+      if (!st.layout.tree) throw new TypeError('No tile is open, so there is no layout to keep.');
+      st.layouts[key] = { title: String(name).trim(), desc: 'saved', tree: st.layout.tree, own: true }; changed();
+      return { saved: key };
     } },
     ask: { async: true, args: ['question', 'answers?'], doc: { text: 'Asks the person and waits. Without answers the person writes a text; or give a list of choices, or param.* fields.', example: "await bench.ask('Which day?', ['Friday', 'Monday'])" }, run: async (question, answers) => {
       const fields = answers === undefined ? { answer: param.text('') } : Array.isArray(answers) ? { answer: param.select(answers) } : answers;
@@ -219,7 +242,7 @@ function createPlanBench(host = {}) {
   /* What code sees besides bench: the language, so that it can try things. */
   const scope = { plan, step, param, fragment: bench.fragment };
   run();
-  return { bench, scope, st, run, evaluate: code => bench.evaluate(code, scope) };
+  return { bench, scope, st, run, arrange, evaluate: code => bench.evaluate(code, scope) };
 }
 
 if (typeof module === 'object' && module.exports) module.exports = { createPlanBench, DEFAULT, TILES }; else root.PlanBench = { createPlanBench, DEFAULT, TILES };
