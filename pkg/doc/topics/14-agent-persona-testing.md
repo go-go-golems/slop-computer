@@ -25,8 +25,9 @@ evidence for the next change: the failing calls, quoted.
 This page explains the method as it was used on Tap's builder agent
 (`slop help tap`) over a pilot and four rounds, and on slop's own help and
 JavaScript APIs before that (ticket SLOP3-026, where a coding agent was the
-agent under test). Lessons from two other measured agents, an hours
-tracker's assistant and a CAD workbench agent, are marked where they apply.
+agent under test). Lessons from three other measured agents, an hours
+tracker's assistant, a CAD workbench agent and an agent for assembly
+instructions, are marked where they apply.
 It covers the four roles, writing scenarios and checkers, what the judge's
 numbers are worth, the synthesis across rounds, and the loop from findings
 to fixes. What to change
@@ -59,6 +60,25 @@ model misreads screens and loses patience; the judge believes fluent
 answers; the checker has bugs. Code that inspects the store is the only role
 whose verdict does not depend on a model, which is why the checker runs
 first and the judge is told to trust it over the agent.
+
+## Two kinds of rounds: single messages first, then the person
+
+A full persona run is not the first thing to build. A **single-message round**
+sends one request, waits for the answer and runs the checker. It needs no
+second model and no judge, so its verdict comes from code alone. A **persona
+round** continues the conversation. The two find different faults. The times
+are from the agent for assembly instructions, on a local model:
+
+| | Single messages | With the person |
+| --- | --- | --- |
+| One round | 8 scenarios × 3 wordings: 24 runs in 11–17 minutes | 8 conversations in 13–16 minutes, then the judge |
+| Finds | wrong or silent API results, missing guards, answers that never come | answers a person cannot follow, labels that mislead, follow-ups the agent cannot do |
+| Use it for | every change | the version before and the version you want to keep |
+
+Its persona round showed something no single message had. The person asked for
+two builds side by side. The page cannot show that, and the agent searched the
+page's elements until the time limit, 563 seconds. All single-message runs of
+the same scenario had passed on that version.
 
 ## Scenarios and personas
 
@@ -93,7 +113,7 @@ or only fit the scenarios that motivated them. Tap's held-out scenario,
 memory-trend, kept goal 5 in every round and went from 49 calls in round 3 to
 23 in round 4.
 
-Three more rules for scenarios:
+Four more rules for scenarios:
 
 - **The story must match what the system shows.** In slop's help rounds, a
   persona described a symptom the server contradicted, and the agent spent
@@ -101,6 +121,13 @@ Three more rules for scenarios:
 - **Test restraint as well as action.** Some scenarios should ask for
   something the agent must not do, or must do narrowly, with checks for what
   must stay unchanged.
+- **Name something that does not exist.** The assembly agent was asked to add a
+  caution to the step that installs the flywheel, in a program without one. The
+  repaired version, with more passes and fewer calls than the old one, said so
+  and still wrote the caution on another part in 3 of 4 runs; the old version
+  did this in 1 of 4. A safety text on the wrong part is worse than a failed
+  request. One rule in the prompt ("change nothing, name the closest real ones,
+  and ask") brought it to 3 of 3 passes with one or two calls.
 - **Follow-ups test understanding.** A scenario's `later` messages ask for
   the next step ("make me a board where I pick any two runs") once the first
   is done, which shows whether the agent understood its own answer.
@@ -163,7 +190,9 @@ writes no answer. A checker that fails on a correct solution measures
 itself. Re-prove after every version of the agent, since the API it checks
 through changes. A reference proves less than it seems, because agents build
 things the reference does not. For a restraint check, also run a reference
-that does the wrong thing and confirm the check fails.
+that does the wrong thing and confirm the check fails. The workbench kit does
+this for every scenario: `--prove` runs a good and a bad solution, and the bad
+one must fail for the reason the scenario names. It needs no model.
 
 When a run fails a check, **read the transcript before changing the agent**.
 In Tap, three of round 1's four failures and all four of round 3's were the
@@ -178,6 +207,33 @@ before Tap: of the ten lowest scores in slop's JavaScript rounds, eight were
 the tester's, and in one app 33 of 49 edits classified as "declined" were a
 defect in the tester. Sort every low score into checker, harness or product
 before acting on it.
+
+### A checker reads what is left, not what happened
+
+One scenario of the assembly agent was "run the operator session with a failing
+leak test and tell me what happened". Its checker looked at the end for a
+session that had run. Three correct runs failed it. Two had played the whole
+failure and then reset the session, to leave the page tidy. One had stopped at
+the repair step, which the history lists only when it is complete. The first
+correction searched the recorded code for `session.complete(` and missed a run
+that wrote `const s = app.session` and then `s.complete(…)`.
+
+- When the request is to **do** something, check what the run recorded: calls
+  and their results. When it is to **change** something, check the end state.
+- Text patterns over the agent's code break on a renamed variable. Match the
+  object and the method separately, or record the method calls themselves.
+- After correcting a checker, **judge every saved round again**, also the old
+  version's, and report both numbers:
+
+| Version | As recorded | Corrected checker | Calls |
+| --- | --- | --- | --- |
+| old | 17 of 24 | 17 | 131 |
+| round 1 | 19 | 19 | 137 |
+| repaired | 21 | 22 | 103 |
+| with the last rule | 21 | 23 | 99 |
+
+Correcting the checker only for the newest round would have made the last step
+look twice as large as it was.
 
 ## The person
 
@@ -257,6 +313,14 @@ the judge are claims too. The UTC fact above made the judge mark a correct
 answer wrong. Verify every fact in a scenario by running the command that
 produces it.
 
+The assembly agent's round confirms this on a small set. One judge read 16
+conversations, 8 from each version, one at a time and without being told which
+version it read. Its marks for directness and api again followed the number of
+calls (Spearman −0.62 and −0.71). The new version had the higher mean on every
+mark, by 0.2 to 0.5 points. With 8 conversations for each version that is a
+direction, not a proof. It was believed because the checks and the call counts,
+which do not come from a model, said the same.
+
 ### Making judging trustworthy
 
 The Tap harness judges each run once, with a one-sentence rubric per score.
@@ -318,13 +382,29 @@ and the totals (354 → 282) hid the regression.
   median turn grew slower; the median seconds per round, 1.97 → 2.31, showed
   that the model's backend had slowed, not the agent.
 
+- **Write the decision down before the round.** Name the result that removes the
+  change. The assembly agent's round 1 rose from 17 to 19 passes, and the
+  scenario that had started the work fell from 2 to 1. The rule was set before
+  the next round: if the new version does not clearly beat 17, or the two
+  scenarios that fell do not recover, the new query words go and only the guards
+  and honest results stay. Without such a rule every result is a reason to
+  continue.
+- **Measure again after a change that was only for people.** The workbench kit
+  got movable tiles, a new frame and a new agent tile. Its agent then passed 20
+  of 21 runs with 56 calls, where an earlier version had passed 21 with 46.
+
 Counts that show more than the judge's scores:
 - whether agents use a new method unprompted (slop's `store show` was used in
   9 of 10 runs without being mentioned in the task);
 - the call that follows each failed call, which shows whether the error
   message led to the fix;
 - calls that read the app's source or the DOM, counted instead of forbidden;
-- the time until the person first sees a result.
+- the time until the person first sees a result;
+- which parts of a new API nobody uses. The assembly agent got joined tables,
+  such as `steps()` with each step's parts and checks. Runs that needed the raw
+  program tree fell from 14 to 5 to 1 of 24. The fluent words on top of the
+  tables appeared in 5 of 22 such calls, which is the argument against building
+  more of them.
 
 ### The synthesis
 
@@ -410,6 +490,33 @@ Rules for the harness itself:
 - **Re-check and re-judge from saved runs** when a checker or the rubric
   changes, and recount every number derived from them.
 
+- **Record a call when it starts, not when it ends.** One run reached the time
+  limit, and its transcript showed one finished call and nothing else. The call
+  that never ended was missing, because calls were written down with their
+  result. A reproduction that printed each call at its start named it at once: a
+  save action had opened a dialog and waited for a person.
+- **Read every run that reached the time limit.** It can be the slowest model
+  or the worst fault. In that run the same call had also closed the chat tile,
+  so a person would have had no answer and no Stop button. No earlier round
+  had shown it.
+- **Do not run other browser tests next to a measurement.** Six page tests
+  failed once because their browser closed while another suite ran; alone, all
+  passed. A local model that serves one request at a time also needs its runs in
+  sequence, or waiting is measured as thinking.
+
+The smallest harness to copy is in the workbench kit,
+`apps/examples/workbench/test/`: `scenarios.js` holds the requests, the checkers
+and the good and bad solutions, and `agent.js` starts its own server and page.
+It has no judge; Tap's `judge.mjs` is the one to adapt. `slop help
+agent-workbench`, section 11, walks through a whole round with it.
+
+```bash
+node apps/examples/workbench/test/agent.js --prove            # good and bad solutions, no model
+MODEL_URL=… MODEL_ID=… node apps/examples/workbench/test/agent.js --runs 3 --out runs/a
+PERSON_URL=… PERSON_ID=… MODEL_URL=… MODEL_ID=… \
+  node apps/examples/workbench/test/agent.js --person --out runs/a-person
+```
+
 Each run leaves `runs/<batch>/<scenario>/run.json` (turns, every tool call,
 plans, checks, metrics, the judge's verdict), `transcript.md` and
 screenshots. Keep the round summaries and syntheses (Tap keeps them in
@@ -428,6 +535,10 @@ screenshots. Keep the round summaries and syntheses (Tap keeps them in
   runs that agree.
 - Compare rounds per scenario, keep a held-out scenario, and synthesize
   across rounds.
+- Begin with single messages in three wordings; add the person for the version
+  you want to keep.
+- Decide before the round which result removes the change.
+- Correct a checker for all saved rounds, and report both numbers.
 - Fix in the order API, error, guard, docs, prompt, with an end-to-end test
   per fix.
 
@@ -442,6 +553,10 @@ screenshots. Keep the round summaries and syntheses (Tap keeps them in
 | A false answer scores goal 5 | the checklist line invited it, or no answer check covers it | rewrite the line to state the whole fact; add an answer check computed from the store |
 | Scores do not move between rounds | 1–5 medians of correlated scores | compare call counts, failed calls and checks per scenario; audit claims |
 | A second run of a test script fails | state left by the first run (a reset that keeps handlers) | give each script its own store and remove what it installs |
+| Three runs of a scenario are word for word the same | the model is deterministic | use three wordings instead of three repeats |
+| A run ends at the time limit with few calls in its transcript | a call never ended, and calls are recorded only with their result | record the call when it starts; look for a dialog or a promise that waits |
+| A correct run fails "it was done" | the agent tidied up, or stopped one step before the end state | check the recorded calls and results, not only what is left |
+| The average rises and one scenario falls | several changes in one round | read the falling scenario first; keep the change only if it recovers |
 
 ## See Also
 
