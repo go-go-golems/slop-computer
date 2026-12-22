@@ -104,7 +104,7 @@ type Pool struct {
 	idle   []*worker
 	all    map[*worker]bool
 	n      int           // started and not exited (or starting)
-	free   chan struct{} // closed when a worker comes back or exits
+	free   chan struct{} // closed when a worker comes back or exits, or has started in a closed pool
 	closed bool
 	nextID atomic.Int64
 
@@ -148,7 +148,8 @@ func (p *Pool) Config() Config { return p.cfg }
 func (p *Pool) Warm() { go p.refill() }
 
 // Close ends every worker: their stdin closes (a worker exits when it
-// ends), and any still running a second later is killed.
+// ends), and any still running a second later is killed. It also waits for a
+// worker that is being started: p.n counts it, p.all does not have it yet.
 func (p *Pool) Close() {
 	p.mu.Lock()
 	if p.closed {
@@ -156,23 +157,33 @@ func (p *Pool) Close() {
 		return
 	}
 	p.closed = true
-	ws := make([]*worker, 0, len(p.all))
-	for w := range p.all {
-		ws = append(ws, w)
-	}
 	p.idle = nil
 	p.broadcast()
 	p.mu.Unlock()
-	for _, w := range ws {
-		_ = w.stdin.Close()
-	}
-	deadline := time.After(time.Second)
-	for _, w := range ws {
+	deadline := time.NewTimer(time.Second)
+	defer deadline.Stop()
+	for late := false; ; {
+		p.mu.Lock()
+		n, free := p.n, p.free
+		ws := make([]*worker, 0, len(p.all))
+		for w := range p.all {
+			ws = append(ws, w)
+		}
+		p.mu.Unlock()
+		if n == 0 {
+			break
+		}
+		for _, w := range ws {
+			if late {
+				w.kill()
+			} else {
+				_ = w.stdin.Close()
+			}
+		}
 		select {
-		case <-w.exited:
-		case <-deadline:
-			w.kill()
-			<-w.exited
+		case <-free: // one exited, or one has started
+		case <-deadline.C:
+			late = true
 		}
 	}
 	_ = os.RemoveAll(p.base)
@@ -584,10 +595,13 @@ func (p *Pool) start() (*worker, error) {
 		return nil, err
 	}
 	p.mu.Lock()
+	w.onKill = func() { p.killed.Add(1) }
 	p.all[w] = true
+	if p.closed {
+		p.broadcast() // Close waits for this one
+	}
 	p.mu.Unlock()
 	p.started.Add(1)
-	w.onKill = func() { p.killed.Add(1) }
 	go w.read(outR, p.cfg.MaxMessage)
 	go func() {
 		<-w.readDone

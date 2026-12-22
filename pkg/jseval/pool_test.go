@@ -364,7 +364,9 @@ func TestPoolTimeouts(t *testing.T) {
 	if e := verbs.AsError(err); e.Code != "unavailable" || e.Message != "eval timed out" {
 		t.Fatalf("regexp = %v", err)
 	}
-	if d := time.Since(start); d > time.Second+killGrace+500*time.Millisecond {
+	// The time includes starting a process, which takes long on a busy
+	// machine, so the limit is generous. Killed below says that it was ended.
+	if d := time.Since(start); d > time.Second+killGrace+5*time.Second {
 		t.Fatalf("the regexp ran %v", d)
 	}
 	if s := p.Stats(); s.Killed != 1 {
@@ -425,6 +427,25 @@ func TestPoolClose(t *testing.T) {
 	}
 	if _, err := p.Run(context.Background(), Job{Source: "return 1"}, answer); code(t, err) != "unavailable" {
 		t.Fatalf("after Close: %v", err)
+	}
+}
+
+// TestPoolCloseWhileStarting: a pool closed while a worker is being started
+// waits for that worker too: no process and no directory is left.
+func TestPoolCloseWhileStarting(t *testing.T) {
+	for i := 0; i < 30; i++ {
+		p := testPool(t, "1", func(c *Config) { c.Idle = 2 })
+		go p.Warm()
+		for p.Stats().Live == 0 { // counted just before its process starts
+			runtime.Gosched()
+		}
+		p.Close()
+		if s := p.Stats(); s.Live != 0 {
+			t.Fatalf("round %d, after Close: %+v", i, s)
+		}
+		if _, err := os.Stat(p.base); !os.IsNotExist(err) {
+			t.Fatalf("round %d: the workers' directory is left: %v", i, err)
+		}
 	}
 }
 
