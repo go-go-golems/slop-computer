@@ -4,6 +4,7 @@
 'use strict';
 
 const STATE = Symbol('state');
+const STOPPED = 'Stopped before it was finished. Nothing after this point has run.';
 const SHOW = Symbol.for('workbench.show');      // obj[SHOW]() is what a reader sees of obj
 const PROBES = new Set(['then', 'toJSON', 'inspect', 'nodeType', '$$typeof', 'constructor']);   // asked by the language, not by people
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -146,7 +147,7 @@ function layout(input, { tiles, keep = [] }) {
 
 function createBench(name, { limit = 12000 } = {}) {
   const kinds = new Map(), records = new Map(), groups = new Map(), target = {}, api = strict(target, name);
-  let call = null, readOnly = false;
+  let call = null, readOnly = false;                  // call: the piece of code that evaluate() is running
   const note = text => { if (call && !call.notes.includes(text)) call.notes.push(text); };
 
   /* A kind of fluent object. does: (state, ...args) => what changes in the state. reads: (state, ...args) => a value. */
@@ -247,9 +248,10 @@ function createBench(name, { limit = 12000 } = {}) {
   }
 
   /* The result of an asynchronous member. Using it without await fails, or is reported when the code ends. */
-  function later(label, promise) {
+  function later(label, promise, c) {
+    if (c) promise = Promise.race([promise, c.stopped]);
     const job = { label, promise, awaited: false };
-    if (call) call.jobs.push(job);
+    if (c) c.jobs.push(job);
     promise.catch(() => {});
     const t = {};
     for (const m of ['then', 'catch', 'finally']) t[m] = (...a) => { job.awaited = true; return promise[m](...a); };
@@ -272,15 +274,39 @@ function createBench(name, { limit = 12000 } = {}) {
       if (g && !groups.has(g)) throw new TypeError(`${path}: describe the group first: '${g}': 'what it is for'`);
       if (records.has(path)) throw new TypeError(`${path} is defined twice`);
       records.set(path, r);
-      const label = `${name}.${path}`, need = (r.args || []).filter(a => !/\?$|^\.\.\./.test(a));
-      Object.defineProperty(g ? groupTarget(g) : target, m, { enumerable: true, ...(r.get ? { get: r.get } : { value: method((...args) => {
-        if (args.length < need.length) throw new TypeError(`${usage(path, r)} got ${args.length} of ${need.length} arguments.${readDoc(r.doc).example ? ` For example: ${readDoc(r.doc).example}` : ''}`);
-        if (r.changes && readOnly) throw new Error(`${label} changes something, and the person has set this page to read-only. Say what you would change instead.`);
-        const c = call, out = r.run(...args);
-        const receipt = x => { if (r.changes && c) c.changes.push({ [path]: x }); return x; };
-        return out && typeof out.then === 'function' ? later(label, Promise.resolve(out).then(receipt)) : receipt(out);
-      }, label, `${usage(path, r)}: ${readDoc(r.doc).text}`) }) });
+      member(g ? groupTarget(g) : target, m, path, r, null);
     }
+  }
+  /* Puts one member on an object. c is the code that calls it there, or null for the page itself: its tiles act for
+     the person, so they are never read-only, and what they change is not reported as the work of the code. */
+  function member(on, m, path, r, owner) {
+    const label = `${name}.${path}`, need = (r.args || []).filter(a => !/\?$|^\.\.\./.test(a));
+    /* A fragment keeps the view of the call that defined it. When that call has ended, it works for the current one. */
+    const caller = () => {
+      const c = owner && owner.ended && call ? call : owner;
+      if (c && c.over) throw new Error(STOPPED);
+      return c;
+    };
+    const receipt = (c, x) => {
+      const to = !r.changes ? null : c ? c.changes : call && call.meanwhile;
+      if (to) to.push({ [path]: x });
+      return x;
+    };
+    Object.defineProperty(on, m, { enumerable: true, ...(r.get ? { get: () => { caller(); return r.get(); } } : { value: method((...args) => {
+      const c = caller();
+      if (args.length < need.length) throw new TypeError(`${usage(path, r)} got ${args.length} of ${need.length} arguments.${readDoc(r.doc).example ? ` For example: ${readDoc(r.doc).example}` : ''}`);
+      if (r.changes && readOnly && c && c.agent) throw new Error(`${label} changes something, and the person has set this page to read-only. Say what you would change instead.`);
+      const out = r.run.apply({ signal: c ? c.signal : undefined }, args);
+      return out && typeof out.then === 'function' ? later(label, Promise.resolve(out).then(x => receipt(c, x)), c) : receipt(c, out);
+    }, label, `${usage(path, r)}: ${readDoc(r.doc).text}`) }) });
+  }
+  /* The API for one piece of code. When the code is stopped, every member of its view fails, so that code which is
+     still waiting somewhere cannot go on and change things. */
+  function view(c) {
+    const all = {}, parts = {};
+    for (const g of groups.keys()) all[g] = strict(parts[g] = {}, `${name}.${g}`);
+    for (const [path, r] of records) { const [g, m] = path.includes('.') ? path.split('.') : ['', path]; member(g ? parts[g] : all, m, path, r, c); }
+    return strict(all, name);
   }
   const raw = new Map();
   function groupTarget(g) {
@@ -307,30 +333,42 @@ function createBench(name, { limit = 12000 } = {}) {
   }
   const index = () => [...records].map(([p, r]) => `${usage(p, r)}${r.changes ? ' *' : ''}: ${first(readDoc(r.doc).text)}`).join('\n');
 
-  /* Runs the body of an async function with the API in scope and returns text: error, result, changed, notes, log. */
+  /* Runs the body of an async function with the API in scope and returns text: error, result, changed, notes, log.
+     signal stops it: the text comes back at once, with what had changed until then. agent: read-only mode applies. */
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
   let turn = Promise.resolve();
-  const evaluate = (code, scope) => { const p = turn.then(() => evaluateNow(code, scope || {})); turn = p.catch(() => {}); return p; };
-  async function evaluateNow(code, scope) {
-    const c = call = { notes: [], log: [], changes: [], jobs: [] }, out = {};
+  const evaluate = (code, scope, options) => { const p = turn.then(() => evaluateNow(code, scope || {}, options || {})); turn = p.catch(() => {}); return p; };
+  async function evaluateNow(code, scope, { signal, agent = false }) {
+    const c = call = { notes: [], log: [], changes: [], meanwhile: [], jobs: [], signal, agent, over: false }, out = {};
+    let stop;
+    c.stopped = new Promise((_, no) => { stop = () => { c.over = true; no(new Error(STOPPED)); }; });
+    c.stopped.catch(() => {});
+    if (signal && signal.aborted) stop(); else if (signal) signal.addEventListener('abort', stop);
+    const unlessStopped = p => Promise.race([p, c.stopped]);
     const say = (...a) => { c.log.push(a.map(x => typeof x === 'string' ? x : toText(x)).join(' ')); };
-    const vars = { [name]: api, ...scope, console: { log: say, warn: say, error: say, info: say } };
+    const vars = { [name]: view(c), ...scope, console: { log: say, warn: say, error: say, info: say } };
     let result;
-    try { result = await new AsyncFunction(...Object.keys(vars), code)(...Object.values(vars)); }
+    try {
+      const body = new AsyncFunction(...Object.keys(vars), code);
+      if (!c.over) result = await unlessStopped(body(...Object.values(vars)));
+    }
     catch (e) {
       out.error = String(e && e.message || e);
       if (e instanceof SyntaxError) out.error = `This is not valid JavaScript, so nothing ran: ${out.error}`;
       if (/ is not defined/.test(out.error)) out.error += `. Each call starts fresh: variables of earlier calls are gone. In scope: ${Object.keys(vars).join(', ')}.`;
     }
-    for (const j of c.jobs) if (!j.awaited) {
+    for (const j of c.jobs) if (!j.awaited && !c.over) {
       const end = await j.promise.then(() => 'It has finished now. Values that were read after it may be old: read them again.', e => 'It failed: ' + e.message);
       note(`${j.label}() was not awaited. ${end}`);
     }
+    if (signal) signal.removeEventListener('abort', stop);      // a later stop is not about this code
+    if (c.over) out.error = STOPPED; else c.ended = true;
     if (!out.error) {
       const receipt = c.changes.some(x => Object.values(x)[0] === result && result !== undefined);
       if (!receipt) out.result = result === undefined ? c.changes.length || c.log.length ? undefined : 'nothing. Add return, or the value does not exist.' : result;
     }
     if (c.changes.length) out.changed = c.changes;
+    if (c.meanwhile.length) out['changed by the person meanwhile'] = c.meanwhile;
     if (c.log.length) out.log = c.log;
     let text;
     try { text = toText(out); } catch (e) { text = toText({ error: e.message }); }
@@ -347,13 +385,13 @@ function createBench(name, { limit = 12000 } = {}) {
       name: 'run_js',
       description: `Runs JavaScript in the page: the body of an async function with ${[name, ...Object.keys(scope || {})].join(', ')} in scope. Return a value; it comes back as YAML. Each call starts fresh.`,
       inputSchema: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] },
-      async execute({ code }) {
+      async execute({ code }, { signal } = {}) {
         if (code === last.code && last.count >= 2) {
           if (last.refused) stop();
           last.refused = true;
           throw new Error('Not run: this call gave the same result twice in a row. Answer now with what you know, and say what is missing.');
         }
-        let text = await evaluate(code, scope);
+        let text = await evaluate(code, scope, { signal, agent: true });
         const same = code === last.code && text === last.text;
         last = { code, text, count: same ? last.count + 1 : 1 };
         if (same) text += '\nsame: this call and its result are the same as the one before.';
@@ -363,7 +401,7 @@ function createBench(name, { limit = 12000 } = {}) {
     };
   }
 
-  return { api, kind, query, fragment, use, define, help, index, evaluate, tool, note, kinds, records, groups,
+  return { name, api, kind, query, fragment, use, define, help, index, evaluate, tool, note, kinds, records, groups,
     get readOnly() { return readOnly; }, set readOnly(v) { readOnly = !!v; } };
 }
 

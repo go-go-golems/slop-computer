@@ -93,6 +93,22 @@ async function examples(b) {
     });
   } finally { await cx.close(); }
 }
+/* The Stop button while the code of a call waits for the person: the rest of the code must not run. The scripted model
+   calls the tool. The rest is a solution that is known to change the page. */
+async function stops(b) {
+  const { cx, f } = await open(b);
+  try {
+    if (!await f.evaluate(() => PAGE.bench.records.has('ask'))) return 'not tested: there is no ask()';
+    const look = () => f.evaluate(() => JSON.stringify(PAGE.snapshot())), before = await look(), changes = list.map(s => s.good[0]).find(c => c && !given({ good: [c] }).length);
+    if (!changes) return 'not tested: no good solution has code';
+    await f.locator('[data-tile=agent] textarea').fill('/tool run_js ' + JSON.stringify({ code: `await ${await f.evaluate(() => PAGE.bench.name)}.ask('Go on?', ['Yes', 'No']); ${changes}` }));
+    await f.getByRole('button', { name: 'Send' }).click(); await f.waitForFunction(() => PAGE.asking, null, { timeout: 10000 });
+    await f.getByRole('button', { name: 'Stop' }).click(); await f.waitForFunction(() => !PAGE.busy, null, { timeout: 10000 }); await wait(300);
+    if (await f.evaluate(() => !!PAGE.asking)) return 'the question is still open';
+    if (await look() !== before) return 'the code went on and changed the page';
+    return /^result|^error/.test(await f.evaluate(() => PAGE.evaluate('return 1'))) ? '' : 'the page is stuck';
+  } finally { await cx.close(); }
+}
 const transcript = (s, r) => `# ${s.id}: ${s.about}\n\nChecks failed: ${failed(r.checks) || 'none'}. ${r.calls} calls, ${r.failed} failed, ${r.seconds} s.\n\n`
   + r.log.map(m => m.me ? `**Person:** ${m.me}\n` : m.code != null ? `\`\`\`js\n${m.code}\n\`\`\`\n\`\`\`yaml\n${m.out}\n\`\`\`\n` : `**Agent:** ${m.say}\n`).join('\n') + `\n## The screen at the end\n\n\`\`\`text\n${r.screen}\n\`\`\`\n` + (r.person ? `\nThe person at the end: ${JSON.stringify(r.person)}\n` : '');
 
@@ -103,7 +119,7 @@ const transcript = (s, r) => `# ${s.id}: ${s.about}\n\nChecks failed: ${failed(r
   let b, bad = 0; const results = [];
   try {
     await server(); b = await chromium.launch({ channel: 'chrome', headless: true });
-    if (prove) await Promise.all([examples(b).then(w => { if (w.length) bad++; console.log(`${w.length ? 'FAIL' : 'ok  '} the examples of the documentation run${w.map(x => '\n     ' + x).join('')}`); }), ...list.map(async x => {
+    if (prove) await Promise.all([examples(b).then(w => { if (w.length) bad++; console.log(`${w.length ? 'FAIL' : 'ok  '} the examples of the documentation run${w.map(x => '\n     ' + x).join('')}`); }), stops(b).then(w => { const no = w && !w.startsWith('not tested'); if (no) bad++; console.log(`${no ? 'FAIL' : 'ok  '} Stop while a question is open${w ? ': ' + w : ''}`); }), ...list.map(async x => {
       const g = failed((await once(b, x, 1, x.good)).checks), w = failed((await once(b, x, 1, x.bad)).checks);
       const no = g || !w || given(x).length; if (no) bad++;
       console.log(`${no ? 'FAIL' : 'ok  '} ${x.id}: good fails [${g}], bad fails [${w}]${given(x).length ? `, and the page gives the solution away: ${given(x)}` : ''}`);

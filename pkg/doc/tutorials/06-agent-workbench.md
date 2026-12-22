@@ -184,8 +184,8 @@ The answer:
 
 Nothing in this conversation needed luck. The first result joined the facts
 (which steps, which services, which checks) and named the line to change. The
-second said what changed in the plan, and the third confirmed it. The rest of this guide is about how to
-make results like these the normal case.
+second said what changed in the plan, and the third confirmed it. The rest of
+this guide is about how to make results like these the normal case.
 
 ### Run it
 
@@ -547,13 +547,16 @@ build(plan, values):
      if .when(...) says no: leave the step out
      run its build-time lambdas with { p: params }
      after = the steps it names, or the step before it
+  sort: each step after the ones it waits for; a circle is an error
   -> { plan: 'friday', params: { replicas: 3 }, steps: [ ... ] }
 ```
 
 Keep functions of the language out of the IR's *structure*: everything that a
 question or a comparison needs must be plain data. `diff(before, after)` in
-`plan.js` compares two plans in 15 lines, and it is what makes the receipt of
-`bench.run()` possible.
+`plan.js` compares two plans, and it is what makes the receipt of `bench.run()`
+possible. It must compare everything that has an effect, also the source text of
+a lambda such as `accept`. Otherwise "nothing changed" is a wrong answer that
+looks right.
 
 Three details save trouble:
 
@@ -716,7 +719,7 @@ bench.define({
 | `args` | The names of the arguments; `?` at the end marks an optional one. Too few arguments fail, with the example |
 | `doc` | A text, `{ text, example, source, see }`, or a lambda that returns one of them each time it is read |
 | `changes` | It changes something: the receipt goes into the result, and read-only mode refuses it |
-| `async` | It returns a promise; the documentation shows `await` |
+| `async` | It returns a promise; the documentation shows `await`. In long work, let `run` watch `this.signal`, which Stop aborts (write `async run() { … }`, since an arrow function has no `this`) |
 | `run`, `get` | The function, or a value that is computed when it is read |
 
 Everything else is made from this table, so nothing can disagree with it:
@@ -926,6 +929,7 @@ that the agent can try a step before writing it to the file. For each call,
 evaluate(code):
   run it as the body of an async function, with bench, scope, console
   wait for calls that were not awaited, and note them
+  if Stop is pressed: end here, and make this code's `bench` fail
   print: error, result, changed (the receipts), log, notes
   cut the text at the limit, and say how much was cut
 ```
@@ -940,11 +944,15 @@ row. Answer now with what you know, and say what is missing." The fourth time,
 the page stops the run and tells the person why. Only repetition *in a row*
 counts. `run()`, an edit, and `run()` again is normal work.
 
-**Read-only.** Members with `changes: true` refuse when the person has switched
-changes off, and the refusal says how to go on: "Say what you would change
-instead." A mode where the person approves each change needs a place where
-changes wait; `slop help agent-api-playbook` ("Authority and approval")
-describes one.
+**Read-only.** Members with `changes: true` refuse the agent's code when the
+person has switched changes off, and the refusal says how to go on: "Say what
+you would change instead." Only the agent is refused. The tiles call the same
+members for the person, whose own slider must still work. For the same reason, a
+change that the person makes while a call is running is reported apart, as
+"changed by the person meanwhile".
+
+A mode where the person approves each change needs a place where changes wait;
+`slop help agent-api-playbook` ("Authority and approval") describes one.
 
 **A question to the person.** `bench.ask()` waits for an answer in the middle
 of the work. It takes the same `param.*` definitions as the plan, so the
@@ -961,8 +969,15 @@ People may answer late, so the session gets the longest `toolTimeout`, 30
 minutes. If the person skips, the result says: "Do not ask again. Go on with a
 stated assumption, or stop and say what is missing."
 
-**Stop.** When the person presses Stop, show "Stopped." and not the error of
-the cancelled request.
+**Stop.** Stop must stop the *code*, not only the answer. Take
+`await bench.ask('Go on?'); bench.params.set({ replicas: 7 })`. If Stop only
+closes the question, the code continues with the next line and changes the plan
+while the tile says "Stopped." So each piece of code gets its own view of
+`bench`. When its signal aborts, every member of this view fails, pending calls
+reject, and `evaluate()` returns at once, even if the code never ends. A closed
+question is not a skipped one: `createAgent()` rejects it. What JavaScript
+cannot do is interrupt a loop without `await`. Show "Stopped." and not the
+error of the cancelled request.
 
 One more rule concerns the page itself: **a switch says what happens when it
 is on.** The assembly IDE had a switch called "Approve evals", where on meant
@@ -1088,8 +1103,9 @@ a likely mistake, that must fail at least one. A checker that rejects the right
 answer measures itself. Check the outcome and not the way: any edit that leads
 to the right plan is right.
 
-`--prove` does two more things. It runs every example of the documentation. And
-it looks for solutions that the page **gives away**: it takes the statements of
+`--prove` does three more things. It runs every example of the documentation. It
+presses Stop while a question is open, and checks that the rest of the code did
+not run. And it looks for solutions that the page **gives away**: it takes the statements of
 each good solution and searches for them in the page's scripts. The prompt and
 the documentation need example calls, and it is tempting to write the ones that
 matter most. These are often the solutions of your scenarios. Then the model
@@ -1438,6 +1454,8 @@ Go through this list with someone who has not seen the code:
   format, on a page full of steps. It is `ide.imports` now.)
 - Does each switch and button say what happens?
 - Can the agent hide the conversation, or repeat itself without end?
+- Does Stop stop the code, at every `await`? Can a person start the same work
+  twice, and do the two mix?
 - Does `--prove` pass, with every example of the documentation?
 
 Then do what we did with this guide: give it to someone new, or to an agent that
@@ -1461,10 +1479,10 @@ new name in the message.
 | `bench.define({ path: record })` | Public members (section 6) |
 | `bench.fragment(name, { kind: methods })`, `bench.use(f)` | Adds methods to kinds and queries. A name that exists already is refused |
 | `bench.help(topic?)`, `bench.index()` | Documentation from the records, for readers and for the prompt |
-| `bench.evaluate(code, scope)` | Runs code, returns text. Calls run one after the other |
+| `bench.evaluate(code, scope, { signal, agent })` | Runs code, returns text. Calls run one after the other. `signal` stops the code; `agent: true` makes read-only apply |
 | `bench.tool({ scope, stop, after })` | The `run_js` tool with the loop guard. Call `tool.reset()` for each new message. `after()` may return a note to add |
 | `bench.note(text)` | Adds a note to the result of the call that is running |
-| `bench.readOnly` | Set it to refuse members with `changes` |
+| `bench.readOnly` | Set it to refuse members with `changes` in the code of `bench.tool()` |
 | `bench.api` | The object that code sees |
 | `param.slider / select / toggle / text`, `checkParam(name, p, value)` | Declares a parameter; checks a value |
 | `layout(input, { tiles, keep })` | Checks a layout; returns `{ tree, open, added }` |

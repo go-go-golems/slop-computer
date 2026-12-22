@@ -34,16 +34,22 @@ const consoleTile = (evaluate, first) => ({ title: 'Console', create(t) {
 } });
 
 /* The agent: a session, the log, and its tile. system() is the prompt, read once when the session opens; context()
-   goes with each message. ask(question, fields) shows a card and resolves with { name: value }, or null for "skip". */
+   goes with each message. ask(question, fields) shows a card and resolves with { name: value }, or null for "skip".
+   Stop is not a skip: it rejects the question and stops the code that asked. */
 function createAgent({ bench, scope, system, context, placeholder }) {
   const log = [];                                   // { me } | { code, out } | { say, bad }
   let session = null, busy = null, asking = null, draw = () => {};
   const tool = bench.tool({ scope, stop: () => { if (busy) { busy.why = 'Stopped: the agent repeated the same call without a new result.'; busy.abort(); } } });
-  const runTool = { ...tool, execute: async input => {
+  const runTool = { ...tool, execute: async (input, { signal } = {}) => {
     const card = { code: input.code, out: null }; log.push(card); draw();
-    try { return card.out = await tool.execute(input); } catch (e) { card.out = 'error: ' + e.message; throw e; } finally { draw(); }
+    const stop = AbortSignal.any([signal, busy && busy.signal].filter(Boolean));      // a timeout, or the Stop button
+    stop.addEventListener('abort', () => { if (asking) asking.fail(new Error('Stopped.')); }, { once: true });
+    try { return card.out = await tool.execute(input, { signal: stop }); } catch (e) { card.out = 'error: ' + e.message; throw e; } finally { draw(); }
   } };
-  const ask = (question, fields) => new Promise(done => { asking = { question, fields, done: v => { asking = null; draw(); done(v); } }; draw(); });
+  const ask = (question, fields) => new Promise((yes, no) => {
+    const end = fn => v => { asking = null; draw(); fn(v); };
+    asking = { question, fields, done: end(yes), fail: end(no) }; draw();
+  });
   async function send(text) {
     if (!text.trim() || busy) return;
     log.push({ me: text }); const answer = { say: '' }; busy = new AbortController(); tool.reset(); draw();
@@ -55,7 +61,6 @@ function createAgent({ bench, scope, system, context, placeholder }) {
       answer.say = r.text || 'The agent gave no answer.';
     } catch (e) {
       answer.say = busy.signal.aborted ? busy.why || 'Stopped.' : e.message; answer.bad = true;
-      if (asking) asking.done(null);
     }
     log.push(answer); busy = null; draw();
   }

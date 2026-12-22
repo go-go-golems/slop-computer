@@ -43,7 +43,7 @@ function createPlanBench(host = {}) {
       runs: '(command) runs a command first.',
       scale: '(n) the number of replicas, or a lambda ({ p }) => n.',
       check: "(type, { accept }?) must pass, or the plan stops at this step. backup: a fresh backup of the service exists. health: the answer time in ms. smoke: the first page opens. accept: reading => true when it is good.",
-      after: '(...ids) waits for these steps. Without it, a step waits for the one before it.',
+      after: '(...ids) waits for these steps. Without it, a step waits for the one before it. A plan runs in the order of waiting, not of the text.',
       when: '(({ p }) => boolean) leaves the step out when false.',
       doc: '(text, { text, example, source, see }, or a lambda) says what the step is for.',
     },
@@ -59,27 +59,52 @@ function createPlanBench(host = {}) {
     const s = p[STATE], params = {};
     for (const [k, d] of Object.entries(s.params)) params[k] = checkParam(k, d, k in values ? values[k] : d.default);
     const ctx = { p: strict(params, 'p') }, now = x => typeof x === 'function' ? x(ctx) : x;
-    const ids = s.steps.map(x => x[STATE].id), steps = [];
+    const ids = s.steps.map(x => x[STATE].id), steps = [], out = new Map();      // out: a step left out -> what it waited for
     const twice = ids.find((x, i) => ids.indexOf(x) !== i);
     if (twice) throw new TypeError(`Two steps are named "${twice}".`);
     for (const x of s.steps) {
       const t = x[STATE], before = steps[steps.length - 1];
-      if (t.when && !now(t.when)) continue;
-      steps.push({ id: t.id, deploys: t.deploys.map(now), runs: t.runs.map(now), scale: now(t.scale), checks: t.checks,
-        after: t.after ? t.after.map(a => pick(`step ${t.id} waits for a step that is not in the plan:`, a, ids)) : before ? [before.id] : [],
-        doc: t.doc === undefined ? undefined : readDoc(t.doc, ctx) });
+      const after = t.after ? t.after.map(a => pick(`step ${t.id} waits for a step that is not in the plan:`, a, ids)) : before ? [before.id] : [];
+      if (t.when && !now(t.when)) { out.set(t.id, after); continue; }
+      steps.push({ id: t.id, deploys: t.deploys.map(now), runs: t.runs.map(now), scale: now(t.scale), checks: t.checks, after, doc: t.doc === undefined ? undefined : readDoc(t.doc, ctx) });
     }
-    return { plan: s.id, params, steps };
+    /* who waits for a step that is left out waits for what that one waited for */
+    const real = (a, seen) => !out.has(a) ? [a] : seen.includes(a) ? [] : out.get(a).flatMap(x => real(x, [...seen, a]));
+    for (const x of steps) x.after = [...new Set(x.after.flatMap(a => real(a, [])))];
+    return { plan: s.id, params, steps: inOrder(steps) };
+  }
+  /* Each step comes after the ones it waits for; otherwise the order of the text stays. */
+  function inOrder(steps) {
+    const rest = steps.slice(), done = [];
+    while (rest.length) {
+      const i = rest.findIndex(s => !s.after.some(a => rest.some(x => x.id === a)));
+      if (i < 0) throw new TypeError(`These steps wait for each other: ${rest.map(s => s.id).join(', ')}. A step without .after() waits for the one before it; .after() without a name waits for nothing.`);
+      done.push(...rest.splice(i, 1));
+    }
+    return done;
+  }
+  /* What is different, in words. Everything that a rehearsal uses must be compared here, also the source of a lambda:
+     "nothing" is a promise. */
+  const options = c => Object.entries(c).filter(([k, v]) => k !== 'type' && v !== undefined).map(([k, v]) => `${k} ${typeof v === 'function' ? v : JSON.stringify(v)}`).join(', ');
+  const same = (x, y) => x.type === y.type && options(x) === options(y);
+  function diffChecks(had, has) {
+    const gone = had.slice(), out = [], show = c => `${c.type} check${options(c) && ` (${options(c)})`}`;
+    const fresh = has.filter(c => { const i = gone.findIndex(g => same(g, c)); if (i >= 0) gone.splice(i, 1); return i < 0; });
+    for (const c of fresh) {
+      const i = gone.findIndex(g => g.type === c.type);
+      out.push(i < 0 ? `+ ${show(c)}` : `${c.type} check: ${options(gone.splice(i, 1)[0]) || 'no options'} → ${options(c) || 'no options'}`);
+    }
+    out.push(...gone.map(c => `- ${show(c)}`));
+    return out.length || has.every((c, i) => same(c, had[i])) ? out : ['the checks are in another order'];
   }
   function diff(a, b) {
     const out = [], old = new Map((a ? a.steps : []).map(s => [s.id, s]));
+    if (a && a.plan !== b.plan) out.push(`plan ${a.plan} → ${b.plan}`);
     for (const s of b.steps) {
       const o = old.get(s.id); old.delete(s.id);
       if (!o) { out.push(`+ step ${s.id}`); continue; }
-      const had = o.checks.map(c => c.type), has = s.checks.map(c => c.type);
-      for (const c of has) if (!had.includes(c)) out.push(`step ${s.id}: + ${c} check`);
-      for (const c of had) if (!has.includes(c)) out.push(`step ${s.id}: - ${c} check`);
-      for (const k of ['deploys', 'runs', 'scale', 'after']) if (JSON.stringify(o[k]) !== JSON.stringify(s[k])) out.push(`step ${s.id}: ${k} ${JSON.stringify(o[k])} → ${JSON.stringify(s[k])}`);
+      out.push(...diffChecks(o.checks, s.checks).map(x => `step ${s.id}: ${x}`));
+      for (const k of ['deploys', 'runs', 'scale', 'after', 'doc']) if (JSON.stringify(o[k]) !== JSON.stringify(s[k])) out.push(`step ${s.id}: ${k} ${JSON.stringify(o[k])} → ${JSON.stringify(s[k])}`);
     }
     for (const id of old.keys()) out.push(`- step ${id}`);
     return out.length ? out : 'nothing';
@@ -100,8 +125,11 @@ function createPlanBench(host = {}) {
       st.problem = e.message; changed();
       return { ok: false, error: e.message, page: before ? 'still shows the last plan that worked' : 'shows no plan' };
     }
-    st.defs = p[STATE].params; st.problem = null; st.done = []; changed();
-    return { ok: true, built: `plan ${st.ir.plan}, ${st.ir.steps.length} steps`, changed: diff(before, st.ir) };
+    const text = st.files['plan.js'], edited = text !== st.ran;
+    st.defs = p[STATE].params; st.problem = null; st.done = []; st.ran = text; changed();
+    let what = diff(before, st.ir);
+    if (what === 'nothing' && edited && st.ir.steps.some(s => s.checks.some(c => c.accept))) what = 'nothing that can be compared. If a value inside an accept lambda is new, only a rehearsal shows it.';
+    return { ok: true, built: `plan ${st.ir.plan}, ${st.ir.steps.length} steps`, changed: what };
   }
   const lineOf = id => { const n = st.files['plan.js'].split('\n').findIndex(l => l.includes(`step('${id}')`)); return n < 0 ? undefined : `plan.js:${n + 1}`; };
 
@@ -127,7 +155,7 @@ function createPlanBench(host = {}) {
   bench.define({
     steps: { args: ['...ids?'], doc: { text: "The steps of the plan, joined with what they deploy and check. Narrow them with .deploying('stateful'), .with('health'), .without('smoke') or .where(row => …). Read-only.",
       example: "return bench.steps().deploying('api').without('smoke')" }, run: steps },
-    run: { doc: 'Runs plan.js and shows the new plan. Returns what changed in it.', changes: true, run },
+    run: { doc: 'Runs plan.js and shows the new plan. Returns what changed in it.', changes: true, run: () => run() },
     files: 'The text of the plan.',
     'files.read': { args: ['name'], doc: () => `The text of a file. Files: ${Object.keys(st.files).join(', ')}.`, run: name => st.files[file(name)] },
     'files.edit': { args: ['name', 'find', 'replace'], changes: true,
@@ -156,18 +184,20 @@ function createPlanBench(host = {}) {
     'readings.current': { doc: 'The simulated reading of each check.', get: () => ({ ...st.readings }) },
     'readings.set': { args: ['check', 'value'], changes: true, doc: { text: 'Sets the simulated reading of a check. health is a time in ms.', example: "bench.readings.set('smoke', false)" },
       run: (check, value) => { const was = st.readings[pick('There is no check', check, CHECKS)]; st.readings[check] = value; return { check, was, now: value }; } },
-    rehearse: { async: true, doc: { text: 'Plays the plan with simulated readings, without deploying anything. Stops at the first check that fails.', example: 'return await bench.rehearse()' }, run: async () => {
+    rehearse: { async: true, doc: { text: 'Plays the plan with simulated readings, without deploying anything. Stops at the first check that fails.', example: 'return await bench.rehearse()' }, async run() {
       if (!st.ir) throw new Error(`There is no plan to rehearse: ${st.problem}`);
-      st.done = [];
-      for (const s of st.ir.steps) {
+      /* Each rehearsal has its own plan, readings and list. The page shows the list of the last one that began. */
+      const steps = st.ir.steps, readings = { ...st.readings }, done = st.done = [], left = () => steps.map(x => x.id).filter(x => !done.includes(x));
+      for (const s of steps) {
         await new Promise(r => typeof setTimeout === 'function' ? setTimeout(r, host.pace || 0) : r());
+        if (this.signal && this.signal.aborted) throw new Error('The rehearsal was stopped.');
         for (const c of s.checks) {
-          const v = st.readings[c.type];
-          if (!(c.accept ? c.accept(v) : v)) return { simulated: true, stopped: `at step ${s.id}`, because: `the ${c.type} check does not accept ${v}${c.accept ? ` (accept: ${c.accept})` : ''}`, done: st.done.slice(), left: st.ir.steps.map(x => x.id).filter(x => !st.done.includes(x)) };
+          const v = readings[c.type];
+          if (!(c.accept ? c.accept(v) : v)) return { simulated: true, stopped: `at step ${s.id}`, because: `the ${c.type} check does not accept ${v}${c.accept ? ` (accept: ${c.accept})` : ''}`, done, left: left() };
         }
-        st.done.push(s.id); changed();
+        done.push(s.id); changed();
       }
-      return { simulated: true, stopped: 'at the end, every check passed', done: st.done.slice(), left: [] };
+      return { simulated: true, stopped: 'at the end, every check passed', done, left: [] };
     } },
     layout: 'Where the tiles are.',
     'layout.current': { doc: 'The layout as data. layout.set() takes the same shape.', get: () => st.layout.tree },
