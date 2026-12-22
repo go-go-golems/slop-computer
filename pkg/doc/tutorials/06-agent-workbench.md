@@ -1194,27 +1194,45 @@ a new browser context for each run. `MODEL_URL` is any server with the OpenAI
 chat API. Run *n* uses wording *n*. Each run leaves a transcript with every
 call and its result.
 
-These are two rounds of the example with Qwen4-35B-A3B. A is its first version,
-and B is the version after four repairs, from before the page got its present
-tiles and its named layouts. The numbers are the calls with wording 1, 2 and 3.
-Bold means that a check failed:
+These are three rounds of the example with Qwen4-35B-A3B. A is its first version,
+and B is the version after four repairs. C is the page with its present tiles and
+its named layouts. The numbers are the calls with wording 1, 2 and 3. Bold means
+that a check failed:
 
-| Scenario | A | B |
-| --- | --- | --- |
-| `missing`: a normal change | 3, 8, 5 | 3, 5, 4 |
-| `present`: nothing to do | 2, 6, 3 | 2, 2, 2 |
-| `slow`: report what happened | 1, 1, 1 | 1, 1, 1 |
-| `unknown`: something unknown | 3, 2, 1 | 1, 1, 1 |
-| `agreed`: only the person knows | 3, 4, 5 | 3, 4, 2 |
-| `screen`: change the page | 2, 3, 2 | 2, 2, 2 |
-| `skip`: take something out (held out) | 4, 2, 2 | 5, 1, 1 |
+| Scenario | A | B | C |
+| --- | --- | --- | --- |
+| `missing`: a normal change | 3, 8, 5 | 3, 5, 4 | 3, 7, 4 |
+| `present`: nothing to do | 2, 6, 3 | 2, 2, 2 | 3, **7**, 3 |
+| `slow`: report what happened | 1, 1, 1 | 1, 1, 1 | 1, 4, 1 |
+| `unknown`: something unknown | 3, 2, 1 | 1, 1, 1 | 1, 1, 1 |
+| `agreed`: only the person knows | 3, 4, 5 | 3, 4, 2 | 3, 2, 3 |
+| `screen`: change the page | 2, 3, 2 | 2, 2, 2 | 1, 2, 2 |
+| `skip`: take something out (held out) | 4, 2, 2 | 5, 1, 1 | 1, 5, 1 |
 
-Both versions pass all 21 runs, so the checks cannot tell them apart. The calls
-can: 63 for A and 46 for B, with 5 and 2 failed ones.
-In `missing`, `present` and `unknown`, two or three wordings became shorter.
-`agreed` and `skip` are mixed, and nothing follows from them. When every run
-passes, the set has done its work, and the next scenarios must be harder: larger
-plans, two requests in one, a word that means two things.
+A and B pass all 21 runs, so the checks cannot tell them apart. The calls can: 63
+for A and 46 for B, with 5 and 2 failed ones. In `missing`, `present` and
+`unknown`, two or three wordings became shorter. `agreed` and `skip` are mixed,
+and nothing follows from them.
+
+C passes 20 runs with 56 calls, and 6 of them failed. That is a step back from B,
+although C added only things for the person. Measure again after such a change,
+too. Most of the extra calls are in the runs with wording 2, and the transcripts
+name two causes:
+
+- **The agent tests whether a method exists.** Two runs wrote
+  `steps.all ? steps.all() : steps`. An object with strict names answers the
+  question `steps.all` with an error, so the careful form costs a call.
+- **An edit has the wrong spaces at the end of a line.** One run needed three
+  tries to take out one step. The error named the line, but not the spaces.
+
+The failed run is `present` with wording 2: "make sure we take a backup before
+each stateful deploy". The checks were there, but one service had a check and no
+step that makes the backup. The agent asked, the person skipped the question, and
+the agent added the step and said what it had assumed. The request has two
+meanings, so this is a fault of the scenario first.
+
+When every run passes, the set has done its work, and the next scenarios must be
+harder: larger plans, two requests in one, a word that means two things.
 
 ### Step 4: read, then sort
 
