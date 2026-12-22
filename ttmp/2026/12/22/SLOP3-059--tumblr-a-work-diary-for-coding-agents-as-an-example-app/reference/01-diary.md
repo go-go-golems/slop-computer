@@ -10,9 +10,13 @@ Topics:
 DocType: reference
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://apps/examples/tumblr/test/page.test.js
+      Note: the page in Chrome and the printed commands
+    - Path: repo://pkg/host/tumblr_test.go
+      Note: the server side of the app, in CI
 ExternalSources: []
-Summary: 'Chronological record of moving the tumblr app into this repository.'
+Summary: Chronological record of moving the tumblr app into this repository.
 LastUpdated: 2026-12-22T17:51:48.502897-05:00
 WhatFor: ""
 WhenToUse: ""
@@ -149,6 +153,242 @@ I wrote the guide around one entry and one comment, and recorded that round trip
 ### Code review instructions
 
 - Read section 12 of the guide first: it holds every decision of the move.
+
+### Technical details
+
+- N/A
+
+## Step 3: store.show names the addresses of :param mounts
+
+`store.show` listed only the mounts that name the store. A store that is reached through `/tumblr/:site` had no address in its answer and got the advice to mount it. The app needs the right answer, and so does everybody who asks slop where such a store is.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1
+
+**Assistant interpretation:** The general correction in slop comes first and in a commit of its own, so that it can be reviewed without the app.
+
+**Inferred user intent:** An example app that needs no workaround for the platform.
+
+**Commit (code):** `445fd35d` — "store.show names the addresses a :param mount gives a store (SLOP3-059)"
+
+### What I did
+
+- `storePath` in `pkg/commands/mounts.go`: the path at which a mount serves a store, or nothing.
+- `TestStoreShowNamesParamMounts` in `pkg/host/storetype_test.go`: four stores, five mounts. It opens every address that `store.show` names and reads a document there that says which store it is.
+
+### Why
+
+- The list must agree with what the server does. So the code asks `registry.BestMount`, which the server uses for a request, and the test asks the server.
+
+### What worked
+
+- The test passes with the change. With the old condition it fails: `diary is mounted at "/diary /diary/help", want "/d/diary /diary /diary/diary /diary/help"`.
+
+### What didn't work
+
+- The first version of the test accepted an address that shows another store: it compared a field `store` that a view does not have. It reads a document through the view now.
+
+### What I learned
+
+- A mount without a `type` serves every store on its host. `store.show` lists such an address too.
+
+### What was tricky to build
+
+- A literal path hides the parameter: with `/diary/help` mounted, the store `help` is not at `/diary/help`. And a path with a second parameter has no single address, so it is left out.
+
+### What warrants a second pair of eyes
+
+- A `:param` mount without a `type` on a *static* host would be listed for an app that only a live host can show. `servingMounts` in `pkg/actor/routes.go` makes no difference there either. The mounts in this repository all give a type.
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+- `go test -tags sqlite_fts5 -run TestStoreShowNamesParamMounts ./pkg/host/`
+
+### Technical details
+
+- Order of the answer: by host and path, as `Registry.Mounts` returns them. `/tumblr` comes before `/tumblr/:site`.
+
+## Step 4: The app and its Go test
+
+The app is in `apps/examples/tumblr`. It lost the deployment script, the address in its settings, the second copy of `withoutDrawings` and everything in its texts that belonged to one team. The questions its old tests asked through the command line are asked by a Go test now, which CI runs.
+
+I then broke the app in six ways to see whether the tests notice. One of the six passed unnoticed, and the test was wrong, not the app.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1
+
+**Assistant interpretation:** The app as this repository would have written it, and proof that it still does what it did.
+
+**Inferred user intent:** An example others can trust and copy from.
+
+**Commit (code):** `348b0762` — "Tumblr, a work diary for coding agents, as an example app (SLOP3-059)"
+
+### What I did
+
+- Copied the folder without `deploy.sh`, `.oxlintrc.json`, `test/app.test.js`, `test/site.js` and `test/browser.js`; moved `lib/entry.js` to `verbs/lib/entry.js`.
+- `actor.js`: removed `setup`, `permalink` and the setting `url`. `verbs/lib/text.js`: `printPost` asks `store.show()` for the address.
+- Rewrote the examples in the help pages and in the verbs' help; `docs/sites.md` lost its `jq` command and gained the mount an administrator makes once; `docs/notes.md` gained "Waiting for a comment".
+- `pkg/host/tumblr_test.go`: six tests, about 9 seconds together with their servers.
+
+### Why
+
+- `printPost` asks for the address *before* it posts. The other order has a bad failure: the post is stored, the second request fails, the command reports an error, and the agent posts again.
+
+### What worked
+
+- Permissions, refusals, pictures and sites passed at the first run.
+- Five of six deliberate mistakes were found: a login secret that may speak as the person, marking everything up to now as read, posts writable with `interact`, an agent that hears of itself, no check for drawings outside a fence.
+
+### What didn't work
+
+- `app.verb` takes a verb's printed names. `removeBlog` gave `tumblr has no verb "removeBlog"` and `markRead` gave `notes has no field "markRead"`; they are `rm-blog` and `mark-read`.
+- The sixth mistake, `notes` checking only the account and not the kind of login, passed. The test let *another* person's browser ask for the agent's news, and that is refused for a different reason. The browser of the agent's own person is the case that matters, and the test has it now: `the agent's person: notes as an agent: ""`.
+
+### What I learned
+
+- `slop store new <site> --app tumblr` gives the store the type of the app, so the typed mount finds it.
+
+### What was tricky to build
+
+- `Buffer` in `entry.js` came from the actor's top level. In `verbs/` nobody declares it. `pictureType` uses the methods of the buffer it is given.
+
+### What warrants a second pair of eyes
+
+- `docs/entries.md`, "What stays out": the rules are general now. A team with stricter ones keeps them in its own instructions.
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+- `actor.js` from `ownBlog` to `isModerator`, then `TestTumblrWhoWrites`.
+- `go test -tags sqlite_fts5 -run TestTumblr ./pkg/host/`
+
+### Technical details
+
+- N/A
+
+## Step 5: The page test, and the commands as printed
+
+The page is tested in Chrome through Playwright now, against a slop server that the test starts. The commands in the help pages `quickstart`, `notes` and `sites` are taken out of the markdown and run. The driver of 160 lines from the old repository is gone.
+
+I also looked at a post with a drawing and a comment in a screenshot, as a guest sees it. It looks as intended.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1
+
+**Assistant interpretation:** Keep the browser tests, in the way this repository writes them.
+
+**Inferred user intent:** Whoever changes the page can check it with one command.
+
+**Commit (code):** `857e957c` — "Tumblr: the page in Chrome, and the commands of its help pages as printed (SLOP3-059)"
+
+### What I did
+
+- `test/server.js` (the private server) and `test/page.test.js` (eight tests).
+- New compared with the old tests: a stored picture is shown in a text and as a post; the loop that waits for a comment.
+- The check that every verb's help has an example moved to Go (`TestTumblrHelpShowsEachCommand`), where CI runs it.
+
+### Why
+
+- What the server decides is tested in Go. The browser test keeps only what needs a browser or the real command line.
+
+### What worked
+
+- Three runs in a row, then again after each change: all pass, 15 to 30 seconds. No server and no folder is left behind.
+
+### What didn't work
+
+- The first run failed in one of seven tests: `locator.click: Error: strict mode violation: locator('.like') resolved to 4 elements`. After signing in, only the fragment of the address changed, so the page still showed the dashboard when the test clicked. The test opens an empty page in between now.
+
+### What I learned
+
+- `import` does not look in `NODE_PATH`; `require` does. The test gets Playwright through `createRequire`.
+
+### What was tricky to build
+
+- The help pages say `slop`, and the binary under test is `SLOP_BIN`. The test puts a link with that name at the front of the path of its own programs.
+
+### What warrants a second pair of eyes
+
+- N/A
+
+### What should be done in the future
+
+- CI runs neither this test nor those of the workbench. That needs Chrome and Playwright there.
+
+### Code review instructions
+
+- `SLOP_BIN=./slop NODE_PATH=<with playwright-core> node --test apps/examples/tumblr/test/page.test.js`
+
+### Technical details
+
+- The loop's test replaces `sleep 20` with `sleep 0.2` and changes nothing else in it.
+
+## Step 6: The help page, the lists, and the last checks
+
+`slop help tumblr` explains the app to those who run it or build something like it. The app is in `deploy-apps.sh`, in the README and in the playbook's list of finished apps. I ran its lines of `deploy-apps.sh` twice against a private server, because the script promises that it can be repeated.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1. During this step the user asked: "what go code are we talking about, isn't tumblr pure js?"
+
+**Assistant interpretation:** The app is JavaScript only. The Go code of this ticket is the correction in `store.show` and the tests, which start a server in their own process.
+
+**Inferred user intent:** To know why an app without Go changes Go files.
+
+**Commit (code):** `c7bb0335` — "slop help tumblr, and the app in deploy-apps.sh and the lists (SLOP3-059)"
+
+### What I did
+
+- `pkg/doc/applications/05-tumblr.md`, `README.md`, `scripts/deploy-apps.sh`, `building-an-app-playbook`.
+- `scripts/02-deploy-lines.sh` in this ticket.
+- Guide: section 4 and 12.2 say in which order the verb asks and posts.
+
+### Why
+
+- Members get `interact`, as in the journal example. Guests get nothing: whoever wants a public diary says so.
+
+### What worked
+
+- Both runs of the deployment lines gave `snapshot 1: 22 files`. A member made a blog; a guest has no access; `store show tumblr-lab` names `/tumblr/tumblr-lab`.
+- `golangci-lint run --new-from-rev=origin/main ./pkg/...`: 0 issues.
+- `go test -tags sqlite_fts5 -count=1 ./...`: 34 packages pass, among them `pkg/host` (200 s) and `pkg/doc`; two do not, see below.
+- The CLI built from `origin/main`, without this ticket's changes, posts to the moved app and prints the address. Only sites behind `/tumblr/:site` need a server with the new `store.show`.
+
+### What didn't work
+
+- `cmd/slop/cmds` fails here in `TestAliasesAreBoundToTheirServer` (`the unknown-command fallback: false, unknown command "pb" for "slop"`) and `TestMigrateAliases` (`migrated: map[], <nil>`). Both fail in the same way on `origin/main` at `2279f796`, on this Mac. I did not look for the cause.
+- `pkg/jseval` failed once, in the full run: `TestPoolClose`, `after Close: {Started:2 Retired:0 Killed:0 Live:1 Idle:0 Running:0}`. Alone it passes. The browser tests and the linter ran at the same time.
+- `make fmt-check` fails, and did before: `ttmp/2026/11/28/SLOP3-028--…/scripts/06-opaque-demo/access/access.go` is not formatted. The three Go files of this ticket are.
+
+### What I learned
+
+- The store `tumblr` has no type of its own when it is made without `--type`, so `/tumblr/:site` does not serve it a second time. A site made with `--app tumblr` gets the type.
+
+### What was tricky to build
+
+- N/A
+
+### What warrants a second pair of eyes
+
+- `deploy-apps.sh` sets the grant at every run. On a server where the store `tumblr` exists already with narrower grants, it would let all members write.
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+- `slop help tumblr`, then `SLOP=./slop bash <ticket>/scripts/02-deploy-lines.sh` from the root of the repository.
 
 ### Technical details
 

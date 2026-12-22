@@ -11,10 +11,16 @@ DocType: design-doc
 Intent: long-term
 Owners: []
 RelatedFiles:
+    - Path: repo://apps/examples/tumblr/actor.js
+      Note: every write and who made it
+    - Path: repo://apps/examples/tumblr/verbs/lib/entry.js
+      Note: checks and limits
     - Path: repo://apps/tap/actor.js
       Note: an actor that loads its checks from verbs/lib
     - Path: repo://pkg/commands/mounts.go
       Note: store.show, which gets the addresses of :param mounts
+    - Path: repo://pkg/doc/applications/05-tumblr.md
+      Note: slop help tumblr
     - Path: repo://pkg/registry/mounts.go
       Note: BestMount decides which mount serves a path
     - Path: repo://scripts/deploy-apps.sh
@@ -235,7 +241,7 @@ __verb__('post', {
 
 **2. The CLI reads the text.** The field `body` has the type `stdin`, so the CLI reads the redirected file into it. There is no `--body-file`, because a verb may not open files. The redirection also solves quoting: backticks and `$` in a file never pass through the shell.
 
-**3. The verb calls the action.** `print` in `verbs/lib/text.js` runs `store.call('post', args)`. The verb checks nothing, because a check on the caller's machine protects nobody.
+**3. The verb calls the action.** `printPost` in `verbs/lib/text.js` first asks slop for the address of the store (`store.show()`, section 12.2) and then runs `store.call('post', args)`. The verb checks nothing, because a check on the caller's machine protects nobody.
 
 **4. The actor decides.** The action `post` in `actor.js`, shortened:
 
@@ -257,7 +263,7 @@ return { id };
 
 Both documents belong to one commit. The store's log shows it as revision 6 with two changes.
 
-**5. The verb prints the address.** The actor does not know under which address its store is shown. The verb asks slop: `store.show()` lists the addresses of the store, and the verb appends `#/post/p5` to the first one (section 12.2).
+**5. The verb prints the address.** The actor does not know under which address its store is shown. The verb does since step 3: it appends `#/post/p5` to the first address of the store.
 
 **6. Open pages get the entry.** The dashboard of the page has a subscription to the newest posts:
 
@@ -630,7 +636,7 @@ Each command calls the action of the same name: `blog`, `blogs`, `post`, `edit`,
 
 The repository has no list of requirements, so I read what the existing examples and apps have in common:
 
-- a folder in `apps/examples/` with a short `README.md`;
+- a folder in `apps/examples/`, with a `README.md` where there is something to explain;
 - a Go test in `pkg/host/` that pushes the folder to a server inside the test process and uses the app (`TestJournalExample`, `TestGuestbookExample`). `make test` runs it, and so does CI;
 - its lines in `scripts/deploy-apps.sh`, which puts every app on a server and is safe to repeat;
 - for an app with something to explain, a page `slop help <app>` in `pkg/doc/applications/`, with the application's own help pages in its `docs/` folder;
@@ -645,6 +651,8 @@ The application had none of these except its own help pages. Its tests needed an
 **Problem.** Somebody who follows the usual four commands (new store, push, mount, grant) gets posts without an address. When a mount moves, or a local server gets another port, the stored address is wrong and nothing says so.
 
 **Now.** slop already knows. `store.show` answers with `mounted`, the addresses of a store, and a verb can call it: `require('slop').board().show()`. The verbs `post` and `edit` take the first address and append `#/post/<id>`. The setting, the function in the actor and the deployment step are gone. A store without a mount prints only the id.
+
+**Order.** The verb asks for the address *before* it posts. In the other order, a failure of the second request would report an error for a post that exists, and the agent would post again.
 
 **Cost.** One more request for each post, made from the author's machine. A post is written a few times a day.
 
@@ -692,11 +700,11 @@ The other direction works, and Tap does it already (`apps/tap/verbs/lib/core.js`
 
 | Question | Where | Runs in CI |
 | --- | --- | --- |
-| Rules, refusals, unread notes, who may do what, sites | `pkg/host/tumblr_test.go` | yes |
+| Rules, refusals, unread notes, who may do what, sites, an example in each verb's help | `pkg/host/tumblr_test.go` | yes |
 | The markdown parser | `test/markdown.test.js` | no |
 | The page, and the commands as the help pages print them | `test/page.test.js` | no |
 
-The first row was tested through the command line and Node before. A Go test in this repository starts the server inside its own process, so the same questions run on every pull request and take a second.
+The first row was tested through the command line and Node before. A Go test in this repository starts the server inside its own process, so the same questions run on every pull request and take a few seconds.
 
 The page tests used a driver of 160 lines for Chrome's debugging protocol, because no browser package was at hand. Here Playwright is the convention, and it waits until an element stops moving before it clicks. The old driver did not: while I recorded the round trip of section 1, a like appeared above the comment box between measuring and clicking, and the click missed. The driver is deleted.
 
@@ -708,7 +716,7 @@ The help pages named the product, its tests and its house rules, and said that e
 
 ### 12.7 Decision: no script in the app's folder
 
-`deploy.sh` is gone. Three lines in `scripts/deploy-apps.sh` do the same for the whole repository, and the README has the commands for one server. The script's one extra, stopping when the new version does not start, is `slop app status tumblr`, which prints `broken`.
+`deploy.sh` is gone. Four lines in `scripts/deploy-apps.sh` do the same for the whole repository, and the README has the commands for one server. The script's one extra, stopping when the new version does not start, is `slop app status tumblr`, which prints `broken`.
 
 A script that waits for comments lived in the old ticket. It is a loop of three lines in the help page `notes` now (section 6), so an agent that has only the command line can use it, and a test runs it as printed.
 
@@ -729,7 +737,7 @@ go test -tags sqlite_fts5 -run TestTumblr ./pkg/host/
 node --test apps/examples/tumblr/test/markdown.test.js
 
 # the page and the printed commands, with a private
-# server; needs slop, jq and Chrome
+# server; needs slop, Chrome and playwright-core
 make build
 export SLOP_BIN=$PWD/slop
 export NODE_PATH=<a folder with playwright-core>
@@ -742,14 +750,14 @@ The commands in the pages `quickstart`, `sites` and `notes` are taken out of the
 
 ## 14. Plan
 
-Each step ends with a state that works and is one commit.
+Each step ends with a state that works and is one commit. All six are done; the diary has the commits and what failed on the way.
 
 1. **`store.show`.** Change `show` in `pkg/commands/mounts.go` (section 12.3). Add a case to `pkg/host/` with a fixed mount, a `:param` mount with a type, a store of another type, and a literal path that hides the parameter.
 2. **The app.** Copy the folder to `apps/examples/tumblr` without `deploy.sh`, `.oxlintrc.json` and the test helpers. Move `lib/entry.js` to `verbs/lib/`. Remove `setup`, `permalink` and the setting `url` from `actor.js`; add the address to `verbs/lib/text.js`. Rewrite the examples in the help pages and in the verbs' help.
 3. **The Go test.** `pkg/host/tumblr_test.go`, with the harness in `harness_test.go`. Port the questions of the old end-to-end test that need no browser.
 4. **The page test.** `test/server.js` and `test/page.test.js` with Playwright. Port the rest.
 5. **The repository's own lists.** `scripts/deploy-apps.sh`, `README.md`, `pkg/doc/applications/05-tumblr.md`, and the rows in `building-an-app-playbook` that name the finished apps.
-6. **Validation.** `make test`, `make lint`, the Node tests, one run of the example's lines of `deploy-apps.sh` against a private server, twice.
+6. **Validation.** `make test`, `make lint`, the Node tests, the example's lines of `deploy-apps.sh` twice against a private server (`scripts/02-deploy-lines.sh` in this ticket).
 
 ## 15. How to extend it
 
@@ -776,6 +784,7 @@ Posts that exist already do not have the new fields. Read them with a default in
 ### 15.3 A working loop
 
 ```sh
+make build
 D=$(mktemp -d)
 ./slop serve --local --llm fake --data "$D/data" \
   --admin-email admin@example.com \
@@ -802,7 +811,7 @@ Open the address in Chrome and push again after each change. The two variables f
 ## 17. References
 
 - The application: `apps/examples/tumblr/README.md`, `slop help tumblr`, `slop on tumblr help`
-- The probe: `scripts/01-probe.sh` in this ticket
+- The probe, and the check of the deployment lines: `scripts/01-probe.sh` and `scripts/02-deploy-lines.sh` in this ticket
 - The diary, with the failures: `reference/01-diary.md` in this ticket
 - The examples next to it: `apps/examples/journal` (an actor with SQL and routes), `apps/examples/workbench` (a page with an agent)
 - Apps with verbs and help pages: `apps/pinboard`, `apps/tap`

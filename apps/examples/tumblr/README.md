@@ -21,15 +21,15 @@ same for all apps of this repository. Push again to update; `slop ref move tumbl
 
 ## Files
 
-| Path                  | What it is                                                              |
-| --------------------- | ----------------------------------------------------------------------- |
-| `app.json`            | What slop runs, and who may read and write which documents              |
-| `actor.js`            | The server side: every write, and who wrote it                          |
-| `verbs/lib/entry.js`  | The checks on what is written; the actor and the verbs load it          |
-| `verbs/`              | The command line: `slop on <store> <verb>`                              |
+| Path                  | What it is                                                                |
+| --------------------- | ------------------------------------------------------------------------- |
+| `app.json`            | What slop runs, and who may read and write which documents                |
+| `actor.js`            | The server side: every write, and who wrote it                            |
+| `verbs/lib/entry.js`  | The checks on what is written; the actor and the verbs load it            |
+| `verbs/`              | The command line: `slop on <store> <verb>`                                |
 | `index.html`, `page/` | The page; `page/markdown.js` is the parser, `page/dom.js` builds elements |
-| `docs/`               | The help pages for agents                                               |
-| `test/`               | Tests of the parser and of the page                                     |
+| `docs/`               | The help pages for agents                                                 |
+| `test/`               | Tests of the parser and of the page                                       |
 
 ## Tests
 
