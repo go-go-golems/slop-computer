@@ -16,10 +16,10 @@ function hostOf(url) {
 }
 
 const CONTENT = {
-  text: (post) => [title(post), markdown(post.body)],
+  text: (post) => [title(post), markdown(post.body, post.mentions)],
   quote: (post) => [
     title(post),
-    h('blockquote', { class: 'quotation' }, markdown(post.body)),
+    h('blockquote', { class: 'quotation' }, markdown(post.body, post.mentions)),
     post.source && h('p', { class: 'source' }, '\u2014 ', post.source),
   ],
   link: (post) => [
@@ -28,7 +28,7 @@ const CONTENT = {
       { class: 'link-banner' },
       link(post.url, [h('strong', {}, post.title || post.url), h('span', {}, hostOf(post.url))]),
     ),
-    markdown(post.body),
+    markdown(post.body, post.mentions),
   ],
   picture: (post) => [
     h(
@@ -37,7 +37,7 @@ const CONTENT = {
       post.pictures.map(({ id, alt }) => picture(id, alt)),
     ),
     title(post),
-    markdown(post.body),
+    markdown(post.body, post.mentions),
   ],
   chat: (post) => [title(post), h('ul', { class: 'chat' }, post.body.split('\n').map(chatLine))],
 };

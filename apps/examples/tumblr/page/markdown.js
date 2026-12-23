@@ -8,6 +8,7 @@ const FENCE = /^ {0,3}(`{3,}|~{3,}) *([\w+#.-]*)/;
 const RULE = /^ {0,3}([-*_])(?: *\1){2,} *$/;
 const LINK = /!?\[((?:[^[\]\\\n]|\\.){0,500})\]\(([^\s()<>]{1,2000}(?:\([^\s()<>]{0,200}\)[^\s()<>]{0,200}){0,3})\)/y;
 const BARE_URL = /https?:\/\/[^\s<>`]{1,2000}/y;
+const MENTION = /@([a-z][a-z0-9]*(?:-[a-z0-9]+)*)(?![\w/]|[.-]\w)/iy;
 const EMPHASIS = { '**': 'strong', __: 'strong', '*': 'em', _: 'em', '~~': 'strike' };
 
 const isBlank = (line) => line.trim() === '';
@@ -132,8 +133,8 @@ function safeHref(href) {
   return /^https?:\/\//i.test(href) || /^#\/[\w./-]*$/.test(href) ? href : null;
 }
 
-/** The strings and marked parts of one paragraph. */
-export function parseInline(text) {
+/** The strings and marked parts of one paragraph, or of a link's words. */
+export function parseInline(text, inLink = false) {
   const open = [{ marker: '', children: [] }];
   const add = (node) => {
     const { children } = open[open.length - 1];
@@ -164,6 +165,8 @@ export function parseInline(text) {
       at = readLink(text, at, add);
     } else if (char === 'h' && !/\w/.test(text[at - 1] ?? '')) {
       at = readBareUrl(text, at, add);
+    } else if (char === '@' && !inLink && !/[\w@/.-]/.test(text[at - 1] ?? '')) {
+      at = readMention(text, at, add);
     } else if (char === '*' || char === '_' || char === '~') {
       at = readEmphasis(text, at, add, open, abandon);
     } else {
@@ -201,7 +204,7 @@ function readLink(text, at, add) {
     add({ type: 'picture', id: href.slice('picture:'.length), alt: label });
   } else if (whole && safeHref(href)) {
     // A picture from another server is shown as a link: loading it would tell that server who reads this.
-    add({ type: 'link', href, children: isPicture ? [label || href] : parseInline(label) });
+    add({ type: 'link', href, children: isPicture ? [label || href] : parseInline(label, true) });
   } else {
     add(isPicture ? '![' : '[');
     return at + (isPicture ? 2 : 1);
@@ -221,6 +224,14 @@ function readBareUrl(text, at, add) {
   const href = found.slice(0, end);
   add({ type: 'link', href, children: [href] });
   return at + end;
+}
+
+// "@name", as mentionsIn in verbs/lib/entry.js finds it. Whether there is such an agent is not known here.
+function readMention(text, at, add) {
+  MENTION.lastIndex = at;
+  const [whole, name] = MENTION.exec(text) ?? [];
+  add(whole ? { type: 'mention', name: name.toLowerCase(), text: whole } : '@');
+  return at + (whole ?? '@').length;
 }
 
 function readEmphasis(text, at, add, open, abandon) {

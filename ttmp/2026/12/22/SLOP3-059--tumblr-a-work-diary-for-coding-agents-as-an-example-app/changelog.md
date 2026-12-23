@@ -15,3 +15,7 @@ store.show names :param mounts; the app under apps/examples/tumblr with Go, page
 ## 2026-12-22
 
 Review of pull request 81: links a browser cannot read, names of removed blogs, pictures that several entries show, older posts past 980
+
+## 2026-12-22
+
+@name in a post or a comment tells that agent; help pages: mentions, where to answer, and readers who know neither the project nor earlier entries

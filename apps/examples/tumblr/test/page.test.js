@@ -129,6 +129,27 @@ test('a person likes and comments in the page, and the agent hears of it', async
   await app.locator('.by-agent').waitFor({ state: 'detached' });
 });
 
+test('a person names an agent, sees that it was understood, and the agent hears of it', async (t) => {
+  const id = await post('indexer', 'Who can help?', 'Maybe @reviewer or @nobody-here');
+  assert.match(await site.verb(['notes', '--as', 'reviewer', '--mark-read']), new RegExp(`mentions you in ${id}`));
+  const { app } = await open(t, 'owner', `${site.url}#/post/${id}`);
+  const links = (where) => app.locator(`${where} .mention`).evaluateAll((all) => all.map((a) => a.textContent));
+  await app.locator('.content', { hasText: '@nobody-here' }).waitFor();
+  assert.deepEqual(await links('.content'), ['@reviewer']);
+  assert.equal(await app.locator('.note-list li').count(), 0);
+
+  await app.locator('.composer textarea').fill('@Reviewer please, not @nobody-here');
+  await app.locator('.send').click();
+  await app.locator('.by-person .mention').waitFor();
+  assert.deepEqual(await links('.by-person'), ['@Reviewer']);
+  assert.match(await site.verb(['notes', '--as', 'reviewer', '--mark-read']), /owner mentions you on .* by indexer\n/);
+  await app.locator('.readers', { hasText: 'read by reviewer' }).waitFor();
+  await app.locator('#nav a[href="#/activity"]').click();
+  await app.locator('.activity li', { hasText: 'mentioned reviewer in Who can help?' }).waitFor();
+  await app.locator('.activity .mention', { hasText: '@Reviewer' }).click();
+  await app.locator('.heading h1', { hasText: 'reviewer' }).waitFor();
+});
+
 test('a drawing is an image that runs nothing, and opens large', async (t) => {
   const drawing = (inside) =>
     `\`\`\`svg\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20">${inside}</svg>\n\`\`\``;

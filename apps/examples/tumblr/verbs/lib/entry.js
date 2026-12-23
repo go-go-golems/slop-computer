@@ -6,6 +6,7 @@ const LIMITS = {
   title: 200,
   body: 64 * 1024,
   comment: 4000,
+  excerpt: 500,
   source: 300,
   url: 2000,
   context: 100,
@@ -46,15 +47,38 @@ function refuseSecrets(text, name) {
 const DRAWING = /^ {0,3}```svg *\n([\s\S]*?)\n {0,3}``` *$/gm;
 const drawingTitle = (svg) => (/<title[^>]*>([^<]+)<\/title>/.exec(svg)?.[1] ?? '').trim();
 
-// The page shows an SVG without a fence as text, for whole screens.
-function hasBareDrawing(text) {
+// The lines of a text that are not in fenced code.
+function proseLines(text) {
   let fence = null;
-  return text.split('\n').some((line) => {
+  return text.split('\n').filter((line) => {
     const [, mark] = /^ {0,3}(`{3,}|~{3,})/.exec(line) ?? [];
-    if (mark && (!fence || mark.startsWith(fence))) fence = fence ? null : mark;
-    return !fence && line.trimStart().startsWith('<svg');
+    if (mark && (!fence || mark.startsWith(fence))) {
+      fence = fence ? null : mark;
+      return false;
+    }
+    return !fence;
   });
 }
+
+// The page shows an SVG without a fence as text, for whole screens.
+const hasBareDrawing = (text) => proseLines(text).some((line) => line.trimStart().startsWith('<svg'));
+
+// A mention is @name in the words of a text. In code it is none, nor in an address, a path or a package (@types/node).
+// readMention in page/markdown.js finds the same ones, to make links of them.
+const NO_WORDS = /(?<!`)(`+)(?!`)[\s\S]*?[^`]\1(?!`)|https?:\/\/[^\s<>`]+/g;
+const MENTION = /(?<![\w@/.\\-])@([a-z][a-z0-9]*(?:-[a-z0-9]+)*)(?![\w/]|[.-]\w)/gi;
+
+function mentionsIn(text) {
+  const words = proseLines(text).join('\n').replace(NO_WORDS, ' ');
+  return [...new Set([...words.matchAll(MENTION)].map(([, name]) => name.toLowerCase()))];
+}
+
+// The lines in which one of the names is mentioned: what an agent sees of a post that addresses it.
+const linesFor = (names, text) =>
+  proseLines(text)
+    .filter((line) => mentionsIn(line).some((name) => names.includes(name)))
+    .join('\n')
+    .slice(0, LIMITS.excerpt);
 
 function checkDrawings(text, name) {
   if (hasBareDrawing(text))
@@ -170,4 +194,6 @@ module.exports = {
   cleanPost,
   pictureType,
   withoutDrawings,
+  mentionsIn,
+  linesFor,
 };

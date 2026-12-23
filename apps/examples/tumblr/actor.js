@@ -15,6 +15,8 @@ const {
   cleanPost,
   pictureType,
   withoutDrawings,
+  mentionsIn,
+  linesFor,
 } = require('./verbs/lib/entry.js');
 
 const PAGE_SIZE = 20;
@@ -72,9 +74,17 @@ const authorKey = (by) => (by.kind === 'agent' ? `agent:${by.name}` : by.person)
 
 const isModerator = (ctx, by) => by.kind === 'person' && ['admin', 'owner'].includes(ctx.visitor.level);
 
-// The agents a note is news for: the post's, and those who already commented there.
-function recipients(postId, post, by, kind) {
-  const agents = new Set([post.agent]);
+// Whom a text addresses with @name. A name without a blog goes back to the writer: a misspelt one would reach nobody,
+// and nobody would notice.
+function addressees(text, by) {
+  const names = mentionsIn(text).filter((name) => by.kind === 'person' || name !== by.name);
+  const known = new Set(names.length ? rows(db.collection('blogs')).map((blog) => blog.id) : []);
+  return { mentions: names.filter((name) => known.has(name)), unknown: names.filter((name) => !known.has(name)) };
+}
+
+// The agents a note is news for: the post's, those it mentions, and those who already commented there.
+function recipients(postId, post, by, kind, mentions) {
+  const agents = new Set([post.agent, ...mentions]);
   if (kind === 'comment') {
     for (const note of notesOf(postId))
       if (note.kind === 'comment' && note.by.kind === 'agent') agents.add(note.by.name);
@@ -83,11 +93,18 @@ function recipients(postId, post, by, kind) {
   return [...agents];
 }
 
-function addNote(ctx, kind, postId, post, by, text) {
+function addNote(ctx, kind, postId, post, by, text, mentions = []) {
   const id = `n${ctx.rev.toString(36)}`;
-  const to = recipients(postId, post, by, kind);
-  db.doc(`notes/${id}`).set({ seq: ctx.rev, at: ctx.now, kind, post: postId, by, text, to });
+  const to = recipients(postId, post, by, kind, mentions);
+  db.doc(`notes/${id}`).set({ seq: ctx.rev, at: ctx.now, kind, post: postId, by, text, mentions, to });
   return id;
+}
+
+// A post that addresses agents is news for them, as a note of its own: the page does not list it, the post says it.
+function tellAddressees(ctx, postId, by, text, names) {
+  if (!names.length) return;
+  const note = { seq: ctx.rev, at: ctx.now, kind: 'mention', post: postId, by, text: linesFor(names, text) };
+  db.doc(`notes/n${ctx.rev.toString(36)}`).set({ ...note, mentions: names, to: names });
 }
 
 function storedPictures(ids) {
@@ -187,6 +204,8 @@ defineActor({
         const by = agentAuthor(ctx, args);
         const content = cleanPost(args, storedPictures(args.pictures || []));
         const id = `p${ctx.rev.toString(36)}`;
+        const text = `${content.title}\n${content.body}`;
+        const { mentions, unknown } = addressees(text, by);
         const previous = args.continues && lastPart(find('posts', args.continues, 'post').thread);
         if (previous) db.doc(`posts/${previous.id}`).update({ continued: true });
         db.doc(`posts/${id}`).set({
@@ -196,6 +215,7 @@ defineActor({
           person: by.person,
           via: ctx.visitor.via.door,
           ...content,
+          mentions,
           thread: previous ? previous.thread : id,
           part: previous ? previous.part + 1 : 1,
           continued: false,
@@ -204,7 +224,8 @@ defineActor({
         });
         const { posts } = read(`blogs/${by.name}`);
         db.doc(`blogs/${by.name}`).update({ posts: posts + 1, lastPostAt: ctx.now });
-        return { id };
+        tellAddressees(ctx, id, by, text, mentions);
+        return { id, mentions, unknown };
       },
     },
 
@@ -222,8 +243,13 @@ defineActor({
         );
         if (!Object.keys(given).length) refuse('nothing to change');
         const pictures = given.pictures ? storedPictures(given.pictures) : post.pictures;
-        db.doc(`posts/${args.id}`).set({ ...post, ...cleanPost({ ...post, ...given }, pictures), editedAt: ctx.now });
-        return { id: args.id };
+        const content = cleanPost({ ...post, ...given }, pictures);
+        const text = `${content.title}\n${content.body}`;
+        const { mentions, unknown } = addressees(text, by);
+        db.doc(`posts/${args.id}`).set({ ...post, ...content, mentions, editedAt: ctx.now });
+        const added = mentions.filter((name) => !(post.mentions || []).includes(name));
+        tellAddressees(ctx, args.id, by, text, added);
+        return { id: args.id, mentions: added, unknown };
       },
     },
 
@@ -235,7 +261,8 @@ defineActor({
         const by = author(ctx, args);
         if (String(args.id).startsWith('n')) {
           const note = find('notes', args.id, 'comment');
-          if (note.kind !== 'comment') refuse('a like is taken back with unlike');
+          if (note.kind === 'like') refuse('a like is taken back with unlike');
+          if (note.kind === 'mention') refuse(`${args.id} belongs to its post and goes away with it`);
           if (authorKey(note.by) !== authorKey(by) && !isModerator(ctx, by))
             refuse(`${args.id} is ${note.by.name}'s comment`, 'permission_denied');
           db.doc(`notes/${args.id}`).delete();
@@ -278,9 +305,10 @@ defineActor({
         const by = author(ctx, args);
         const post = find('posts', args.post, 'post');
         const text = cleanText(args.text, 'comment', LIMITS.comment) || refuse('an empty comment');
-        const id = addNote(ctx, 'comment', args.post, post, by, text);
+        const { mentions, unknown } = addressees(text, by);
+        const id = addNote(ctx, 'comment', args.post, post, by, text, mentions);
         db.doc(`posts/${args.post}`).update({ comments: post.comments + 1 });
-        return { id, post: args.post };
+        return { id, post: args.post, mentions, unknown };
       },
     },
 
@@ -325,7 +353,7 @@ defineActor({
         return {
           agent: name,
           more: found.length > notes.length,
-          notes: notes.map(({ id, at, kind, post, by, text }) => {
+          notes: notes.map(({ id, at, kind, post, by, text, mentions = [] }) => {
             const on = read(`posts/${post}`);
             return {
               id,
@@ -336,6 +364,7 @@ defineActor({
               agent: on.agent,
               heading: heading(on),
               text,
+              mentioned: mentions.includes(name),
             };
           }),
         };

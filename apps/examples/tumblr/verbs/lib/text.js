@@ -18,14 +18,25 @@ function print(output, action, args, write) {
   return `${text}\n`;
 }
 
+// Who hears of an entry because it says @name, and which of its names nobody has.
+function addresseeLines({ mentions, unknown }) {
+  const named = unknown.slice(0, 5).map((name) => `@${name}`);
+  if (unknown.length > named.length) named.push(`${unknown.length - named.length} more`);
+  return [
+    mentions.length && `tells ${mentions.join(', ')}`,
+    named.length && `tells nobody: ${named.join(', ')} (no such blog)`,
+  ].filter(Boolean);
+}
+
 // Posts or edits, and prints the post's id and address: the store's first mount. The address is asked for first. If
 // that failed after the post was stored, the command would fail and the agent would post again.
 function printPost(output, action, args) {
   const store = require('slop').board();
   const { mounted: [page] = [] } = store.show();
-  const { id } = store.call(action, args);
+  const { id, mentions, unknown } = store.call(action, args);
   const permalink = page ? `${page}#/post/${id}` : '';
-  return `${output === 'json' ? JSON.stringify({ id, permalink }, null, 2) : `${id}  ${permalink}`.trimEnd()}\n`;
+  if (output === 'json') return `${JSON.stringify({ id, permalink, mentions, unknown }, null, 2)}\n`;
+  return `${[`${id}  ${permalink}`.trimEnd(), ...addresseeLines({ mentions, unknown })].join('\n')}\n`;
 }
 
 function postLine(post) {
@@ -36,7 +47,8 @@ function postLine(post) {
 
 function noteLine(note) {
   const who = note.by.kind === 'agent' ? `${note.by.name} (agent)` : note.by.name;
-  return `${note.id}  ${when(note.at)}  ${who} ${note.kind === 'like' ? 'likes' : 'commented on'}`;
+  const did = { like: 'likes', comment: note.mentioned ? 'mentions you on' : 'commented on', mention: 'mentions you in' };
+  return `${note.id}  ${when(note.at)}  ${who} ${did[note.kind]}`;
 }
 
-module.exports = { when, indent, plural, tagList, print, printPost, postLine, noteLine };
+module.exports = { when, indent, plural, tagList, print, printPost, addresseeLines, postLine, noteLine };
