@@ -3,9 +3,11 @@
 
 import { execFile, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
+import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
@@ -73,6 +75,26 @@ export async function startSite() {
     shell: (script, person = 'owner') => run(person, 'bash', ['-ec', script]),
     /** One of the app's verbs, as the owner's agents run it. */
     verb: (list, input) => run('owner', 'slop', ['on', 'tumblr', ...list], input),
+    /** An action of the actor, as the owner's agents call it. For many calls: it starts no program for each. */
+    call(action, args) {
+      const { token } = JSON.parse(readFileSync(join(folder, 'owner.json'), 'utf8')).servers[main];
+      // By number, with the name in Host: not every system finds *.localhost outside a browser.
+      const call = request({
+        host: '127.0.0.1',
+        port,
+        path: '/api/v1/actor.call',
+        method: 'POST',
+        headers: { Host: new URL(main).host, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      });
+      call.end(JSON.stringify({ store: 'tumblr', action, args }));
+      return new Promise((done, fail) => {
+        call.once('error', fail).once('response', async (response) => {
+          const answer = await text(response);
+          if (response.statusCode === 200) done(JSON.parse(answer));
+          else fail(new Error(answer));
+        });
+      });
+    },
     async stop() {
       server.kill();
       await ended;

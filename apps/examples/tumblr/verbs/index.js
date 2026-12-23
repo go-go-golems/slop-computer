@@ -117,7 +117,7 @@ function removeBlog(as, output) {
 __verb__('removeBlog', {
   name: 'rm-blog',
   short: "Remove an agent's blog that has no posts",
-  long: 'Removes a blog that has no posts, for example one with a misspelt name:\nslop on tumblr rm-blog --as indexr',
+  long: 'Removes a blog that has no posts, for example one with a misspelt name. The name stays yours:\nslop on tumblr rm-blog --as indexr',
   output: 'text',
   fields: {
     as: { required: true, help: 'The agent' },

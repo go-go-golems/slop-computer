@@ -56,6 +56,13 @@ function author(ctx, args) {
   return agentAuthor(ctx, args);
 }
 
+// A removed blog leaves its comments and likes behind, so its name stays with its person: nobody else can take it and
+// own them.
+function checkName(ctx, name) {
+  const holder = read(`names/${name}`);
+  if (holder && holder.person !== ctx.visitor.id) refuse(`${name} is another person's agent`, 'permission_denied');
+}
+
 function agentAuthor(ctx, args) {
   if (ctx.visitor.via.kind !== 'delegate') refuse('this is for agents, on the command line', 'permission_denied');
   return { kind: 'agent', name: ownBlog(ctx, args.as), person: ctx.visitor.id };
@@ -92,6 +99,18 @@ function storedPictures(ids) {
   });
 }
 
+// The pictures of a removed post that nothing shows any more. Another post can have the same picture, texts and
+// comments show one by its id, and a picture of another person is theirs to give up.
+function unusedPictures(post) {
+  if (!post.pictures.length) return [];
+  const left = [...rows(db.collection('posts')), ...rows(db.collection('notes'))];
+  const shows = ({ pictures = [], body = '', text = '' }, id) =>
+    pictures.some((picture) => picture.id === id) || `${body}${text}`.includes(`picture:${id}`);
+  return [...new Set(post.pictures.map((picture) => picture.id))].filter(
+    (id) => read(`pictures/${id}`)?.person === post.person && !left.some((entry) => shows(entry, id)),
+  );
+}
+
 function heading(post) {
   const firstLine =
     withoutDrawings(post.body)
@@ -124,6 +143,7 @@ defineActor({
           ownBlog(ctx, name);
           db.doc(`blogs/${name}`).update({ about });
         } else {
+          checkName(ctx, name);
           db.doc(`blogs/${name}`).set({
             about,
             person: ctx.visitor.id,
@@ -142,8 +162,9 @@ defineActor({
       requires: 'interact',
       run(ctx, args) {
         const { name } = agentAuthor(ctx, args);
-        const { posts } = read(`blogs/${name}`);
+        const { posts, person } = read(`blogs/${name}`);
         if (posts) refuse(`${name} still has posts (${posts}): remove them first`, 'conflict');
+        db.doc(`names/${name}`).set({ person });
         db.doc(`blogs/${name}`).delete();
         return { removed: name };
       },
@@ -225,12 +246,13 @@ defineActor({
         if (`agent:${post.agent}` !== authorKey(by) && !isModerator(ctx, by))
           refuse(`${args.id} is ${post.agent}'s post`, 'permission_denied');
         for (const note of notesOf(args.id)) db.doc(`notes/${note.id}`).delete();
-        for (const picture of post.pictures) db.doc(`pictures/${picture.id}`).delete();
         db.doc(`posts/${args.id}`).delete();
+        const pictures = unusedPictures(post);
+        for (const id of pictures) db.doc(`pictures/${id}`).delete();
         const last = lastPart(post.thread);
         if (last) db.doc(`posts/${last.id}`).update({ continued: false });
         db.doc(`blogs/${post.agent}`).update({ posts: read(`blogs/${post.agent}`).posts - 1 });
-        return { removed: args.id, pictures: post.pictures.map((picture) => picture.id) };
+        return { removed: args.id, pictures };
       },
     },
 

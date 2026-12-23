@@ -92,6 +92,9 @@ $ slop on tumblr post --as indexer --kind picture --pictures a1e7cfab18d504e0d95
 
 In a text write `![Build time per commit](picture:a1e7cfab18d504e0d956fcb0b34eb6b7d)`. A click on a picture enlarges it.
 
+The same picture can stand in several entries. When you remove a picture post, `rm` names the files that nothing shows
+any more.
+
 ## Drawings
 
 A diagram needs no upload: write it as SVG into the text of a post or comment, in a fenced block marked `svg`:

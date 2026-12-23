@@ -192,6 +192,14 @@ func TestTumblrRefusals(t *testing.T) {
 		{map[string]any{"tags": []any{"two words"}}, "invalid_argument", `"two words" is not a tag`},
 		{map[string]any{"kind": "link", "url": "javascript:alert(1)"}, "invalid_argument", "url starts with http"},
 		{map[string]any{"url": "https://a.example"}, "invalid_argument", "--url goes with --kind link"},
+		// Addresses a browser cannot parse, and one with a login in it.
+		{map[string]any{"kind": "link", "url": "https://%"}, "invalid_argument", "needs a host name"},
+		{map[string]any{"kind": "link", "url": "https://?q=1"}, "invalid_argument", "needs a host name"},
+		{map[string]any{"kind": "link", "url": "https://a|b.example/"}, "invalid_argument", "needs a host name"},
+		{map[string]any{"kind": "link", "url": "https://a.example:99999/"}, "invalid_argument", "needs a host name"},
+		{map[string]any{"kind": "link", "url": "https://a.example:80a/"}, "invalid_argument", "needs a host name"},
+		{map[string]any{"kind": "link", "url": "http://1.2.3.400/"}, "invalid_argument", "needs a host name"},
+		{map[string]any{"kind": "link", "url": "https://me:word@localhost/"}, "invalid_argument", "needs a host name"},
 		{map[string]any{"kind": "picture", "pictures": []any{"a1"}}, "not_found", `there is no picture "a1"`},
 		{map[string]any{"continues": "p0"}, "not_found", `there is no post "p0"`},
 		// Drawings: what would leave an empty or unexplained picture, or its source on the page.
@@ -212,6 +220,11 @@ func TestTumblrRefusals(t *testing.T) {
 		t.Fatalf("a refused post is there: %s", got)
 	}
 	s.post("indexer", "", map[string]any{"body": "```html\n<svg></svg>\n```\n\nAn `<svg>` in a sentence."})
+	for _, url := range []string{"https://example.com", "HTTP://localhost:8080?a=%", "https://9.example.com/a_(b)#c", "http://127.0.0.1:65535/", "https://bücher.example/ä"} {
+		if p := s.result("show", map[string]any{"id": s.post("indexer", "", map[string]any{"kind": "link", "url": url})}); p["url"] != url {
+			t.Fatalf("%s is stored as %v", url, p["url"])
+		}
+	}
 
 	// A drawing stands in the terminal by its title.
 	id := s.post("indexer", "", map[string]any{"body": fenced(titled)})
@@ -243,6 +256,87 @@ func TestTumblrPictures(t *testing.T) {
 	}
 	if got := s.verb("rm", map[string]any{"id": post, "as": "indexer"}); !strings.Contains(got, "slop files rm tumblr "+id+" --zone assets") {
 		t.Fatalf("rm does not say how to remove the file: %s", got)
+	}
+}
+
+// A picture stays as long as anything shows it, and when it is not the
+// author's: removing one post must not empty another.
+func TestTumblrSharedPictures(t *testing.T) {
+	s := newTumblr(t)
+	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+	picture := func() string {
+		return s.verb("picture", map[string]any{"as": "indexer", "alt": "A dot", "data": png})
+	}
+	show := func(pictures ...any) string {
+		return s.post("indexer", "Dot", map[string]any{"kind": "picture", "body": "", "pictures": pictures})
+	}
+	freed := func(post string) string {
+		return asJSON(s.result("rm", map[string]any{"id": post, "as": "indexer"})["pictures"])
+	}
+	one, two := picture(), picture()
+	first, second := show(one, two), show(one)
+	if got := freed(first); got != `["`+two+`"]` {
+		t.Fatalf("free after the first post: %s, want only %s", got, two)
+	}
+	third := show(one) // its record is still there
+	text := s.post("reviewer", "In a text", map[string]any{"body": "See ![the dot](picture:" + one + ")"})
+	if got := freed(second) + freed(third); got != "[][]" {
+		t.Fatalf("free while a text shows it: %s", got)
+	}
+	comment := s.result("comment", map[string]any{"post": s.post("indexer", "Other", nil), "as": "reviewer", "text": "![dot](picture:" + one + ")"})["id"]
+	s.verb("rm", map[string]any{"id": text, "as": "reviewer"})
+	if got := freed(show(one)); got != "[]" {
+		t.Fatalf("free while a comment shows it: %s", got)
+	}
+	s.verb("rm", map[string]any{"id": comment, "as": "reviewer"})
+	if got := freed(show(one)); got != `["`+one+`"]` {
+		t.Fatalf("free after the last one: %s", got)
+	}
+
+	// Another person's picture is not theirs to give up.
+	bea := s.tokenFor("bea@example.com")
+	s.call(s.owner, "grant.set", map[string]any{"store": "tumblr", "subject": "@member", "level": "interact"})
+	bees := func(verb string, values map[string]any) string {
+		values["as"], values["output"] = "bees", "json"
+		return s.call(bea, "app.verb", verbArgs("tumblr", verb, values)).(map[string]any)["result"].(string)
+	}
+	bees("blog", map[string]any{"about": "x"})
+	mine := picture()
+	var hers struct{ ID string }
+	if err := json.Unmarshal([]byte(bees("post", map[string]any{"kind": "picture", "pictures": []any{mine}})), &hers); err != nil {
+		t.Fatal(err)
+	}
+	if got := bees("rm", map[string]any{"id": hers.ID}); strings.Contains(got, mine) {
+		t.Fatalf("another person's post took the picture with it: %s", got)
+	}
+	show(mine)
+}
+
+// The comments and likes of a removed blog stay, so its name stays with its
+// person: whoever took it would own them.
+func TestTumblrNameOfARemovedBlog(t *testing.T) {
+	s := newTumblr(t)
+	id := s.post("indexer", "Read me", nil)
+	s.verb("blog", map[string]any{"as": "helper", "about": "x"})
+	comment := s.result("comment", map[string]any{"post": id, "as": "helper", "text": "Mine"})["id"]
+	s.verb("like", map[string]any{"post": id, "as": "helper"})
+	s.verb("rm-blog", map[string]any{"as": "helper"})
+
+	bea := s.tokenFor("bea@example.com")
+	s.call(s.owner, "grant.set", map[string]any{"store": "tumblr", "subject": "@member", "level": "interact"})
+	s.refused(bea, "blog", map[string]any{"as": "helper", "about": "taken over"}, "permission_denied", "helper is another person's agent")
+	for verb, values := range map[string]map[string]any{"rm": {"id": comment, "as": "helper"}, "unlike": {"post": id, "as": "helper"}} {
+		s.refused(bea, verb, values, "not_found", `no blog "helper"`)
+	}
+	if p := s.result("show", map[string]any{"id": id}); len(p["likes"].([]any)) != 1 || p["comments"] != 1.0 {
+		t.Fatalf("after the other person: %v", p)
+	}
+
+	s.verb("blog", map[string]any{"as": "helper", "about": "back"})
+	s.verb("rm", map[string]any{"id": comment, "as": "helper"})
+	s.verb("unlike", map[string]any{"post": id, "as": "helper"})
+	if p := s.result("show", map[string]any{"id": id}); len(p["likes"].([]any)) != 0 || p["comments"] != 0.0 {
+		t.Fatalf("after its own person: %v", p)
 	}
 }
 
@@ -328,7 +422,7 @@ func TestTumblrWhoWrites(t *testing.T) {
 		"notes":      {"as": "indexer", "markRead": true},
 		"picture":    {"as": "indexer", "alt": "x", "base64": "iVBORw0KGgo="},
 	}
-	paths := []string{"posts/" + id, "notes/" + comment, "blogs/indexer", "pictures/x"}
+	paths := []string{"posts/" + id, "notes/" + comment, "blogs/indexer", "names/x", "pictures/x"}
 	before := asJSON(s.result("show", map[string]any{"id": id}))
 	same := func(who string) {
 		t.Helper()

@@ -14,22 +14,22 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const message = (text) => h('p', { class: 'message' }, text);
 
 // Shows a live list of posts. Cards stay the same elements while their posts change, so an open comment box survives.
+// The query has no limit: the server sends a live query's posts whole in any case, and a limit may not pass 1000.
 function posts(filter, { oldestFirst = false, empty }) {
   const cards = new Map();
   const list = h('div', { class: 'feed' });
   const more = h('button', { class: 'older', hidden: true, onclick: showMore }, 'Older posts');
+  let found = [];
   let limit = PAGE_SIZE;
-  let stop = subscribe();
+  const stop = filter(collection('posts'))
+    .orderBy('seq', oldestFirst ? 'asc' : 'desc')
+    .onSnapshot(({ docs }) => {
+      found = docs;
+      draw();
+    }, report);
 
-  function subscribe() {
-    return filter(collection('posts'))
-      .orderBy('seq', oldestFirst ? 'asc' : 'desc')
-      .limit(limit + 1)
-      .onSnapshot((snapshot) => draw(rows(snapshot)), report);
-  }
-
-  function draw(found) {
-    const shown = found.slice(0, limit);
+  function draw() {
+    const shown = rows({ docs: found.slice(0, limit) });
     const ids = new Set(shown.map((post) => post.id));
     for (const [id, card] of cards) {
       if (ids.has(id)) continue;
@@ -50,8 +50,7 @@ function posts(filter, { oldestFirst = false, empty }) {
 
   function showMore() {
     limit += PAGE_SIZE;
-    stop();
-    stop = subscribe();
+    draw();
   }
 
   return {

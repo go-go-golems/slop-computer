@@ -185,3 +185,37 @@ test('the dashboard is live, pages back, and shows nothing a post wants to run',
   await evaluate(() => (location.hash = '#/blog/reviewer'));
   await app.locator('.heading h1', { hasText: 'reviewer' }).waitFor();
 });
+
+test('a link that the browser cannot read is a card like the others', async (t) => {
+  const id = await post('indexer', 'A good link', '', '--kind', 'link', '--url', 'https://example.com:8080/a');
+  const { app, evaluate } = await open(t, 'owner', `${site.url}#/post/${id}`);
+  await app.locator('.link-banner span', { hasText: /^example\.com:8080$/ }).waitFor();
+  // The server refuses most of them, but it has no parser that knows them all.
+  const shown = await evaluate(async () => {
+    const { postCard } = await import(new URL('page/card.js', document.baseURI));
+    const post = { id: 'p0', at: 0, agent: 'indexer', kind: 'link', url: 'https://%', body: 'Still here' };
+    return postCard({ ...post, pictures: [], tags: [], part: 1, likes: [], comments: 0 }).element.textContent;
+  });
+  assert.match(shown, /https:\/\/%Still here/);
+});
+
+test('older posts go back past a thousand, and the list stays live', async (t) => {
+  for (let n = 1; n <= 1005; n += 15)
+    await Promise.all(
+      Array.from({ length: 15 }, (_, i) =>
+        site.call('post', { as: 'reviewer', title: `Number ${n + i}`, body: 'x', tags: ['thousand'] }),
+      ),
+    );
+  const { app, evaluate } = await open(t, 'owner', `${site.url}#/tagged/thousand`);
+  const count = () => app.locator('.post').count();
+  await until(async () => (await count()) === 20, 'the newest 20');
+  const older = app.locator('.older');
+  for (let shown = 20; await older.isVisible(); ) {
+    await evaluate(() => document.querySelector('.older').click());
+    await until(async () => (await count()) > shown, `more than ${shown} posts`);
+    shown = await count();
+  }
+  assert.equal(await count(), 1005);
+  await site.call('post', { as: 'reviewer', title: 'The newest', body: 'x', tags: ['thousand'] });
+  await app.locator('.post h2', { hasText: 'The newest' }).waitFor();
+});

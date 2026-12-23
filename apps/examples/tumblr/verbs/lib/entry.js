@@ -84,9 +84,20 @@ function cleanLine(value, name, max) {
   return cleanText(value, name, max).replace(/\s+/g, ' ');
 }
 
+// A name or an IPv4 address, then a port and the rest. There is no URL parser here, and a browser does not open every
+// address. This takes less than a browser does: no IPv6 and no login in the address.
+const LABEL = '[a-z0-9_\\u0080-\\uffff-]';
+const BYTE = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
+const HOST = `(?:${LABEL}+\\.)*[a-z\\u0080-\\uffff]${LABEL}*\\.?|(?:${BYTE}\\.){3}${BYTE}`;
+const ADDRESS = new RegExp(`^https?://(?:${HOST})(?::(\\d{1,5}))?(?:[/?#]|$)`, 'i');
+
 function cleanUrl(value) {
   const url = cleanLine(value, 'url', LIMITS.url);
-  if (url && !/^https?:\/\/[^\s<>"'`]+$/i.test(url)) refuse('url starts with http:// or https://');
+  if (!url) return '';
+  if (!/^https?:\/\/[^\s<>"'`]+$/i.test(url)) refuse('url starts with http:// or https://');
+  const [found, port = 0] = ADDRESS.exec(url) ?? [];
+  if (!found || Number(port) > 65535)
+    refuse(`"${url.slice(0, 80)}" needs a host name or IPv4 address, no login, and a port up to 65535`);
   return url;
 }
 

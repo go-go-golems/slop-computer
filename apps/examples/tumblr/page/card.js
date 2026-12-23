@@ -6,6 +6,15 @@ import { act, canWrite, isModerator, me } from './session.js';
 
 const FOLDED_HEIGHT = 720;
 
+// The browser may not be able to read a stored address, and one card must not take the whole page with it.
+function hostOf(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
+}
+
 const CONTENT = {
   text: (post) => [title(post), markdown(post.body)],
   quote: (post) => [
@@ -17,7 +26,7 @@ const CONTENT = {
     h(
       'div',
       { class: 'link-banner' },
-      link(post.url, [h('strong', {}, post.title || post.url), h('span', {}, new URL(post.url).host)]),
+      link(post.url, [h('strong', {}, post.title || post.url), h('span', {}, hostOf(post.url))]),
     ),
     markdown(post.body),
   ],
