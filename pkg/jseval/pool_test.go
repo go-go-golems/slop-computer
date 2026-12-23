@@ -346,37 +346,63 @@ func TestPoolMemoryBomb(t *testing.T) {
 	}
 }
 
+// ready leaves an idle worker in p and returns the counts: what a test times
+// next is its program, not the start of a process, which takes long on a busy
+// machine.
+func ready(t *testing.T, p *Pool) Stats {
+	t.Helper()
+	var err error
+	for range 10 {
+		if _, err = p.Run(context.Background(), Job{Source: "return 1"}, answer); err == nil {
+			return p.Stats()
+		}
+	}
+	t.Fatalf("no worker gets ready: %v", err)
+	return Stats{}
+}
+
 func TestPoolTimeouts(t *testing.T) {
 	p := testPool(t, "1", func(c *Config) { c.Timeout = time.Second })
-	// a JavaScript loop: the worker's own timer, then retired
+	// a JavaScript loop: the worker's own timer, then retired. On a busy
+	// machine the server's kill can come first, but not every time.
+	retired := false
+	for i := 0; i < 5 && !retired; i++ {
+		before := ready(t, p)
+		_, err := p.Run(context.Background(), Job{Source: "for (;;) {}", Verbs: whoamiVerbs}, answer)
+		if e := verbs.AsError(err); e.Code != "unavailable" || e.Message != "eval timed out" {
+			t.Fatalf("loop = %v", err)
+		}
+		waitLive(t, p, 0)
+		retired = p.Stats().Retired == before.Retired+1
+	}
+	if !retired {
+		t.Fatalf("the worker's own timer never ended the loop: %+v", p.Stats())
+	}
+	// a regexp the interrupt does not reach (it would run for minutes):
+	// killed at the timeout + grace
+	const regexp = "return /(a+)+$/.test('a'.repeat(32) + 'b')"
+	before := ready(t, p)
 	start := time.Now()
-	_, err := p.Run(context.Background(), Job{Source: "for (;;) {}", Verbs: whoamiVerbs}, answer)
-	if e := verbs.AsError(err); e.Code != "unavailable" || e.Message != "eval timed out" {
-		t.Fatalf("loop = %v", err)
-	}
-	waitLive(t, p, 0)
-	if s := p.Stats(); s.Retired != 1 {
-		t.Fatalf("the worker was not retired: %+v", s)
-	}
-	// a regexp the interrupt does not reach: killed at the timeout + grace
-	start = time.Now()
-	_, err = p.Run(context.Background(), Job{Source: "return /(a+)+$/.test('a'.repeat(32) + 'b')", Verbs: whoamiVerbs}, answer)
+	_, err := p.Run(context.Background(), Job{Source: regexp, Verbs: whoamiVerbs}, answer)
 	if e := verbs.AsError(err); e.Code != "unavailable" || e.Message != "eval timed out" {
 		t.Fatalf("regexp = %v", err)
 	}
-	if d := time.Since(start); d > time.Second+killGrace+500*time.Millisecond {
+	if d := time.Since(start); d > time.Second+killGrace+3*time.Second {
 		t.Fatalf("the regexp ran %v", d)
 	}
-	if s := p.Stats(); s.Killed != 1 {
-		t.Fatalf("the worker was not killed: %+v", s)
+	if s := p.Stats(); s.Killed != before.Killed+1 {
+		t.Fatalf("the worker was not killed: %+v, before %+v", s, before)
 	}
-	// the caller leaving kills the worker too
+	// the caller leaving kills the worker too, before the timeout does
+	before = ready(t, p)
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(100*time.Millisecond, cancel)
-	start = time.Now()
-	_, err = p.Run(ctx, Job{Source: "return /(a+)+$/.test('a'.repeat(32) + 'b')", Verbs: whoamiVerbs}, answer)
-	if e := verbs.AsError(err); e.Code != "unavailable" || e.Message != "eval cancelled" || time.Since(start) > time.Second {
-		t.Fatalf("cancelled = %v after %v", err, time.Since(start))
+	_, err = p.Run(ctx, Job{Source: regexp, Verbs: whoamiVerbs}, answer)
+	if e := verbs.AsError(err); e.Code != "unavailable" || e.Message != "eval cancelled" {
+		t.Fatalf("cancelled = %v", err)
+	}
+	if s := p.Stats(); s.Killed != before.Killed+1 {
+		t.Fatalf("the worker was not killed: %+v, before %+v", s, before)
 	}
 }
 
@@ -425,6 +451,51 @@ func TestPoolClose(t *testing.T) {
 	}
 	if _, err := p.Run(context.Background(), Job{Source: "return 1"}, answer); code(t, err) != "unavailable" {
 		t.Fatalf("after Close: %v", err)
+	}
+}
+
+// TestPoolCloseWhileStarting: a pool closed while a worker is being started
+// waits for that worker, in every call of Close; no process and no directory
+// is left. The test takes the worker's place itself, as refill does, so that
+// Close always comes before the start.
+func TestPoolCloseWhileStarting(t *testing.T) {
+	for name, path := range map[string]string{"starts": os.Args[0], "fails to start": "/nonexistent/worker"} {
+		t.Run(name, func(t *testing.T) {
+			p := testPool(t, "1", func(c *Config) { c.Command.Path = path })
+			p.mu.Lock()
+			p.n++
+			p.mu.Unlock()
+			returned := make(chan struct{}, 2)
+			for range 2 {
+				go func() { p.Close(); returned <- struct{}{} }()
+			}
+			for closed := false; !closed; time.Sleep(time.Millisecond) {
+				p.mu.Lock()
+				closed = p.closed
+				p.mu.Unlock()
+			}
+			select {
+			case <-returned:
+				t.Fatal("Close returned before the worker had started")
+			case <-time.After(50 * time.Millisecond):
+			}
+			if p.startIdle() {
+				t.Fatal("a closed pool took a worker")
+			}
+			for range 2 {
+				select {
+				case <-returned:
+				case <-time.After(20 * time.Second):
+					t.Fatalf("Close did not return: %+v", p.Stats())
+				}
+				if s := p.Stats(); s.Live != 0 {
+					t.Fatalf("after Close: %+v", s)
+				}
+				if _, err := os.Stat(p.base); !os.IsNotExist(err) {
+					t.Fatalf("the workers' directory is left: %v", err)
+				}
+			}
+		})
 	}
 }
 

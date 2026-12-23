@@ -111,7 +111,9 @@ func (k *Kernel) running(ctx context.Context, id string, activate bool) (Running
 			}
 			return r, nil
 		} else if err := k.activate(ctx, s, r); err != nil {
-			k.recordFailure(id, n, err.Error())
+			if !k.recordFailure(s, n, err.Error()) {
+				return Running{}, ErrNoStore // deleted meanwhile
+			}
 			why = "activation of " + r.App + "@" + strconv.FormatInt(n, 10) + " failed: " + err.Error()
 		} else {
 			r.Active = true
@@ -137,13 +139,24 @@ func (k *Kernel) failedActivation(id string, n int64) string {
 	return k.mc.failed[id+"@"+strconv.FormatInt(n, 10)]
 }
 
-func (k *Kernel) recordFailure(id string, n int64, msg string) {
+// recordFailure remembers that s could not be activated at n. It reports
+// false, and remembers nothing, when s is no longer the open store of its id
+// (DeleteStore closed it): the failure is not one of the store made again
+// under that id. k.mu is held throughout, so a failure recorded before a
+// delete is one that DeleteStore still forgets.
+func (k *Kernel) recordFailure(s *store.Store, n int64, msg string) bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.open[s.ID] != s {
+		return false
+	}
 	k.mc.mu.Lock()
 	defer k.mc.mu.Unlock()
 	if k.mc.failed == nil {
 		k.mc.failed = map[string]string{}
 	}
-	k.mc.failed[id+"@"+strconv.FormatInt(n, 10)] = msg
+	k.mc.failed[s.ID+"@"+strconv.FormatInt(n, 10)] = msg
+	return true
 }
 
 // ClearFailure lets a store retry activating its current version.
