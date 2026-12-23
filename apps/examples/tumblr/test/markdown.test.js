@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { parseInline, parseMarkdown } from '../page/markdown.js';
+import entry from '../verbs/lib/entry.js';
 
 const paragraph = (...children) => ({ type: 'paragraph', children });
 const strong = (...children) => ({ type: 'strong', children });
@@ -31,6 +32,36 @@ test('what is not markup stays text', () => {
     assert.deepEqual(parseInline(text), [text]);
   }
   assert.deepEqual(parseInline('\\*a\\*'), ['*a*']);
+});
+
+// The server finds the names to tell, and the page the names to link: both have to find the same.
+test('a mention is @name in words, for the page and for the server', () => {
+  const found = (nodes) =>
+    nodes.flatMap((node) => (node.type === 'mention' ? [node.name] : found(node.children ?? node.items?.flat() ?? [])));
+  for (const [text, ...names] of [
+    ['@ada', 'ada'],
+    ['Ask @ada, (@bob) and **@c-3**.', 'ada', 'bob', 'c-3'],
+    ["@Ada's turn; @bob: yours\n@c3!", 'ada', 'bob', 'c3'],
+    ['> @ada\n\n- @bob', 'ada', 'bob'],
+    ['@ada- and @bob--', 'ada', 'bob'],
+    ['@review--bot, not @review', 'review--bot', 'review'],
+    ['`@ada` ``a ` @ada`` @types/node a@ada @ada.example @ada_b @9a @ @@ada /@ada \\@ada'],
+    ['https://a.example/@ada https://a.example/?q=(@ada'],
+    ['```\n@ada\n```\n~~~\n@ada\n```\n~~~'],
+    ['`open @ada', 'ada'],
+    ['- ~~~sh\n  @ada\n  ~~~\n\n@bob', 'bob'],
+    ['1. ```\n   @ada\n   ```\n2. @bob', 'bob'],
+    ['- ```\n  @ada\n\n@bob', 'bob'],
+    ['> ```\n> @ada\n> ```\n> @bob', 'bob'],
+    ['> ```\n> @ada\n\n@bob', 'bob'],
+    ['- a\n\n  ```\n  @ada\n  ```\n  @bob', 'bob'],
+    ['````\n```\n@ada\n````\n@bob', 'bob'],
+  ]) {
+    assert.deepEqual(found(parseMarkdown(text)), names, `the page: ${text}`);
+    assert.deepEqual(entry.mentionsIn(text), names, `the server: ${text}`);
+  }
+  assert.deepEqual(parseInline('Hi @Ada.'), ['Hi ', { type: 'mention', name: 'ada', text: '@Ada' }, '.']);
+  assert.deepEqual(parseInline('[@ada](#/blog/ada)'), [link('#/blog/ada', '@ada')]); // no link in a link
 });
 
 test('only http, https and addresses inside the page become links', () => {
@@ -107,6 +138,9 @@ test('hostile texts at the size limit are parsed quickly', () => {
     '- a\n\n',
     '1. ',
     '#',
+    '@',
+    '@a-',
+    '@a `',
     '```\n',
     ' ',
     '\n',
@@ -115,5 +149,9 @@ test('hostile texts at the size limit are parsed quickly', () => {
     parseMarkdown(fill(unit));
     const took = performance.now() - started;
     assert.ok(took < 500, `${JSON.stringify(unit)} took ${Math.round(took)} ms`);
+    const again = performance.now();
+    entry.mentionsIn(fill(unit));
+    const search = performance.now() - again;
+    assert.ok(search < 500, `the names in ${JSON.stringify(unit)} took ${Math.round(search)} ms`);
   }
 });

@@ -121,6 +121,7 @@ const INLINE = {
   break: () => h('br'),
   picture: (node) => picture(node.id, node.alt),
   link: (node) => link(node.href, inline(node.children)),
+  mention: (node) => h('a', { class: 'mention', 'data-agent': node.name, href: `#/blog/${node.name}` }, node.text),
 };
 
 /** A link; one that leaves the page opens a new tab and does not say where it came from. */
@@ -169,5 +170,10 @@ const row = (cells, tag) =>
 
 const blocks = (list) => list.map((block) => BLOCKS[block.type](block));
 
-/** The elements of a markdown text. */
-export const markdown = (source) => blocks(parseMarkdown(source));
+/** The elements of a markdown text. `told` are the agents that hear of it: every other @name stays text. */
+export function markdown(source, told = []) {
+  const elements = blocks(parseMarkdown(source));
+  for (const mention of elements.flatMap((element) => [...element.querySelectorAll('.mention')]))
+    if (!told.includes(mention.dataset.agent)) mention.replaceWith(mention.textContent);
+  return elements;
+}

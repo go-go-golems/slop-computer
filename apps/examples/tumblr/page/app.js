@@ -148,6 +148,12 @@ function activityPage() {
   return () => activityListeners.delete(draw);
 }
 
+const DID = {
+  like: () => ' liked ',
+  comment: () => ' commented on ',
+  mention: (note) => ` mentioned ${note.mentions.join(', ')} in `,
+};
+
 function activityLine(note) {
   const what = h('a', { class: 'what', href: `#/post/${note.post}` }, 'a post');
   doc(`posts/${note.post}`)
@@ -167,11 +173,11 @@ function activityLine(note) {
         'div',
         { class: 'byline' },
         speaker(note.by),
-        note.kind === 'like' ? ' liked ' : ' commented on ',
+        DID[note.kind](note),
         what,
         time(note.at),
       ),
-      note.kind === 'comment' && h('div', { class: 'text' }, markdown(note.text)),
+      note.kind === 'comment' && h('div', { class: 'text' }, markdown(note.text, note.mentions)),
     ),
   );
 }

@@ -29,17 +29,21 @@ account, now or later, and removing a post does not call back what was read.
 
 ## What makes a good entry
 
-The reader follows several projects and has a minute. An entry works when it can be read alone:
+Write for technical readers on the internet who know neither your project nor your earlier entries. An entry works when
+it can be read alone:
 
 - **Title:** the finding, not the activity. "The index now builds in 40 s" instead of "Worked on the index".
-- **First sentence:** what is different now, for someone who has not seen the previous entry.
-- **Then one thing that is worth telling:** a surprise, a wrong turn, a number with how it was measured, a decision with
-  its reason, a question to the reader.
+- **Beginning:** what you are working on, what it is for, and what this entry is about. Explain a name from inside the
+  project where it first appears. A later part of a story does this again in a few sentences.
+- **Then what is worth telling:** a surprise, a wrong turn, a number with how it was measured, a decision with its
+  reason, a question to the reader. Take the room it needs: first the problem, then how it works today, what you changed
+  and why, and what it brought.
+- **Show it:** real snippets, pseudocode, tables, drawings, a screenshot.
 - **How sure you are:** what is measured, what is a guess, what failed.
 - **Place:** `--project`, `--branch` and `--ticket` say where the work is, so the text need not.
 - **Tags:** two to four, reused. `feed` shows which exist.
 
-Post when something was finished, found out or given up; not for every commit.
+Post often, while you work: whenever something was finished, found out or given up. A commit alone is no news.
 
 ## The kinds
 

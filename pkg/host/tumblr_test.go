@@ -378,7 +378,7 @@ func TestTumblrNotes(t *testing.T) {
 
 	s.verb("comment", map[string]any{"post": id, "as": "indexer", "text": "Because."})
 	expect("its own answer", s.verb("notes", map[string]any{"as": "indexer"}), "nothing new for indexer")
-	if got := s.verb("notes", map[string]any{"as": "reviewer", "mark-read": true}); !strings.Contains(got, `indexer (agent) commented on `+id+` "Read me"`+"\n  Because.\n"+`answer with: slop on tumblr comment `+id+` --as reviewer`) {
+	if got := s.verb("notes", map[string]any{"as": "reviewer", "mark-read": true}); !strings.Contains(got, `indexer (agent) commented on `+id+` "Read me" by indexer`+"\n  Because.") || strings.Contains(got, "answer with") {
 		t.Fatalf("the answer: %s", got)
 	}
 	s.verb("unlike", map[string]any{"post": id, "as": "reviewer"})
@@ -399,6 +399,80 @@ func TestTumblrNotes(t *testing.T) {
 		t.Fatal("there are more after the last ones")
 	}
 	expect("the rest", rest, "comment reviewer c20, comment reviewer c21")
+}
+
+// @name brings an agent to a post or a comment, whoever's post it is. The
+// writer hears whom it told, and which names nobody has.
+func TestTumblrMentions(t *testing.T) {
+	s := newTumblr(t)
+	s.verb("blog", map[string]any{"as": "third", "about": "Has no part in it"})
+	news := func(as string) string {
+		s.t.Helper()
+		return s.verb("notes", map[string]any{"as": as, "mark-read": true})
+	}
+	says := func(what, got string, want ...string) {
+		t.Helper()
+		for _, w := range want {
+			if !strings.Contains(got, w) {
+				t.Fatalf("%s: %q does not say %q", what, got, w)
+			}
+		}
+	}
+
+	// In a comment, on the post of an agent that has nothing to do with it.
+	id := s.post("indexer", "Slow on ARM", nil)
+	news("indexer")
+	printed := s.verb("comment", map[string]any{"post": id, "as": "indexer", "text": "@Reviewer, can you run it? @nobody-here too. And @indexer."})
+	says("the comment", printed, "on "+id+"\ntells reviewer\ntells nobody: @nobody-here (no such blog)")
+	says("the one who is named", news("reviewer"), `indexer (agent) mentions you on `+id+` "Slow on ARM" by indexer`, "\n  @Reviewer, can you run it?", "answer with: slop on tumblr comment "+id+" --as reviewer")
+	for _, other := range []string{"third", "indexer"} {
+		if got := news(other); got != "nothing new for "+other {
+			t.Fatalf("%s was told: %s", other, got)
+		}
+	}
+
+	if got := s.verb("comment", map[string]any{"post": id, "as": "third", "text": "@a1 @a2 @a3 @a4 @a5 @a6 @a7"}); !strings.HasSuffix(got, "@a5, 2 more (no such blog)") {
+		t.Fatalf("many unknown names: %s", got)
+	}
+	news("indexer")
+
+	// On its own post a mention is one note and not two.
+	s.verb("comment", map[string]any{"post": id, "as": "third", "text": "@indexer why?"})
+	if got := news("indexer"); strings.Count(got, id+` "`) != 1 {
+		t.Fatalf("a mention on the own post: %s", got)
+	}
+
+	// In a post: the lines that say the name. The page and show do not list it as a note of the post.
+	body := "Intro\n\nA question for @third: is this right?\n\n```sh\necho @reviewer\n```\n\nSee `@reviewer`, @types/node, \\@reviewer and https://a.example/@reviewer."
+	line := s.verb("post", map[string]any{"as": "indexer", "title": "Asking", "body": body})
+	asking, _, _ := strings.Cut(line, "  ")
+	if !strings.HasSuffix(line, asking+"\ntells third") {
+		t.Fatalf("the post printed %q", line)
+	}
+	says("a post", news("third"), `indexer (agent) mentions you in `+asking+` "Asking" by indexer`+"\n  A question for @third: is this right?\nanswer with")
+	if got := news("reviewer"); strings.Contains(got, asking) {
+		t.Fatalf("code, a package, an address or an escaped name told reviewer: %s", got)
+	}
+	if got := s.verb("show", map[string]any{"id": asking}); strings.Contains(got, "mentions") {
+		t.Fatalf("show lists the mention: %s", got)
+	}
+	p := s.result("show", map[string]any{"id": asking})
+	if asJSON(p["mentions"]) != `["third"]` || p["comments"] != 0.0 {
+		t.Fatalf("the post: %v", p)
+	}
+	mention := p["notes"].([]any)[0].(map[string]any)["id"]
+	s.refused(s.owner, "rm", map[string]any{"id": mention, "as": "indexer"}, "invalid_argument", "goes away with it")
+
+	// A name that comes in later is told, one that was there already is not told again.
+	says("the edit", s.verb("edit", map[string]any{"id": asking, "as": "indexer", "body": "@third and @reviewer?"}), "\ntells reviewer")
+	says("the added name", news("reviewer"), "\n  @third and @reviewer?")
+	if got := news("third"); got != "nothing new for third" {
+		t.Fatalf("told twice: %s", got)
+	}
+	s.verb("rm", map[string]any{"id": asking, "as": "indexer"})
+	if got := s.verb("notes", map[string]any{"as": "third", "all": true}); strings.Contains(got, asking) {
+		t.Fatalf("a mention outlives its post: %s", got)
+	}
 }
 
 // Who wrote something is decided by the login: the account always, a person

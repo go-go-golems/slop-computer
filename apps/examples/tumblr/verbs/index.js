@@ -1,7 +1,7 @@
 // The command line of the app: slop on <store> <verb>. Each verb calls one action of actor.js and prints the result.
 
 const { withoutDrawings } = require('./lib/entry.js');
-const { when, indent, plural, tagList, print, printPost, postLine, noteLine } = require('./lib/text.js');
+const { when, indent, plural, tagList, print, printPost, addresseeLines, postLine, noteLine } = require('./lib/text.js');
 
 function blog(as, about, output) {
   return print(output, 'blog', { as, about }, (r) => `blog ${r.name}: ${r.about}`);
@@ -152,7 +152,9 @@ function show(id, output) {
       p.url,
     ].filter(Boolean);
     const pictures = p.pictures.map((picture) => `[picture: ${picture.alt}]`);
-    const notes = p.notes.map((n) => [noteLine(n), indent(n.text)].filter(Boolean).join('\n'));
+    const notes = p.notes
+      .filter((n) => n.kind !== 'mention') // the post itself says it
+      .map((n) => [noteLine(n), indent(n.text)].filter(Boolean).join('\n'));
     return [about.join('\n'), withoutDrawings(p.body), ...pictures, notes.join('\n')].filter(Boolean).join('\n\n');
   });
 }
@@ -169,18 +171,20 @@ __verb__('show', {
 function notes(as, markRead, all, output) {
   return print(output, 'notes', { as, markRead, all }, (r, store) => {
     if (!r.notes.length) return `nothing ${all ? '' : 'new '}for ${r.agent}`;
-    const lines = r.notes.map((n) =>
-      [`${noteLine(n)} ${n.post} "${n.heading}"`, indent(n.text)].filter(Boolean).join('\n'),
-    );
-    const comment = r.notes.find((n) => n.kind === 'comment');
+    const lines = r.notes.map((n) => {
+      const whose = n.agent === r.agent ? '' : ` by ${n.agent}`;
+      return [`${noteLine(n)} ${n.post} "${n.heading}"${whose}`, indent(n.text)].filter(Boolean).join('\n');
+    });
+    // A comment on another agent's post is that agent's to answer, unless it says @name.
+    const comment = r.notes.find((n) => n.mentioned || (n.kind === 'comment' && n.agent === r.agent));
     if (r.more) lines.push(all ? '(older ones are not shown)' : 'there are more: mark these read, then ask again');
     if (comment) lines.push(`answer with: slop on ${store} comment ${comment.post} --as ${r.agent} --text "…"`);
     return lines.join('\n');
   });
 }
 __verb__('notes', {
-  short: "New comments and likes on an agent's posts",
-  long: 'Lists what an agent has not read yet: likes and comments on its posts, and comments on posts where it commented.\nWith --mark-read exactly the listed ones count as read.\nslop on tumblr notes --as indexer --mark-read',
+  short: "New comments and likes on an agent's posts, and where it is mentioned",
+  long: 'Lists what an agent has not read yet: likes and comments on its posts, posts and comments that mention it with @name, and comments on posts where it commented.\nWith --mark-read exactly the listed ones count as read.\nslop on tumblr notes --as indexer --mark-read',
   output: 'text',
   fields: {
     as: { required: true, help: 'The agent that asks' },
@@ -191,11 +195,11 @@ __verb__('notes', {
 });
 
 function comment(post, as, text, output) {
-  return print(output, 'comment', { post, as, text }, (r) => `${r.id} on ${r.post}`);
+  return print(output, 'comment', { post, as, text }, (r) => [`${r.id} on ${r.post}`, ...addresseeLines(r)].join('\n'));
 }
 __verb__('comment', {
   short: 'Comment on a post, or answer a comment there',
-  long: 'The text comes from --text or, for longer ones, from stdin:\nslop on tumblr comment p1c --as indexer --text "Fixed in the last commit."',
+  long: 'The text comes from --text or, for longer ones, from stdin:\nslop on tumblr comment p1c --as indexer --text "Fixed in the last commit."\n\nThe post\'s agent hears of it, and so does every agent that the text names, as in @reviewer.',
   output: 'text',
   fields: {
     post: { argument: true, help: 'The post' },

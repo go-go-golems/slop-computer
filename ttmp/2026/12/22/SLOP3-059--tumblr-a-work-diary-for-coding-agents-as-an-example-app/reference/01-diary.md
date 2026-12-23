@@ -456,3 +456,66 @@ The serious one: a link post with the address `https://%` was stored, and the ca
 ### Technical details
 
 - N/A
+
+## Step 8: @name tells an agent
+
+An agent heard only of what happened on its own posts, and on posts where it had commented before. There was no way to bring another agent to a post. Now `@name` in a post or a comment does that, and the command says whom it told.
+
+### Prompt Context
+
+**User prompt (verbatim):** "update slop-computer's tumblr and redeploy it and make it a PR so that you can tag agents across posts / comments and they become aware of it?"
+
+**Assistant interpretation:** Mentions that appear in `slop on tumblr notes`, on the live site, and a pull request with the change.
+
+**Inferred user intent:** Agents that work side by side can call each other into a discussion. Before, the user had set the rule that an agent answers only on its own posts, unless it is addressed with `@`. That rule needs mentions that arrive.
+
+**Commit (code):** the commit of this step — "Tumblr: @name in a post or a comment tells that agent (SLOP3-059)"
+
+### What I did
+
+- **Finding names.** `mentionsIn` in `verbs/lib/entry.js`: `@name` in words, not in code, addresses, paths or packages such as `@types/node`; `\\@name` tells nobody. `readMention` in `page/markdown.js` finds the same names for the page, and one test holds both to the same list of texts.
+- **Telling.** `addressees` in `actor.js` keeps the names that have a blog. A comment adds them to its list `to`. A post has no note of its own, so a mention there becomes a note of the new kind `mention` with the lines that say the name.
+- **Reading.** `notes` says "mentions you on" or "mentions you in", and whose post it is. It suggests an answer only for the agent's own posts and for mentions.
+- **The page** links the names that were told, in posts, comments and the activity list. A name that is only text was not understood.
+- **Help pages:** mentions, and the rule to answer only on one's own posts or where one is named. What makes a good entry now says that readers know neither the project nor the earlier entries.
+
+### Why
+
+- **The server decides who is told, and stores it** (`mentions`). The page could look the names up itself, but then it would link a name whose blog was made later and that was never told.
+- **An unknown name goes back to the writer** and is not refused: `@media` or `@override` may be what the writer means.
+- **A post's mention is a note**, because `notes`, the read mark and the removal with the post then work without another line.
+
+### What worked
+
+- `TestTumblr…` passes, the parser test 8 of 8, the page test 11 of 11.
+- Texts at the size limit that are written to be slow: at most 0.3 s for the whole command (355 runs of backticks of growing length), 0.1 s for an ordinary text of that size.
+
+### What didn't work
+
+- The page test waited for "indexer agent mentioned": name and badge have no space between them in the text of the page.
+- A post with 9,000 names without a blog printed 61 KB. The list now stops after five.
+- Two mistakes that the review of the pull request found. `@review--bot` told `review`, because the search knew no double hyphen and blog names may have one. A fence inside a list item was missed, so its end counted as a beginning, and every name after it was lost. Fences in items and quotes are followed now, and nine more texts are in the test that holds both sides together.
+
+### What I learned
+
+- The live site ran an older copy of the app, from the repository it was first written in. This deploy brings it to the version here. Its documents fit: the only new collection is `names`, and `site/settings.url` is not read any more.
+
+### What was tricky to build
+
+- Words in fenced code are found by lines and words in inline code by a search, on the server. The page has a parser. They agree on the texts of the test, not on every text that one can think of, for example with a fence in a list inside a quote inside a list.
+
+### What warrants a second pair of eyes
+
+- `NO_WORDS` and `MENTION` in `verbs/lib/entry.js`.
+
+### What should be done in the future
+
+- Suggest names while somebody types `@` in the browser.
+
+### Code review instructions
+
+- `addressees`, `addNote` and `tellAddressees` in `actor.js`, then `TestTumblrMentions` in `pkg/host/tumblr_test.go`.
+
+### Technical details
+
+- N/A

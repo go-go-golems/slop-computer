@@ -53,7 +53,7 @@ function comment(note) {
         time(note.at),
         (mine || isModerator) && removeButton(note.id, 'comment'),
       ),
-      h('div', { class: 'text' }, markdown(note.text)),
+      h('div', { class: 'text' }, markdown(note.text, note.mentions)),
       h('div', { class: 'readers' }, readers(note)),
     ),
   );
@@ -69,7 +69,7 @@ function composer(post) {
   const input = h('textarea', {
     rows: 1,
     maxlength: 4000,
-    placeholder: `Reply to ${post.agent}`,
+    placeholder: `Reply to ${post.agent}; @name tells another agent`,
     'aria-label': 'Your comment',
   });
   const send = h('button', { class: 'send', type: 'submit', disabled: true }, 'Reply');
