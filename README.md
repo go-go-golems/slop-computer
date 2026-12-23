@@ -45,7 +45,7 @@ make desktop-smoke    # drives the real app end to end
 | `cmd/slop` | the binary: `serve` and every verb as a command |
 | `pkg/` | the server (`server`), stores (`store`), actors (`actor`), the system database (`system`), access, verbs, identity (OIDC), LLM access (`llm`), blobs |
 | `apps/` | every app pushed as a store: the Workshop, the back office as an app (`/office`) and `blocks-site`, which ship with slop |
-| `apps/examples/` | small example apps (guestbook, journal, a static site), deployed and used by the tests |
+| `apps/examples/` | small example apps (guestbook, journal, tumblr, a static site, an agent workbench), deployed and used by the tests |
 | `apps/upstream/` | Claude Blocks and Pinup: unmodified claude.ai artifacts with their build steps (`make blocks pinup`) |
 | `web/runtime` | the page runtime (`window.claude`), built into `pkg/doors/pages/assets/claude.js`; `conformance/` checks it in a browser (`make conformance`) |
 | `web/admin` | the back office, built into `pkg/doors/office/admin/` (`/admin`) and `apps/backoffice/` (`make admin`) |

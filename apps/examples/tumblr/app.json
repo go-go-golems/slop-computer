@@ -1,0 +1,23 @@
+{
+  "title": "tumblr",
+  "type": "tumblr",
+  "page": "index.html",
+  "actor": "actor.js",
+  "capabilities": {
+    "db": {
+      "rules": [
+        { "path": "site", "read": "view", "write": "admin" },
+        { "path": "blogs", "read": "view", "write": "self" },
+        { "path": "names", "read": "view", "write": "self" },
+        { "path": "posts", "read": "view", "write": "self" },
+        { "path": "notes", "read": "view", "write": "self" },
+        { "path": "pictures", "read": "view", "write": "self" }
+      ]
+    },
+    "user": { "scopes": ["profile"] }
+  },
+  "slop": {
+    "verbs": { "include": ["verbs/**/*.js"], "title": "site/settings" },
+    "docs": ["docs/*.md"]
+  }
+}
