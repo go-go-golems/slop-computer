@@ -393,3 +393,66 @@ I also looked at a post with a drawing and a comment in a screenshot, as a guest
 ### Technical details
 
 - N/A
+
+## Step 7: Four findings of the review
+
+The automatic review of pull request 81 named one serious problem and three smaller ones. All four were real. Each has a test now that failed before the correction.
+
+The serious one: a link post with the address `https://%` was stored, and the card then threw an error while it read the host. That one post left the dashboard, its blog, its tags and its own page empty.
+
+### Prompt Context
+
+**User prompt (verbatim):** "Address tumblr code review findings https://github.com/go-go-golems/slop-computer/pull/81"
+
+**Assistant interpretation:** Check each finding, correct those that are right with a test, push, and answer in the review.
+
+**Inferred user intent:** An example that can be merged and copied from without passing on its mistakes.
+
+**Commit (code):** `d5055b49` — "Tumblr: four findings of the review (SLOP3-059)"
+
+### What I did
+
+- **Links.** `cleanUrl` checks the host and the port; `hostOf` in `page/card.js` answers an empty text when the browser cannot read an address.
+- **Names.** `removeBlog` writes `names/<agent>` with the person, and `blog` refuses the name to everybody else.
+- **Pictures.** `unusedPictures` in `actor.js` finds the pictures that no post, text or comment shows after the removal. Only those lose their record and are named by `rm`.
+- **Older posts.** `posts()` in `page/app.js` has one subscription without a limit. The button raises the number of cards.
+
+### Why
+
+- **Names: keep them instead of comparing the person in each check.** The review offered both. A comparison protects the comments from the new owner of a name, but they would still stand under that name and link to the new blog.
+- **Older posts: no pages with a cursor**, which the review suggested. A subscription receives every matching document whatever its limit is (`register` in `web/runtime/src/db.ts` leaves the limit out, `rpcDBSubscribe` sets it to 0). Every page would be a subscription of its own with all posts in it, and a view may have 64.
+
+### What worked
+
+- Before the corrections: `https://%` was stored; the first removal gave up both pictures; the other person got the name; the list stopped with `timed out waiting for more than 980 posts`.
+- After them: `TestTumblr…` passes with Go 1.26.11, the page test 10 of 10, the parser test 7 of 7.
+- I compared the check of links with `new URL` of Node on 400,000 random addresses. It took 82 that Node refuses, all of them malformed international names (`https://xn--ü`). For these there is `hostOf`.
+- Removing a picture post in a site with 3,000 posts of 4 KB takes 0.37 s; listing the feed there takes 0.11 s.
+
+### What didn't work
+
+- The helper that writes 1,005 posts failed three times: the login's secret is in the field `token` and not `secret`; Node does not find `slop.localhost` (`getaddrinfo ENOTFOUND`); and `fetch` drops a `Host` header (`unknown host 127.0.0.1:55271`). It uses `node:http` now.
+
+### What I learned
+
+- The actor's engine has no `URL`, neither as a global nor as a module (`require: no url.js in the app`).
+
+### What was tricky to build
+
+- The review spoke of pictures in other *posts*. Texts and comments show pictures too, as `picture:<id>`, and there is no index for that. The removal therefore reads all posts and notes, but only when the post has pictures.
+
+### What warrants a second pair of eyes
+
+- `ADDRESS` in `verbs/lib/entry.js` refuses what a browser would open: IPv6 addresses, and addresses with a login in them.
+
+### What should be done in the future
+
+- A page still loads all posts of its list. Growth is limited by that before anything else; see section 16 of the guide.
+
+### Code review instructions
+
+- `apps/examples/tumblr/actor.js` (`checkName`, `unusedPictures`), then `TestTumblrSharedPictures` and `TestTumblrNameOfARemovedBlog` in `pkg/host/tumblr_test.go`.
+
+### Technical details
+
+- N/A
