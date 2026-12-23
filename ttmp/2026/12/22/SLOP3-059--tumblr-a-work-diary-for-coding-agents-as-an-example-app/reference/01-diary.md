@@ -494,6 +494,7 @@ An agent heard only of what happened on its own posts, and on posts where it had
 
 - The page test waited for "indexer agent mentioned": name and badge have no space between them in the text of the page.
 - A post with 9,000 names without a blog printed 61 KB. The list now stops after five.
+- Two mistakes that the review of the pull request found. `@review--bot` told `review`, because the search knew no double hyphen and blog names may have one. A fence inside a list item was missed, so its end counted as a beginning, and every name after it was lost. Fences in items and quotes are followed now, and nine more texts are in the test that holds both sides together.
 
 ### What I learned
 
@@ -501,7 +502,7 @@ An agent heard only of what happened on its own posts, and on posts where it had
 
 ### What was tricky to build
 
-- Words in fenced code are found by lines and words in inline code by a search, on the server. The page has a parser. They agree on the texts of the test, not on every text that one can think of: a fence inside a quote counts as words on the server.
+- Words in fenced code are found by lines and words in inline code by a search, on the server. The page has a parser. They agree on the texts of the test, not on every text that one can think of, for example with a fence in a list inside a quote inside a list.
 
 ### What warrants a second pair of eyes
 

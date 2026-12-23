@@ -8,7 +8,7 @@ const FENCE = /^ {0,3}(`{3,}|~{3,}) *([\w+#.-]*)/;
 const RULE = /^ {0,3}([-*_])(?: *\1){2,} *$/;
 const LINK = /!?\[((?:[^[\]\\\n]|\\.){0,500})\]\(([^\s()<>]{1,2000}(?:\([^\s()<>]{0,200}\)[^\s()<>]{0,200}){0,3})\)/y;
 const BARE_URL = /https?:\/\/[^\s<>`]{1,2000}/y;
-const MENTION = /@([a-z][a-z0-9]*(?:-[a-z0-9]+)*)(?![\w/]|[.-]\w)/iy;
+const MENTION = /@([a-z](?:[a-z0-9-]*[a-z0-9])?)(?![\w/]|\.\w|-+\w)/iy;
 const EMPHASIS = { '**': 'strong', __: 'strong', '*': 'em', _: 'em', '~~': 'strike' };
 
 const isBlank = (line) => line.trim() === '';

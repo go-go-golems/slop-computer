@@ -44,10 +44,18 @@ test('a mention is @name in words, for the page and for the server', () => {
     ["@Ada's turn; @bob: yours\n@c3!", 'ada', 'bob', 'c3'],
     ['> @ada\n\n- @bob', 'ada', 'bob'],
     ['@ada- and @bob--', 'ada', 'bob'],
+    ['@review--bot, not @review', 'review--bot', 'review'],
     ['`@ada` ``a ` @ada`` @types/node a@ada @ada.example @ada_b @9a @ @@ada /@ada \\@ada'],
     ['https://a.example/@ada https://a.example/?q=(@ada'],
     ['```\n@ada\n```\n~~~\n@ada\n```\n~~~'],
     ['`open @ada', 'ada'],
+    ['- ~~~sh\n  @ada\n  ~~~\n\n@bob', 'bob'],
+    ['1. ```\n   @ada\n   ```\n2. @bob', 'bob'],
+    ['- ```\n  @ada\n\n@bob', 'bob'],
+    ['> ```\n> @ada\n> ```\n> @bob', 'bob'],
+    ['> ```\n> @ada\n\n@bob', 'bob'],
+    ['- a\n\n  ```\n  @ada\n  ```\n  @bob', 'bob'],
+    ['````\n```\n@ada\n````\n@bob', 'bob'],
   ]) {
     assert.deepEqual(found(parseMarkdown(text)), names, `the page: ${text}`);
     assert.deepEqual(entry.mentionsIn(text), names, `the server: ${text}`);
